@@ -1,5 +1,6 @@
 /** Dev-only page (counter-preview.html): every LCD page of both machines from simulated play. */
 import { drawLcd, HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { drawFace, FACE_H, FACE_PX, FACE_W, segWindow } from './counter-face.ts';
 import { simulateDays } from './counter-sim.ts';
 
 const PAGES: LcdPage[] = ['main', 'history', 'days', 'slump', 'area', 'best', 'menu', 'live'];
@@ -48,6 +49,36 @@ async function run() {
       root.append(fig);
     }
   }
+  // the front face of each machine: normal, a live hit, and before the first game (前日最終)
+  for (const machine of ['m1', 'm2'] as const) {
+    const sim = simulateDays(machine, 3, 31, [5200, 7400, 1900, 6100, 3300, 8000, 3412]);
+    const days = [sim.today, ...sim.store.days];
+    const fresh = { ...sim.today, games: 0, start: 0, hits: [], slump: [0] };
+    const states = [
+      ['face', days, null],
+      ['face-live', days, machine === 'm1' ? 'BB' : 'AT'],
+      ['face-open', [fresh, ...sim.store.days.slice(0, 2)], null],
+    ] as const;
+    for (const [name, ds, live] of states) {
+      const c = document.createElement('canvas');
+      c.width = FACE_W * FACE_PX;
+      c.height = FACE_H * FACE_PX;
+      c.id = `${machine}-${name}`;
+      drawFace(c.getContext('2d')!, { type: machine === 'm1' ? 'normal' : 'at', days: [...ds], live, number: machine === 'm1' ? '127' : '238', now: 1200 });
+      root.append(c);
+    }
+  }
+  // digit shapes at the reference print's pixel scale (63 mm digit = 498 px), for side-by-side comparison
+  const strip = document.createElement('canvas');
+  strip.width = 2400;
+  strip.height = 560;
+  strip.id = 'seg-digits';
+  const sg = strip.getContext('2d')!;
+  sg.fillStyle = '#060203';
+  sg.fillRect(0, 0, strip.width, strip.height);
+  sg.scale(498 / 63, 498 / 63);
+  segWindow(sg, 2, 4, 63, 8, '12345678', '#ff2a1c');
+  root.append(strip);
   (window as unknown as { __ready: boolean }).__ready = true;
 }
 run().catch((e) => {
