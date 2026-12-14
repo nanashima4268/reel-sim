@@ -1,9 +1,15 @@
 import * as THREE from 'three';
 import { eventProbs, INTERNAL_EVENTS, posterior, VISIBLE_EVENTS } from '../engine/estimate.ts';
+import { AtController, type AtEvent } from '../engine/at.ts';
+import { ORDERS } from '../engine/control.ts';
 import { CompiledMachine, Machine } from '../engine/machine.ts';
 import { Rng } from '../engine/rng.ts';
+import type { MachineSpec } from '../engine/types.ts';
 import { makeM1 } from '../machines/m1.ts';
 import { M1_PARAMS } from '../machines/m1-final.ts';
+import { makeM2 } from '../machines/m2.ts';
+import { M2_A, M2_B } from '../machines/m2-draft.ts';
+import type { PayTable } from './art.ts';
 import { Sound } from './audio.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { THEMES } from './art.ts';
@@ -17,7 +23,34 @@ export const HALLS: Record<string, { name: string; w: number[] }> = {
   normal: { name: '標準', w: [38, 24, 15, 10, 7, 6] },
   event: { name: 'イベント日', w: [18, 14, 14, 14, 18, 22] },
 };
-const SESSION_KEY = 'rs.session';
+/** playable machines: #1 and the two trial options of #2 */
+const MACHINES: Record<string, { name: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable }> = {
+  m1: {
+    name: '1号機 ラッキースワロー',
+    spec: () => makeM1(M1_PARAMS),
+    pays: (s) => {
+      const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
+      return {
+        rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], p('BL')], [['PL', 'PL', 'PL'], p('PL')], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['RP', 'RP', 'RP'], 'REPLAY']],
+        note: '3枚掛け・5ライン',
+      };
+    },
+  },
+  '2a': { name: '2号機 試作 案A（純増 約3枚）', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s) },
+  '2b': { name: '2号機 試作 案B（純増 約7枚）', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s) },
+};
+function m2Pays(s: MachineSpec): PayTable {
+  const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
+  return {
+    rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', 'CH'], p('SCH')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY']],
+    note: '3枚掛け・中段1ライン',
+  };
+}
+const machineKey = (() => {
+  const k = new URLSearchParams(location.search).get('m') ?? '';
+  return k in MACHINES ? k : 'm1';
+})();
+const SESSION_KEY = machineKey === 'm1' ? 'rs.session' : `rs.session.${machineKey}`;
 const WAIT_MS = 4100; // minimum game interval (interpretation standard; tunable)
 const LAMP_AT_LEVER = 0.15; // share of bonuses announced at lever time (rest: after the 3rd stop)
 
@@ -50,8 +83,9 @@ async function main() {
     saved = null;
   }
   const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
-  const spec = makeM1(M1_PARAMS);
+  const spec = MACHINES[machineKey].spec();
   const cm = new CompiledMachine(spec);
+  const isAt = spec.at !== undefined;
   const setupRng = new Rng(seed ^ 0x5a5a5a5a);
   const fixedSetting = saved ? saved.set : Number(params.get('set') ?? 0);
   const hall = saved?.hall ?? params.get('hall') ?? store.get('rs.hall') ?? 'even';
@@ -66,13 +100,21 @@ async function main() {
   const setting = fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting - 1 : drawn;
   const hidden = !(fixedSetting >= 1 && fixedSetting <= 6);
   const machine = new Machine(cm, setting, new Rng(seed));
+  const at = isAt ? new AtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
+  /** navigation for the game in progress: press number (1..3) per reel, or null */
+  let navNow: number[] | null = null;
+  const atLog: { kind: string; at: number; games: number; net: number }[] = [];
+  let atRun: { kind: string; at: number; games: number; net: number } | null = null;
+  let sinceAt = 0;
+  let czCount = 0;
+  let toast = '';
+  let toastUntil = 0;
   /** lamp timing is a pure function of the game number, so replaying a saved session reproduces it */
   const lampAtLever = (g: number) => new Rng((seed ^ Math.imul(g + 1, 0x9e3779b1)) >>> 0).next() / 4294967296 < LAMP_AT_LEVER;
 
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s)));
   const canvas = $<HTMLCanvasElement>('view');
-  const pays = Object.fromEntries(spec.roles.map((r) => [r.id, String(r.pay)]));
-  const cab = await buildCabinet(canvas, tapes, pays);
+  const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec));
   let themeIndex = Number(store.get('rs.theme') ?? 0) % THEMES.length;
   if (themeIndex) await cab.setTheme(THEMES[themeIndex]);
   const sound = new Sound();
@@ -105,10 +147,11 @@ async function main() {
     slump: [0] as number[],
   };
   let cherryWithNewBonus = false;
-  const visP = eventProbs(spec, VISIBLE_EVENTS);
-  const intP = eventProbs(spec, INTERNAL_EVENTS);
+  // the setting estimate is written for machine #1's roles
+  const visP = isAt ? [] : eventProbs(spec, VISIBLE_EVENTS);
+  const intP = isAt ? [] : eventProbs(spec, INTERNAL_EVENTS);
   const entryMasks = spec.lottery.map((e) => ({ mask: cm.reels.mask(e.roles), roles: e.roles }));
-  const roleBit = (id: string) => cm.reels.mask([id]);
+  const roleBit = (id: string) => (cm.reels.roleIndex.has(id) ? cm.reels.mask([id]) : 0);
   let gamesPlayed = 0;
   let bbCount = 0;
   let rbCount = 0;
@@ -136,12 +179,76 @@ async function main() {
     $('money-label').textContent = money.yen ? '収支' : '差枚';
     $('medals').textContent = money.yen ? `${yenResult().toLocaleString()}円` : (diff() > 0 ? '+' : '') + diff();
     $('games').textContent = String(gamesPlayed);
-    $('bb').textContent = String(bbCount);
-    $('rb').textContent = String(rbCount);
-    $('mode').textContent = machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '';
+    $('bb').textContent = String(isAt ? czCount : bbCount);
+    $('rb').textContent = String(isAt ? atLog.length + (atRun ? 1 : 0) : rbCount);
+    $('mode').textContent = isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '';
     cab.credit.set(String(credit));
     cab.games.set(String(gamesPlayed));
   };
+
+  const atText = () => {
+    if (!at) return '';
+    if (machine.mode !== 'normal') return 'ゼロボーナス中';
+    if (at.state === 'cz') return `CZ 残り${at.czLeft}G`;
+    if (at.state === 'at') return at.gapLeft > 0 ? `AT ${at.set}セット目 準備中 残り${at.gapLeft}G` : `AT ${at.set}セット目 残り${at.setLeft}G 獲得${atRun ? (atRun.net > 0 ? '+' : '') + atRun.net : 0}`;
+    return `通常 ${sinceAt}G`;
+  };
+  const showNav = () => {
+    const el = $('nav');
+    if (!navNow) {
+      el.hidden = true;
+      return;
+    }
+    el.hidden = false;
+    // each number sits just above its reel window (projected from the cabinet's millimetre layout)
+    const rect = canvas.getBoundingClientRect();
+    const v = new THREE.Vector3();
+    const px = (x: number, y: number) => {
+      v.set(x, y, 0).project(cab.camera);
+      return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
+    };
+    const [l] = px(-36, 61);
+    const [r] = px(36, 61);
+    const size = Math.round(Math.min(64, (r - l) * 0.75));
+    el.querySelectorAll('b').forEach((b, i) => {
+      const [x, y] = px((i - 1) * 80, 61);
+      Object.assign(b.style, { left: `${x}px`, top: `${y - 4}px`, width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.62)}px` });
+      b.textContent = String(navNow![i]);
+      b.classList.toggle('done', stopped[i]);
+    });
+  };
+  const onAtEvents = (evs: AtEvent[], res: { pay: number; bet: number }) => {
+    if (!at) return;
+    if (atRun) {
+      atRun.games++;
+      atRun.net += res.pay - res.bet;
+    }
+    for (const e of evs) {
+      if (e.type === 'czStart') {
+        czCount++;
+        toast = 'チャンスゾーン突入';
+      } else if (e.type === 'czEnd' && !e.success) toast = 'CZ 失敗';
+      else if (e.type === 'atStart') {
+        toast = e.reason === 'ceiling' ? '天井到達　AT突入' : e.reason === 'direct' ? 'AT直撃' : 'AT突入';
+        atRun = { kind: e.reason, at: sinceAt, games: 0, net: 0 };
+        sinceAt = 0;
+      } else if (e.type === 'add') toast = `上乗せ +${e.games}G`;
+      else if (e.type === 'setStart' && e.set > 1) toast = `${e.set}セット目`;
+      else if (e.type === 'zoneEnd') {
+        if (e.reason === 'limit') toast = '有利区間 上限到達（2,400枚）';
+        else if (atRun) toast = `AT終了　${atRun.net > 0 ? '+' : ''}${atRun.net}枚`;
+        if (atRun) atLog.unshift(atRun);
+        atRun = null;
+      }
+    }
+    if (at.state === 'normal' && machine.mode === 'normal' && !evs.some((e) => e.type === 'zoneEnd')) sinceAt++;
+    if (toast && !restoring) toastUntil = performance.now() + 2200;
+  };
+
+  if (isAt) {
+    $('bb').previousSibling!.nodeValue = 'CZ';
+    $('rb').previousSibling!.nodeValue = 'AT';
+  }
 
   const fillCredit = () => {
     if (medals + credit < spec.bet) {
@@ -183,7 +290,15 @@ async function main() {
     cherryWithNewBonus = false;
     curNewBonus = r.newBonus;
     curPresses = '';
-    if (r.newBonus) {
+    navNow = null;
+    if (at) {
+      const orders = at.nav(r.entry, r.mode);
+      if (orders) {
+        const o = ORDERS[orders[0]];
+        navNow = [0, 0, 0];
+        o.forEach((reel, k) => (navNow![reel] = k + 1));
+      }
+    } else if (r.newBonus) {
       if (lampAtLever(gamesPlayed)) setLamp(true);
       else lampAfterStop = true;
     }
@@ -206,6 +321,7 @@ async function main() {
       stopsDone = 0;
       state = 'spinning';
       sound.spinStart();
+      showNav();
       hud();
     };
     if (startAt <= t) begin();
@@ -228,6 +344,7 @@ async function main() {
     const restAt = m.stop(t, slide);
     stopped[i] = true;
     stopsDone++;
+    if (navNow) showNav();
     press(cab.stopButtons[i], performance.now());
     setTimeout(() => sound.stop(i), Math.max(0, restAt - performance.now()));
     if (stopsDone === 3) {
@@ -245,6 +362,7 @@ async function main() {
     log.push(curPresses);
     save();
     state = 'idle';
+    showNav();
     hud();
     if (!$('data').hidden) renderData();
   };
@@ -272,16 +390,21 @@ async function main() {
       if (!restoring) sound.replay();
     }
     if (lampAfterStop) setLamp(true);
+    if (at) {
+      onAtEvents(at.after(res), res);
+      navNow = null;
+    }
     if (res.mode === 'normal') {
       st.normal++;
       st.sinceBonus++;
       for (const id of ['PL', 'CH', 'SU', 'BL', 'RP'] as const) if (res.completed & roleBit(id)) st.vis[id]++;
       if (curNewBonus && res.completed & roleBit('CH')) cherryWithNewBonus = true;
       if (curNewBonus) pendingCherry = cherryWithNewBonus;
-      const entry = entryMasks.find((e) => e.mask === res.drawn);
+      const entry = isAt ? undefined : entryMasks.find((e) => e.mask === res.drawn);
       if (entry) for (const ev of INTERNAL_EVENTS) if (ev.match(entry.roles)) st.internal[ev.id]++;
     }
-    if (bonusDone) {
+    if (bonusDone && isAt) st.sinceBonus = 0;
+    else if (bonusDone) {
       setLamp(false);
       const type = bonusDone & cm.bbMask ? 'BIG' : 'REG';
       if (type === 'BIG') bbCount++;
@@ -342,7 +465,18 @@ async function main() {
 
   // --- data panel
   const frac = (k: number, n: number) => (k > 0 ? `1/${(n / k).toFixed(1)}` : '-');
+  const renderAtData = () => {
+    const moneyRow = money.yen ? `<tr><td>投資</td><td>${invest.toLocaleString()}円</td></tr><tr><td>収支</td><td>${yenResult().toLocaleString()}円</td></tr>` : '';
+    const firsts = atLog.length + (atRun ? 1 : 0);
+    const reason: Record<string, string> = { cz: 'CZ経由', direct: '直撃', ceiling: '天井' };
+    $('data-body').innerHTML = `<table><tr><td>機種</td><td>${MACHINES[machineKey].name}</td></tr><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>現在</td><td>${atText()}</td></tr><tr><td>差枚</td><td>${diff() > 0 ? '+' : ''}${diff()}</td></tr>${moneyRow}
+      <tr><td>CZ</td><td>${czCount}回</td></tr><tr><td>AT初当たり</td><td>${firsts}回${firsts ? `（1/${(st.normal / firsts).toFixed(0)}）` : ''}</td></tr></table>`;
+    $('est').innerHTML = '<p class="sub">この機種の設定推測は未実装です。</p>';
+    $('hist').innerHTML = [...(atRun ? [{ ...atRun, live: true }] : []), ...atLog].slice(0, 20).map((h) => `<li>${reason[h.kind]} ${h.at}G → ${h.games}G ${h.net > 0 ? '+' : ''}${h.net}枚${'live' in h ? '（継続中）' : ''}</li>`).join('') || '<li>まだありません</li>';
+    drawSlump();
+  };
   const renderData = () => {
+    if (isAt) return renderAtData();
     const n = st.normal;
     const rows: [string, number, string][] = [
       ['BIG', bbCount, frac(bbCount, n)],
@@ -406,6 +540,12 @@ async function main() {
 
   // --- answer
   const showAnswer = () => {
+    if (isAt) {
+      $('answer-body').innerHTML = `<p>この台の設定は <span class="big">設定${setting + 1}</span>${hidden ? `（店の配分：${(HALLS[hall] ?? HALLS.even).name}）` : '（指定）'}</p>
+        <table><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>AT初当たり</td><td>${atLog.length + (atRun ? 1 : 0)}回</td></tr><tr><td>差枚</td><td>${diff()}</td></tr></table>`;
+      $('answer').hidden = false;
+      return;
+    }
     const n = st.normal;
     const vis = posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior);
     const best = vis.indexOf(Math.max(...vis));
@@ -421,7 +561,7 @@ async function main() {
     if (gamesPlayed > 0) {
       try {
         const h = JSON.parse(store.get('rs.history') ?? '[]');
-        h.unshift({ at: new Date().toLocaleString(), games: gamesPlayed, setting: setting + 1, hidden, hall, bb: bbCount, rb: rbCount, diff: diff() });
+        h.unshift({ at: new Date().toLocaleString(), machine: machineKey, games: gamesPlayed, setting: setting + 1, hidden, hall, bb: bbCount, rb: rbCount, ats: atLog.length, diff: diff() });
         store.set('rs.history', JSON.stringify(h.slice(0, 50)));
       } catch {
         /* ignore */
@@ -444,7 +584,10 @@ async function main() {
     .join('');
   const themeSel = $<HTMLSelectElement>('theme');
   themeSel.innerHTML = THEMES.map((t, i) => `<option value="${i}">${t.id}：${t.name}</option>`).join('');
+  const machineSel = $<HTMLSelectElement>('machine');
+  machineSel.innerHTML = Object.entries(MACHINES).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
   const openSettings = () => {
+    machineSel.value = machineKey;
     $<HTMLSelectElement>('set-mode').value = fixedSetting ? String(fixedSetting) : '';
     $<HTMLInputElement>('yen').checked = money.yen;
     $<HTMLInputElement>('lend').value = String(money.lend);
@@ -479,6 +622,14 @@ async function main() {
     }
     $('settings').hidden = true;
     hud();
+    if (machineSel.value !== machineKey) {
+      const u = new URL(location.href);
+      for (const k of ['seed', 'set', 'hall']) u.searchParams.delete(k);
+      if (machineSel.value === 'm1') u.searchParams.delete('m');
+      else u.searchParams.set('m', machineSel.value);
+      location.href = u.toString();
+      return;
+    }
     const want = $<HTMLSelectElement>('set-mode').value;
     const wantHall = $<HTMLSelectElement>('hall').value;
     if (want !== (fixedSetting ? String(fixedSetting) : '') || wantHall !== hall) newMachine(want, wantHall);
@@ -487,6 +638,7 @@ async function main() {
   $('view-btn').addEventListener('click', () => {
     full = !full;
     cab.setView(full ? 'full' : 'focus');
+    showNav();
     $('view-btn').textContent = full ? '寄って表示' : '全体を表示';
   });
   $('seed').textContent = String(seed);
@@ -591,7 +743,10 @@ async function main() {
       autoReel = 0;
       autoNext = t + 200;
     } else if (state === 'spinning' && spinReady(t)) {
-      stop(autoReel++, t);
+      // follows the navigation when there is one, otherwise left to right
+      const reel = navNow ? navNow.indexOf(stopsDone + 1) : autoReel;
+      autoReel++;
+      stop(reel, t);
       autoNext = t + 180 + Math.random() * 260;
     }
   };
@@ -664,6 +819,7 @@ async function main() {
     plateState[k] = on;
     cab.lamps[k].color.copy(on ? c : C_OFF);
   };
+  let toastShown = false;
   let fpsShown = '';
   const fpsEl = $('fps');
   fpsEl.textContent = ' ';
@@ -687,7 +843,16 @@ async function main() {
     });
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
     const canStop = state === 'spinning' && spinReady(t);
-    cab.stopLeds.forEach((l, i) => (l.emissiveIntensity = canStop && !stopped[i] ? 2.2 : 0));
+    // with navigation only the next reel's button is fully lit
+    cab.stopLeds.forEach((l, i) => (l.emissiveIntensity = canStop && !stopped[i] ? (navNow && navNow[i] !== stopsDone + 1 ? 0.25 : 2.2) : 0));
+    const toastOn = t < toastUntil;
+    if (toastOn !== toastShown) {
+      toastShown = toastOn;
+      const el = $('toast');
+      el.textContent = toast;
+      el.hidden = !toastOn;
+      if (!toastOn) toast = '';
+    }
     cab.betLed.emissiveIntensity = state === 'idle' && !replayGame && betPlaced === 0 ? 1.6 : 0;
     const ready = state === 'idle' && (replayGame || betPlaced > 0);
     const betLit = replayGame || state === 'spinning' || state === 'waiting' || state === 'settling';
@@ -730,9 +895,10 @@ async function main() {
     }
     restoring = false;
     if (last) motions.forEach((m, i) => m.setRestSlot(indexToSlot(last![i], n)));
-    lampOn = machine.held !== 0;
+    lampOn = !isAt && machine.held !== 0;
+    toast = '';
   }
-  window.addEventListener('resize', cab.resize);
+  window.addEventListener('resize', () => (cab.resize(), showNav()));
   hud();
   loop();
   $('loading').remove();

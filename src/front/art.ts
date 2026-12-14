@@ -242,7 +242,12 @@ const loadImg = (svg: string) =>
     i.src = `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
   });
 
-export async function payPanel(t: Theme, wMm: number, hMm: number, pays: Record<string, string>): Promise<HTMLCanvasElement> {
+export interface PayTable {
+  rows: [string[], string][];
+  note: string;
+}
+
+export async function payPanel(t: Theme, wMm: number, hMm: number, table: PayTable): Promise<HTMLCanvasElement> {
   const { c, g } = canvasOf(wMm * PX, hMm * PX);
   const gr = g.createLinearGradient(0, 0, 0, c.height);
   gr.addColorStop(0, '#120a18');
@@ -252,15 +257,7 @@ export async function payPanel(t: Theme, wMm: number, hMm: number, pays: Record<
   g.strokeStyle = t.accent2;
   g.lineWidth = 4;
   g.strokeRect(8, 8, c.width - 16, c.height - 16);
-  const rows: [string[], string][] = [
-    [['7', '7', '7'], 'BIG BONUS'],
-    [['7', '7', 'BR'], 'REG BONUS'],
-    [['BL', 'BL', 'BL'], pays.BL],
-    [['PL', 'PL', 'PL'], pays.PL],
-    [['SU', 'SU', 'SU'], pays.SU],
-    [['CH', '', ''], pays.CH],
-    [['RP', 'RP', 'RP'], 'REPLAY'],
-  ];
+  const rows = table.rows;
   const imgs: Record<string, HTMLImageElement> = {};
   for (const id of Object.keys(SYMBOL_SVG)) imgs[id] = await loadImg(SYMBOL_SVG[id]);
   const colW = c.width / 2;
@@ -292,7 +289,7 @@ export async function payPanel(t: Theme, wMm: number, hMm: number, pays: Record<
   g.font = `700 ${rowH * 0.3}px sans-serif`;
   g.fillStyle = 'rgba(255,255,255,0.6)';
   g.textAlign = 'right';
-  g.fillText('3枚掛け・5ライン', c.width - 24, c.height - 18);
+  g.fillText(table.note, c.width - 24, c.height - 18);
   return c;
 }
 

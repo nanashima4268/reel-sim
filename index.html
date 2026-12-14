@@ -21,6 +21,10 @@ html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 "H
 .hud b{font-size:16px;color:#ffd400;margin-left:4px}
 .hud .title{font-weight:800;letter-spacing:.08em;margin-right:auto}
 #mode{color:#ff8a9b;font-weight:800}
+#nav{position:fixed;inset:0;z-index:2;pointer-events:none}
+#nav b{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;border-radius:10px;background:#d8102c;color:#fff;font-family:"Arial Black",Arial,sans-serif;font-weight:900;box-shadow:0 0 18px #ff3355aa;border:2px solid #fff}
+#nav b.done{opacity:.25;box-shadow:none}
+#toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
 #fps{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 44px);width:4.5em;height:1.4em;text-align:right;font-size:12px;color:#9a9098;contain:strict;pointer-events:none;z-index:3}
 .ctl{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:96vw}
 .ctl button,.ctl label{background:#1c1d22e6;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 10px;font:inherit;min-height:40px}
@@ -77,6 +81,8 @@ body.tuning .ctl{display:none}
 <body>
 <canvas id="view"></canvas>
 <div id="fps" aria-hidden="true"></div>
+<div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
+<div id="toast" hidden></div>
 <div class="hud">
   <span class="title">回胴模擬遊技台 試作</span>
   <span><span id="money-label">差枚</span><b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span>
@@ -101,6 +107,7 @@ body.tuning .ctl{display:none}
 </aside>
 <div id="settings" class="modal" hidden><div>
   <h3>設定</h3>
+  <label>機種 <select id="machine"></select></label>
   <label>台の設定 <select id="set-mode"><option value="">おまかせ（伏せる）</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
   <label>店の設定配分 <select id="hall"></select></label>
   <p class="sub">台の設定や配分を変えると、新しい台で打ち直します。おまかせの抽選と設定推測の両方にこの配分を使います。</p>

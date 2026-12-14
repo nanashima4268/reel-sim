@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { lowerPanel, payPanel, plate, reelPanel, swallowPath, THEMES, topPanel, type Theme } from './art.ts';
+import { lowerPanel, payPanel, type PayTable, plate, reelPanel, swallowPath, THEMES, topPanel, type Theme } from './art.ts';
 import { DIM, REEL_FRAG, REEL_VERT, reelGeometry, roundedRect, SegmentDisplay } from './scene.ts';
 
 /**
@@ -55,7 +55,7 @@ function setCanvas(tex: THREE.CanvasTexture, c: HTMLCanvasElement) {
   tex.needsUpdate = true;
 }
 
-export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: Record<string, string>): Promise<Cabinet> {
+export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable): Promise<Cabinet> {
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
