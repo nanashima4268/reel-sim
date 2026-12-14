@@ -1,0 +1,95 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><title>データカウンター 方針スケッチ</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { margin: 0; font-family: var(--font-sans, system-ui, sans-serif); }
+  .note { font-size: 12px; color: var(--muted-foreground, #888); margin: 4px 0 10px; }
+  h3 { font-size: 14px; margin: 14px 0 4px; }
+  /* front face: 440 x 220 mm at 1.5 px/mm */
+  .face { position: relative; width: 660px; height: 330px; margin: 0 auto; border-radius: 22px;
+    background: linear-gradient(#24252b, #111216 60%, #0b0b0e); box-shadow: inset 0 0 0 2px #3a3b42, inset 0 3px 0 #50525a, 0 8px 18px rgba(0,0,0,.35); }
+  .lamp { position: absolute; left: 36px; right: 36px; top: 8px; height: 18px; border-radius: 9px;
+    background: linear-gradient(#fff, #ffd9a0 40%, #e98a2b); box-shadow: 0 0 18px #ffb060, inset 0 -3px 4px rgba(0,0,0,.25); }
+  .trim { position: absolute; left: 10px; right: 10px; top: 34px; height: 2px; background: linear-gradient(90deg, #6d5326, #d7ac63, #6d5326); }
+  .glass { position: absolute; left: 18px; right: 18px; top: 44px; bottom: 60px; border-radius: 10px; background: #050506;
+    box-shadow: inset 0 0 0 1px #2c2d33; overflow: hidden; }
+  .glass::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.10), transparent 35%); pointer-events: none; }
+  .lcd { position: absolute; left: 161px; top: 8px; width: 288px; height: 180px; background: #0d1424; border-radius: 3px; }
+  .seg { position: absolute; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 700; color: #ff5a1c; text-shadow: 0 0 6px #ff3a00; text-align: right; }
+  .seg .off { color: #2a0f07; text-shadow: none; }
+  .lbl { position: absolute; font-size: 10px; color: #c9c2b4; letter-spacing: .1em; }
+  .keys { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 16px; }
+  .key { width: 64px; height: 32px; border-radius: 16px; background: radial-gradient(#5a5d68, #2b2d33); box-shadow: inset 0 0 0 2px #777a85, 0 2px 0 #000;
+    color: #e8e4da; font-size: 11px; display: grid; place-items: center; }
+  .key.call { width: 92px; background: radial-gradient(#ffd27a, #c47a1a); color: #2a1400; box-shadow: inset 0 0 0 2px #ffe3a8, 0 0 12px #ffb040; }
+  .stay { position: absolute; bottom: -18px; width: 40px; height: 18px; background: linear-gradient(#777, #333); border-radius: 0 0 4px 4px; }
+  /* LCD page mocks */
+  .pages { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
+  .page { background: #0d1424; color: #e9eefb; border-radius: var(--radius, 8px); padding: 10px 12px; font-size: 11px; aspect-ratio: 16/10; box-sizing: border-box; position: relative; }
+  .page .t { color: #9fb3dc; font-size: 10px; display: flex; justify-content: space-between; border-bottom: 1px solid #2a3756; padding-bottom: 3px; margin-bottom: 5px; }
+  .page table { width: 100%; border-collapse: collapse; font-family: var(--font-mono, monospace); }
+  .page td, .page th { padding: 1px 3px; text-align: right; }
+  .page th { color: #9fb3dc; font-weight: 400; }
+  .page td:first-child, .page th:first-child { text-align: left; }
+  .b { color: #ff6d6d; } .r { color: #6db4ff; } .a { color: #ffcf4a; }
+  svg { display: block; }
+</style></head><body>
+<p class="note">方針スケッチ（数字はすべて見本。寸法は仮値：幅440×高さ220 mm、液晶は10.1インチ相当）。左右の7セグで液晶をはさむ横長型。</p>
+<div class="face">
+  <div class="lamp"></div><div class="trim"></div>
+  <div class="glass">
+    <span class="lbl" style="left:18px;top:10px">BIG</span>
+    <div class="seg" style="left:14px;top:20px;width:130px;font-size:52px"><span class="off">8</span>12</div>
+    <span class="lbl" style="left:18px;top:92px">REG</span>
+    <div class="seg" style="left:14px;top:102px;width:130px;font-size:52px"><span class="off">88</span>7</div>
+    <div class="lcd">
+      <svg viewBox="0 0 288 180" width="288" height="180" font-family="system-ui" font-size="11">
+        <text x="10" y="18" fill="#9fb3dc">本日　基本データ</text><text x="278" y="18" fill="#9fb3dc" text-anchor="end">1/5</text>
+        <line x1="8" x2="280" y1="24" y2="24" stroke="#2a3756"/>
+        <g fill="#e9eefb"><text x="12" y="44">総ゲーム数</text><text x="140" y="44" text-anchor="end">3,412</text>
+          <text x="12" y="62">BIG</text><text x="140" y="62" text-anchor="end" fill="#ff6d6d">12　1/284</text>
+          <text x="12" y="80">REG</text><text x="140" y="80" text-anchor="end" fill="#6db4ff">7　1/487</text>
+          <text x="12" y="98">合成</text><text x="140" y="98" text-anchor="end">1/180</text>
+          <text x="12" y="116">最大出玉</text><text x="140" y="116" text-anchor="end">1,860</text></g>
+        <rect x="152" y="34" width="126" height="88" fill="#0a1020" stroke="#2a3756"/>
+        <line x1="152" x2="278" y1="90" y2="90" stroke="#33415f"/>
+        <polyline fill="none" stroke="#ffd400" stroke-width="1.5" points="154,90 170,96 182,84 190,98 204,70 214,76 226,60 240,72 252,54 264,64 276,58"/>
+        <text x="12" y="150" fill="#9fb3dc" font-size="10">◀前日　　メニュー　　翌日▶</text>
+      </svg>
+    </div>
+    <span class="lbl" style="right:14px;top:10px">スタート</span>
+    <div class="seg" style="right:14px;top:34px;width:140px;font-size:54px"><span class="off">8</span>143</div>
+    <span class="lbl" style="right:14px;top:118px">G</span>
+  </div>
+  <div class="keys"><div class="key">◀</div><div class="key">メニュー</div><div class="key">▶</div><div class="key call">呼出</div></div>
+  <div class="stay" style="left:90px"></div><div class="stay" style="right:90px"></div>
+</div>
+<p class="note" style="margin-top:26px">上端：呼出ランプの乳白レンズ帯（平常は弱い白、BIG・AT 中は色替え、呼出で点滅）。前面：黒い光沢アクリル、金属調の細い縁。下：天冠に固定する2本の脚。2号機は左の窓が AT 回数、中の窓は CZ（要判断）。</p>
+<h3>液晶のページ（見本値）</h3>
+<div class="pages">
+  <div class="page"><div class="t"><span>本日　当たり履歴</span><span>2/5</span></div>
+    <table><tr><th>回</th><th>種別</th><th>ゲーム</th><th>獲得</th></tr>
+    <tr><td>19</td><td class="r">REG</td><td>88</td><td>96</td></tr>
+    <tr><td>18</td><td class="b">BIG</td><td>412</td><td>252</td></tr>
+    <tr><td>17</td><td class="b">BIG</td><td>31</td><td>249</td></tr>
+    <tr><td>16</td><td class="r">REG</td><td>207</td><td>98</td></tr>
+    <tr><td>15</td><td class="b">BIG</td><td>156</td><td>251</td></tr></table></div>
+  <div class="page"><div class="t"><span>本日　スランプグラフ</span><span>3/5</span></div>
+    <svg viewBox="0 0 300 140" width="100%" height="85%"><line x1="0" x2="300" y1="90" y2="90" stroke="#33415f"/>
+    <rect x="70" y="10" width="8" height="125" fill="#ff6d6d" opacity=".15"/><rect x="150" y="10" width="5" height="125" fill="#6db4ff" opacity=".15"/>
+    <polyline fill="none" stroke="#ffd400" stroke-width="2" points="0,90 40,104 70,112 78,80 120,92 150,100 155,92 190,108 215,70 250,82 300,56"/>
+    <text x="2" y="134" fill="#9fb3dc" font-size="10">0G</text><text x="298" y="134" fill="#9fb3dc" font-size="10" text-anchor="end">3,412G</text></svg></div>
+  <div class="page"><div class="t"><span>日別データ</span><span>4/5</span></div>
+    <table><tr><th></th><th>本日</th><th>前日</th><th>2日前</th><th>3日前</th></tr>
+    <tr><td>総G</td><td>3,412</td><td>6,830</td><td>1,204</td><td>5,511</td></tr>
+    <tr><td class="b">BIG</td><td>12</td><td>21</td><td>3</td><td>18</td></tr>
+    <tr><td class="r">REG</td><td>7</td><td>19</td><td>2</td><td>11</td></tr>
+    <tr><td>合成</td><td>1/180</td><td>1/171</td><td>1/241</td><td>1/190</td></tr>
+    <tr><td>最終G</td><td>143</td><td>52</td><td>388</td><td>9</td></tr>
+    <tr><td>最大出玉</td><td>1,860</td><td>2,410</td><td>310</td><td>1,530</td></tr></table></div>
+  <div class="page"><div class="t"><span>2号機の基本（AT 機）</span><span>1/5</span></div>
+    <table><tr><td>総ゲーム数</td><td>2,960</td></tr><tr><td class="a">AT 初当たり</td><td class="a">6　1/493</td></tr>
+    <tr><td>CZ（要判断）</td><td>14</td></tr><tr><td>スタート</td><td>211</td></tr><tr><td>最大出玉</td><td>1,320</td></tr></table>
+    <p style="margin:6px 0 0;color:#9fb3dc;font-size:10px">設定・前兆・天井までの残りは出さない</p></div>
+</div>
+</body></html>
