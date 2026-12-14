@@ -18,3 +18,12 @@ ctr-italic-xbold.woff2    Barlow Condensed ExtraBold Italic ofl/barlowcondensed/
 
 The M PLUS Rounded 1c licence text is the standard OFL 1.1 with that font's copyright line
 (the google/fonts folder carries the licence in METADATA.pb and the font's name table, not a separate file).
+
+Font used by the machine #2 LCD (src/front/lcd/), added 2026-12-15 with the user's permission.
+Same licence (SIL OFL 1.1, no Reserved Font Name), downloaded from https://github.com/google/fonts
+(main branch), subset by tools/lcd-fonts.py (fonttools 4.69.1, woff2).
+
+lcd-dela.woff2            Dela Gothic One Regular          ofl/delagothicone/DelaGothicOne-Regular.ttf
+                          Copyright 2020 The Dela Gothic Project Authors (https://github.com/syakuzen/DelaGothic)
+                                                                                  OFL-DelaGothicOne.txt
+                          original sha256 4ff87a0965f1b0505e5a2c58424bc6ad3cff27e56a82f21c2fc9d6b0e3857ee2

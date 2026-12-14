@@ -181,3 +181,9 @@ Machine（抽選）── AtController（AT）── Director（演出抽選）�
 - 落石を岩の形・大きさ 100px に。
 - 3配色：`THEME=1`・`THEME=2` で同じ34状態を撮影（`p5d-t1`・`p5d-t2`）。通常・紅の深部・CZ 成功・AT ナビ・終了画面の5状態を3配色で並べて目視し、崩れなし。
 - 確認：`npx tsc --noEmit -p .` 成功、`npx vitest run` 35/35、`npm run build` 成功。
+
+### 2026-12-15 告知の書体（ユーザー許可：Dela Gothic One）
+- 許可を得て google/fonts（main）から `ofl/delagothicone/DelaGothicOne-Regular.ttf`・`OFL.txt`・`METADATA.pb` を取得（作業用フォルダ、SIL OFL 1.1、予約フォント名なし、sha256 4ff87a09…57ee2）。`tools/lcd-fonts.py`（fonttools 4.69.1、作業用フォルダの venv のみ）で液晶と終了画面の文字（353字）に絞り `public/fonts/lcd-dela.woff2`（28,656 バイト）。ライセンス `public/fonts/OFL-DelaGothicOne.txt`、出典 `public/fonts/README.txt`。
+- `src/front/lcd/draw.ts` の `loadLcdFonts()` で液晶を作る前に読み込む（全ウェイトに登録して疑似太字を作らせない）。56px 未満の小さい文字は端末の黒体（太い字形がつぶれるため）。
+- 筐体側の変更：`index.html` の「このサイトについて」に書体の表記を1項目追加。`src/front/main.ts` で液晶の前にフォントを読み込む（2行）。
+- 撮影：`out/lcd/p5f`→`p5g`（書体の前後）→`p5h`（小さい文字を戻した後）、`p5h` と `p5h2` は34枚すべて画素一致。

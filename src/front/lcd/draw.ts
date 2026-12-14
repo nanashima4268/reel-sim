@@ -5,7 +5,22 @@
 import * as THREE from 'three';
 import { gem } from '../art-m2.ts';
 
-export const FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
+export const SMALL_FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
+/** display type for announcements; small labels use SMALL_FONT, where its heavy strokes would clog */
+export const FONT = '"LcdDela",' + SMALL_FONT;
+
+/**
+ * Load the LCD's display font (Dela Gothic One subset, OFL; public/fonts/lcd-dela.woff2) before any
+ * text is drawn. It has one weight; it is registered for every weight so nothing is synthesized.
+ */
+export async function loadLcdFonts(base = './fonts/'): Promise<void> {
+  try {
+    const face = new FontFace('LcdDela', `url(${base}lcd-dela.woff2)`, { weight: '100 900' });
+    document.fonts.add(await face.load());
+  } catch {
+    /* the system fallbacks in FONT are used */
+  }
+}
 export const NUM_FONT = '"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif';
 
 /** Expectation tier colours (white, blue, yellow, red, gold, rainbow): [face top, face bottom, glow] */
@@ -97,7 +112,7 @@ export interface TextStyle {
 /** Draw one line of text with outlines and glow onto a new canvas. Returns the canvas. */
 export function textCanvas(s: string, st: TextStyle): HTMLCanvasElement {
   const pad = Math.ceil(st.size * 0.5 + (st.strokes ?? []).reduce((a, [, w]) => a + w * st.size, 0));
-  const font = `${st.italic ? 'italic ' : ''}${st.weight ?? 900} ${st.size}px ${st.font ?? FONT}`;
+  const font = `${st.italic ? 'italic ' : ''}${st.weight ?? 900} ${st.size}px ${st.font ?? (st.size < 56 ? SMALL_FONT : FONT)}`;
   const m = document.createElement('canvas').getContext('2d')!;
   m.font = font;
   const sp = st.spacing ?? 0;

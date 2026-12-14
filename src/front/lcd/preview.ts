@@ -3,6 +3,9 @@ import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
+import { loadLcdFonts } from './draw.ts';
+
+await loadLcdFonts();
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];

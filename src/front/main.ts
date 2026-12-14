@@ -15,6 +15,7 @@ import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
+import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound } from './audio.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
@@ -147,6 +148,7 @@ async function main() {
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   if (themeIndex) await cab.setTheme(themeIndex);
+  if (cab.lcd) await loadLcdFonts();
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) cab.lcd!.setTexture(lcd.target.texture);
 
