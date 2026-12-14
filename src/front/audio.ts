@@ -146,14 +146,21 @@ export class Sound {
     this.tone(55, 0.8, 0.18, 'sawtooth', 0, 40);
   }
 
-  /** lever effect per lottery tag */
-  effect(tag: string) {
-    if (tag === 'cherry') this.noise(0.25, 600, 0.8, 0.7);
-    else if (tag === 'suika') [1760, 2349].forEach((f, i) => this.tone(f, 0.3, 0.12, 'triangle', i * 0.07));
-    else if (tag === 'chance') [988, 1319, 1760].forEach((f, i) => this.tone(f, 0.25, 0.14, 'square', i * 0.06));
-    else if (tag === 'scherry') {
-      this.tone(220, 0.6, 0.3, 'sawtooth', 0, 880);
-      this.noise(0.4, 1200, 0.6, 0.8);
+  /** lever effects (LEVER_FX): the pickaxe clang rises in pitch with its tier */
+  effect(fx: string) {
+    if (fx === 'lantern') [660, 990].forEach((f, i) => this.tone(f, 0.35, 0.06, 'sine', i * 0.12));
+    else if (fx === 'rock') {
+      this.noise(0.5, 300, 0.7, 0.8);
+      this.noise(0.25, 900, 1.2, 0.4, 0.15);
+    } else if (fx === 'quake') {
+      this.noise(1.0, 70, 0.6, 1.0);
+      this.tone(48, 0.9, 0.22, 'sawtooth', 0, 36);
+    } else if (fx.startsWith('pick')) {
+      const tier = Number(fx.slice(4));
+      const base = [880, 988, 1175, 1319, 1568, 1760][tier] ?? 880;
+      this.noise(0.12, 3000, 1.5, 0.6, 0.2);
+      [1, 1.5, 2].forEach((m, i) => this.tone(base * m, 0.5 + tier * 0.1, 0.1, i ? 'triangle' : 'square', 0.2 + i * 0.01));
+      if (tier >= 5) [1047, 1319, 1568, 2093].forEach((f, i) => this.tone(f, 0.3, 0.1, 'triangle', 0.5 + i * 0.07));
     }
   }
 

@@ -254,8 +254,8 @@ describe('machine #2 final (前兆, director, estimate)', () => {
         }
       }
       const tag = result.entry >= 0 ? tagOf[result.entry] : undefined;
-      const screen = dir.after(at, result.mode === 'normal' ? tag : undefined, events);
-      if (dir.stage.kind === 'pre' && dir.stage.real !== (at.state === 'pre')) issues.push(`stage mismatch at ${g}`);
+      const screen = dir.after(at, result.mode === 'normal' ? tag : undefined, events, result.mode).screen;
+      if (dir.stage.kind === 'pre' && dir.realPre !== (at.state === 'pre')) issues.push(`stage mismatch at ${g}`);
       tallyGame(tally, before, result.mode, tag, events, screen);
     }
     return { tally, issues };

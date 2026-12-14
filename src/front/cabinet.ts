@@ -46,8 +46,8 @@ export interface Cabinet {
   /** override a view's framing: [width, height, centre y] in mm (used by the data counter) */
   setFrame: (v: View, frame: number[]) => void;
   setTheme: (i: number) => Promise<void>;
-  /** LCD screen (lcd layout only): draw on `canvas`, then call `update()` */
-  lcd: { canvas: HTMLCanvasElement; update: () => void } | null;
+  /** LCD screen (lcd layout only): draw on `canvas`, then call `update()`; or show another texture */
+  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void } | null;
   tick: (t: number) => void;
 }
 
@@ -205,7 +205,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lcdGlass.name = 'LCD.glass';
     lcdGlass.material.depthWrite = false;
     scene.add(lcdGlass);
-    lcd = { canvas: c, update: () => (tex.needsUpdate = true) };
+    const screenMat = screen.material;
+    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)) };
   }
   plane(Y.lower, panels.lower.mat, 8);
   // reel panel with window holes; ExtrudeGeometry UVs are in mm, so remap the texture
