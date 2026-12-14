@@ -1,6 +1,7 @@
 /**
  * Screenshots of the machine #2 LCD (dev server on port 5195 by default):
  *   node tools/lcd.ts <name>            every state of lcd-preview.html → out/lcd/<name>/<state>.png
+ *   node tools/lcd.ts <name> --motion   six successive frames of the mine, 500 ms apart
  *   node tools/lcd.ts <name> --cabinet  also the cabinet focus view of ?m=m2&seed=31&set=6&wait=0
  *   node tools/lcd.ts <name> --play     real play on the cabinet: for each target state, a session
  *                                       (seed 31, setting 6) is replayed up to that state, then one game
@@ -53,7 +54,8 @@ const browser = await chromium.launch({ executablePath: process.env.CHROME, args
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
   page.on('pageerror', console.error);
-  await page.goto(`http://localhost:${port}/lcd-preview.html?theme=${theme}`);
+  const motion = process.argv.includes('--motion') ? '&only=normal&motion' : '';
+  await page.goto(`http://localhost:${port}/lcd-preview.html?theme=${theme}${motion}`);
   await page.waitForFunction(() => '__ready' in window, undefined, { timeout: 60000 });
   const shots = await page.evaluate(() =>
     [...document.querySelectorAll('figure')].map((f) => [(f as HTMLElement).dataset.name!, f.querySelector('canvas')!.toDataURL().split(',')[1]]),

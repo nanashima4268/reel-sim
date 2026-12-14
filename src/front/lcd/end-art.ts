@@ -170,6 +170,7 @@ function cluster(g: CanvasRenderingContext2D, cx: number, cy: number) {
 
 /** draw the picture for an end screen id */
 export function drawEndArt(g: CanvasRenderingContext2D, id: string, t: RubyTheme) {
+  if (treasure(g,id)) return;
   const cx = END_ART_W / 2;
   const cy = END_ART_H / 2 + 20;
   if (id === 'odd') rawStone(g, cx, cy, 150, ['#cfe6ff', '#2f7fe0', '#0b2e66']);
@@ -180,4 +181,36 @@ export function drawEndArt(g: CanvasRenderingContext2D, id: string, t: RubyTheme
   else if (id === 'ge5') cluster(g, cx, cy);
   else if (id === 'six') crown(g, cx, cy + 20, t);
   else miners(g, cx, cy + 40);
+}
+
+const crew = new Image();
+const prizes = new Image();
+export async function loadIllustrations() {
+  crew.src = './lcd/crew.webp';
+  prizes.src = './lcd/treasures.webp';
+  await Promise.allSettled([crew.decode(), prizes.decode()]);
+}
+
+export function portrait(g: CanvasRenderingContext2D, index: number, w: number, h: number) {
+  if (!crew.naturalWidth) return false;
+  const x = crew.naturalWidth / 2, y = crew.naturalHeight / 2;
+  g.drawImage(crew, index%2*x+4, Math.floor(index/2)*y+4, x-8, y-8, 0,0,w,h);
+  g.strokeStyle='#ffde85';
+  g.lineWidth=10;
+  g.strokeRect(0,0,w,h);
+  return true;
+}
+
+function treasure(g: CanvasRenderingContext2D, id: string) {
+  if (id === 'default') return portrait(g,0,END_ART_W,END_ART_H);
+  const i=['','odd','even','high','ge2','ge4','ge5','six'].indexOf(id);
+  if (!prizes.naturalWidth || i<1) return false;
+  const w=prizes.naturalWidth/4, h=prizes.naturalHeight/2;
+  g.drawImage(prizes,i%4*w,Math.floor(i/4)*h,w,h,120,0,400,400);
+  // Remove the black matte once per cached illustration, retaining fine sparkles.
+  const pixels=g.getImageData(120,0,400,400);
+  const d=pixels.data;
+  for(let j=0;j<d.length;j+=4) d[j+3]=Math.min(255,Math.max(0,Math.max(d[j],d[j+1],d[j+2])-5)*15);
+  g.putImageData(pixels,120,0);
+  return true;
 }

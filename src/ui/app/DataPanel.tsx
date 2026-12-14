@@ -91,6 +91,17 @@ function Body() {
         <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
           <TabsContent value="counter" className="flex flex-col gap-2">
             <CounterMirror />
+            <div role="group" aria-label="カウンター操作" data-counter-controls data-vaul-no-drag
+              className="grid grid-cols-[1fr_1.5fr_1fr_1fr_1fr_1fr] gap-1">
+              {([['call', '呼出'], ['menu', 'メニュー'], ['left', '◀'], ['right', '▶'], ['ok', '決定'], ['back', '戻る']] as const).map(([key, label]) => (
+                <button type="button" key={key} onClick={() => actions.counterPress(key)}
+                  aria-label={key === 'left' ? '前へ' : key === 'right' ? '次へ' : label}
+                  className={cn('h-11 touch-manipulation rounded-md border border-white/20 bg-linear-to-b from-white/10 to-black/30 text-xs font-bold shadow-sm hover:brightness-125 active:translate-y-px focus-visible:outline-2 focus-visible:outline-brass',
+                    key === 'ok' ? 'bg-brass text-black' : key === 'call' ? 'bg-rose-950 text-rose-100' : 'bg-slate-800 text-white')}>
+                  {label}
+                </button>
+              ))}
+            </div>
             <Slump values={v.slump} />
           </TabsContent>
           <TabsContent value="roles">

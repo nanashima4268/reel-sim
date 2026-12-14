@@ -1,3 +1,5 @@
+import { loadIllustrations } from './lcd/end-art.ts';
+import { loadDepths } from './lcd/bg.ts';
 import * as THREE from 'three';
 import { eventProbs, INTERNAL_EVENTS, posterior, VISIBLE_EVENTS } from '../engine/estimate.ts';
 import { AtController, type AtEvent } from '../engine/at.ts';
@@ -161,7 +163,7 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (cab.lcd) await loadLcdFonts();
+  if (cab.lcd) await Promise.all([loadLcdFonts(), loadDepths(), loadIllustrations()]);
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
@@ -676,6 +678,8 @@ async function main() {
   else canvas.addEventListener('pointerdown', onPointer);
   window.addEventListener('keydown', (e) => {
     if (e.repeat || modalOpen()) return;
+    if (e.target instanceof Element && e.target.closest('[data-counter-controls]') &&
+        ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
     if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);
@@ -1153,6 +1157,7 @@ async function main() {
   // the HTML UI (src/ui): what it shows and what it may ask the game to do
   play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, level: sound.settings.level, seed });
   Object.assign(actions, {
+    counterPress,
     toggleAuto,
     cycleView,
     setCounterCanvas: (c: HTMLCanvasElement | null) => {

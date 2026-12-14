@@ -145,6 +145,11 @@ export function textCanvas(s: string, st: TextStyle): HTMLCanvasElement {
     each((ch, x) => g.strokeText(ch, x, y));
     g.restore();
   }
+  if (st.size >= 60 && strokes.length) {
+    g.strokeStyle = '#260713';
+    g.lineWidth = total * st.size * 2 + 5;
+    each((ch,x) => g.strokeText(ch,x,y+st.size*.085));
+  }
   for (let i = strokes.length - 1; i >= 0; i--) {
     g.strokeStyle = strokes[i][0];
     g.lineWidth = total * st.size * 2;
@@ -159,7 +164,10 @@ export function textCanvas(s: string, st: TextStyle): HTMLCanvasElement {
   } else if (Array.isArray(st.fill)) {
     const gr = g.createLinearGradient(0, y - st.size * 0.5, 0, y + st.size * 0.5);
     gr.addColorStop(0, st.fill[0]);
-    gr.addColorStop(0.55, st.fill[1]);
+    gr.addColorStop(0.29, '#fffef2');
+    gr.addColorStop(0.46, st.fill[0]);
+    gr.addColorStop(0.50, st.fill[1]);
+    gr.addColorStop(0.79, st.fill[0]);
     gr.addColorStop(1, st.fill[1]);
     fill = gr;
   } else fill = st.fill;

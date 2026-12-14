@@ -263,3 +263,8 @@ shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|
 ## 記録
 - 2026-12-15 計画の初版。棚卸し、資料台帳、ライブラリの比較（ctx7 で shadcn・Basecoat・Web Awesome・Zag・Tailwind の文書を確認）、トークン案。`tools/ui-shots.ts` を追加し、今の画面を `out/ui/before/` に撮影（ポート 5197、headless Chromium 1255）。`npm run build` の基準サイズを記録。エンジン・既存ファイルの変更なし。
 - 2026-12-15 ユーザー決定（§10）：React＋shadcn/ui、台を選ぶ／設定の分離、開発者向けは設定の畳んだ区分、lucide。§5・§8 を React 前提に書き直し、依存の一覧（§5.1）と描画ループとの関係（§5.2）を追加。依存はまだ入れていない。
+
+## 2026-12-15 データシート
+台上タブに実物と共通の呼出・メニュー・左右・決定・戻るを設ける。counterPress に集約し、遊技入力と分離する。
+
+DataPanel.tsx・bridge.ts・main.ts に6キーを実装。フォーカス中のEnterや空白がレバーを動かさないよう分離。tools/cabinet.ts --ui に操作を追加。Chromiumで390×844の2号機と1366×850の1号機を各7回操作。メニュー切替で液晶が変わり、遊技の完了なし。画面は out/buttons-m2.png と out/buttons-m1.png。実端末のタッチは未検証。

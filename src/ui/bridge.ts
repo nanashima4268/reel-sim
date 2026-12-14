@@ -133,6 +133,7 @@ export type Screen = 'none' | 'pick' | 'settings' | 'about';
 
 /** what the UI can ask the game to do; main.ts fills these in */
 export interface Actions {
+  counterPress(key: import('../front/counter-ui.ts').CounterKey): void;
   toggleAuto(): void;
   cycleView(): void;
   setLevel(level: number): void;
@@ -159,6 +160,7 @@ export const screen = new Store<Screen>('none');
 /** the data screen is open (React sets it; main.ts computes DataView only while it is true) */
 export const dataOpen = new Store(false);
 export const actions: Actions = {
+  counterPress: noop,
   toggleAuto: noop,
   cycleView: noop,
   setLevel: noop,

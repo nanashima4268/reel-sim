@@ -1,12 +1,14 @@
+import { Shards } from './shards.ts';
 /**
  * The machine #2 LCD, drawn with WebGL into a render target that the cabinet shows on its screen.
  * It only shows what main.ts tells it (the Director's decisions and the AT numbers); it decides
  * nothing about the game. Timings are in TIMING (仮値, design.md §3).
  */
+import { corona, fascia, medallion } from './metal.ts';
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import { LCD_RECT, type RubyTheme } from '../art-m2.ts';
-import { END_ART_H, END_ART_W, drawEndArt } from './end-art.ts';
+import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
 import { Background, type BgParams, mixRgb, type Rgb, rgb } from './bg.ts';
 import {
   clamp01, easeIn, easeOut, gemTexture, glowTexture, NUM_FONT, paint, pop, Quad, RAINBOW, span, TextQuad,
@@ -131,7 +133,7 @@ export class LcdScreen {
   private holdUntil = -1e9;
 
   // parts
-  private stageName = new TextQuad(style(34, ['#fff0d8', '#e8c9a0'], '#2a0a04', '#000000'));
+  private stageName = new TextQuad(style(46, ['#fff0d8', '#e8c9a0'], '#2a0a04', '#000000'));
   private topBand = new Quad(null, LCD_W, 104);
   private atTitle = new TextQuad(style(40, ['#fff2b8', '#e0a020'], '#ffffff', '#3a1400', '#ff9a00'));
   private setText = new TextQuad({ size: 44, fill: ['#ffffff', '#ffd27a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
@@ -149,6 +151,8 @@ export class LcdScreen {
   private czLabel = new TextQuad(style(44, ['#ffd0d6', '#ff4058'], '#ffffff', '#3a0008', '#ff2040'));
   private czLeft = new TextQuad({ size: 64, fill: ['#ffffff', '#ffd0d6'], strokes: [['#3a0008', 0.12]], font: NUM_FONT, weight: 800 });
   private noticeBand = new Quad(null, LCD_W, 60, true);
+  private shards = new Shards();
+  private inserts = new Map<number, THREE.Texture>();
   private pick = new Quad(null, 520, 420);
   private pickText = new TextQuad(style(120, '#ffffff'));
   private cutGlow = new Quad(null, 900, 900, true);
@@ -156,6 +160,7 @@ export class LcdScreen {
   private lanternGlow = new Quad(null, 520, 520, true);
   private banner = new TextQuad(style(110, '#ffffff'));
   private bannerSub = new TextQuad(style(48, '#ffffff'));
+  private rays = [new Quad(null, 1500, 1500, true), new Quad(null, 1100, 1100, true)];
   private bannerBack = new Quad(null, LCD_W, 300);
   private burst = new Quad(null, 1400, 1400, true);
   private endPanel = new Quad(null, LCD_W, LCD_H);
@@ -173,13 +178,13 @@ export class LcdScreen {
     this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
     this.target.texture.anisotropy = 4;
     this.camera.position.z = 10;
-    this.scene.add(this.bg.mesh);
+    this.scene.add(this.bg.mesh, this.shards.mesh);
     const order: Quad[] = [
       this.lanternGlow, this.lantern, ...this.oreGlow, ...this.ores, this.cutGlow, this.pick, this.pickText,
       this.topBand, this.stageName, this.atTitle, this.setText, this.leftLabel, this.leftNum, this.judgeTitle, ...this.dots,
       this.rushTitle, ...this.lanterns, this.czLabel, this.czLeft, this.netText, this.noticeBand,
       ...this.navBoxes, ...this.navNums, this.endPanel, this.endGlow, this.endGem, this.endTitle, this.endLine, this.endNet,
-      this.endName, this.bannerBack, this.burst, this.banner, this.bannerSub,
+      this.endName, ...this.rays, this.bannerBack, this.burst, this.banner, this.bannerSub,
     ];
     order.forEach((q, i) => {
       q.mesh.renderOrder = i + 10;
@@ -204,29 +209,11 @@ export class LcdScreen {
   /** textures drawn once (and again when the theme changes) */
   private makeStatic() {
     const th = this.theme;
-    this.topBand.setTexture(
-      paint(8, 104, (g) => {
-        const gr = g.createLinearGradient(0, 0, 0, 104);
-        gr.addColorStop(0, 'rgba(10,2,4,0.92)');
-        gr.addColorStop(0.75, 'rgba(30,6,10,0.7)');
-        gr.addColorStop(1, 'rgba(30,6,10,0)');
-        g.fillStyle = gr;
-        g.fillRect(0, 0, 8, 104);
-      }),
-      LCD_W,
-      104,
-    );
-    const box = (fill: string, edge: string) =>
-      paint(150, 150, (g) => {
-        g.fillStyle = fill;
-        g.strokeStyle = edge;
-        g.lineWidth = 8;
-        g.beginPath();
-        g.roundRect(8, 8, 134, 134, 22);
-        g.fill();
-        g.stroke();
-      });
-    this.navBoxes.forEach((q) => q.setTexture(box(th.ruby[1], '#ffffff'), 150, 150));
+    this.topBand.setTexture(fascia(LCD_W, 116), LCD_W, 116);
+    const setting = medallion(th.ruby[1]);
+    this.navBoxes.forEach(q => q.setTexture(setting, 194, 194));
+    const beams = corona();
+    this.rays.forEach((q,i) => q.setTexture(beams, 1650-i*400, 1650-i*400));
     this.dots.forEach((q) =>
       q.setTexture(
         paint(34, 34, (g) => {
@@ -257,66 +244,8 @@ export class LcdScreen {
       LCD_W,
       60,
     );
-    this.bannerBack.setTexture(
-      paint(8, 300, (g) => {
-        const gr = g.createLinearGradient(0, 0, 0, 300);
-        gr.addColorStop(0, 'rgba(0,0,0,0)');
-        gr.addColorStop(0.25, 'rgba(0,0,0,0.65)');
-        gr.addColorStop(0.75, 'rgba(0,0,0,0.65)');
-        gr.addColorStop(1, 'rgba(0,0,0,0)');
-        g.fillStyle = gr;
-        g.fillRect(0, 0, 8, 300);
-      }),
-      LCD_W,
-      300,
-    );
-    this.endPanel.setTexture(
-      paint(8, 256, (g) => {
-        const gr = g.createLinearGradient(0, 0, 0, 256);
-        gr.addColorStop(0, '#12040a');
-        gr.addColorStop(0.6, th.rock[1]);
-        gr.addColorStop(1, '#080203');
-        g.fillStyle = gr;
-        g.fillRect(0, 0, 8, 256);
-      }),
-      LCD_W,
-      LCD_H,
-    );
-    // pickaxe: wooden haft and a steel head
-    this.pick.setTexture(
-      paint(520, 420, (g) => {
-        g.translate(260, 210);
-        g.rotate(-0.5);
-        const wood = g.createLinearGradient(-14, 0, 14, 0);
-        wood.addColorStop(0, '#5a3214');
-        wood.addColorStop(0.5, '#b07a40');
-        wood.addColorStop(1, '#4a2810');
-        g.fillStyle = wood;
-        g.beginPath();
-        g.roundRect(-14, -120, 28, 300, 10);
-        g.fill();
-        const steel = g.createLinearGradient(0, -170, 0, -90);
-        steel.addColorStop(0, '#f4f6fa');
-        steel.addColorStop(0.5, '#9aa0ac');
-        steel.addColorStop(1, '#3e434c');
-        g.fillStyle = steel;
-        g.strokeStyle = '#1a1c20';
-        g.lineWidth = 5;
-        g.beginPath();
-        g.moveTo(-230, -70);
-        g.quadraticCurveTo(-120, -175, 0, -160);
-        g.quadraticCurveTo(120, -175, 230, -70);
-        g.quadraticCurveTo(110, -125, 0, -112);
-        g.quadraticCurveTo(-110, -125, -230, -70);
-        g.closePath();
-        g.fill();
-        g.stroke();
-        g.fillStyle = '#2a2c30';
-        g.fillRect(-26, -168, 52, 62);
-      }),
-      520,
-      420,
-    );
+    this.bannerBack.setTexture(fascia(LCD_W, 330, true), LCD_W, 330);
+    this.endPanel.setTexture(fascia(LCD_W, LCD_H, true), LCD_W, LCD_H);
     this.lantern.setTexture(
       paint(150, 210, (g) => {
         g.strokeStyle = '#3a3026';
@@ -350,14 +279,7 @@ export class LcdScreen {
     );
     this.lanterns.forEach((q) =>
       q.setTexture(
-        paint(46, 62, (g) => {
-          g.fillStyle = '#ffffff';
-          g.beginPath();
-          g.roundRect(10, 10, 26, 44, 6);
-          g.fill();
-          g.fillRect(14, 2, 18, 8);
-          g.fillRect(14, 54, 18, 6);
-        }),
+        this.gem(['#ffffff','#ffedab','#784524']),
         46,
         62,
       ),
@@ -387,6 +309,7 @@ export class LcdScreen {
   // --- events from main.ts
   lever(t: number, show: LeverShow) {
     this.leverAt = t;
+    this.sparked = false;
     this.show = show;
     this.holdUntil = Math.min(this.holdUntil, t);
     this.stopAt = [-1e9, -1e9, -1e9];
@@ -400,7 +323,14 @@ export class LcdScreen {
     if (fx === 'rock') for (let i = 0; i < 12; i++) this.spawnRock(t + i * 40);
     if (fx.startsWith('pick')) {
       const tier = Number(fx.slice(4));
-      this.pickText.set('ガキィン', tierStyle(120, tier));
+      const panel = tier >= 4 ? 3 : tier >= 2 ? 2 : 1;
+      if (!this.inserts.has(panel)) {
+        this.inserts.set(panel, paint(960, 570, g => {
+          if (!portrait(g,panel,960,570)) g.drawImage(this.glowTex.image,0,0,960,570);
+        }));
+      }
+      this.pick.setTexture(this.inserts.get(panel)!, 1070, 635);
+      this.pickText.set(['掘削','掘削','強掘削','強掘削','共鳴','共鳴'][tier], tierStyle(132, tier));
     }
   }
 
@@ -502,11 +432,13 @@ export class LcdScreen {
     const th = this.theme;
     const s = v.stage;
     const wall0 = rgb(th.rock[1]);
-    let p: BgParams = { speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0 };
+    const impact = 1 - span(t - Math.max(...this.stopAt), 0, 410);
+    let p: BgParams = { room: 0, impact: s.kind === 'normal' ? impact * .25 : impact, speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0 };
     if (s.kind === 'normal' && s.scene === 1) p = { ...p, wall: mixRgb(wall0, rgb('#203040'), 0.25), core: mixRgb(rgb(th.lamp), rgb('#ffffff'), 0.2), speed: 1.6 };
     if (s.kind === 'pre') {
       const deep = s.phase === 'deep' || s.phase === 'deep2' || s.phase === 'rush';
       if (deep) {
+        p.room = 1;
         const k = easeOut(span(t, this.stageAt, this.stageAt + 1200));
         p.wall = mixRgb(p.wall, mixRgb(wall0, rgb(th.ruby[2]), 0.6), k);
         p.core = mixRgb(p.core, rgb(th.ruby[0]), k);
@@ -521,12 +453,13 @@ export class LcdScreen {
       }
     }
     if (s.kind === 'cz') {
-      p = { ...p, wall: mixRgb(wall0, rgb('#7a5a50'), 0.6), core: rgb(th.ruby[0]), face: 1, crack: 0.15 + 0.08 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
+      p = { ...p, room: 2, wall: mixRgb(wall0, rgb('#7a5a50'), 0.6), core: rgb(th.ruby[0]), face: 1, crack: 0.15 + 0.08 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
     }
     if (s.kind === 'at') {
-      p = { ...p, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 7 };
+      p = { ...p, room: 3, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 7 };
       if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 3 };
     }
+    if (s.kind === 'normal' && s.scene === 1) p.wall = rgb('#147bff');
     // lever effects that act on the whole screen
     const fx = this.show?.fx;
     const lt = t - this.leverAt;
@@ -569,13 +502,12 @@ export class LcdScreen {
       if (a > 0 && a < c.in + c.hold + c.out) {
         const inK = easeOut(span(a, 0, c.in));
         const outK = easeIn(span(a, c.in + c.hold, c.in + c.hold + c.out));
-        const swing = -0.9 + 1.1 * easeOut(span(a, 0, c.in + 120));
-        this.pick.at(LCD_W * 0.68 + (1 - inK) * 600 + outK * 600, LCD_H * 0.42, 1, swing, 1 - outK);
+        this.pick.at(LCD_W * .53 + (1-inK)*1300 - outK*1300, LCD_H * .48, 1, -.055, 1-outK);
         const gc = tier >= 5 ? RAINBOW[Math.floor(t / 70) % RAINBOW.length] : TIER_COLORS[tier][2];
         this.cutGlow.tint(gc);
         this.cutGlow.at(LCD_W * 0.5, LCD_H * 0.45, 0.6 + 0.4 * inK, 0, 0.7 * inK * (1 - outK));
         const textK = span(a, c.in, c.in + 120);
-        this.pickText.at(LCD_W * 0.42, LCD_H * 0.45, pop(textK), -0.08, textK * (1 - outK));
+        this.pickText.at(LCD_W * 0.28, LCD_H * 0.66, pop(textK), -0.08, textK * (1 - outK));
         if (Math.abs(a - c.in) < 20 && !this.sparked) {
           this.sparked = true;
           for (let i = 0; i < 22; i++) this.spawnSpark(t, LCD_W * 0.5, LCD_H * 0.48, tier >= 5 ? RAINBOW[i % RAINBOW.length] : TIER_COLORS[tier][2]);
@@ -593,7 +525,7 @@ export class LcdScreen {
     if (s.kind === 'normal' && s.scene === 1) name = '坑道';
     if (s.kind === 'pre' && (s.phase === 'deep' || s.phase === 'rush')) name = '深部';
     if (s.kind === 'pre' && s.phase === 'deep2') name = '紅の深部';
-    this.stageName.set(name).at(24 + this.stageName.w / 2 - 24, 48, 1, 0, 0.9);
+    this.stageName.set(name).at(this.stageName.w / 2, 57);
     if (s.kind === 'pre' && s.phase === 'rush') {
       const k = easeOut(span(t, this.stageAt, this.stageAt + 400));
       this.rushTitle.set(`掘削3連　${s.step}`, tierStyle(64, s.title)).at(LCD_W / 2, 70, pop(k), 0, k);
@@ -624,6 +556,7 @@ export class LcdScreen {
 
   // --- CZ
   private drawCz(t: number, v: LcdFrame) {
+    this.topBand.at(LCD_W / 2, 54);
     this.czLabel.set('鉱脈探索').at(30 + this.czLabel.w / 2 - 20, 56, 1, 0, 1);
     for (let i = 0; i < v.czGames; i++) {
       const lit = i < v.czLeft;
@@ -678,7 +611,11 @@ export class LcdScreen {
         const num = v.nav[i];
         const next = !v.stopped[i] && num === v.stopsDone + 1;
         const s2 = next ? 1.08 + 0.06 * Math.sin(t / 70) : 0.92;
-        this.navBoxes[i].tint(v.stopped[i] ? '#555055' : next ? '#ffffff' : '#a07078');
+        this.navBoxes[i].tint(v.stopped[i] ? '#433541' : next ? '#ffffff' : '#ae8b94');
+        if (next) {
+          this.oreGlow[i].tint('#ffbd28');
+          this.oreGlow[i].at(x,y,2.3,0,.9);
+        }
         this.navBoxes[i].at(x, y, s2, 0, v.stopped[i] ? 0.5 : 1);
         this.navNums[i].set(String(num)).at(x, y + 4, s2, 0, v.stopped[i] ? 0.5 : 1);
       }
@@ -707,11 +644,11 @@ export class LcdScreen {
           break;
         case 'preFail':
           if (o.quiet) continue;
-          main = '岩盤は固かった…';
+          main = '封印解除ならず';
           st = style(72, ['#d8d0d0', '#9a9090'], '#000000', '#000000');
           break;
         case 'preGoOn':
-          main = 'まだ続く！';
+          main = '再掘削！';
           st = tierStyle(90, 3);
           break;
         case 'czWin':
@@ -721,7 +658,7 @@ export class LcdScreen {
           burst = '#ffcf5a';
           break;
         case 'czFail':
-          main = '鉱脈は見つからなかった';
+          main = '探索終了';
           st = style(64, ['#d8d0d0', '#9a9090'], '#000000', '#000000');
           break;
         case 'add':
@@ -747,10 +684,18 @@ export class LcdScreen {
           burst = '#ffffff';
           break;
       }
-      this.bannerBack.at(LCD_W / 2, LCD_H * 0.45, 1, 0, alpha * 0.9);
-      this.banner.set(main, st).at(LCD_W / 2, LCD_H * 0.42, pop(span(ot, 0, b.in)), 0, alpha);
-      if (sub) this.bannerSub.set(sub, style(48, ['#ffffff', '#ffe0a0'], '#000000', '#2a0a00')).at(LCD_W / 2, LCD_H * 0.42 + 110, 1, 0, alpha);
+      const cy = LCD_H * .45;
+      const tilt = burst ? -.045 : 0;
+      this.bannerBack.at(LCD_W / 2, cy, 1.1, tilt, alpha * .94);
+      this.bannerBack.mesh.scale.y *= inK * (1 - outK);
+      this.banner.set(main, st).at(LCD_W / 2, cy - (sub ? 34 : 0), pop(span(ot, 0, b.in)), tilt, alpha);
+      if (sub) this.bannerSub.set(sub, style(48, ['#ffffff', '#ffe0a0'], '#000000', '#2a0a00')).at(LCD_W / 2, cy + 88, 1, tilt, alpha);
       if (burst) {
+        this.shards.update(ot,LCD_W,LCD_H);
+        this.rays.forEach((q,i) => {
+          q.tint(burst);
+          q.at(LCD_W/2, cy, .65 + .45*inK, ot*(i ? -.00029 : .0004), alpha * .82);
+        });
         this.burst.tint(burst);
         this.burst.at(LCD_W / 2, LCD_H * 0.43, 0.4 + 0.8 * easeOut(span(ot, 0, 500)), 0, 0.8 * (1 - span(ot, 0, 900)));
       }
@@ -759,7 +704,7 @@ export class LcdScreen {
 
   // --- end screen
   private drawEnd(t: number, e: NonNullable<LcdFrame['end']>) {
-    this.endPanel.at(LCD_W / 2, LCD_H / 2, 1, 0, 0.94);
+    this.endPanel.at(LCD_W / 2, LCD_H / 2, 1, 0, 0.76);
     this.endTitle.set('RESULT').at(LCD_W / 2, 74, 1);
     this.endLine.set(`${e.sets} SET    ${e.games} G`).at(LCD_W / 2, 158, 1);
     this.endNet.set(`+${Math.max(0, e.net)}枚`).at(LCD_W / 2, 262, 1);
@@ -770,8 +715,8 @@ export class LcdScreen {
     const glow = e.id === 'ge5' ? RAINBOW[Math.floor(t / 200) % 6] : (END_GLOW[e.id] ?? '#ffb347');
     this.endGlow.tint(glow);
     this.endGlow.at(LCD_W / 2, cy, 0.85 + 0.05 * Math.sin(t / 300), 0, 0.6);
-    this.endGem.setTexture(tex, END_ART_W * 0.9, END_ART_H * 0.9);
-    this.endGem.at(LCD_W / 2, cy + Math.sin(t / 420) * 5, 1);
+    this.endGem.setTexture(tex, END_ART_W * 1.08, END_ART_H * 1.08);
+    this.endGem.at(LCD_W / 2, cy, 1);
     this.endName.set(e.name).at(LCD_W / 2, LCD_H - 50, 1, 0, 0.95);
   }
 

@@ -1,9 +1,15 @@
-/**
- * Full-screen background of the machine #2 LCD: a mine shaft seen from a moving cart, drawn in
- * one fragment shader (rock walls, timber frames, rails, glowing ore veins, light at the far end).
- * The same shader also draws the CZ rock face and the dark end-screen backdrop.
- */
+import { gallery } from './gallery.ts';
 import * as THREE from 'three';
+
+// Shared by the cabinet and the fixed-state renderer. Keep the procedural mine as an offline fallback.
+let atlas: THREE.Texture | null = null;
+export async function loadDepths() {
+  try {
+    atlas = await new THREE.TextureLoader().loadAsync('./lcd/depths.webp');
+    atlas.minFilter = THREE.LinearFilter;
+    atlas.generateMipmaps = false;
+  } catch { /* procedural fallback */ }
+}
 
 export type Rgb = [number, number, number];
 /** '#rrggbb' → sRGB 0..1 */
@@ -11,6 +17,8 @@ export const rgb = (hex: string): Rgb => [1, 3, 5].map((i) => parseInt(hex.slice
 export const mixRgb = (a: Rgb, b: Rgb, k: number): Rgb => a.map((x, i) => x + (b[i] - x) * k) as Rgb;
 
 export interface BgParams {
+  room: number;
+  impact: number;
   /** forward speed in frames per second */
   speed: number;
   /** wall, vein and far-light colours (sRGB 0..1) */
@@ -42,6 +50,8 @@ uniform float uTime, uZ, uVeinGlow, uFace, uCrack, uDark, uFlash, uAspect;
 uniform vec2 uShake;
 uniform vec3 uWall, uVein, uCore;
 
+uniform sampler2D uAtlas;
+uniform float uRoom, uImpact;
 uniform sampler2D uNoise;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
 // tileable fbm baked into a texture (period 8 units); channels hold independent fields
@@ -63,6 +73,33 @@ vec3 toLinear(vec3 c) { return pow(max(c, 0.0), vec3(2.2)); }
 
 void main() {
   vec2 p = (vUv - vec2(0.5, 0.56)) * vec2(uAspect, 1.0) + uShake;
+  vec3 col;
+  if (uRoom >= 0.) {
+    vec2 offset = vec2(mod(uRoom,2.), 1. - floor(uRoom/2.));
+    vec2 uv = clamp(vUv + uShake, .012, .988);
+    col = texture2D(uAtlas, .5 * (offset + uv)).rgb;
+    float r = length(p);
+    float a = atan(p.y,p.x);
+    // Shafts of light, a drifting dust field and glints on bright facets.
+    float shafts = fbm(vec2(4.*a + .18*uTime, .06*uZ));
+    float mist = fbmB(uv*3. + vec2(-.06,.04)*uTime);
+    float glint = pow(max(0., sin(11.*mist + 3.*uTime + uv.x*9.)), 12.);
+    col += uCore * (max(0., shafts-.4)*.32 + glint*pow(max(col.r,col.b),5.)*.32);
+    col *= mix(vec3(.78),vec3(1.08),mist) + .16*uWall;
+    vec2 dust = vec2(uv.x*28.+.22*sin(uTime+uv.y*4.), uv.y*15.-uTime*.58);
+    vec2 id = floor(dust);
+    float seed = hash(id);
+    vec2 d = fract(dust)-.2-.6*vec2(seed,hash(id+17.));
+    col += uCore * (.5+.5*sin(seed*71.+uTime*2.)) * exp(-dot(d,d)*320.);
+    if (uFace > .01) {
+      float edge = cells(p * 5.5 + 3.);
+      float reach = 1.-smoothstep(.44*uCrack,.44*uCrack+.08,r);
+      col += (uVein+uCore*.55)*reach*exp(-edge*67.)*uFace;
+    }
+    float shock = 1.-smoothstep(.0,.065,abs(r-(1.-uImpact)*.85));
+    col += uCore*uImpact*(shock*.85 + pow(shafts,4.)*1.4);
+    col += uVein * uVeinGlow * .32 * smoothstep(.43,.83,r);
+  } else {
   // a squared-off shaft: blend between round and box distance
   float box = max(abs(p.x) * 0.82, abs(p.y) * 1.1);
   float rr = mix(length(p * vec2(0.9, 1.1)), box, 0.75);
@@ -73,7 +110,7 @@ void main() {
   float n = fbm(wallUv);
   float n2 = fbmB(wallUv * 4.0);
   // rough rock: large shapes plus fine grain, lit from the cart's lamp (near walls brighter)
-  vec3 col = mix(uWall * 0.6, uWall * 1.8, n) * (0.75 + 0.5 * n2);
+  col = mix(uWall * 0.6, uWall * 1.8, n) * (0.75 + 0.5 * n2);
   // the cart's own headlamp lights the nearest walls
   col *= 0.75 + 0.9 * smoothstep(0.25, 0.8, rr);
   // ore veins
@@ -122,6 +159,7 @@ void main() {
     float rim = smoothstep(0.42, 0.5, fr) * smoothstep(0.54, 0.5, fr);
     col = mix(col, face, inside);
     col *= 1.0 - rim * uFace * 0.5;
+  }
   }
   // vignette, darkness, flash
   vec2 q = vUv - 0.5;
@@ -180,6 +218,7 @@ function noiseTexture(): THREE.DataTexture {
 
 export class Background {
   readonly mesh: THREE.Mesh;
+  private tunnel: ReturnType<typeof gallery>;
   private mat: THREE.ShaderMaterial;
   private z = 0;
   private last = -1;
@@ -192,6 +231,9 @@ export class Background {
       depthWrite: false,
       toneMapped: false,
       uniforms: {
+        uAtlas: { value: atlas },
+        uRoom: { value: -1 },
+        uImpact: { value: 0 },
         uNoise: { value: noiseTexture() },
         uTime: { value: 0 },
         uZ: { value: 0 },
@@ -210,6 +252,8 @@ export class Background {
     this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), this.mat);
     this.mesh.position.set(w / 2, -h / 2, -10);
     this.mesh.renderOrder = -100;
+    this.tunnel = gallery(this.mat.uniforms.uNoise.value, w/h, atlas);
+    this.mesh.add(this.tunnel.mesh);
   }
 
   update(t: number, p: BgParams, h: number) {
@@ -217,6 +261,8 @@ export class Background {
     this.last = t;
     this.z += dt * p.speed;
     const u = this.mat.uniforms;
+    u.uRoom.value = atlas ? p.room : -1;
+    u.uImpact.value = p.impact;
     u.uTime.value = t / 1000;
     u.uZ.value = this.z;
     u.uVeinGlow.value = p.veinGlow;
@@ -225,6 +271,7 @@ export class Background {
     u.uDark.value = p.dark;
     u.uFlash.value = p.flash;
     (u.uShake.value as THREE.Vector2).set(p.shake * Math.sin(t / 21) / h, p.shake * Math.cos(t / 17) / h);
+    this.tunnel.update(t,this.z,p,u.uShake.value);
     (u.uWall.value as THREE.Vector3).set(...p.wall);
     (u.uVein.value as THREE.Vector3).set(...p.vein);
     (u.uCore.value as THREE.Vector3).set(...p.core);

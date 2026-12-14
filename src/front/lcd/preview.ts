@@ -1,3 +1,5 @@
+import { loadIllustrations } from './end-art.ts';
+import { loadDepths } from './bg.ts';
 /** Dev-only page (lcd-preview.html): the machine #2 LCD in fixed states at fixed times, for before/after shots. */
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
@@ -5,7 +7,7 @@ import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 import { loadLcdFonts } from './draw.ts';
 
-await loadLcdFonts();
+await Promise.all([loadLcdFonts(), loadDepths(), loadIllustrations()]);
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];
@@ -101,6 +103,23 @@ for (const c of params.has('perf') ? [] : CASES) {
   scr.update(T, f);
   renderer.setRenderTarget(null);
   renderer.render(scr.scene, scr.camera);
+  if (params.has('motion') && c.name === 'normal') {
+    // Advance the same scene between samples so distance carries over across bay boundaries.
+    for (let step = 1; step <= 30; step++) {
+      scr.update(T + step * 100, f);
+      if (step % 5) continue;
+      renderer.render(scr.scene, scr.camera);
+      const sample = document.createElement('canvas');
+      sample.width = LCD_W;
+      sample.height = LCD_H;
+      sample.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
+      const frame = document.createElement('figure');
+      frame.dataset.name = 'motion-' + step * 100;
+      frame.append(sample);
+      root.append(frame);
+    }
+    continue;
+  }
   const out = document.createElement('canvas');
   out.width = LCD_W;
   out.height = LCD_H;

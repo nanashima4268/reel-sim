@@ -38,6 +38,12 @@ try {
       for (let i = 0; i < 3; i++) await page.locator('button[aria-label^="視点"]').click();
       await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
       await click('データ');
+      await page.getByRole('tab', { name: '台上' }).click();
+      const keys = page.getByRole('group', { name: 'カウンター操作' });
+      for (const name of ['メニュー', '次へ', '前へ', '決定', '戻る', '呼出', '呼出']) {
+        await keys.getByRole('button', { name, exact: true }).click();
+        await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
+      }
       await page.screenshot({ path: `${dir}/${m}-data.png` });
       await click('データを閉じる');
       await click('メニュー');
