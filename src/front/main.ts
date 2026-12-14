@@ -14,7 +14,7 @@ import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
-import { type LcdBanner, type LcdView, RubyLcd } from './lcd-m2.ts';
+import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound } from './audio.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
@@ -126,10 +126,12 @@ async function main() {
   const lcdOn = skin.layout === 'lcd';
   /** what the LCD shows besides the stage (set by the game flow, drawn every frame) */
   let leverShow: LeverShow | null = null;
-  const lcdState = { effect: null as LcdView['effect'], banner: null as LcdBanner | null, end: null as LcdView['end'], czHits: 0 };
+  const lcdState = { end: null as LcdFrame['end'] };
   const endScreens: string[] = [];
   /** navigation for the game in progress: press number (1..3) per reel, or null */
   let navNow: number[] | null = null;
+  /** index into ORDERS of the navigated order (-1 = none) */
+  let navOrder = -1;
   const atLog: { kind: string; at: number; games: number; net: number }[] = [];
   let atRun: { kind: string; at: number; games: number; net: number } | null = null;
   let sinceAt = 0;
@@ -145,7 +147,8 @@ async function main() {
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   if (themeIndex) await cab.setTheme(themeIndex);
-  const lcd = cab.lcd ? new RubyLcd(cab.lcd.canvas, RUBY_THEMES[themeIndex]) : null;
+  const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
+  if (lcd) cab.lcd!.setTexture(lcd.target.texture);
 
   // --- data counter on the cabinet top (docs/counter/PLAN.md). It only sees the machine's
   // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
@@ -365,16 +368,14 @@ async function main() {
     } else if (toast && !restoring) toastUntil = performance.now() + 2200;
   };
 
+  /** sounds for what the LCD announces (the screen itself gets the Director's outcomes) */
   const lcdBanner = (evs: AtEvent[]) => {
-    const now = performance.now();
-    const b = (kind: LcdBanner['kind'], text: string) => (lcdState.banner = { kind, text, t0: now });
     for (const e of evs) {
-      if (e.type === 'czStart') b('cz', '鉱脈探索 開始'), sound.czStart();
-      else if (e.type === 'czEnd' && !e.success) b('czFail', '探索失敗…'), sound.fail();
-      else if (e.type === 'atStart') b('at', e.reason === 'ceiling' ? '天井到達！紅玉ラッシュ' : '紅玉ラッシュ 突入！'), sound.atStart();
-      else if (e.type === 'add') b('add', `+${e.games}G`), sound.add();
-      else if (e.type === 'setStart' && e.set > 1) b('set', `SET ${e.set}`), sound.czStart();
-      else if (e.type === 'zoneEnd' && e.reason === 'limit') b('limit', '有利区間 上限到達');
+      if (e.type === 'czStart') sound.czStart();
+      else if (e.type === 'czEnd' && !e.success) sound.fail();
+      else if (e.type === 'atStart') sound.atStart();
+      else if (e.type === 'add') sound.add();
+      else if (e.type === 'setStart' && e.set > 1) sound.czStart();
       else if (e.type === 'atEnd') sound.atEnd();
     }
   };
@@ -430,11 +431,10 @@ async function main() {
     navNow = null;
     if (at) {
       lcdState.end = null;
-      const tag = r.entry >= 0 ? tagOf[r.entry] : undefined;
-      lcdState.effect = tag && r.mode === 'normal' && !restoring ? { tag, t0: performance.now() } : null;
-      if (lcdState.effect) sound.effect(tag!);
+      const tag = r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined;
       if (dir) leverShow = dir.lever(at, tag, r.mode, at.peek(r.entry, r.mode));
       const orders = at.nav(r.entry, r.mode);
+      navOrder = orders ? orders[0] : -1;
       if (orders) {
         const o = ORDERS[orders[0]];
         navNow = [0, 0, 0];
@@ -463,6 +463,10 @@ async function main() {
       stopsDone = 0;
       state = 'spinning';
       sound.spinStart();
+      if (lcd && leverShow) {
+        lcd.lever(lastStart, leverShow);
+        if (leverShow.fx !== 'none') sound.effect(leverShow.fx);
+      }
       showNav();
       hud();
     };
@@ -486,6 +490,7 @@ async function main() {
     const restAt = m.stop(t, slide);
     stopped[i] = true;
     stopsDone++;
+    if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (navNow) showNav();
     press(cab.stopButtons[i], performance.now());
     setTimeout(() => sound.stop(i), Math.max(0, restAt - performance.now()));
@@ -540,8 +545,6 @@ async function main() {
       const shown = dir.after(at, tag, evs, res.mode);
       const screen = shown.screen;
       tallyGame(tally, before, res.mode, tag, evs, screen);
-      if (before === 'cz' && tag && tag in show.fakePre) lcdState.czHits++;
-      if (evs.some((e) => e.type === 'czStart')) lcdState.czHits = 0;
       if (screen) {
         endScreens.unshift(screen);
         const sc = show.endScreens.find((x) => x.id === screen)!;
@@ -549,7 +552,8 @@ async function main() {
         lcdState.end = { id: screen, name: sc.name, sets: at.set, games: run ? run.games + 1 : 0, net: run ? run.net + res.pay - res.bet : 0 };
       }
       if (!restoring && !wasPre && dir.stage.kind === 'pre') sound.rumble();
-      if (!restoring && shown.outcomes.some((o) => o.kind === 'preFail')) sound.fail();
+      if (!restoring && shown.outcomes.some((o) => o.kind === 'preFail' && !o.quiet)) sound.fail();
+      if (!restoring && lcd) lcd.settle(performance.now(), shown);
       onAtEvents(evs, res);
       navNow = null;
     }
@@ -826,7 +830,7 @@ async function main() {
       themeIndex = ti;
       store.set(THEME_KEY, String(ti));
       await cab.setTheme(ti);
-      if (lcd) lcd.theme = RUBY_THEMES[ti];
+      if (lcd) lcd.setTheme(RUBY_THEMES[ti]);
     }
     $('settings').hidden = true;
     hud();
@@ -1038,8 +1042,8 @@ async function main() {
   const clock = () => performance.now();
   let fpsFrames = 0;
   let fpsT = clock();
-  const lcdView: LcdView = { stage: { kind: 'normal', scene: 0 }, zb: false, set: 0, setLeft: 0, gapLeft: 0, atNet: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, czHits: 0, nav: null, stopped, stopsDone: 0, effect: null, banner: null, end: null };
-  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas }); // for automated checks
+  const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
+  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd }); // for automated checks
   const loop = () => {
     const t = clock();
     fpsFrames++;
@@ -1079,19 +1083,18 @@ async function main() {
     cab.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
-      lcdView.zb = machine.mode !== 'normal';
       lcdView.set = at.set;
       lcdView.setLeft = at.setLeft;
       lcdView.gapLeft = at.gapLeft;
-      lcdView.atNet = atRun ? atRun.net : 0;
+      lcdView.net = atRun ? atRun.net : 0;
       lcdView.czLeft = at.czLeft;
-      lcdView.czHits = lcdState.czHits;
       lcdView.nav = state === 'idle' ? null : navNow;
       lcdView.stopsDone = stopsDone;
-      lcdView.effect = lcdState.effect;
-      lcdView.banner = lcdState.banner;
       lcdView.end = lcdState.end;
-      if (lcd.draw(t, lcdView)) cab.lcd!.update();
+      lcd.update(t, lcdView);
+      lcd.render(cab.renderer);
+      // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
+      if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
     autoTick(t);
     cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;

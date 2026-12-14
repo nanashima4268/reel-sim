@@ -1,42 +1,96 @@
-/** Dev-only page (lcd-preview.html): the machine #2 LCD in fixed states, for before/after shots. */
-import { RubyLcd, type LcdView } from '../lcd-m2.ts';
+/** Dev-only page (lcd-preview.html): the machine #2 LCD in fixed states at fixed times, for before/after shots. */
+import * as THREE from 'three';
+import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import { RUBY_THEMES } from '../art-m2.ts';
+import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];
+const only = params.get('only');
 
-const base = (): LcdView => ({
-  stage: { kind: 'normal', scene: 0 }, zb: false, set: 0, setLeft: 0, gapLeft: 0, atNet: 0, czLeft: 0, czGames: 10, czHits: 0,
-  nav: null, stopped: [false, false, false], stopsDone: 0, effect: null, banner: null, end: null,
+const T = 100000;
+const frame = (f: Partial<LcdFrame>): LcdFrame => ({
+  stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: 10,
+  nav: null, stopped: [false, false, false], stopsDone: 0, end: null, ...f,
 });
-const T = 10000;
-/** [name, view, time offset after the event start in ms] */
-const CASES: [string, Partial<LcdView>][] = [
-  ['normal', {}],
-  ['lever-cherry', { effect: { tag: 'cherry', t0: T - 300 } }],
-  ['lever-scherry', { effect: { tag: 'scherry', t0: T - 300 } }],
-  ['pre', { stage: { kind: 'pre', phase: 'rush', left: 3, total: 8, step: 1, title: 2 } }],
-  ['cz', { stage: { kind: 'cz', left: 6, games: 10 }, czLeft: 6, czHits: 1 }],
-  ['cz-start', { stage: { kind: 'cz', left: 6, games: 10 }, czLeft: 10, banner: { kind: 'cz', text: '鉱脈探索 開始', t0: T - 400 } }],
-  ['at-start', { stage: { kind: 'at', judge: 0 }, set: 1, setLeft: 50, banner: { kind: 'at', text: '紅玉ラッシュ 突入！', t0: T - 400 } }],
-  ['at-nav', { stage: { kind: 'at', judge: 0 }, set: 2, setLeft: 37, atNet: 212, nav: [2, 3, 1], stopsDone: 1, stopped: [false, false, true] }],
-  ['at-add', { stage: { kind: 'at', judge: 0 }, set: 2, setLeft: 87, atNet: 260, banner: { kind: 'add', text: '+50G', t0: T - 400 } }],
-  ['end-default', { end: { id: 'default', name: 'いつもの坑夫たち', sets: 3, games: 163, net: 466 } }],
-  ['end-six', { end: { id: 'six', name: '紅玉の王冠', sets: 3, games: 163, net: 466 } }],
+const lever = (f: Partial<LeverShow>): LeverShow => ({ fx: 'none', ore: 'none', flash: false, notice: -1, judgeTier: -1, ...f });
+const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', left: number, step = 0, title = 0): Stage => ({ kind: 'pre', phase, left, total: 8, step, title: title as 0 });
+const after = (...o: Outcome[]): AfterShow => ({ outcomes: o, screen: null });
+
+interface Case {
+  name: string;
+  f: Partial<LcdFrame>;
+  /** events: [ms before the shot, what] */
+  ev?: [number, (s: LcdScreen, t: number) => void][];
+  /** stage shown since (ms before the shot) */
+  since?: number;
+}
+const L = (ms: number, show: Partial<LeverShow>): [number, (s: LcdScreen, t: number) => void] => [ms, (s, t) => s.lever(t, lever(show))];
+const S = (ms: number, k: number): [number, (s: LcdScreen, t: number) => void] => [ms, (s, t) => s.stop(t, k)];
+const A = (ms: number, ...o: Outcome[]): [number, (s: LcdScreen, t: number) => void] => [ms, (s, t) => s.settle(t, after(...o))];
+const atF = (f: Partial<LcdFrame>): Partial<LcdFrame> => ({ stage: { kind: 'at', judge: 0 }, set: 2, setLeft: 37, net: 212, ...f });
+
+const CASES: Case[] = [
+  { name: 'normal', f: {} },
+  { name: 'normal-scene1', f: { stage: { kind: 'normal', scene: 1 } } },
+  { name: 'lever-lantern', f: {}, ev: [L(350, { fx: 'lantern' })] },
+  { name: 'lever-rock', f: {}, ev: [L(450, { fx: 'rock' })] },
+  { name: 'lever-quake', f: {}, ev: [L(250, { fx: 'quake' })] },
+  { name: 'lever-pick0', f: {}, ev: [L(500, { fx: 'pick0' })] },
+  { name: 'lever-pick3', f: {}, ev: [L(500, { fx: 'pick3' })] },
+  { name: 'lever-pick5', f: {}, ev: [L(500, { fx: 'pick5' })] },
+  { name: 'stop1-ore-red', f: {}, ev: [L(900, { ore: 'red' }), S(300, 1)] },
+  { name: 'stop3-flash', f: { stopsDone: 3 }, ev: [L(1500, { ore: 'blue', flash: true }), S(1000, 1), S(500, 2), S(120, 3)] },
+  { name: 'pre-deep', f: { stage: pre('deep', 5) }, since: 2000 },
+  { name: 'pre-deep2', f: { stage: pre('deep2', 5) }, since: 2000 },
+  { name: 'rush-1-yellow', f: { stage: pre('rush', 3, 1, 2) }, since: 1000, ev: [L(500, {})] },
+  { name: 'rush-3-red', f: { stage: pre('rush', 1, 3, 3) }, since: 1000, ev: [L(500, { fx: 'quake' })] },
+  { name: 'pre-win-cz', f: { stage: pre('rush', 1, 3, 3) }, since: 3000, ev: [A(400, { kind: 'preWin', target: 'cz', hold: 0 })] },
+  { name: 'pre-win-direct', f: { stage: pre('rush', 1, 3, 4) }, since: 3000, ev: [A(400, { kind: 'preWin', target: 'direct', hold: 0 })] },
+  { name: 'pre-fail', f: { stage: pre('rush', 1, 3, 1) }, since: 3000, ev: [A(500, { kind: 'preFail', quiet: false, hold: 0 })] },
+  { name: 'cz', f: { stage: { kind: 'cz', left: 6, games: 10 }, czLeft: 6 }, ev: [L(500, { fx: 'pick2' })] },
+  { name: 'cz-win', f: { stage: { kind: 'cz', left: 4, games: 10 }, czLeft: 4 }, ev: [A(400, { kind: 'czWin', hold: 0 })] },
+  { name: 'at-nav', f: atF({ nav: [2, 3, 1], stopsDone: 1, stopped: [false, false, true] }) },
+  { name: 'at-notice', f: atF({ nav: null }), ev: [L(400, { fx: 'pick3', notice: 3 })] },
+  { name: 'at-add50', f: atF({ setLeft: 87 }), ev: [A(400, { kind: 'add', games: 50, tier: 3 })] },
+  { name: 'at-add100', f: atF({ setLeft: 137 }), ev: [A(400, { kind: 'add', games: 100, tier: 5 })] },
+  { name: 'at-judge3', f: atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), ev: [L(600, { judgeTier: 3 })] },
+  { name: 'at-cont', f: atF({ set: 3, setLeft: 50 }), ev: [A(400, { kind: 'cont', set: 3, hold: 0 })] },
+  { name: 'limit', f: atF({}), ev: [A(400, { kind: 'limit', screen: null })] },
+  { name: 'end-default', f: { end: { id: 'default', name: 'いつもの坑夫たち', sets: 3, games: 163, net: 466 } } },
+  { name: 'end-ge4', f: { end: { id: 'ge4', name: '金のトロッコ', sets: 3, games: 163, net: 466 } } },
+  { name: 'end-six', f: { end: { id: 'six', name: '紅玉の王冠', sets: 3, games: 163, net: 466 } } },
 ];
 
+const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+renderer.setSize(LCD_W, LCD_H, false);
+renderer.outputColorSpace = THREE.SRGBColorSpace;
 const root = document.getElementById('root')!;
-for (const [name, v] of CASES) {
-  const c = document.createElement('canvas');
-  c.width = 640;
-  c.height = 443;
-  const lcd = new RubyLcd(c, theme);
-  lcd.draw(T, { ...base(), ...v });
+for (const c of CASES) {
+  if (only && c.name !== only) continue;
+  const scr = new LcdScreen(theme);
+  const f = frame(c.f);
+  const evs = [...(c.ev ?? [])].sort((a, b) => b[0] - a[0]);
+  // step through time so that effects that start on a frame (sparks) are born as they would be live
+  const start = T - Math.max(c.since ?? 0, evs.length ? evs[0][0] : 0, 16);
+  let ei = 0;
+  for (let t = start; t <= T; t += 16) {
+    while (ei < evs.length && T - evs[ei][0] <= t) evs[ei++][1](scr, T - evs[ei - 1][0]);
+    scr.update(t, f);
+  }
+  scr.update(T, f);
+  renderer.setRenderTarget(null);
+  renderer.render(scr.scene, scr.camera);
+  const out = document.createElement('canvas');
+  out.width = LCD_W;
+  out.height = LCD_H;
+  out.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
   const fig = document.createElement('figure');
-  fig.dataset.name = name;
+  fig.dataset.name = c.name;
   const cap = document.createElement('figcaption');
-  cap.textContent = name;
-  fig.append(c, cap);
+  cap.textContent = c.name;
+  out.style.width = '640px';
+  fig.append(out, cap);
   root.append(fig);
 }
 (window as unknown as { __ready: boolean }).__ready = true;
