@@ -33,7 +33,8 @@ describe('sound settings (rs.sound)', () => {
 });
 
 describe('sound bank', () => {
-  it('every take points at a file in public/sounds', () => {
-    for (const id of CUES) for (const take of BANK[id].takes) for (const tk of take) expect(existsSync(`public/sounds/${tk.file}.mp3`), `${id}: ${tk.file}`).toBe(true);
+  it('every effect take points at a file in public/sounds', () => {
+    // music candidates are not committed while they are being auditioned (.gitignore)
+    for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) expect(existsSync(`public/sounds/${tk.file}.mp3`), `${id}: ${tk.file}`).toBe(true);
   });
 });

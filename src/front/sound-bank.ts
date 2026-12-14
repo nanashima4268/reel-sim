@@ -24,6 +24,8 @@ export interface CueDef {
   voices?: number;
   /** duck the music while this plays (notice sounds) */
   duck?: boolean;
+  /** music: loops, loaded only when first needed */
+  loop?: boolean;
 }
 
 const t = (file: string, db = 0, rate = 1): Take => ({ file, db, rate });
@@ -70,9 +72,19 @@ export const BANK = {
   limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('jg-limit', -2)]], voices: 1, duck: true },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('el-nav', -8)], [t('el-nav-alt', -8)]], voices: 1 },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('el-confirm', -4)]], voices: 1 },
+  // --- music (candidates; docs/sound/assets.md). 1号機 has music only during bonuses.
+  'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
+  'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense')], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
+  'bgm.cz': { bus: 'music', label: '曲：2号機 CZ', takes: [[t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },
+  'bgm.at': { bus: 'music', label: '曲：2号機 AT', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.big': { bus: 'music', label: '曲：1号機 BIG 中', takes: [[t('music/b10-the-rush')], [t('music/b8-pixel-sprinter')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.reg': { bus: 'music', label: '曲：1号機 REG 中', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 
 export type CueId = keyof typeof BANK;
+/** what the music follows: the visible state (bonus, LCD stage), never hidden internals */
+export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | null;
+export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg' };
 export const CUES = Object.keys(BANK) as CueId[];
 
 /** all files a bank (with the lab's picks) needs */

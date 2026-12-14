@@ -83,6 +83,7 @@ const seqs: [string, () => Promise<void>][] = [
     }
   }],
 ];
+seqs.push(['曲を止める', async () => sound.scene(null)]);
 for (const [name, fn] of seqs) {
   const b = el('button', name);
   b.onclick = () => (sound.unlock(), void fn());
@@ -95,7 +96,7 @@ const list = $('list');
 let group = '';
 for (const id of CUES) {
   const def = BANK[id];
-  const g = def.bus === 'op' || def.bus === 'mech' ? '操作' : def.bus === 'pay' ? '入賞' : '告知・演出';
+  const g = def.bus === 'op' || def.bus === 'mech' ? '操作' : def.bus === 'pay' ? '入賞' : def.bus === 'music' ? '曲' : '告知・演出';
   if (g !== group) list.append(el('h2', (group = g)));
   const row = el('div', '', 'row');
   const left = el('div');
@@ -105,7 +106,8 @@ for (const id of CUES) {
     const play = el('button', `候補${k + 1} ▶`);
     play.onclick = () => {
       sound.unlock();
-      sound.play(id as CueId, { take: k, variant: 0 });
+      if ('loop' in def) sound.playMusic(id as CueId, k);
+      else sound.play(id as CueId, { take: k, variant: 0 });
     };
     const pick = el('button', 'これにする', (sound.picks[id as CueId] ?? 0) === k ? 'on' : '');
     pick.onclick = () => {

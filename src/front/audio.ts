@@ -5,7 +5,7 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
-import { BANK, CUES, type Bus, type CueId, type Take } from './sound-bank.ts';
+import { BANK, CUES, SCENE_CUE, type Bus, type CueId, type Scene, type Take } from './sound-bank.ts';
 
 // ---------------------------------------------------------------- settings (shared with the settings UI)
 export const SOUND_KEY = 'rs.sound';
@@ -166,25 +166,85 @@ export class Sound {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
+  /** effect files (all candidates: they are small). Music loads on demand. */
   private takeFiles(): string[] {
     const s = new Set<string>();
-    for (const id of CUES) for (const take of BANK[id].takes) for (const tk of take) s.add(tk.file);
+    for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) s.add(tk.file);
     return [...s];
   }
 
+  private loading = new Map<string, Promise<AudioBuffer | null>>();
+  private fetchBuffer(name: string): Promise<AudioBuffer | null> {
+    const ctx = this.ctx;
+    if (!ctx) return Promise.resolve(null);
+    const have = this.buffers.get(name);
+    if (have) return Promise.resolve(have);
+    let p = this.loading.get(name);
+    if (!p) {
+      p = fetch(`./sounds/${name}.mp3`)
+        .then((r) => (r.ok ? r.arrayBuffer() : Promise.reject(new Error(String(r.status)))))
+        .then((b) => ctx.decodeAudioData(b))
+        .then((buf) => (this.buffers.set(name, buf), buf))
+        .catch(() => null);
+      this.loading.set(name, p);
+    }
+    return p;
+  }
+
   private async load() {
-    const ctx = this.ctx!;
     await Promise.all(
-      this.takeFiles().map(async (name) => {
-        try {
-          const res = await fetch(`./sounds/${name}.mp3`);
-          if (!res.ok) return;
-          this.buffers.set(name, await ctx.decodeAudioData(await res.arrayBuffer()));
-        } catch {
-          /* keep the synthesized fallback */
-        }
-      }),
+      this.takeFiles().map((name) => this.fetchBuffer(name)),
     );
+    this.startScene();
+  }
+
+  // ------------------------------------------------------------ music
+  private scene_: Scene = null;
+  private music: { cue: CueId; file: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  /** the music follows a visible state; null = no music. Safe to call before unlock (starts later). */
+  scene(s: Scene) {
+    if (s === this.scene_) return;
+    this.scene_ = s;
+    this.log(`scene:${s ?? 'none'}`);
+    this.startScene();
+  }
+  /** audition a music cue's candidate (lab) */
+  playMusic(cue: CueId, take?: number) {
+    this.scene_ = null;
+    void this.switchMusic(cue, take);
+  }
+  private startScene() {
+    void this.switchMusic(this.scene_ ? SCENE_CUE[this.scene_] : null);
+  }
+  private musicReq = 0;
+  private async switchMusic(cue: CueId | null, take?: number) {
+    const ctx = this.ctx;
+    if (!ctx) return;
+    const req = ++this.musicReq;
+    const file = cue ? this.take(cue, undefined, take)[0] : null;
+    if (this.music && cue && this.music.cue === cue && this.music.file === file?.file) return;
+    // fade out what plays (0.5 s)
+    if (this.music) {
+      const old = this.music;
+      this.music = null;
+      old.gain.gain.setTargetAtTime(0, ctx.currentTime, 0.15);
+      old.src.stop(ctx.currentTime + 0.8);
+    }
+    if (!cue || !file) return;
+    const buf = await this.fetchBuffer(file.file);
+    // the scene may have changed while loading
+    if (!buf || req !== this.musicReq) return;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.loop = true;
+    const gain = ctx.createGain();
+    // a new track waits for a fanfare / notice that is still sounding (fanfare first, then the music)
+    const t = Math.max(ctx.currentTime, take === undefined ? this.duckEnd : 0);
+    gain.gain.setValueAtTime(0, t);
+    gain.gain.linearRampToValueAtTime(db(file.db ?? 0), t + 0.5);
+    src.connect(gain).connect(this.bus.music);
+    src.start(t);
+    this.music = { cue, file: file.file, src, gain };
   }
 
   // ------------------------------------------------------------ playing
@@ -250,9 +310,11 @@ export class Sound {
   }
 
   /** lower the music while a notice plays (−6 dB, back over 0.4 s; 設計) */
+  private duckEnd = 0;
   private duck(t: number, dur: number) {
     const g = this.duckGain?.gain;
     if (!g) return;
+    this.duckEnd = Math.max(this.duckEnd, t + dur);
     g.cancelScheduledValues(t);
     g.setTargetAtTime(0.5, t, 0.02);
     g.setTargetAtTime(1, t + dur, 0.13);

@@ -17,6 +17,7 @@ import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
 import { type LcdBanner, type LcdView, RubyLcd } from './lcd-m2.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound } from './audio.ts';
+import type { Scene } from './sound-bank.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
@@ -229,6 +230,13 @@ async function main() {
   };
   const sound = new Sound(store);
   sound.medalless = isAt;
+  /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
+  const musicScene = (): Scene => {
+    if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : null;
+    if (at!.state === 'at') return 'at';
+    if (at!.state === 'cz') return 'cz';
+    return dir!.stage.kind === 'pre' ? 'pre' : 'normal';
+  };
   if (params.get('soundlog')) {
     const soundLog: { t: number; cue: string }[] = [];
     (window as unknown as { __soundLog?: unknown }).__soundLog = soundLog;
@@ -609,6 +617,7 @@ async function main() {
       store.set(CTR_TIMES, JSON.stringify(ctrTimes));
     }
     ctrDirty = true;
+    if (!restoring) sound.scene(musicScene());
   };
 
   const setLamp = (on: boolean) => {
@@ -1151,6 +1160,7 @@ async function main() {
       last = res.stops;
     }
     restoring = false;
+    sound.scene(musicScene());
     if (last) motions.forEach((m, i) => m.setRestSlot(indexToSlot(last![i], n)));
     lampOn = !isAt && machine.held !== 0;
     toast = '';

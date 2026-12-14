@@ -85,3 +85,19 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | `el-confirm.mp3` | UI Audio | `switch12.ogg` | 0〜0.050 s | — | +0.3 dB | 1.3 KB | — |
 
 合計 559 KB（59 ファイル）。
+
+## 曲（候補。試聴して選んだものだけを残す）
+
+加工：ステレオ 44.1kHz・112kbps の mp3、ラウドネスを約 −18 LUFS にそろえる（ffmpeg loudnorm、1回処理）、元のタグを残す。
+
+| 出力 | 曲 | 作者 | ライセンス | 取得したファイル | 長さ | サイズ | 備考 |
+|---|---|---|---|---|---|---|---|
+| `music/b1-crystal-cave.mp3` | [Crystal Cave (song18)](https://opengameart.org/content/crystal-cave-song18) | cynicmusic | CC0 1.0 | `B1-song18.mp3`（522 KB） | 49.6 s | 679 KB | — |
+| `music/b2-deep-humidity.mp3` | [Deep Humidity](https://opengameart.org/content/deep-humidity) | TinyWorlds | CC0 1.0 | `B2-deep-humidity.ogg`（462 KB） | 131.1 s | 1793 KB | — |
+| `music/i-night-cave.mp3` | [Night Cave](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod (incompetech.com) | CC BY 4.0（表記が必要） | `I-night-cave.mp3`（4418 KB） | 110.2 s | 1508 KB | — |
+| `music/b7-suspense.mp3` | [Suspense](https://opengameart.org/content/suspense-0) | wipics | CC0 1.0 | `B7-suspense.ogg`（293 KB） | 26.7 s | 365 KB | — |
+| `music/b5-dark-shrine.mp3` | [Dark Shrine Loop](https://opengameart.org/content/dark-shrine-loop) | qubodup（yd の曲のリミックス） | CC0 1.0 | `B5-darkshrine.ogg`（663 KB） | 56.6 s | 774 KB | 元曲 yd の権利は採用時に再確認 |
+| `music/b4-insistent.mp3` | [Insistent (background loop)](https://opengameart.org/content/insistent-background-loop) | yd | CC0 1.0 | `B4-insistent.ogg`（1726 KB） | 128.7 s | 1760 KB | — |
+| `music/b8-pixel-sprinter.mp3` | [Pixel Sprinter (loop)](https://opengameart.org/content/pixel-sprinter) | Zane Little Music | CC0 1.0 | `B8-pixel-sprinter-loop.ogg`（549 KB） | 34.3 s | 470 KB | — |
+| `music/b10-the-rush.mp3` | [The Rush](https://opengameart.org/content/the-rush) | tebruno99 (Thomas Bruno) | CC0 1.0 | `B10-the-rush.mp3`（3278 KB） | 139.7 s | 1911 KB | 作者の依頼により ID3 タグを残す |
+| `music/i-cloud-dancer.mp3` | [Cloud Dancer](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod (incompetech.com) | CC BY 4.0（表記が必要） | `I-cloud-dancer.mp3`（6875 KB） | 219.9 s | 3007 KB | — |

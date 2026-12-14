@@ -5,7 +5,7 @@
  * Sources are not committed; this list is the record of every edit.
  */
 import { execFileSync } from 'node:child_process';
-import { statSync, writeFileSync } from 'node:fs';
+import { mkdirSync, statSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 
 interface Src { id: string; title: string; url: string; author: string; license: string }
@@ -97,6 +97,20 @@ const CUTS: Cut[] = [
   ['el-confirm', 'kenney-ui', 'switch12.ogg', 0, 0.05, '', ''],
 ];
 
+/** music candidates: out name, source page, author, license, downloaded file, note */
+type Track = [out: string, title: string, url: string, author: string, license: string, file: string, note: string];
+const MUSIC: Track[] = [
+  ['b1-crystal-cave', 'Crystal Cave (song18)', 'https://opengameart.org/content/crystal-cave-song18', 'cynicmusic', 'CC0 1.0', 'B1-song18.mp3', ''],
+  ['b2-deep-humidity', 'Deep Humidity', 'https://opengameart.org/content/deep-humidity', 'TinyWorlds', 'CC0 1.0', 'B2-deep-humidity.ogg', ''],
+  ['i-night-cave', 'Night Cave', 'https://incompetech.com/music/royalty-free/music.html', 'Kevin MacLeod (incompetech.com)', 'CC BY 4.0（表記が必要）', 'I-night-cave.mp3', ''],
+  ['b7-suspense', 'Suspense', 'https://opengameart.org/content/suspense-0', 'wipics', 'CC0 1.0', 'B7-suspense.ogg', ''],
+  ['b5-dark-shrine', 'Dark Shrine Loop', 'https://opengameart.org/content/dark-shrine-loop', 'qubodup（yd の曲のリミックス）', 'CC0 1.0', 'B5-darkshrine.ogg', '元曲 yd の権利は採用時に再確認'],
+  ['b4-insistent', 'Insistent (background loop)', 'https://opengameart.org/content/insistent-background-loop', 'yd', 'CC0 1.0', 'B4-insistent.ogg', ''],
+  ['b8-pixel-sprinter', 'Pixel Sprinter (loop)', 'https://opengameart.org/content/pixel-sprinter', 'Zane Little Music', 'CC0 1.0', 'B8-pixel-sprinter-loop.ogg', ''],
+  ['b10-the-rush', 'The Rush', 'https://opengameart.org/content/the-rush', 'tebruno99 (Thomas Bruno)', 'CC0 1.0', 'B10-the-rush.mp3', '作者の依頼により ID3 タグを残す'],
+  ['i-cloud-dancer', 'Cloud Dancer', 'https://incompetech.com/music/royalty-free/music.html', 'Kevin MacLeod (incompetech.com)', 'CC BY 4.0（表記が必要）', 'I-cloud-dancer.mp3', ''],
+];
+
 const dl = process.argv[2];
 if (!dl) throw new Error('usage: node tools/sound-assets.ts <download dir>');
 const rows: string[] = [];
@@ -114,6 +128,16 @@ for (const [out, src, file, ss, dur, af, note] of CUTS) {
   const size = statSync(dest).size;
   total += size;
   rows.push(`| \`${out}.mp3\` | ${SOURCES[src].title} | \`${file}\` | ${ss}〜${(ss + dur).toFixed(3)} s | ${af || '—'} | ${gain >= 0 ? '+' : ''}${gain.toFixed(1)} dB | ${(size / 1024).toFixed(1)} KB | ${note || '—'} |`);
+}
+const musicRows: string[] = [];
+mkdirSync('public/sounds/music', { recursive: true });
+for (const [out, title, url, author, license, file, note] of MUSIC) {
+  const dest = `public/sounds/music/${out}.mp3`;
+  // stereo 112 kbps, loudness to about -18 LUFS (single pass), the source's tags kept
+  execFileSync('ffmpeg', ['-v', 'error', '-y', '-i', join(dl, 'music', file), '-map', '0:a', '-map_metadata', '0', '-id3v2_version', '3', '-af', 'loudnorm=I=-18:TP=-1.5:LRA=11', '-ar', '44100', '-ac', '2', '-b:a', '112k', dest]);
+  const size = statSync(dest).size;
+  const dur = Number(execFileSync('ffprobe', ['-v', 'error', '-show_entries', 'format=duration', '-of', 'csv=p=0', dest], { encoding: 'utf8' }));
+  musicRows.push(`| \`music/${out}.mp3\` | [${title}](${url}) | ${author} | ${license} | \`${file}\`（${(statSync(join(dl, 'music', file)).size / 1024).toFixed(0)} KB） | ${dur.toFixed(1)} s | ${(size / 1024).toFixed(0)} KB | ${note || '—'} |`);
 }
 const srcRows = Object.values(SOURCES).map((s) => `| ${s.id} | [${s.title}](${s.url}) | ${s.author} | ${s.license} |`);
 const md = `# 音の素材（生成：\`node tools/sound-assets.ts <ダウンロード先>\`）
@@ -135,6 +159,14 @@ ${srcRows.join('\n')}
 ${rows.join('\n')}
 
 合計 ${(total / 1024).toFixed(0)} KB（${CUTS.length} ファイル）。
+
+## 曲（候補。試聴して選んだものだけを残す）
+
+加工：ステレオ 44.1kHz・112kbps の mp3、ラウドネスを約 −18 LUFS にそろえる（ffmpeg loudnorm、1回処理）、元のタグを残す。
+
+| 出力 | 曲 | 作者 | ライセンス | 取得したファイル | 長さ | サイズ | 備考 |
+|---|---|---|---|---|---|---|---|
+${musicRows.join('\n')}
 `;
 writeFileSync('docs/sound/assets.md', md);
 console.log(`${CUTS.length} files, ${(total / 1024).toFixed(0)} KB`);
