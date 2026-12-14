@@ -51,6 +51,11 @@ export const REEL_FRAG = /* glsl */ `
               + rowLight.z * exp(-pow((vPsi + rowAngle) / s, 2.0));
     float curve = pow(max(cos(vPsi), 0.0), 3.0);
     vec3 lit = tex.rgb * (ambient + 0.55 * diff) * curve + tex.rgb * led * backlight;
+    // The drum dividers and the upper/lower return of the bezel shade the film.
+    // U spans the tape width, while vPsi stays fixed to the housing as it turns.
+    float side = smoothstep(0.0, 0.115, min(vUv.x, 1.0 - vUv.x));
+    float rim = smoothstep(0.33, 0.51, abs(vPsi));
+    lit *= mix(0.46, 1.0, side) * (1.0 - 0.69 * rim);
     // faint gloss of the film
     vec3 h = normalize(normalize(keyDir) + vV);
     lit += vec3(0.08) * pow(max(dot(n, h), 0.0), 60.0) * curve;

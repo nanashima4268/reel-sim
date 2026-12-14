@@ -986,7 +986,7 @@ async function main() {
     autoTick(t);
     cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;
     const lk = (t - leverKick) / 160;
-    cab.lever.rotation.x = lk < 1 ? -0.45 * Math.sin(Math.PI * lk) : 0;
+    cab.lever.rotation.x = lk < 1 ? 0.45 * Math.sin(Math.PI * lk) : 0;
     for (let i = pressed.length - 1; i >= 0; i--) {
       const p = pressed[i];
       p.obj.position.z = t < p.until ? 2 : 5;

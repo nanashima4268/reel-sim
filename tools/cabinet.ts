@@ -23,11 +23,18 @@ try {
     });
     await page.goto(`http://localhost:5193/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
     await page.waitForFunction(() => '__lcdCanvas' in window);
+    const firstBuild = process.argv.includes('--v1-camera');
     const originalCamera = process.argv.includes('--original-camera');
     for (const view of ['focus', 'full', 'side'] as const) {
-      const png = await page.evaluate(({ view, originalCamera }) => {
+      const png = await page.evaluate(({ view, originalCamera, firstBuild }) => {
         const cab = (window as unknown as { cab: import('../src/front/cabinet.ts').Cabinet }).cab;
         if (view !== 'side') cab.setView(view);
+        if (firstBuild && view !== 'side') {
+          const [w, h, cy] = view === 'full' ? [464, 960, -35] : cab.lcd ? [330, 600, 68] : [330, 340, -45];
+          const d = Math.max(w / cab.camera.aspect, h) / (2 * Math.tan(cab.camera.fov * Math.PI / 360));
+          cab.camera.position.set(0, cy + d * 0.12, d);
+          cab.camera.lookAt(0, cy, 0);
+        }
         if (view === 'full' && originalCamera) {
           // b2549a3 used a 930 mm vertical span at the 800 × 1000 reference viewport.
           const d = 465 / Math.tan(cab.camera.fov * Math.PI / 360);
@@ -40,7 +47,7 @@ try {
         }
         cab.renderer.render(cab.scene, cab.camera);
         return cab.renderer.domElement.toDataURL().split(',')[1];
-      }, { view, originalCamera });
+      }, { view, originalCamera, firstBuild });
       await writeFile(`${dir}/${m}-${view}.png`, Buffer.from(png, 'base64'));
     }
     if (portrait) {

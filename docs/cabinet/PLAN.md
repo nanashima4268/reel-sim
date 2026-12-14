@@ -38,3 +38,12 @@ C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ�
 - C3　DECK に傾斜に沿う断面、BASE に開いた皿とスピーカー枠。現行の液晶型は全てメダルレスなので INPUT の投入口と皿を省略。今後液晶つきメダル機を追加するときは skin の独立属性にする。両機とも縦長でBET、レバー、左中右の順にマウス操作。各1Gの表示と停止は1号機 [13,4,17]、2号機 [15,4,18] で一致、各0枚。手動相当の入力時刻は固定していない。
 - C4　tools/cabinet.ts を拡張。C0と同じURL、node tools/cabinet.ts matched --original-camera で変更前と同じ3視点、after で新しい全体視点、THEME=1 と 2 で theme1 と theme2、portrait --portrait で390×844。各6枚を目視。液晶内の粒子は比較対象外。npx tsc --noEmit -p .、npx vitest run（16/16、1号機2000Gの基準一致）、npm run build、git diff --check 成功。
 - 新しい寸法・材質はオリジナル設計の仮値。外部素材追加なし。実端末のタッチ・性能、背面の詳細、実物との寸法照合は未検証。次は実端末での操作と負荷の確認、光沢とグリルの近接評価。
+
+### C5 現実感の再検討
+初版 a929a80 の v1/ 6枚で細長い直線柱、白く平板なメッキ、浮いた表示器、半球ボタンを確認。C §3.1・4・5 の断面補間、回転体、内周遮光、発光面とカバーの分離を適用する。E [SANKYO 部品解説](https://www.sankyo-fever.jp/beginner/useful-information/8/)（2026-12-14、閲覧のみ、転載なし）で操作・払出部の役割を確認。写真・実測図はCに含まれず、固有意匠・配列は参照しない。扉・光学、操作台・表示器、下皿の順で固定視点と操作を再確認。
+
+#### C5 実装・検査（2026-12-14）
+- F [家スロの外寸解説](https://homeslot.pachi-navi.info/en_info_size.html) は約幅480×高810×奥行350 mmという二次資料の目安。G [試打記事](https://nana-press.com/post/1571802) はメダルレス機にも下皿が残る例と計数部の配置、[P-WORLD](https://www.p-world.co.jp/smart_pachislot/) は役割を確認。いずれも閲覧のみ、素材利用なし。初版でメダルレスなら皿もないとした前提を修正。
+- src/front/cabinet.ts・fittings.ts　設計上の外幅470、高さ約835 mm、背板から扉前端まで約383 mm（操作部や皿の突出を除く）。実機の実測値ではない。Cの断面生成法で17断面の扉、発光面とレンズ、2面の操作台、回転体の押し子・ブーツ・鍵、連続したU字皿を作成。1号機に投入口・払出口、2号機に浅いトレーと計数部。鍵と計数は外観のみ。src/front/main.ts はレバーの回転方向のみ修正。src/front/scene.ts はフィルム端を遮光。反射でボタンが白く飛んだため光源位置・表面粗さ・傾きを再調整し、投入口との重なりを避けるため表示器を左へ移動。
+- C0と同じ2 URL。tools/cabinet.ts の v1 と fixed --v1-camera で初版と同じカメラ・露出の6組を比較。door、deck、v2、optics で途中の干渉と反射を確認。final、THEME=1 の finish1、THEME=2 の finish2 は新しい寄り・全体・斜め計18枚を確認。mobile --portrait は390×844の6枚。マウスでBET、開始、3停止を実行し表示と停止が一致（1号機13/4/17、2号機15/4/18、各0枚）。実端末タッチ・速度、光学特性の実測、背面細部は未検証。次は実端末での押しやすさと描画負荷の評価。
+- test/fittings.test.ts で左右の法線・回転体の向きを検査。npx tsc --noEmit -p . 成功、npx vitest run 18/18（1号機2000G停止・払出ハッシュ含む）、npm run build 成功。エンジンと液晶描画は変更なし。

@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { moulding, turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { type PayTable, plate, swallowPath } from './art.ts';
@@ -11,13 +12,13 @@ import { DIM, REEL_FRAG, REEL_VERT, reelGeometry, roundedRect, SegmentDisplay } 
  * (four printed panels, silver/gunmetal frame with LED lens strips, sloped deck, tray). Not a copy of any cabinet.
  */
 const PANEL_W = 340;
-const COL_X = 186; // frame column center
+const FULL_WIDTH = 500; // framing width including margins
 const Y = {
   top: [240, 400],
   pay: [112, 234],
   reel: [-125, 105],
-  lower: [-390, -212],
-  tray: [-470, -396],
+  lower: [-338, -226],
+  tray: [-410, -342],
 };
 
 export type View = 'focus' | 'full';
@@ -51,7 +52,7 @@ function panelMat() {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xbababa, envMapIntensity: 0.35, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
   return { tex, mat };
 }
 
@@ -69,17 +70,35 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const scene = new THREE.Scene();
   scene.background = new THREE.Color('#0b0b0e');
   const pmrem = new THREE.PMREMGenerator(renderer);
-  scene.environment = pmrem.fromScene(new RoomEnvironment(), 0.04).texture;
+  // Dark surroundings with narrow ceiling strips reflected in the plating.
+  const room = new RoomEnvironment();
+  room.traverse(obj => {
+    if (obj instanceof THREE.Mesh && obj.material.isMeshBasicMaterial && obj.position.z > 12) {
+      obj.scale.set(1.4, 4.6, 0.1);
+      obj.position.x = -8;
+    }
+    if (obj instanceof THREE.PointLight) obj.intensity *= 0.08;
+    if (obj instanceof THREE.Mesh && obj.material.isMeshStandardMaterial) obj.material.color.set('#272934');
+  });
+  for (const y of [10, 11, 16]) {
+    const strip = new THREE.Mesh(new THREE.BoxGeometry(24, 0.36, 0.2),
+      new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4.5, 5) }));
+    strip.position.set(0, y, 11);
+    room.add(strip);
+  }
+  scene.environment = pmrem.fromScene(room, 0.01).texture;
+  room.dispose();
+  pmrem.dispose();
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
   const key = new THREE.DirectionalLight(0xffffff, 1.4);
-  key.position.set(-120, 420, 520);
+  key.position.set(-520, 380, 420);
   scene.add(key);
 
   const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
-  const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc' });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.2 });
-  const black = new THREE.MeshStandardMaterial({ color: '#111216', metalness: 0.2, roughness: 0.7 });
+  const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.14 });
+  const black = new THREE.MeshStandardMaterial({ color: '#101116', metalness: 0, roughness: 0.35 });
 
   // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
   const graphite = new THREE.MeshStandardMaterial({ color: '#363941', metalness: 0.45, roughness: 0.38 });
@@ -91,14 +110,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     parent.add(mesh);
     return mesh;
   };
-  block('BODY.back', graphite, 396, 886, 18, 0, -24, -300, 6);
+  block('BODY.back', graphite, 436, 826, 18, 0, 6, -300, 6);
   for (const side of [-1, 1]) {
-    block(`BODY.wall.${side}`, graphite, 16, 886, 282, side * 190, -24, -158, 5);
-    block(`BODY.seam.${side}`, black, 22, 880, 12, side * 189, -24, -22);
-    block(`BODY.hinge.${side}`, black, 3, 866, 8, side * 198, -24, -44);
+    block(`BODY.wall.${side}`, graphite, 16, 826, 282, side * 210, 6, -158, 5);
+    block(`BODY.seam.${side}`, black, 22, 820, 12, side * 209, 6, -22);
+    block(`BODY.hinge.${side}`, black, 3, 806, 8, side * 218, 6, -44);
   }
-  for (const y of [410, -458]) block(`BODY.end.${y}`, graphite, 368, 18, 284, 0, y, -158);
-  block('BODY.lower', black, 354, 212, 26, 0, -291, -9);
+  for (const y of [410, -398]) block(`BODY.end.${y}`, graphite, 408, 18, 284, 0, y, -158);
+  block('BODY.lower', black, 354, 160, 26, 0, -265, -9);
 
   // --- reels
   const R = DIM.reelRadius;
@@ -211,23 +230,38 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     new THREE.PlaneGeometry(PANEL_W - 20, DIM.windowH + 40),
     new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.06, roughness: 0.04, envMapIntensity: 1.5 }),
   );
+  glass.material.depthWrite = false;
   glass.position.set(0, 0, 9);
   scene.add(glass);
 
   // --- frame: columns, top cap, mouldings between panels
   const frame = new THREE.Group();
   scene.add(frame);
-  const colH = Y.top[1] - Y.tray[0];
+  const lens = new THREE.MeshPhysicalMaterial({ roughness: 0.16, clearcoat: 1, transparent: true,
+    opacity: 0.19, color: '#808b9d', depthWrite: false });
   for (const sx of [-1, 1]) {
-    const x = sx * COL_X;
-    block(`RAIL.post.${sx}`, frameMat, 36, colH, 42, x, -35, 0, 7);
-    block(`RAIL.channel.${sx}`, black, 20, 802, 6, x, 7, 21, 3);
-    block(`RAIL.inlay.${sx}`, graphite, 15, 796, 4, x, 7, 23);
-    block(`RAIL.edge.${sx}`, chrome, 3, 847, 4, x - sx * 14, -31, 19);
+    const rail = (name: string, material: THREE.Material, profile: number[][]) => {
+      const mesh = new THREE.Mesh(moulding(sx, profile), material);
+      mesh.name = 'DOOR.' + name + '.' + sx;
+      frame.add(mesh);
+    };
+    rail('shell', frameMat, [[0,-20],[0.06,-12],[0.16,-8],[0.28,-7],[0.35,-11],[0.8,-11],
+      [0.85,-4],[0.93,-6],[1,-15],[1,-98],[0,-98]]);
+    rail('reveal', black, [[0,-75],[0,-21],[0.08,-15],[0.12,-22],[0.12,-75]]);
+    rail('chrome', chrome, [[0.08,-12],[0.13,-6],[0.17,-4],[0.21,-5],[0.26,-9],[0.2,-14]]);
+    rail('gasket', black, [[0.28,-10],[0.32,-6],[0.82,-6],[0.85,-10]]);
+    rail('glass', lens, [[0.33,-5],[0.39,0],[0.54,2],[0.7,1],[0.79,-5]]);
+    rail('outer', chrome, [[0.81,-9],[0.85,-2],[0.88,-1],[0.93,-4],[0.98,-12]]);
   }
-  block('BODY.crown', frameMat, 408, 30, 48, 0, 410, 0, 10);
-  block('BODY.lip', black, 363, 8, 6, 0, 405, 23);
-  block('BODY.trim', chrome, 352, 2, 3, 0, 406, 26);
+  block('BODY.crown', frameMat, 444, 30, 73, 0, 409, 9, 12);
+  block('BODY.lip', black, 390, 19, 10, 0, 409, 45, 5);
+  block('BODY.trim', chrome, 390, 3, 5, 0, 398, 46);
+  for (const sx of [-1, 1]) {
+    for (const [y, z, height, x] of [[241, 38, 190, 205], [-3, 29, 180, 200], [-287, 24, 58, 200]]) {
+      block('RAIL.reflector.' + sx + '.' + y, black, 30, height, 6, x * sx, y, z, 3);
+    }
+    block('HEADER.diffuser.' + sx, lens, 160, 14, 9, sx * 100, 409, 52, 4);
+  }
   for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
@@ -235,20 +269,28 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
 
   // LED lens strips on the columns
-  const gemGeo = isLcd ? new THREE.OctahedronGeometry(7, 0) : new RoundedBoxGeometry(6, 16, 5, 2, 2);
-  const gemMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
+  const gemGeo = new THREE.BoxGeometry(1, 1, 1);
+  const gemMat = new THREE.MeshBasicMaterial({ toneMapped: false });
   const gemYs: number[] = [];
-  for (let y = Y.tray[1] + 20; y < Y.top[1] - 10; y += 24) gemYs.push(y);
-  const gems = new THREE.InstancedMesh(gemGeo, gemMat, gemYs.length * 2);
+  for (let y = -311; y <= 329; y += 8) {
+    if (y < -263 || (y >= -87 && y <= 81) || y >= 153) gemYs.push(y);
+  }
+  const gems = new THREE.InstancedMesh(gemGeo, gemMat, (gemYs.length + 18) * 2);
   const mtx = new THREE.Matrix4();
-  gemYs.forEach((y, i) => {
+  for (let i = 0; i < gemYs.length + 18; i++) {
+    const y = gemYs[i];
     for (const [k, sx] of [-1, 1].entries()) {
-      mtx.makeRotationFromEuler(new THREE.Euler(0, isLcd ? Math.PI / 4 : 0, 0));
-      mtx.setPosition(sx * COL_X, y, 26);
+      if (y === undefined) {
+        mtx.makeScale(7.6, 10, 3).setPosition(sx * (28 + 8.5 * (i - gemYs.length)), 409, 51);
+      } else {
+        const top = y > 120;
+        mtx.makeScale(top ? 23 : 18, i % 4 === 0 ? 4 : 7, 4)
+          .setPosition(sx * (top ? 205 : 200), y, top ? 42 : y < -250 ? 28 : 33);
+      }
       gems.setMatrixAt(i * 2 + k, mtx);
     }
-  });
-  gems.name = 'RAIL.lenses';
+  }
+  gems.name = 'RAIL.emitters';
   scene.add(gems);
   let gemColor = new THREE.Color('#ffffff');
 
@@ -279,116 +321,154 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const credit = new SegmentDisplay(2);
   const payout = new SegmentDisplay(2);
   const games = new SegmentDisplay(4, '#ffb000');
-  const disp = (d: SegmentDisplay, x: number, w: number) => {
-    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 22), new THREE.MeshBasicMaterial({ map: d.texture, toneMapped: false }));
-    m.position.set(x, -103, 6);
-    scene.add(m);
+  block('DISPLAY.trim', chrome, 166, 45, 4, 35, -101, 4);
+  block('DISPLAY.mask', black, 162, 41, 4, 35, -101, 6);
+  const disp = (d: SegmentDisplay, x: number, w: number, label: string) => {
+    const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 21), new THREE.MeshBasicMaterial({ map: d.texture, toneMapped: false }));
+    m.position.set(x, -106, 8.2);
+    const name = legend(label, w, 6);
+    name.position.set(x, -90, 8.3);
+    scene.add(m, name);
   };
-  disp(credit, 10, 30);
-  disp(payout, 50, 30);
-  disp(games, 112, 50);
-
-  // --- deck
+  disp(credit, -23, 30, 'CREDIT');
+  disp(payout, 19, 30, 'PAYOUT');
+  disp(games, 75, 50, 'GAME');
+  const smoke = lens.clone();
+  smoke.opacity = 0.09;
+  smoke.color.set('#211b23');
+  block('DISPLAY.lens', smoke, 160, 39, 1, 35, -101, 9);
+  for (const y of [-220, -340]) {
+    block('PRINT.trim.' + y, frameMat, 355, 9, 18, 0, y, 4, 4);
+  }
+  block('STATUS.mask', black, 40, 102, 3, -145, 8, 4);
+  for (const sx of [-1, 1]) {
+    block('WINDOW.baffle.' + sx, black, 7, 131, 60, sx * 40, 0, -31);
+  }
+  // Two distinct working surfaces: a shelf for the stake and a near-vertical
+  // fascia for palm strikes. The lever pivots independently of its socket.
   const deck = new THREE.Group();
-  deck.position.set(0, -165, 28);
-  deck.rotation.x = -1.0;
+  deck.position.set(0, -172, 76);
+  deck.rotation.x = -0.16;
   scene.add(deck);
-  block('DECK.surface', deckMat, PANEL_W + 30, 100, 14, 0, 0, -8, 5, deck);
-  // Cross-section in (-z, y). The top follows the underside of the tilted deck.
-  const profile = new THREE.Shape();
-  profile.moveTo(26, -147);
-  profile.lineTo(-58, -201);
-  profile.lineTo(-55, -208);
-  profile.lineTo(-11, -215);
-  profile.lineTo(26, -215);
-  profile.closePath();
-  const apron = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, {
-    depth: 356, bevelThickness: 2, bevelSize: 2, bevelSegments: 3,
-  }), graphite);
-  apron.rotation.y = Math.PI / 2;
-  apron.position.x = -178;
-  apron.name = 'DECK.apron';
-  scene.add(apron);
-  block('DECK.edge', chrome, 352, 3, 4, 0, -49, -7, 1, deck);
+  block('DECK.housing', graphite, 390, 75, 85, 0, -171, 31, 12);
+  block('DECK.edge', chrome, 393, 73, 18, 0, 0, -10, 8, deck);
+  block('DECK.surface', deckMat, 386, 65, 11, 0, 0, -5, 5, deck);
+  block('DECK.inset', black, 202, 55, 6, 15, 0, 1, 3, deck);
+  block('DECK.foot', black, 370, 14, 66, 0, -206, 27, 6);
+  const shelf = new THREE.Group();
+  shelf.rotation.x = -1.42;
+  shelf.position.set(0, -131, 34);
+  scene.add(shelf);
+  block('DECK.shelf', graphite, 382, 76, 12, 0, 0, -6, 5, shelf);
+  block('DECK.rail', chrome, 374, 5, 6, 0, -36, -2, 2, shelf);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
-    const ring = new THREE.Mesh(new THREE.CylinderGeometry(radius + 4, radius + 5, 4, 48), chrome);
-    ring.rotation.x = Math.PI / 2;
-    g.add(ring);
-    const ledMat = new THREE.MeshStandardMaterial({ color, emissive: new THREE.Color(led), emissiveIntensity: 0, metalness: 0, roughness: 0.15, transparent: true, opacity: 0.88 });
-    const capM = new THREE.Mesh(new THREE.SphereGeometry(radius, 40, 20, 0, Math.PI * 2, 0, Math.PI / 2), ledMat);
-    capM.rotation.x = Math.PI / 2;
-    capM.scale.set(1, 0.45, 1);
-    capM.position.z = 2;
-    capM.name = 'cap';
-    g.add(capM);
-    return { g, ledMat };
+    const r = radius;
+    g.add(turned([[r+8,-1],[r+8,3],[r+7,5],[r+5,6],[0,6]], black));
+    g.add(turned([[r+7,3],[r+7,5],[r+6,7],[r+4,8],[r+2,7],[r+1,5]], chrome));
+    const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
+      roughness: 0.31, clearcoat: 0.42, clearcoatRoughness: 0.18, envMapIntensity: 0.24 });
+    const cap = new THREE.Group();
+    cap.name = 'cap';
+    cap.position.z = 5;
+    cap.add(turned([[r,0],[r,4],[r-1,6],[r-3,7],[0,7.4]], ledMat));
+    cap.add(turned([[r-3,7],[r-3.5,7.1],[r-4,7.1]], lens));
+    g.add(cap);
+    return { g, cap, ledMat };
   };
   const stopButtons: THREE.Group[] = [];
   const stopLeds: THREE.MeshStandardMaterial[] = [];
-  [-35, 25, 85].forEach((x) => {
-    const { g, ledMat } = makeButton(16, '#7a0010', '#ff1e2e');
-    g.position.set(x, -15, 0);
+  [-48, 15, 78].forEach((x, i) => {
+    const { g, ledMat } = makeButton(17, '#9a0020', '#ff1e2e');
+    g.name = 'INPUT.stop.' + i;
+    g.position.set(x, 0, 4);
     deck.add(g);
     stopButtons.push(g);
     stopLeds.push(ledMat);
   });
-  const bet = makeButton(12, '#5a2a00', '#ff8a00');
-  bet.g.position.set(-35, 30, 0);
-  deck.add(bet.g);
-  // medal slot
+  const bet = makeButton(16, '#ce4408', '#ff8a00');
+  bet.g.position.set(-73, -3, 0);
+  shelf.add(bet.g);
+  const max = legend('MAX BET', 26, 8, '#311003');
+  max.position.z = 7.5;
+  bet.cap.add(max);
   if (!isLcd) {
-    block('INPUT.slot', chrome, 46, 22, 8, 120, 28, 2, 3, deck);
-    block('INPUT.slit', black, 30, 4, 2, 120, 28, 6.5, 1, deck);
+    block('INPUT.slot', chrome, 57, 45, 12, 137, -1, 5, 5, shelf);
+    block('INPUT.slit', black, 7, 36, 3, 137, -1, 11, 1, shelf);
+    for (const sx of [-1, 1]) {
+      const guide = block('INPUT.guide.' + sx, chrome, 10, 38, 18, 137 + sx * 10, -1, 14, 4, shelf);
+      guide.rotation.y = sx * 0.28;
+    }
+  } else {
+    block('INPUT.counter', black, 68, 40, 9, 129, 0, 4, 4, shelf);
+    const count = turned([[14,0],[14,5],[12,8],[0,8]], chrome);
+    count.position.set(129, 0, 8);
+    const label = legend('計数', 19, 9, '#111216');
+    label.position.set(129, 0, 16.2);
+    shelf.add(count, label);
   }
-  // lever
+  const lock = new THREE.Group();
+  lock.position.set(147, 0, 1);
+  lock.add(turned([[16,0],[16,3],[14,5],[0,5]], chrome),
+    turned([[12,5],[11,6],[0,6]], black), turned([[10,6],[9,7],[0,7]], graphite));
+  block('LOCK.keyway', black, 3, 14, 1, 0, 0, 7.5, 0.4, lock);
+  deck.add(lock);
+  const socket = new THREE.Group();
+  socket.position.set(-130, 0, 0);
+  socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
+  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], black));
+  deck.add(socket);
   const lever = new THREE.Group();
-  lever.position.set(-120, -10, 2);
+  lever.position.set(-130, 0, 8);
   deck.add(lever);
-  const stick = new THREE.Mesh(new THREE.CylinderGeometry(3.2, 3.6, 62, 24), chrome);
-  stick.rotation.x = Math.PI / 2 - 0.25;
-  stick.position.set(0, 7, 30);
-  lever.add(stick);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(13, 32, 24), new THREE.MeshStandardMaterial({ color: '#c8102e', metalness: 0.1, roughness: 0.25 }));
-  knob.position.set(0, 15, 60);
-  lever.add(knob);
-  const base = new THREE.Mesh(new THREE.CylinderGeometry(11, 13, 6, 32), chrome);
-  base.rotation.x = Math.PI / 2;
-  lever.add(base);
+  const stick = turned([[4,0],[4,53],[0,53]], chrome);
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 40, 28),
+    new THREE.MeshPhysicalMaterial({ color: '#29070b', clearcoat: 1, roughness: 0.17 }));
+  knob.position.z = 59;
+  lever.add(stick, knob);
   const leverHit = new THREE.Mesh(new THREE.SphereGeometry(30, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
-  leverHit.position.set(0, 12, 45);
+  leverHit.position.set(0, 0, 55);
   lever.add(leverHit);
 
   // --- tray with speaker grilles
   const baseY = (Y.tray[0] + Y.tray[1]) / 2;
-  const frontZ = isLcd ? 36 : 100;
-  block('BASE.plinth', black, 374, 74, 46, 0, baseY, 13, 7);
+  block('BASE.plinth', graphite, 386, 68, 48, 0, baseY, 10, 8);
+  const depth = isLcd ? 84 : 115;
+  block('BASE.floor', black, 374, 15, depth - 12, 0, -401, (depth + 12) / 2, 7);
+  // A continuous moulded U-shaped wall, open at the rear against the door.
+  const wall = new THREE.Shape();
+  wall.moveTo(-192, -22);
+  wall.lineTo(-192, -depth + 33);
+  wall.quadraticCurveTo(-192, -depth, -156, -depth);
+  wall.lineTo(156, -depth);
+  wall.quadraticCurveTo(192, -depth, 192, -depth + 33);
+  wall.lineTo(192, -22);
+  wall.lineTo(177, -22);
+  wall.lineTo(177, -depth + 32);
+  wall.quadraticCurveTo(177, -depth + 14, 155, -depth + 14);
+  wall.lineTo(-155, -depth + 14);
+  wall.quadraticCurveTo(-177, -depth + 14, -177, -depth + 32);
+  wall.lineTo(-177, -22);
+  wall.closePath();
+  const tray = new THREE.Mesh(new THREE.ExtrudeGeometry(wall, {
+    depth: isLcd ? 33 : 44, bevelSize: 3, bevelThickness: 3, bevelSegments: 4,
+  }), black);
+  tray.name = 'BASE.tray';
+  tray.rotation.x = -Math.PI / 2;
+  tray.position.y = -405;
+  scene.add(tray);
+  block('BASE.trim', chrome, 311, 3, 4, 0, isLcd ? -377 : -366, depth + 3, 1);
   if (!isLcd) {
-    block('BASE.bowl', graphite, 364, 14, 76, 0, -462, 63, 5);
-    block('BASE.lip', black, 370, 53, 16, 0, -443, 92, 6);
-    block('BASE.trim', chrome, 352, 3, 6, 0, -419, 98, 1);
-    for (const sx of [-1, 1]) block(`BASE.cheek.${sx}`, black, 17, 54, 75, sx * 176, -443, 58, 6);
+    block('BASE.outlet', black, 87, 32, 9, 0, -361, 36, 4);
+    block('BASE.hood', chrome, 94, 6, 20, 0, -348, 42, 3);
   }
-  const grilleTex = (() => {
-    const c = document.createElement('canvas');
-    c.width = c.height = 128;
-    const g = c.getContext('2d')!;
-    g.fillStyle = '#16171b';
-    g.fillRect(0, 0, 128, 128);
-    g.fillStyle = '#050506';
-    for (let y = 4; y < 128; y += 10) for (let x = 4 + ((y / 10) % 2) * 5; x < 128; x += 10) g.beginPath(), g.arc(x, y, 3, 0, Math.PI * 2), g.fill();
-    const t = new THREE.CanvasTexture(c);
-    t.wrapS = t.wrapT = THREE.RepeatWrapping;
-    t.repeat.set(3, 2);
-    return t;
-  })();
-  for (const sx of [-1, 1]) {
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.MeshStandardMaterial({ map: grilleTex, roughness: 0.8 }));
-    const y = isLcd ? baseY : -444;
-    block(`BASE.speaker.${sx}`, graphite, 102, 40, 5, sx * 110, y, frontZ, 2);
-    gr.position.set(sx * 110, y, frontZ + 2.6);
-    scene.add(gr);
+  const vents = new THREE.InstancedMesh(new RoundedBoxGeometry(4, 21, 4, 2, 2), graphite, 56);
+  vents.name = 'BASE.grilles';
+  for (let i = 0; i < vents.count; i++) {
+    mtx.makeRotationZ(-0.25).setPosition((i < 28 ? -1 : 1) * (36 + (i % 28) * 4.3), -390, depth + 3);
+    vents.setMatrixAt(i, mtx);
   }
+  scene.add(vents);
 
   // --- theme
   const setTheme = async (i: number) => {
@@ -400,7 +480,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     deckMat.metalness = t.deck.metalness;
     deckMat.roughness = t.deck.roughness;
     gemColor = new THREE.Color(t.gem);
-    for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow;
+    for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow * 0.84;
     const art = await skin.panels(i, pays, {
       top: [PANEL_W, Y.top[1] - Y.top[0]],
       pay: [PANEL_W, Y.pay[1] - Y.pay[0]],
@@ -422,8 +502,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
-    const focus = isLcd ? [PANEL_W - 10, 600, 68] : [PANEL_W - 10, 340, -45];
-    const [targetW, targetH, cy] = view === 'focus' ? focus : [2 * COL_X + 60, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2];
+    const focus = isLcd ? [370, 626, 64] : [392, 383, -50];
+    const [targetW, targetH, cy] = view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2];
     const vfov = (camera.fov * Math.PI) / 180;
     const d = Math.max(targetW / 2 / (Math.tan(vfov / 2) * camera.aspect), targetH / 2 / Math.tan(vfov / 2));
     camera.position.set(0, cy + d * 0.12, d);
@@ -439,10 +519,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const c = new THREE.Color();
   const tick = (t: number) => {
     // slow chase up the lens strips
-    const n = gemYs.length;
+    const n = gems.count / 2;
     for (let i = 0; i < n; i++) {
       const phase = (t / 900 - i / n) % 1;
-      const b = 0.35 + 0.65 * Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
+      const b = 0.18 + 0.82 * Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
       c.copy(gemColor).multiplyScalar(b);
       gems.setColorAt(i * 2, c);
       gems.setColorAt(i * 2 + 1, c);
