@@ -227,7 +227,13 @@ async function main() {
     ctrDirty = false;
     ctr.tick(t, { kind: live, call: ui.call });
   };
-  const sound = new Sound();
+  const sound = new Sound(store);
+  sound.medalless = isAt;
+  if (params.get('soundlog')) {
+    const soundLog: { t: number; cue: string }[] = [];
+    (window as unknown as { __soundLog?: unknown }).__soundLog = soundLog;
+    sound.trace = (cue, t) => soundLog.push({ t, cue });
+  }
   const physics = { ...DEFAULT_PHYSICS };
   try {
     Object.assign(physics, JSON.parse(store.get('rs.physics') ?? '{}'));
@@ -370,10 +376,10 @@ async function main() {
     for (const e of evs) {
       if (e.type === 'czStart') b('cz', '鉱脈探索 開始'), sound.czStart();
       else if (e.type === 'czEnd' && !e.success) b('czFail', '探索失敗…'), sound.fail();
-      else if (e.type === 'atStart') b('at', e.reason === 'ceiling' ? '天井到達！紅玉ラッシュ' : '紅玉ラッシュ 突入！'), sound.atStart();
-      else if (e.type === 'add') b('add', `+${e.games}G`), sound.add();
-      else if (e.type === 'setStart' && e.set > 1) b('set', `SET ${e.set}`), sound.czStart();
-      else if (e.type === 'zoneEnd' && e.reason === 'limit') b('limit', '有利区間 上限到達');
+      else if (e.type === 'atStart') b('at', e.reason === 'ceiling' ? '天井到達！紅玉ラッシュ' : '紅玉ラッシュ 突入！'), sound.atStart(e.reason === 'ceiling');
+      else if (e.type === 'add') b('add', `+${e.games}G`), sound.add(e.games);
+      else if (e.type === 'setStart' && e.set > 1) b('set', `SET ${e.set}`), sound.cont();
+      else if (e.type === 'zoneEnd' && e.reason === 'limit') b('limit', '有利区間 上限到達'), sound.limit();
       else if (e.type === 'atEnd') sound.atEnd();
     }
   };
@@ -406,6 +412,7 @@ async function main() {
     credit -= need - betPlaced;
     betPlaced = need;
     if (!restoring) {
+      sound.mark('bet');
       sound.bet();
       hud();
     }
@@ -437,6 +444,7 @@ async function main() {
         const o = ORDERS[orders[0]];
         navNow = [0, 0, 0];
         o.forEach((reel, k) => (navNow![reel] = k + 1));
+        if (!restoring) sound.nav();
       }
     } else if (r.newBonus) {
       if (lampAtLever(gamesPlayed)) setLamp(true);
@@ -449,6 +457,7 @@ async function main() {
     sound.unlock();
     if (state !== 'idle') return;
     if (!startGame()) return;
+    sound.mark('lever', t);
     sound.lever();
     leverKick = t;
     const startAt = Math.max(t, lastStart + waitMs);
@@ -460,7 +469,8 @@ async function main() {
       stopped.fill(false);
       stopsDone = 0;
       state = 'spinning';
-      sound.spinStart();
+      sound.mark('reelStart', lastStart);
+      sound.spinStart(physics.accelMs / physics.practiceSpeed);
       showNav();
       hud();
     };
@@ -468,11 +478,24 @@ async function main() {
     else setTimeout(begin, startAt - t);
   };
 
+  /** between games, the left / right stop buttons step the volume and the PAYOUT display shows it (a common cabinet pattern) */
+  let volShownUntil = 0;
+  const cabinetVolume = (dir: 1 | -1) => {
+    const s = sound.apply({ level: sound.settings.level + dir });
+    cab.payout.set(String(s.level));
+    sound.preview();
+    volShownUntil = performance.now() + 1500;
+    setTimeout(() => {
+      if (performance.now() >= volShownUntil && state === 'idle') cab.payout.set('');
+    }, 1550);
+  };
+
   /** stop buttons work once every still-spinning reel has reached constant speed */
   const spinReady = (t: number) => motions.every((x) => x.phase !== 'spinning' || x.isConstant(t));
 
   const stop = (i: number, t: number) => {
     sound.unlock();
+    if (state === 'idle' && betPlaced === 0 && i !== 1) return cabinetVolume(i === 2 ? 1 : -1);
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
     if (!spinReady(t)) return;
@@ -486,7 +509,10 @@ async function main() {
     stopsDone++;
     if (navNow) showNav();
     press(cab.stopButtons[i], performance.now());
-    setTimeout(() => sound.stop(i), Math.max(0, restAt - performance.now()));
+    sound.mark(`press${i}`, t);
+    sound.mark(`rest${i}`, restAt);
+    sound.stop(i);
+    setTimeout(() => sound.rest(i), Math.max(0, restAt - performance.now()));
     if (stopsDone === 3) {
       state = 'settling';
       setTimeout(() => sound.spinEnd(), Math.max(0, restAt - performance.now()));
@@ -515,6 +541,7 @@ async function main() {
     replayGame = false;
     const bonusDone = res.completed & cm.bonusMask;
     if (res.pay > 0) {
+      const overflow = Math.max(0, credit + res.pay - 50);
       credit += res.pay;
       if (credit > 50) {
         medals += credit - 50;
@@ -522,7 +549,7 @@ async function main() {
       }
       if (!restoring) {
         cab.payout.set(String(res.pay));
-        sound.pay(res.pay);
+        sound.pay(res.pay, overflow);
       }
     } else if (!restoring) cab.payout.set('');
     if (res.completed & cm.replayMask) {
@@ -569,7 +596,9 @@ async function main() {
       st.hist.unshift({ type, at: st.sinceBonus, cherry: pendingCherry });
       st.sinceBonus = 0;
       pendingCherry = false;
+      if (!restoring) sound.bonusStart(type);
     }
+    if (!isAt && res.mode !== 'normal' && machine.mode === 'normal' && !restoring) sound.bonusEnd();
     st.slump.push(diff());
     // the counter's view of this game: its external signals only
     const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: !!at && at.state === 'at' };
@@ -817,7 +846,7 @@ async function main() {
     physics.practiceSpeed = $<HTMLInputElement>('slow').checked ? 0.5 : 1;
     waitMs = Number($<HTMLSelectElement>('wait').value);
     store.set('rs.wait', String(waitMs));
-    sound.muted = $<HTMLInputElement>('mute').checked;
+    sound.apply({ muted: $<HTMLInputElement>('mute').checked });
     const ti = Number(themeSel.value);
     if (ti !== themeIndex) {
       themeIndex = ti;
