@@ -39,6 +39,16 @@ export class Rng {
     return this.next() >>> 16;
   }
 
+  /** an independent copy that continues the same sequence (the original is not advanced) */
+  clone(): Rng {
+    const r = new Rng(0);
+    r.a = this.a;
+    r.b = this.b;
+    r.c = this.c;
+    r.d = this.d;
+    return r;
+  }
+
   /** integer in [0, n) */
   int(n: number): number {
     return Math.floor((this.next() / 4294967296) * n);

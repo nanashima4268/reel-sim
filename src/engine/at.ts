@@ -67,6 +67,19 @@ export class AtController {
     return orders && orders.length < ORDERS.length ? orders : null;
   }
 
+  /**
+   * What `after` will return for this game, decided from the lever-time facts only (the drawn
+   * entry and the mode), without changing this controller or its random stream. Real machines
+   * draw these at the lever; this engine draws them when the game ends, so the presentation
+   * layer reads them here for lever-time notices. A zone end at the net limit depends on the
+   * payout and is not predicted.
+   */
+  peek(entry: number, mode: GameResult['mode']): AtEvent[] {
+    const copy: AtController = Object.assign(Object.create(AtController.prototype), this, { rng: this.rng.clone() });
+    const bet = this.cm.spec.bet;
+    return copy.after({ mode, bet, pay: 0, flag: 0, drawn: 0, completed: 0, entry, order: -1 });
+  }
+
   /** Advance with a finished game. Returns what happened (for the cabinet and the logs). */
   after(r: GameResult): AtEvent[] {
     const ev: AtEvent[] = [];

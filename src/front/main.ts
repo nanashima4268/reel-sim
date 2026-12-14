@@ -10,7 +10,7 @@ import { M1_PARAMS } from '../machines/m1-final.ts';
 import { makeM2 } from '../machines/m2.ts';
 import { M2_A, M2_B } from '../machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../machines/m2-final.ts';
-import { Director, type ShowSpec } from '../engine/show.ts';
+import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
@@ -125,6 +125,7 @@ async function main() {
   const skin = MACHINES[machineKey].skin;
   const lcdOn = skin.layout === 'lcd';
   /** what the LCD shows besides the stage (set by the game flow, drawn every frame) */
+  let leverShow: LeverShow | null = null;
   const lcdState = { effect: null as LcdView['effect'], banner: null as LcdBanner | null, end: null as LcdView['end'], czHits: 0 };
   const endScreens: string[] = [];
   /** navigation for the game in progress: press number (1..3) per reel, or null */
@@ -432,6 +433,7 @@ async function main() {
       const tag = r.entry >= 0 ? tagOf[r.entry] : undefined;
       lcdState.effect = tag && r.mode === 'normal' && !restoring ? { tag, t0: performance.now() } : null;
       if (lcdState.effect) sound.effect(tag!);
+      if (dir) leverShow = dir.lever(at, tag, r.mode, at.peek(r.entry, r.mode));
       const orders = at.nav(r.entry, r.mode);
       if (orders) {
         const o = ORDERS[orders[0]];
@@ -535,7 +537,8 @@ async function main() {
       const wasPre = dir.stage.kind === 'pre';
       const evs = at.after(res);
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
-      const screen = dir.after(at, tag, evs);
+      const shown = dir.after(at, tag, evs, res.mode);
+      const screen = shown.screen;
       tallyGame(tally, before, res.mode, tag, evs, screen);
       if (before === 'cz' && tag && tag in show.fakePre) lcdState.czHits++;
       if (evs.some((e) => e.type === 'czStart')) lcdState.czHits = 0;
@@ -546,7 +549,7 @@ async function main() {
         lcdState.end = { id: screen, name: sc.name, sets: at.set, games: run ? run.games + 1 : 0, net: run ? run.net + res.pay - res.bet : 0 };
       }
       if (!restoring && !wasPre && dir.stage.kind === 'pre') sound.rumble();
-      if (!restoring && dir.stage.kind === 'preFail') sound.fail();
+      if (!restoring && shown.outcomes.some((o) => o.kind === 'preFail')) sound.fail();
       onAtEvents(evs, res);
       navNow = null;
     }
@@ -1035,7 +1038,7 @@ async function main() {
   const clock = () => performance.now();
   let fpsFrames = 0;
   let fpsT = clock();
-  const lcdView: LcdView = { stage: { kind: 'normal' }, zb: false, set: 0, setLeft: 0, gapLeft: 0, atNet: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, czHits: 0, nav: null, stopped, stopsDone: 0, effect: null, banner: null, end: null };
+  const lcdView: LcdView = { stage: { kind: 'normal', scene: 0 }, zb: false, set: 0, setLeft: 0, gapLeft: 0, atNet: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, czHits: 0, nav: null, stopped, stopsDone: 0, effect: null, banner: null, end: null };
   Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas }); // for automated checks
   const loop = () => {
     const t = clock();

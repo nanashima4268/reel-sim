@@ -78,10 +78,9 @@ export class RubyLcd {
       const shake = pre ? Math.sin(t / 23) * 3 * (1 - (v.stage as { left: number; total: number }).left / Math.max(1, (v.stage as { total: number }).total) + 0.3) : 0;
       g.translate(shake, shake * 0.5);
       const speed = k === 'at' ? 0.45 : pre ? 0.22 : k === 'cz' ? 0.08 : 0.06;
-      this.tunnel(t, speed, k === 'at' ? 'gold' : pre ? 'red' : k === 'preFail' ? 'grey' : 'warm');
+      this.tunnel(t, speed, k === 'at' ? 'gold' : pre ? 'red' : 'warm');
       if (k === 'cz') this.czWall(t, v);
       if (pre) this.preOverlay(t, v.stage as { left: number; total: number });
-      if (k === 'preFail') this.caption('ただの岩だった…', '#cfc6c8', 0.5);
       this.cart(v.stage.kind === 'at' ? v.atNet : 0);
       this.header(v);
       if (v.effect) this.effect(t, v.effect);
