@@ -20,5 +20,5 @@ npx vite          # 試作を起動
 静的配信のみ（Worker スクリプトなし）。`wrangler.jsonc` 参照。
 
 - Workers Builds（GitHub 連携）：ビルドコマンド `npm run build`、デプロイコマンド `npx wrangler deploy`、本番ブランチ `main`
-- アクセス集計（任意）：Cloudflare Web Analytics のトークンをビルド変数 `VITE_CF_BEACON_TOKEN` に設定すると、Cookie なしの集計スクリプトが入る
+- アクセス集計：Cloudflare Web Analytics（Cookie なし）。公開用の beacon トークンは `.env.production` の `VITE_CF_BEACON_TOKEN`
 - 手元から：`npm run deploy`（要 `wrangler login`）
