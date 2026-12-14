@@ -135,6 +135,8 @@ export class SegmentDisplay {
       const x = 12 + i * 64;
       const on = SEG[s[i]] ?? '';
       const seg = (k: string, rx: number, ry: number, w: number, h: number) => {
+        g.shadowColor = this.color;
+        g.shadowBlur = on.includes(k) ? 10 : 0;
         g.fillStyle = on.includes(k) ? this.color : 'rgba(255,60,40,0.08)';
         g.beginPath();
         g.roundRect(x + rx, 8 + ry, w, h, 4);
@@ -148,6 +150,7 @@ export class SegmentDisplay {
       seg('e', 0, 50, 8, 40);
       seg('c', 44, 50, 8, 40);
     }
+    g.shadowBlur = 0;
     this.texture.needsUpdate = true;
   }
 }

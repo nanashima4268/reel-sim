@@ -166,8 +166,11 @@ function logo(g: CanvasRenderingContext2D, cx: number, cy: number, size: number,
   const text = 'ラッキースワロー';
   const maxW = g.canvas.width * 0.86;
   const fit = Math.min(1, maxW / (g.measureText(text).width + size * 0.3));
-  g.scale(fit, fit);
+  g.scale(fit, Math.min(1, fit * 1.35));
   g.lineJoin = 'round';
+  g.strokeStyle = '#08143b';
+  g.lineWidth = size * 0.4;
+  g.strokeText(text, 0, size * 0.075);
   g.lineWidth = size * 0.28;
   g.strokeStyle = '#ffffff';
   g.strokeText(text, 0, 0);
@@ -298,7 +301,7 @@ export function plate(text: string): HTMLCanvasElement {
   const { c, g } = canvasOf(200, 64);
   g.fillStyle = '#1a0d0d';
   g.fillRect(0, 0, 200, 64);
-  g.font = '900 30px "Arial Black",Arial,sans-serif';
+  g.font = '900 34px "Arial Black",Arial,sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
   g.fillStyle = '#ffffff';

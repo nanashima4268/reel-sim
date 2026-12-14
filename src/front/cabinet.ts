@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { finishPanels } from './inlay.ts';
 import { moulding, turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -63,12 +64,11 @@ function setCanvas(tex: THREE.CanvasTexture, c: HTMLCanvasElement) {
 
 export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable, skin: Skin): Promise<Cabinet> {
   const isLcd = skin.layout === 'lcd';
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
+  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
-  scene.background = new THREE.Color('#0b0b0e');
   const pmrem = new THREE.PMREMGenerator(renderer);
   // Dark surroundings with narrow ceiling strips reflected in the plating.
   const room = new RoomEnvironment();
@@ -119,6 +119,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   for (const y of [410, -398]) block(`BODY.end.${y}`, graphite, 408, 18, 284, 0, y, -158);
   block('BODY.lower', black, 354, 160, 26, 0, -265, -9);
 
+  const brass = new THREE.MeshStandardMaterial({
+    color: '#fac575', metalness: 0.88, roughness: 0.22, emissive: '#48260c',
+  });
   // --- reels
   const R = DIM.reelRadius;
   const axisZ = -R - 6;
@@ -185,6 +188,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       depth: 10, bevelSize: 1, bevelThickness: 1, bevelSegments: 2,
     }), [graphite, frameMat]);
     surround.name = 'LCD.bezel';
+    for (const side of [-1, 1]) {
+      block('LCD.foilV.' + side, brass, 1.8, h + 9, 2, side * (w / 2 + 5), screen.position.y, 9);
+      block('LCD.foilH.' + side, brass, w + 11, 1.8, 2, 0, screen.position.y + side * (h / 2 + 5), 9);
+    }
     surround.position.copy(screen.position).setZ(-1);
     scene.add(surround);
     screen.name = 'LCD.screen';
@@ -214,10 +221,19 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       roundedRect(f, (i - 1) * DIM.reelPitchX - DIM.windowW / 2 - rim, -DIM.windowH / 2 - rim,
         DIM.windowW + 2 * rim, DIM.windowH + 2 * rim, 6 + rim);
       f.holes.push(hole);
-      const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 1, bevelSegments: 2 }), chrome);
+      const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 1, bevelSegments: 2 }), [brass, graphite]);
       fm.name = `WINDOW.rim.${i}`;
       fm.position.z = 2;
       scene.add(fm);
+      // Dark inner return between the print and the rotating drum.
+      const reveal = new THREE.Shape();
+      const x = (i - 1) * DIM.reelPitchX;
+      roundedRect(reveal, x - DIM.windowW / 2 - 2, -DIM.windowH / 2 - 2, DIM.windowW + 4, DIM.windowH + 4, 8);
+      reveal.holes.push(hole);
+      const liner = new THREE.Mesh(new THREE.ExtrudeGeometry(reveal, { depth: 4, bevelEnabled: false }), black);
+      liner.name = 'WINDOW.liner.' + i;
+      liner.position.z = -5;
+      scene.add(liner);
     }
     const t = panels.reel.tex;
     t.repeat.set(1 / PANEL_W, 1 / (y1 - y0));
@@ -294,16 +310,53 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.add(gems);
   let gemColor = new THREE.Color('#ffffff');
 
+  // Engraved facets on a separate clear layer above the LED banks.
+  const guide = document.createElement('canvas');
+  guide.width = 128;
+  guide.height = 512;
+  const ctx = guide.getContext('2d')!;
+  ctx.strokeStyle = '#fff0c7';
+  ctx.lineWidth = 3;
+  for (let y = -64; y < 560; y += 64) {
+    ctx.beginPath();
+    ctx.moveTo(0, y);
+    ctx.lineTo(64, y + (isLcd ? 48 : 26));
+    ctx.lineTo(128, y);
+    ctx.stroke();
+    ctx.fillStyle = '#ffffff50';
+    ctx.fill(new Path2D(`M0 ${y} l64 40 64 -40 -64 62Z`));
+  }
+  const engraving = new THREE.CanvasTexture(guide);
+  engraving.colorSpace = THREE.SRGBColorSpace;
+  const etch = new THREE.MeshBasicMaterial({ map: engraving, transparent: true, opacity: 0.6, depthWrite: false });
+  for (const side of [-1, 1]) {
+    for (const [x, y, z, w, h] of [[205,241,47,23,182],[200,-3,39,18,172]]) {
+      const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, h), etch);
+      strip.position.set(side * x, y, z);
+      strip.name = 'RAIL.etch.' + side + '.' + y;
+      scene.add(strip);
+    }
+
+  }
+
   // --- lamp: swallow
   const lampMat = new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: new THREE.Color('#ffb000'), emissiveIntensity: 0, metalness: 0.1, roughness: 0.25, transparent: true, opacity: 0.95 });
   const sw = new THREE.Shape();
   swallowPath(sw);
-  const lamp = new THREE.Mesh(new THREE.ExtrudeGeometry(sw, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.08, bevelSegments: 3 }), lampMat);
+  const lamp = new THREE.Mesh(new THREE.ExtrudeGeometry(sw, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.08, bevelSegments: 3 }), [lampMat, brass]);
   lamp.scale.set(26, 26, 26);
   lamp.position.set(-88, -103, 6);
   lamp.rotation.z = 0.15;
   lamp.visible = skin.lamp;
   scene.add(lamp);
+  if (skin.lamp) {
+    const backing = new THREE.Mesh(lamp.geometry, brass);
+    backing.name = 'LAMP.rim';
+    backing.scale.set(28, 28, 8);
+    backing.rotation.copy(lamp.rotation);
+    backing.position.copy(lamp.position).setZ(4);
+    scene.add(backing);
+  }
 
   // --- status lamps left of the windows
   const lamps: Record<string, THREE.MeshBasicMaterial> = {};
@@ -321,7 +374,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const credit = new SegmentDisplay(2);
   const payout = new SegmentDisplay(2);
   const games = new SegmentDisplay(4, '#ffb000');
-  block('DISPLAY.trim', chrome, 166, 45, 4, 35, -101, 4);
+  block('DISPLAY.trim', brass, 166, 45, 4, 35, -101, 4);
   block('DISPLAY.mask', black, 162, 41, 4, 35, -101, 6);
   const disp = (d: SegmentDisplay, x: number, w: number, label: string) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 21), new THREE.MeshBasicMaterial({ map: d.texture, toneMapped: false }));
@@ -353,6 +406,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   block('DECK.housing', graphite, 390, 75, 85, 0, -171, 31, 12);
   block('DECK.edge', chrome, 393, 73, 18, 0, 0, -10, 8, deck);
   block('DECK.surface', deckMat, 386, 65, 11, 0, 0, -5, 5, deck);
+  for (const side of [-1, 1]) block('DECK.fillet.' + side, brass, 2, 54, 2, side * 166, 0, 1, 1, deck);
   block('DECK.inset', black, 202, 55, 6, 15, 0, 1, 3, deck);
   block('DECK.foot', black, 370, 14, 66, 0, -206, 27, 6);
   const shelf = new THREE.Group();
@@ -487,6 +541,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       reel: [PANEL_W, Y.reel[1] - Y.reel[0]],
       lower: [PANEL_W, Y.lower[1] - Y.lower[0]],
     });
+    finishPanels(art, isLcd, t.gem);
     setCanvas(panels.top.tex, art.top);
     if (art.pay) setCanvas(panels.pay.tex, art.pay);
     setCanvas(panels.reel.tex, art.reel);

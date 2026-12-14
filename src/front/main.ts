@@ -93,6 +93,9 @@ async function main() {
   }
   const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const spec = MACHINES[machineKey].spec();
+  $('machine-title').textContent = MACHINES[machineKey].name;
+  const welcome = document.getElementById('welcome-title');
+  if (welcome) welcome.textContent = MACHINES[machineKey].name;
   const cm = new CompiledMachine(spec);
   const isAt = spec.at !== undefined;
   const setupRng = new Rng(seed ^ 0x5a5a5a5a);
@@ -741,7 +744,7 @@ async function main() {
     full = !full;
     cab.setView(full ? 'full' : 'focus');
     showNav();
-    $('view-btn').textContent = full ? '寄って表示' : '全体を表示';
+    $('view-btn').querySelector('span')!.textContent = full ? '拡大表示' : '全体表示';
   });
   $('seed').textContent = String(seed);
 
@@ -836,7 +839,8 @@ async function main() {
   $('auto').addEventListener('click', () => {
     sound.unlock();
     auto = !auto;
-    $('auto').textContent = auto ? 'オート：入' : 'オート：切';
+    $('auto').setAttribute('aria-pressed', String(auto));
+    $('auto').querySelector('span')!.textContent = auto ? 'オート中' : 'オート';
   });
   const autoTick = (t: number) => {
     if (!auto || t < autoNext) return;
@@ -910,7 +914,7 @@ async function main() {
   });
 
   // --- frame loop (no per-frame allocations: cached colours, change-only updates)
-  const C_OFF = new THREE.Color('#333333');
+  const C_OFF = new THREE.Color('#727584');
   const C_WHITE = new THREE.Color('#ffffff');
   const C_BLUE = new THREE.Color('#4fa3ff');
   const C_GREEN = new THREE.Color('#7dff7a');

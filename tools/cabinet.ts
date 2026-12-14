@@ -2,13 +2,14 @@ import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
 const portrait = process.argv.includes('--portrait');
+const ui = process.argv.includes('--ui');
 const theme = Number(process.env.THEME ?? 0);
 const dir = 'out/cabinet/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
 try {
   for (const m of ['m1', 'm2']) {
-    const page = await browser.newPage({ viewport: portrait ? { width: 390, height: 844 } : { width: 800, height: 1000 } });
+    const page = await browser.newPage({ viewport: portrait ? { width: 390, height: 844 } : ui ? { width: 1366, height: 850 } : { width: 800, height: 1000 } });
     page.setDefaultTimeout(120000);
     await page.addInitScript(theme => {
       localStorage.setItem('rs.theme', String(theme));
@@ -23,6 +24,28 @@ try {
     });
     await page.goto(`http://localhost:5193/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
     await page.waitForFunction(() => '__lcdCanvas' in window);
+    if (!ui && !portrait) {
+      // Compare only the cabinet, keeping the original 800 × 1000 render area.
+      await page.addStyleTag({ content: '#view { top: 0; height: 100% }' });
+    }
+    if (ui) {
+      await page.screenshot({ path: `${dir}/${m}-notice.png` });
+      await page.click('#notice-ok');
+      await page.screenshot({ path: `${dir}/${m}-play.png` });
+      for (const id of ['auto', 'view-btn', 'tune-open']) {
+        await page.click('#' + id);
+        if (id === 'auto') await page.waitForSelector('#auto[aria-pressed=true]');
+        await page.click(id === 'tune-open' ? '#tune-close' : '#' + id);
+      }
+      await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
+      for (const id of ['data', 'settings']) {
+        await page.click('#' + id + '-btn');
+        await page.screenshot({ path: `${dir}/${m}-${id}.png` });
+        if (id === 'data') await page.click('#data-close');
+      }
+      await page.close();
+      continue;
+    }
     const firstBuild = process.argv.includes('--v1-camera');
     const originalCamera = process.argv.includes('--original-camera');
     for (const view of ['focus', 'full', 'side'] as const) {

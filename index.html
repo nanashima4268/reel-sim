@@ -16,21 +16,10 @@
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none !important}
 html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 "Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden;overscroll-behavior:none}
-#view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
-.hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:linear-gradient(#0b0b0ee6,#0b0b0e00);pointer-events:none}
-.hud b{font-size:16px;color:#ffd400;margin-left:4px}
-.hud .title{font-weight:800;letter-spacing:.08em;margin-right:auto}
-#mode{color:#ff8a9b;font-weight:800}
 #nav{position:fixed;inset:0;z-index:2;pointer-events:none}
 #nav b{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;border-radius:10px;background:#d8102c;color:#fff;font-family:"Arial Black",Arial,sans-serif;font-weight:900;box-shadow:0 0 18px #ff3355aa;border:2px solid #fff}
 #nav b.done{opacity:.25;box-shadow:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
-#fps{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 44px);width:4.5em;height:1.4em;text-align:right;font-size:12px;color:#9a9098;contain:strict;pointer-events:none;z-index:3}
-.ctl{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:96vw}
-.ctl button,.ctl label{background:#1c1d22e6;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 10px;font:inherit;min-height:40px}
-.ctl input{width:4.5em;font:16px/1 inherit;background:#0b0b0e;color:#fff;border:1px solid #3a3b44;border-radius:6px;padding:4px}
-.ctl button:focus-visible{outline:2px solid #ffd400}
-.keys{position:fixed;left:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);font-size:12px;color:#9a9098}
 #loading{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
 #notice{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:16px;z-index:9}
 #notice div{background:#1c1d22;border:1px solid #3a3b44;border-radius:14px;padding:20px;max-width:420px}
@@ -76,8 +65,9 @@ body.tuning .ctl{display:none}
 #calib-pad.hit{background:#2a2b31}
 .mini{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:8px;padding:4px 10px;font:inherit;min-height:36px}
 #answer-body .big{font-size:28px;font-weight:800;color:#ffd400}
-@media (max-width:600px){.keys{display:none}}
+
 </style>
+<link rel="stylesheet" href="/src/front/console.css">
 </head>
 <body>
 <canvas id="view"></canvas>
@@ -85,15 +75,15 @@ body.tuning .ctl{display:none}
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
 <div class="hud">
-  <span class="title">回胴模擬遊技台 試作</span>
+  <span class="title"><svg aria-hidden="true" viewBox="0 0 56 36" fill="currentColor"><path d="M0 5h17l7 8H8zm56 0H39l-7 8h16zM9 16h11l6 8h-9zm38 0H36l-6 8h9zM28 0l6 8-6 9-6-9zm0 23 5 6-5 7-5-7z"/></svg><span id="machine-title">回胴模擬遊技台</span></span>
   <span><span id="money-label">差枚</span><b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span>
 </div>
 <div class="ctl">
-  <button id="data-btn" type="button">データ</button>
-  <button id="auto" type="button">オート：切</button>
-  <button id="view-btn" type="button">全体を表示</button>
-  <button id="tune-open" type="button">動きの調整</button>
-  <button id="settings-btn" type="button">設定</button>
+  <button id="data-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V4m0 16h18M8 16v-4m5 4V6m5 10V9"/></svg><span>データ</span></button>
+  <button id="auto" type="button" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M19 8a8 8 0 1 0 0 8m-4-8h5V3M10 9l5 3-5 3Z"/></svg><span>オート</span></button>
+  <button id="view-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 9V4h6m6 0h6v5M3 15v5h6m6 0h6v-5"/></svg><span>全体表示</span></button>
+  <button id="tune-open" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 7h4m4 0h10M3 17h10m4 0h4M7 4v6h4V4zm6 10v6h4v-6z"/></svg><span>動きの調整</span></button>
+  <button id="settings-btn" type="button"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4l1-2h4l1 2 3 1 2 3-1 3v2l1 3-2 3-3 1-1 2h-4l-1-2-3-1-2-3 1-3v-2L4 8l2-3zM15 12a3 3 0 1 1-6 0 3 3 0 1 1 6 0"/></svg><span>設定</span></button>
 </div>
 <aside id="data" hidden>
   <div class="dh"><h3>データ</h3><button id="data-close" type="button" aria-label="閉じる">×</button></div>
@@ -133,7 +123,7 @@ body.tuning .ctl{display:none}
 <div id="about" class="modal" hidden><div>
   <h3>回胴模擬遊技台について</h3>
   <p>オリジナル機種だけを収録した、スロットのシミュレーターです。実在の遊技機の名称・図柄・演出・リール配列・スペックは使っていません。抽選・リール制御・出玉は、遊技機の認定及び型式の検定等に関する規則（別表第5）の数値に沿って作っています。</p>
-  <p>メダルに金銭的な価値はなく、換金や景品との交換はできません。実際の遊技とは異なります。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
+  <p>メダルに金銭的な価値はなく、換金や景品との交換はできません。実際の遊技とは異なります。</p><p>18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
   <h4>使用素材</h4>
   <ul class="sub"><li>効果音：Kenney（kenney.nl）Casino Audio / Interface Sounds / Impact Sounds — CC0</li><li>3D描画：three.js — MIT License</li><li>図柄・筐体の絵柄：オリジナル</li></ul>
   <p class="sub">ソースコード（MIT License）：<a href="https://github.com/nanashima4268/reel-sim" style="color:#ffd400">github.com/nanashima4268/reel-sim</a></p>
@@ -144,7 +134,7 @@ body.tuning .ctl{display:none}
   <div id="answer-body"></div>
   <div class="row"><button id="answer-new" type="button">新しい台で打つ</button><button id="answer-close" type="button">続ける</button></div>
 </div></div>
-<div class="keys">スペース：レバー　J K L：停止　B：ベット　シード <span id="seed"></span></div>
+<div class="keys"><kbd>B</kbd> ベット　<kbd>Space</kbd> レバー　<kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> 停止　 シード <span id="seed"></span></div>
 <div id="tune" hidden>
   <h3>リールの動きの調整</h3>
   <div id="tune-rows"></div>
@@ -153,8 +143,8 @@ body.tuning .ctl{display:none}
 </div>
 <div id="loading">読み込み中…</div>
 <div id="notice"><div>
-  <h2>ご利用の前に</h2>
-  <p>これは実在の遊技機ではない、オリジナル機種のシミュレーターです。実際の遊技とは異なります。メダルに金銭的な価値はなく、換金や景品との交換はできません。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
+  <h2>回胴模擬遊技台</h2><strong id="welcome-title"></strong>
+  <p>オリジナル機種で遊べるシミュレーターです。実際の遊技とは異なります。メダルに金銭的な価値はなく、換金や景品との交換はできません。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
   <button id="notice-ok" type="button">了解して始める</button>
 </div></div>
 <script type="module" src="/src/front/main.ts"></script>
