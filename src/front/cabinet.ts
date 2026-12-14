@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { finishPanels } from './inlay.ts';
 import { moulding, turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
@@ -544,7 +543,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       reel: [PANEL_W, Y.reel[1] - Y.reel[0]],
       lower: [PANEL_W, Y.lower[1] - Y.lower[0]],
     });
-    finishPanels(art, isLcd, t.gem);
     setCanvas(panels.top.tex, art.top);
     if (art.pay) setCanvas(panels.pay.tex, art.pay);
     setCanvas(panels.reel.tex, art.reel);

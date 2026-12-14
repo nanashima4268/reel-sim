@@ -1,4 +1,5 @@
-import { lowerPanel, payPanel, type PayTable, reelPanel, THEMES, topPanel } from './art.ts';
+import { type PayTable, THEMES } from './art.ts';
+import { printPanels } from './print.ts';
 import { SYMBOL_SVG } from './symbols.ts';
 
 /** Material settings every theme gives the cabinet. */
@@ -52,11 +53,6 @@ export const M1_SKIN: Skin = {
   lamp: true,
   async panels(i, pays, s) {
     const t = THEMES[i];
-    return {
-      top: topPanel(t, ...s.top),
-      pay: await payPanel(t, ...s.pay, pays),
-      reel: reelPanel(t, ...s.reel),
-      lower: lowerPanel(t, ...s.lower),
-    };
+    return printPanels(s, pays, SYMBOL_SVG, { ruby: false, variant: t.id, accent: t.gem });
   },
 };

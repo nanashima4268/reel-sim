@@ -32,17 +32,18 @@ try {
       await page.screenshot({ path: `${dir}/${m}-notice.png` });
       await page.click('#notice-ok');
       await page.screenshot({ path: `${dir}/${m}-play.png` });
-      for (const id of ['auto', 'view-btn', 'tune-open']) {
-        await page.click('#' + id);
-        if (id === 'auto') await page.waitForSelector('#auto[aria-pressed=true]');
-        await page.click(id === 'tune-open' ? '#tune-close' : '#' + id);
-      }
+      const click = (name: string) => page.getByRole('button', { name, exact: true }).click({ timeout: 10000 });
+      await click('オート');
+      await click('オート中');
+      for (let i = 0; i < 3; i++) await page.locator('button[aria-label^="視点"]').click();
       await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
-      for (const id of ['data', 'settings']) {
-        await page.click('#' + id + '-btn');
-        await page.screenshot({ path: `${dir}/${m}-${id}.png` });
-        if (id === 'data') await page.click('#data-close');
-      }
+      await click('データ');
+      await page.screenshot({ path: `${dir}/${m}-data.png` });
+      await click('データを閉じる');
+      await click('メニュー');
+      await click('設定');
+      await page.locator('#set-level').press('ArrowLeft', { timeout: 10000 });
+      await page.screenshot({ path: `${dir}/${m}-settings.png` });
       await page.close();
       continue;
     }

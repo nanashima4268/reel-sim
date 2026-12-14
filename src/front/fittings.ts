@@ -46,7 +46,7 @@ export function legend(text: string, width: number, height: number, ink = '#f4f0
   c.height = height * 8;
   const ctx = c.getContext('2d')!;
   ctx.fillStyle = ink;
-  ctx.font = 'bold ' + height * 7 + 'px Arial, sans-serif';
+  ctx.font = 'bold ' + height * 7 + 'px Gauge, PanelUI, sans-serif';
   ctx.textAlign = 'center';
   ctx.textBaseline = 'middle';
   ctx.fillText(text, c.width / 2, c.height / 2, c.width);

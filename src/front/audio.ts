@@ -214,6 +214,8 @@ export class Sound {
     void this.switchMusic(cue, take);
   }
   private startScene() {
+    // BGM candidates are local audition files only until a selection is published.
+    if (!import.meta.env?.DEV || !import.meta.env.VITE_AUDITION_MUSIC) return;
     void this.switchMusic(this.scene_ ? SCENE_CUE[this.scene_] : null);
   }
   private musicReq = 0;

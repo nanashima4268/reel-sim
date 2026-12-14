@@ -10,18 +10,18 @@ export const SMALL_FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto San
 export const FONT = '"LcdDela",' + SMALL_FONT;
 
 /**
- * Load the LCD's display font (Dela Gothic One subset, OFL; public/fonts/lcd-dela.woff2) before any
+ * Load the LCD's display font (Dela Gothic One subset, OFL; public/type/delagothicone.woff2) before any
  * text is drawn. It has one weight; it is registered for every weight so nothing is synthesized.
  */
-export async function loadLcdFonts(base = './fonts/'): Promise<void> {
+export async function loadLcdFonts(base = './type/'): Promise<void> {
   try {
-    const face = new FontFace('LcdDela', `url(${base}lcd-dela.woff2)`, { weight: '100 900' });
+    const face = new FontFace('LcdDela', `url(${base}delagothicone.woff2)`, { weight: '100 900' });
     document.fonts.add(await face.load());
   } catch {
     /* the system fallbacks in FONT are used */
   }
 }
-export const NUM_FONT = '"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif';
+export const NUM_FONT = 'Gauge,"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif';
 
 /** Expectation tier colours (white, blue, yellow, red, gold, rainbow): [face top, face bottom, glow] */
 export const TIER_COLORS: [string, string, string][] = [

@@ -1,7 +1,7 @@
 """Subset the data counter's fonts to the characters its screens use.
 
 Needs fonttools + brotli (pip install fonttools brotli) and the original TTFs from
-https://github.com/google/fonts (ofl/mplusrounded1c, ofl/bizudpgothic, ofl/barlowcondensed).
+https://github.com/google/fonts (ofl/mplusrounded1c, ofl/bizudpgothic).
 Usage: python3 tools/counter-fonts.py <dir with the original TTFs>
 Writes public/fonts/ctr-*.woff2. Re-run after adding new text to src/front/counter*.ts.
 """
@@ -24,8 +24,6 @@ jp = ascii_ + kana + cjk
 jobs = [
     ('MPLUSRounded1c-Black.ttf', 'ctr-round-black.woff2', jp),
     ('BIZUDPGothic-Bold.ttf', 'ctr-gothic-bold.woff2', jp),
-    ('BIZUDPGothic-Regular.ttf', 'ctr-gothic-regular.woff2', jp),
-    ('BarlowCondensed-ExtraBoldItalic.ttf', 'ctr-italic-xbold.woff2', ascii_),
 ]
 for name, out, chars in jobs:
     opts = subset.Options()
@@ -42,5 +40,5 @@ for name, out, chars in jobs:
     cmap = font.getBestCmap()
     missing = sorted({c for c in chars if not c.isspace() and ord(c) not in cmap})
     print(out, dst.stat().st_size, 'bytes', len(set(chars)), 'chars')
-    if out != 'ctr-italic-xbold.woff2' and missing:
+    if missing:
         sys.exit(f'{out}: the original font has no glyph for {"".join(missing)}')

@@ -128,6 +128,13 @@ async function main() {
   const tally = emptyTally();
   const tagOf = spec.lottery.map((e) => e.tag);
   const skin = MACHINES[machineKey].skin;
+  document.body.dataset.skin = skin.id;
+  // Canvas textures are rasterized once. Wait for the selected face before painting.
+  const typeReady = Promise.allSettled([
+    document.fonts.load(skin.layout === 'lcd' ? '32px Shaft' : '32px Flight'),
+    document.fonts.load('700 24px Gauge'),
+    document.fonts.load('16px PanelUI'),
+  ]);
   const lcdOn = skin.layout === 'lcd';
   /** what the LCD shows besides the stage (set by the game flow, drawn every frame) */
   let leverShow: LeverShow | null = null;
@@ -148,6 +155,7 @@ async function main() {
 
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
   const canvas = $<HTMLCanvasElement>('view');
+  await typeReady;
   const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
@@ -263,6 +271,7 @@ async function main() {
   };
   const sound = new Sound(store);
   sound.medalless = isAt;
+  sound.onChange = ({ level, muted }) => play.update({ level, muted });
   /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
   const musicScene = (): Scene => {
     if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : null;
@@ -1142,7 +1151,7 @@ async function main() {
   ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
   window.addEventListener('resize', () => (cab.resize(), showNav()));
   // the HTML UI (src/ui): what it shows and what it may ask the game to do
-  play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, seed });
+  play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, level: sound.settings.level, seed });
   Object.assign(actions, {
     toggleAuto,
     cycleView,
@@ -1152,9 +1161,13 @@ async function main() {
     },
     reveal,
     newMachine: () => newMachine(fixedSetting ? String(fixedSetting) : ''),
+    setLevel: (level: number) => {
+      sound.unlock();
+      sound.apply({ level });
+      sound.preview();
+    },
     setMuted: (m: boolean) => {
       sound.muted = m;
-      play.update({ muted: m });
     },
     setPrefs: (p: Partial<Prefs>) => void setPrefs(p),
     pick,

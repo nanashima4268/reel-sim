@@ -44,7 +44,7 @@ export interface LcdModel {
   now: number;
 }
 
-const F = { round: 'CtrRound', gothic: 'CtrGothic', italic: 'CtrItalic' };
+const F = { round: 'CtrRound', gothic: 'CtrGothic', condensed: 'CtrCondensed' };
 let fontsReady = false;
 /** Load the bundled fonts once (no-op where FontFace is unavailable). */
 export async function loadCounterFonts(base = './fonts/'): Promise<void> {
@@ -52,8 +52,8 @@ export async function loadCounterFonts(base = './fonts/'): Promise<void> {
   const faces = [
     new FontFace(F.round, `url(${base}ctr-round-black.woff2)`, { weight: '900' }),
     new FontFace(F.gothic, `url(${base}ctr-gothic-bold.woff2)`, { weight: '700' }),
-    new FontFace(F.gothic, `url(${base}ctr-gothic-regular.woff2)`, { weight: '400' }),
-    new FontFace(F.italic, `url(${base}ctr-italic-xbold.woff2)`, { weight: '800', style: 'italic' }),
+    new FontFace(F.gothic, `url(${base}../type/bizudpgothic.woff2)`, { weight: '400' }),
+    new FontFace(F.condensed, `url(${base}../type/barlowcondensed.woff2)`, { weight: '700' }),
   ];
   await Promise.all(faces.map(async (f) => document.fonts.add(await f.load())));
   fontsReady = true;
@@ -120,10 +120,10 @@ function label(g: C, s: string, x: number, y: number, size: number, color: strin
 let scratch: HTMLCanvasElement | null = null;
 /**
  * A display numeral: white outer rim, dark outline, metallic gradient, gloss on the upper half.
- * `font` picks the rounded black face or the condensed italic face.
+ * `font` picks the rounded black face or the condensed face.
  */
-function numeral(g: C, s: string, x: number, y: number, size: number, pal: Pal, align: CanvasTextAlign = 'right', font: 'round' | 'italic' = 'round') {
-  const fam = font === 'round' ? `900 ${size}px ${F.round}, sans-serif` : `italic 800 ${size}px ${F.italic}, sans-serif`;
+function numeral(g: C, s: string, x: number, y: number, size: number, pal: Pal, align: CanvasTextAlign = 'right', font: 'round' | 'condensed' = 'round') {
+  const fam = font === 'round' ? `900 ${size}px ${F.round}, sans-serif` : `700 ${size}px ${F.condensed}, sans-serif`;
   g.font = fam;
   const w = Math.ceil(g.measureText(s).width + size * 0.5);
   const h = Math.ceil(size * 1.35);
@@ -176,11 +176,11 @@ function value(g: C, s: string, unit: string, x: number, y: number, size: number
   }
   numeral(g, s, ux, y, size, pal, 'right');
 }
-/** "1/241": a small "1/" then large italic digits */
+/** "1/241": a small "1/" then large condensed digits */
 function oddsValue(g: C, s: string, x: number, y: number, size: number, pal: Pal) {
   const digits = s.replace('1/', '');
-  const w = numeral(g, digits, x, y, size, pal, 'right', 'italic');
-  numeral(g, '1/', x - w - size * 0.1, y - size * 0.3, size * 0.55, pal, 'right', 'italic');
+  const w = numeral(g, digits, x, y, size, pal, 'right', 'condensed');
+  numeral(g, '1/', x - w - size * 0.1, y - size * 0.3, size * 0.55, pal, 'right', 'condensed');
 }
 const fmt = (n: number) => n.toLocaleString('en-US');
 const signed = (n: number) => (n > 0 ? '+' : '') + fmt(n);

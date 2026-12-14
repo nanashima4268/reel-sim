@@ -1,3 +1,9 @@
+@font-face {font-family:Flight;src:url("/type/delagothicone.woff2") format("woff2");font-display:swap}
+@font-face {font-family:Shaft;src:url("/type/shipporiminchob1.woff2") format("woff2");font-display:swap}
+@font-face {font-family:PanelUI;src:url("/type/bizudpgothic.woff2") format("woff2");font-display:swap}
+@font-face {font-family:Gauge;src:url("/type/barlowcondensed.woff2") format("woff2");font-weight:700;font-display:swap}
+body {--display:Flight}
+body[data-skin=m2] {--display:Shaft}
 :root {
   --gold:#d7ac63;
   --ivory:#fff0cf;
@@ -20,25 +26,25 @@ body {
 }
 .hud {top:0;height:var(--head);padding:env(safe-area-inset-top) 3vw 0;pointer-events:none}
 .hud::after {bottom:0}
-.title {display:flex;align-items:center;gap:12px;font:700 19px "Hiragino Mincho ProN",YuMincho,serif;letter-spacing:.055em;margin-right:auto}
+.title {display:flex;align-items:center;gap:12px;font:400 19px var(--display),PanelUI,sans-serif;letter-spacing:.055em;margin-right:auto}
 .title svg {width:42px;color:var(--gold)}
 .hud>span:not(.title,#mode) {
   text-align:center;font-size:11px;letter-spacing:.08em;color:#c5c9d8;
   min-width:88px;border-left:1px solid #ffffff20;padding:0 16px;
 }
-.hud b {display:block;font:700 22px/1.15 Menlo,monospace;letter-spacing:0;color:#ffd986;text-shadow:0 0 10px #ffa62555}
+.hud b {display:block;font:700 25px/1.04 Gauge,sans-serif;letter-spacing:0;color:#ffd986;text-shadow:0 0 10px #ffa62555}
 .hud #bb {color:#ff8494;text-shadow:0 0 10px #e928544d}
 .hud #rb {color:#87dcff;text-shadow:0 0 10px #55baff44}
 #mode:not(:empty) {position:absolute;top:100%;left:50%;transform:translateX(-50%);background:#540c21ee;border:1px solid var(--gold);padding:3px 14px;white-space:nowrap}
 #fps,.keys {position:fixed;color:#a7aab7;font-size:12px;pointer-events:none;z-index:1}
-#fps {right:16px;top:calc(var(--head) + 8px);font:11px Menlo,monospace}
+#fps {right:16px;top:calc(var(--head) + 8px);font:700 12px Gauge,sans-serif}
 .keys {bottom:calc(26px + env(safe-area-inset-bottom));left:2vw}
 kbd {background:#0a0c13;padding:3px 5px;border:1px solid #494952;border-radius:4px;color:var(--ivory)}
 .ctl {bottom:0;height:var(--foot);padding:0 2vw env(safe-area-inset-bottom);gap:6px;justify-content:flex-end}
 .ctl::before {top:0}
 .ctl button {
   display:flex;gap:7px;align-items:center;justify-content:center;white-space:nowrap;
-  font:600 13px "Hiragino Sans",sans-serif;color:#f4f2eb;min-height:46px;
+  font:600 13px PanelUI,sans-serif;color:#f4f2eb;min-height:46px;
   padding:0 16px;background:linear-gradient(#363b48,#191c25 55%,#12141a);
   border:1px solid #50525e;border-radius:7px;box-shadow:inset 0 1px #ffffff20,0 2px 3px #0009;
 }
@@ -55,7 +61,7 @@ button:hover {filter:brightness(1.18)}
   border:1px solid transparent;box-shadow:0 18px 64px #000b,inset 0 0 0 4px #10111a;border-radius:12px;
 }
 #notice div {padding:28px;line-height:1.85}
-#notice h2 {font:700 26px "Hiragino Mincho ProN",YuMincho,serif;letter-spacing:.1em;color:var(--ivory)}
+#notice h2 {font:400 26px var(--display),PanelUI,sans-serif;letter-spacing:.1em;color:var(--ivory)}
 #notice strong,#data h3,#data h4,.modal h3,#tune h3 {color:#f2ce8e}
 #notice p {color:#d8d9e1}
 #notice button,.wide,#settings #settings-apply,.modal:not(#settings) .row button:first-child {
@@ -66,7 +72,7 @@ button:hover {filter:brightness(1.18)}
 .modal>div {width:min(470px,100%);padding:22px}
 .modal label {gap:6px;min-height:34px}
 .modal label:has([type=checkbox]) {justify-content:flex-start;gap:12px}
-.modal select,.modal input[type=number] {font:16px sans-serif}
+.modal select,.modal input[type=number] {font:16px PanelUI,sans-serif}
 .modal select {width:59%}
 .modal .sub,#data .sub {color:#bfc2ce;line-height:1.6}
 #data {top:calc(var(--head) + 6px);bottom:calc(var(--foot) + 6px);padding:10px 18px}
@@ -116,3 +122,6 @@ button:hover {filter:brightness(1.18)}
   #settings :is(#machine,#hall,#theme) {width:100%}
   #settings .row {position:sticky;bottom:-14px;background:#10121b;padding:8px 0}
 }
+
+.hud>span:not(.title,#mode),#data td:not(:first-child),#answer-body .big,kbd {font-family:Gauge,PanelUI,sans-serif;font-variant-numeric:tabular-nums}
+#data h3,.modal h3,#tune h3 {font-family:var(--display),PanelUI,sans-serif;letter-spacing:.05em}

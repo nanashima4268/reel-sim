@@ -56,3 +56,13 @@ C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ�
 - index.html、src/front/console.css、main.ts に機種名、計器、アイコンと文字の操作列、オートの押下状態、初回案内・データ・設定の意匠を実装。390px幅の選択欄の切れを修正。液晶演出と抽選、配列、停止制御に変更なし。
 - C0の両URLで tools/cabinet.ts の --ui（1366×850）、--ui --portrait（390×844）を使用。out/cabinet の ui0・phone0 と hud・hudPhone、設定修正後の compact を比較。初回案内、オート切替、全体切替、調整の開閉、データ、設定を操作。800×1000の筐体単体は前回の final・finish1・finish2 と今回の lux・lux1・lux2 で同じ3視点・3配色を目視。luxPhone --portrait は各1G、表示と停止が一致（13/4/17、15/4/18、各0枚）。
 - npx tsc --noEmit -p .、npx vitest run 18/18（1号機2000Gの基準含む）、npm run build、git diff --check 成功。実機端末でのタッチ、連続描画の速度、点灯時の見え方は未検証。次は実端末で発光の強さと入力のしやすさを評価する。
+
+### C7 図柄・パネル・書体の刷新
+比較基準 6fad67a の lux / lux1 / lux2 / compact。1号機7種は飛翔と曲線、2号機6種は結晶と多面体で全図柄を新規に作成。名称、色による判別、リール配列と当選判定を維持し、配当表にも同じSVGを使う。機種ロゴ、図柄英字、操作画面の文字組みを分離。液晶演出の実装には触れない。
+
+#### C7 統合結果（2026-12-15）
+- カウンター入りの 03d1ee0 に UI・演出・音の各ブランチと未コミットのReact画面を取り込んだ。main.ts と bridge.ts で音量・消音を同期し、液晶の合図と効果音の重複を整理。未選曲のBGMは試聴用のまま。各担当の作業フォルダは変更していない。
+- symbols.ts、art.ts、art-m2.ts、print.ts、skin.ts、cabinet.ts で13図柄・両機の上下印刷と窓周りを更新。従来の inlay.ts を印刷合成に統合。UI・計器・題字・液晶の書体とライセンスを共用化。[素材台帳](assets.md)参照。反射・印刷色は仮値。
+- http://localhost:5193/?m=m1&seed=31&set=6&wait=0 と m=m2。tools/cabinet.ts で統合直後 3a22e38 の out/cabinet/base7 と刷新後 after7 を同じ拡大・全体・斜めで撮影し目視。ui7 は1366×850で両機のオート・視点・データ・設定・音量を操作。phone7 は390×844で各1G、表示と停止は一致（13/3/17、15/4/18、各0枚）。画像はローカルのみ。
+- npx tsc --noEmit -p .、npx vitest run（8ファイル45件、1号機の固定種2000Gの停止・払出ハッシュ含む）、npm run build、git diff --check 成功。node tools/validate.ts 10000（1号機ドラフト）と node tools/m2.ts の制御違反は各0件（1,055,754、1,778,112通り）。
+- 実端末の負荷・聴感・全配色での再比較は未検証。次はBGM選曲と実機端末での確認。

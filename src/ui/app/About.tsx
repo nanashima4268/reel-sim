@@ -38,10 +38,10 @@ export function About() {
         </Section>
         <Section title="使用素材">
           <ul className="list-disc pl-5 text-xs text-muted-foreground">
-            <li>効果音：Kenney（kenney.nl）Casino Audio / Interface Sounds / Impact Sounds — CC0</li>
-            <li>図柄・筐体の絵柄：オリジナル</li>
+            <li>効果音：Kenney・Freesound（CC0、加工あり） <a className={a} href="./sounds/LICENSE.txt">作者と出典</a></li>
+            <li>図柄・筐体はオリジナル。パネル背景はOpenAIの画像生成を使用。</li>
             <li>
-              書体（SIL Open Font License 1.1、使用文字を抜粋）：<a className={a} href="./fonts/OFL-MPLUSRounded1c.txt">M PLUS Rounded 1c</a>・<a className={a} href="./fonts/OFL-BIZUDPGothic.txt">BIZ UDPゴシック</a>・<a className={a} href="./fonts/OFL-BarlowCondensed.txt">Barlow Condensed</a>
+              書体（SIL Open Font License 1.1、使用文字を抜粋）：<a className={a} href="./type/delagothicone.txt">Dela Gothic One</a>・<a className={a} href="./type/shipporiminchob1.txt">しっぽり明朝B1</a>・<a className={a} href="./fonts/OFL-MPLUSRounded1c.txt">M PLUS Rounded 1c</a>・<a className={a} href="./type/bizudpgothic.txt">BIZ UDPゴシック</a>・<a className={a} href="./type/barlowcondensed.txt">Barlow Condensed</a>
             </li>
             <li>3D描画：three.js — MIT License</li>
             <li>画面の部品：React・React DOM（MIT）、shadcn/ui の部品のコード（MIT）、Radix UI（MIT）、Vaul（MIT）、Tailwind CSS・tw-animate-css（MIT）、clsx・tailwind-merge（MIT）、class-variance-authority（Apache License 2.0）、Lucide のアイコン（ISC）</li>
