@@ -3,7 +3,7 @@
 対象は3D筐体の外側にあるHTML：上の計器列、下の操作列、データ画面、設定、機種の選択、店の設定配分、設定推測と答え合わせ、オート、ウェイト、配色、お知らせ、「このサイトについて」、入力遅延の較正、動きの調整。
 筐体の3Dと台の操作部（BET・レバー・ストップ、C6）、台の液晶、データカウンターの3Dと液晶の中身、音の中身は対象外。
 
-状態：**計画（U0 の基準撮影まで）。ライブラリの選択と画面構成はユーザーの確認待ち。実装は未着手。**
+状態：**計画（U0 の基準撮影まで）。§10 の4項目はユーザー決定済み（2026-12-15）。依存の一覧（§5.1）の合意待ち。実装は未着手。**
 
 ## 守ること
 - 抽選・出玉・エンジン（`src/engine`、`src/machines`）は変えない。1号機2000Gの基準ハッシュ（`test/engine.test.ts`）を維持。
@@ -149,18 +149,48 @@
 
 ※配布サイズは同じ規模の部品を使った場合の見積もり（推定）。U1 で実際に組んで `npm run build` の差で測り、ここを実測値に置き換える。
 
-**推奨：(b) Basecoat ＋ Tailwind v4。**
-- shadcn と同じトークン名と見た目の型を、React なしで使える。今の「main.ts が DOM を直接書く」形を保てるので、描画ループとエンジン側の配線に手を入れずに済む。
-- ダイアログ・シートが素の `<dialog>`＋`showModal()` で、支援技術の基本（フォーカスの閉じ込め・背景の不活性・戻り）をブラウザが受け持つ（I）。
-- 懸念：Tailwind の初期化CSS（preflight）が今の `console.css`（筐体スレッドが編集中）を崩す可能性。U1 でまず preflight を外した読み込み（`@import "tailwindcss/theme"`＋`utilities`、Basecoat は層を指定）を試し、筐体まわりの撮影が変わらないことを確かめる。崩れるなら Basecoat の部品CSSを手元に写して必要分だけ使う（MIT の表記を残す）。
-- 指で引くシート操作は入れない（閉じるボタンと背景タップで閉じる）。
+計画初版の推奨は (b) Basecoat＋Tailwind v4 だった（DOMを直接書く今の形を保てる、依存が少ない）。**ユーザー決定（2026-12-15）：(a) React＋shadcn/ui。** 以下はその前提で書き直した。
 
-**アイコン**：今は手描きの inline SVG（5個）。Basecoat の例は lucide（ISC）を使うが、足すアイコンは「メニュー・閉じる・音」程度なので、**手描きの inline SVG を続ける**案を推奨（新しい依存なし）。
+### 5.1 入れる依存（合意待ち。版は 2026-12-15 の npm、H）
+|パッケージ|版|ライセンス|種類|役目|
+|---|---|---|---|---|
+|react、react-dom|19.3.1|MIT|実行時|画面UI|
+|radix-ui|1.8.4|MIT|実行時|shadcn の部品の土台（ダイアログ、タブ、スイッチ、ポップオーバー、セレクト、トグル群）|
+|vaul|1.1.2|MIT|実行時|スマホの下からのシート（指で引いて閉じる。shadcn の Drawer）|
+|class-variance-authority|0.7.1|**Apache-2.0**|実行時|部品の見た目の種類分け（shadcn の標準）。同梱するので「このサイトについて」にライセンス表記を足す|
+|clsx|2.1.1|MIT|実行時|クラス名の結合|
+|tailwind-merge|3.7.3|MIT|実行時|クラス名の衝突の解消（shadcn の `cn()`）|
+|lucide-react|1.91.0|ISC|実行時|アイコン（使う分だけ同梱）|
+|tailwindcss、@tailwindcss/vite|4.3.5|MIT|開発|CSS の生成|
+|tw-animate-css|1.4.0|MIT|開発（CSS）|開閉のアニメーション|
+|@vitejs/plugin-react|6.3.1（vite ^8 対応）|MIT|開発|JSX と開発時の即時更新|
+|@types/react、@types/react-dom|19.3.x|MIT|開発|型|
+|shadcn（CLI）|4.24.1|MIT|`npx` で実行のみ（依存に入れない）|部品のコードを `src/ui/components/ui/` に写す|
+
+配布サイズの見積もり（推定、gzip）：React 約60 kB、Radix の使う部品 15〜25 kB、vaul 約10 kB、tailwind-merge 約7 kB、アイコン 1個 1 kB 未満、CSS 10〜15 kB → **合計 約+90〜120 kB**（今の JS 195 kB に対して約1.5倍）。U1 で実測して置き換える。
+減らす手段：ダイアログ類（台を選ぶ・設定・このサイトについて・答え合わせ・較正・調整）は `React.lazy` で分けて、開いたときに読む。初回に読むのは計器列・操作列・データ画面だけにする。
+
+### 5.2 React と描画ループの関係
+- React は画面UIだけを `<div id="ui-root">` に描く「島」にする。筐体・リール・カウンター・液晶の処理と描画ループは今の `main.ts` のまま。
+- 橋渡しは `src/ui/bridge.ts`（JSX なし・消せる構文だけ）：`main.ts` が持つ状態の**写し**（差枚、ゲーム、回数、状態、データ画面の集計）を1つのオブジェクトにまとめ、`publish()` で渡す。React は `useSyncExternalStore` で読む。
+- `publish()` を呼ぶのは今 `hud()` を呼んでいる所（1Gに数回）だけ。**毎フレームは呼ばない**。fps 表示は開発者向けをオンにしたときだけ、1秒に1回。
+- 操作（オート、視点、新しい台、配色、遅延補正、消音…）は `main.ts` が関数の束を `bridge` に登録し、React から呼ぶ。
+- カウンター液晶の写しは、データ画面の `<canvas>` を `bridge` に登録し、今と同じく `ctrFrame` が描く（React は再描画しない）。
+- キー操作（Space・J・K・L・B・カウンターのキー）は今のまま `window` で受ける。ダイアログが開いている間は遊技キーを止める（今は止めていない）。
+- 毎Gの更新で再描画されるのは計器とデータ画面だけになるよう、部品を分ける（`React.memo`、写しの粒度を画面ごとに分ける）。U2 で React の開発者ツールの記録を見て確かめる。
+
+### 5.3 TypeScript とビルド
+- `tsconfig.json` に `"jsx": "react-jsx"` と `paths`（`@/*` → `src/*`、shadcn の写したコードが使う）を足す。`erasableSyntaxOnly` は保てる。
+- `.tsx` は `src/ui/` の中だけ。`tools/` は Node で直接実行するので `.tsx` を読み込まない（`bridge.ts` は `.ts`）。
+- Tailwind の初期化CSS（preflight）が今の `console.css`（筐体スレッドが編集中）と筐体まわりを変える可能性 → U1 で `@import "tailwindcss"` の全部入りと、preflight を外した読み込みの両方を試し、`tools/cabinet.ts` の固定視点の撮影が画素で変わらない方を採る。
+- 部品の土台は Radix（`radix-ui`）を推奨：shadcn の既定で、例と文書が多い。Base UI 版は採らない。
+
+**アイコン**：ユーザー決定で lucide（`lucide-react`）。今の手描き SVG 5個も lucide の相当品に置き換えて揃える。
 
 **書体**：新しい書体は入れない。筐体スレッドの `PanelUI`（BIZ UDPゴシック）と `Gauge`（Barlow Condensed、計器の数字）を統合後に共用し、それまではシステムの書体で代替する。
 
 ## 6. テーマのトークン
-shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|B|C">` で切り替える。配色を変えると `main.ts` が属性を書き換え、CSS変数だけで追従する（DOMの作り直しなし）。
+shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|B|C">` で切り替える（shadcn の CSS変数をこの属性ごとに上書き）。配色を変えると属性を書き換え、CSS変数だけで追従する（DOMの作り直しなし）。
 
 ### 共通（C6 の濃紺・真鍮・象牙を引き継ぐ）
 |変数|値|用途|
@@ -196,12 +226,13 @@ shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|
 - **液晶・演出**（ブランチ `presentation`）：台の液晶には触れない。`main.ts` と `audio.ts` を未コミットで編集中 → 統合時に重なりを確認。
 
 ## 8. ファイルの分け方と重なり
-- 新規：`src/ui/`（`shell.ts` 計器・操作列・メニュー、`data.ts` データ画面、`settings.ts` 設定、`machine-pick.ts` 台を選ぶ、`dialogs.ts` 答え合わせ・このサイトについて・初回案内、`theme.ts` 属性の切替）、`src/ui/ui.css`（トークンと部品）。
-- `main.ts`：画面の処理（今の 633〜1017 行の大半）を `src/ui/` へ移し、`main.ts` には「状態の読み取り関数と操作関数をまとめた1つのオブジェクト」を渡す差し込み口だけを残す。エンジン・リール・カウンターの処理は動かさない。
-- `index.html`：`.hud`・`.ctl`・各モーダルの塊を `src/ui/` が作る形に置き換える。
+- 新規：`src/ui/bridge.ts`（状態の写しと操作の束）、`src/ui/main.tsx`（島の起動）、`src/ui/app/`（`Hud.tsx` 計器、`ControlBar.tsx` 操作列とメニュー、`DataPanel.tsx`、`MachinePicker.tsx`、`Settings.tsx`、`Answer.tsx`、`About.tsx`、`Notice.tsx`、`Calibrate.tsx`、`Tune.tsx`）、`src/ui/components/ui/`（shadcn から写した部品）、`src/ui/lib/utils.ts`（`cn()`）、`src/ui/theme.css`（トークン）、`components.json`。
+- `main.ts`：画面の処理（今の 633〜1017 行の大半：データ表、推測の表示、設定、較正、オート切替、調整）を `src/ui/` へ移す。`main.ts` に残すのは、状態の写しを作る関数・操作の束の登録・`publish()` の呼び出し。エンジン・リール・カウンター・液晶の処理は動かさない。オートの進行（`autoTick`）は描画ループの中なので `main.ts` に残し、切替だけ React から呼ぶ。
+- `index.html`：`.hud`・`.ctl`・`#data`・各モーダル・`#tune`・`#notice` の塊を消して `<div id="ui-root">` に置き換える。`#view`・`#nav`・`#toast`・`#loading` は残す。
+- `vite.config.ts`・`tsconfig.json`・`package.json`：プラグイン・JSX・別名・依存を足す。
 - 重なり（筐体スレッドの未コミット差分 D と比べて）
   - `index.html`：あちらは `html,body` の書体、`#nav b` の書体、「このサイトについて」の素材表記を変更 → こちらは同じ塊を移すので、統合時に書体の表記を `dialogs.ts` へ移す。
-  - `console.css`：あちらは `@font-face`、`.title`・`.hud b`・`.ctl button` の書体、末尾の追加 → こちらは `.hud`・`.ctl` を `ui.css` へ移し、`console.css` の該当部分は統合時に消す。書体の指定はあちらの値を使う。
+  - `console.css`：あちらは `@font-face`、`.title`・`.hud b`・`.ctl button` の書体、末尾の追加 → こちらは `.hud`・`.ctl` を React の部品と `theme.css` へ移し、`console.css` の該当部分は統合時に消す。書体の指定はあちらの値を使う。
   - `main.ts`：あちらは数行（書体読み込み・`data-skin`）。presentation スレッドも編集中。こちらは画面部分をまとめて移すので、統合は「筐体スレッドが main に入れた後に、こちらを合わせる」順にする。
 
 ## 9. 段階と完了の条件
@@ -210,7 +241,7 @@ shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|
 |段階|内容|完了の条件|
 |---|---|---|
 |U0 基準|`tools/ui-shots.ts`、今の画面の撮影、ビルドサイズ|`out/ui/before/` に両機×2幅×7画面（初回案内・遊技・データ・設定・このサイトについて・答え合わせ・調整）の28枚。サイズを記録（**済** 2026-12-15）|
-|U1 土台|ライブラリ導入（合意後）、`ui.css` のトークン、`data-skin`/`data-theme` の切替、preflight の扱いの確認|画面は見た目以外不変。筐体の撮影（`tools/cabinet.ts` の固定視点）が導入前と画素で同じ。サイズ増を実測して §5 を更新。6配色の対比を計算して §6 を確定|
+|U1 土台|依存の導入（合意後）、shadcn の初期化、`bridge.ts`、空の島の起動、`theme.css` のトークン、`data-skin`/`data-theme` の切替、preflight の扱いの確認|画面は見た目以外不変。筐体の撮影（`tools/cabinet.ts` の固定視点）が導入前と画素で同じ。サイズ増を実測して §5 を更新。6配色の対比を計算して §6 を確定|
 |U2 枠|計器列・操作列・メニュー|両機×2幅＋横向きで撮影比較。キーボードだけで全部開ける。タップ領域 44 px 以上|
 |U3 データ画面|要約・タブ・この台|両機で全タブを撮影。表示する値が今と同じ（同じ保存セッションで数値を照合）。設定・内部状態が出ないこと|
 |U4 台を選ぶ・設定|分離、すぐ反映、確認|既存キーを書いた端末で開いて値が引き継がれる（テストを追加）。新しい台への移行で `rs.history`・`rs.counter.*` が今と同じに書かれる|
@@ -219,11 +250,16 @@ shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|
 
 実端末での操作感、実機の VoiceOver・TalkBack、描画速度（ヘッドレスはソフトウェア描画なので代表値にならない）は、確認できなければ「未検証」と書く。
 
-## 10. ユーザーに決めてもらうこと
-1. ライブラリ：(b) Basecoat＋Tailwind（推奨）／(a) React＋shadcn／(c) ほか
-2. 設定の分け方：「台を選ぶ」と「設定」を分け、設定はすぐ反映（推奨）／今の1画面＋適用のまま
-3. 開発者向けの項目（ウェイト、動きの調整、fps）：設定の畳んだ区分に置く（推奨）／URL の `?debug=1` のときだけ出す
-4. アイコン：手描きの SVG を続ける（推奨）／lucide を入れる
+## 10. ユーザー決定（2026-12-15）
+|項目|決定|
+|---|---|
+|ライブラリ|**React＋shadcn/ui**（計画の推奨は Basecoat だった）|
+|設定の分け方|「台を選ぶ」と「設定」に分ける。設定はすぐ反映（適用ボタンなし）|
+|開発者向けの項目（ウェイト、動きの調整、fps）|設定の一番下の畳んだ区分。シードはデータ画面の「この台」欄へ|
+|アイコン|lucide（`lucide-react`）|
+
+合意待ち：§5.1 の依存の一覧（ライセンスとサイズ）。
 
 ## 記録
 - 2026-12-15 計画の初版。棚卸し、資料台帳、ライブラリの比較（ctx7 で shadcn・Basecoat・Web Awesome・Zag・Tailwind の文書を確認）、トークン案。`tools/ui-shots.ts` を追加し、今の画面を `out/ui/before/` に撮影（ポート 5197、headless Chromium 1255）。`npm run build` の基準サイズを記録。エンジン・既存ファイルの変更なし。
+- 2026-12-15 ユーザー決定（§10）：React＋shadcn/ui、台を選ぶ／設定の分離、開発者向けは設定の畳んだ区分、lucide。§5・§8 を React 前提に書き直し、依存の一覧（§5.1）と描画ループとの関係（§5.2）を追加。依存はまだ入れていない。
