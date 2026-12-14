@@ -18,7 +18,7 @@ export function staticChecks(spec: MachineSpec, reg: RegulationProfile): StaticC
   const out: StaticCheck[] = [];
   const add = (name: string, ok: boolean, detail: string) => out.push({ name, ok, detail });
 
-  add('BET', spec.bet <= reg.maxBet && spec.bb.bet <= reg.maxBet && spec.rb.bet <= reg.maxBet, `通常${spec.bet} / ボーナス中${spec.bb.bet}`);
+  add('BET', spec.bet <= reg.maxBet && spec.bb.bet <= reg.maxBet && (spec.rb?.bet ?? 0) <= reg.maxBet, `通常${spec.bet} / ボーナス中${spec.bb.bet}`);
   const maxPay = Math.max(...spec.roles.map((x) => x.pay));
   add('1回の払い出し', maxPay <= reg.maxPayPerWin, `最大${maxPay}枚`);
   add('リールのコマ数', r.n <= reg.maxSymbolsPerReel, `${r.n}コマ`);

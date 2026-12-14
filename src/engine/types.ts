@@ -36,6 +36,8 @@ export interface LotteryEntry {
   roles: string[];
   weights: number[];
   order?: OrderRule;
+  /** label used by the AT layer to look up its tables (e.g. "bell", "cherry") */
+  tag?: string;
   /** replay-only entries: weights per RT state (states not listed use `weights`) */
   rtWeights?: Record<string, number[]>;
 }
@@ -94,9 +96,48 @@ export interface MachineSpec {
   /** normal-state lottery */
   lottery: LotteryEntry[];
   bb: BonusSpec;
-  rb: BonusSpec;
+  /** optional: machines without a REG */
+  rb?: BonusSpec;
   priority: Priority;
   rt?: RtSpec;
+  at?: AtSpec;
+}
+
+/** Chance out of 65536, one per setting. */
+export type PerSetting = number[];
+
+/**
+ * AT layer (industry self-regulation, not the 規則): runs on top of the lottery and never changes it.
+ * Navigation, CZ/AT lotteries and the ceiling work only inside the advantage zone (有利区間).
+ */
+export interface AtSpec {
+  zone: {
+    /** the zone ends once net medals (out - in) reach this */
+    netLimit: number;
+    /** 'low': measured from the lowest point in the zone; 'start': from the zone start */
+    measure: 'low' | 'start';
+  };
+  /** normal games in the zone without AT, then AT starts */
+  ceiling: number;
+  /** normal state: per entry tag, chance of entering CZ or AT directly */
+  normal: Record<string, { cz?: PerSetting; at?: PerSetting }>;
+  cz: {
+    games: number;
+    /** navigate stop-order bells during CZ (default false) */
+    nav?: boolean;
+    /** per entry tag, chance that CZ succeeds (AT starts after CZ) */
+    success: Record<string, PerSetting>;
+  };
+  at: {
+    /** games per set */
+    setGames: number;
+    /** games without navigation before each following set (a losing stretch), default 0 */
+    gapGames?: number;
+    /** chance the next set follows when a set ends */
+    continue: PerSetting;
+    /** per entry tag: chance of adding games and the size table [games, weight][] */
+    add: Record<string, { chance: PerSetting; table: [number, number][] }>;
+  };
 }
 
 export const FIVE_LINES: number[][] = [

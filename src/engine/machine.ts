@@ -118,7 +118,7 @@ export class CompiledMachine {
         this.normalByRt.set(st.id, st.id === spec.rt.initial ? this.normal : compileLottery(this.reels, spec.lottery, spec.settings, st.id));
     }
     this.bbLot = compileLottery(this.reels, spec.bb.lottery, spec.settings);
-    this.rbLot = compileLottery(this.reels, spec.rb.lottery, spec.settings);
+    this.rbLot = compileLottery(this.reels, spec.rb?.lottery ?? [], spec.settings);
     this.bbMask = this.reels.mask(spec.roles.filter((r) => r.kind === 'BB').map((r) => r.id));
     this.rbMask = this.reels.mask(spec.roles.filter((r) => r.kind === 'RB').map((r) => r.id));
     this.bonusMask = this.bbMask | this.rbMask;
@@ -227,7 +227,7 @@ export class Machine {
   private stop: StopState = newStopState();
 
   /** Lever on: bet, draw the lottery. Returns what the cabinet may show (e.g. a lamp at lever time). */
-  begin(): { mode: Mode; bet: number; newBonus: number; held: number } {
+  begin(): { mode: Mode; bet: number; newBonus: number; held: number; entry: number } {
     const m = this.m;
     const spec = m.spec;
     this.stop = newStopState();
@@ -242,14 +242,14 @@ export class Machine {
       const bonusFlag = newBonus | this.held;
       const ctl = m.caseFor(m.normal, entry, this.held, drop);
       this.cur = { mode: 'normal', bet, flag, entry, ctl, bonusFlag, newBonus };
-      return { mode: 'normal', bet, newBonus, held: this.held };
+      return { mode: 'normal', bet, newBonus, held: this.held, entry };
     }
     const lot = this.mode === 'BB' ? m.bbLot : m.rbLot;
     const entry = draw(lot, this.setting, this.rng.u16());
     const flag = entry >= 0 ? lot.masks[entry] : 0;
-    const bet = (this.mode === 'BB' ? spec.bb : spec.rb).bet;
+    const bet = (this.mode === 'BB' ? spec.bb : spec.rb!).bet;
     this.cur = { mode: this.mode, bet, flag, entry, ctl: m.caseFor(lot, entry), bonusFlag: 0, newBonus: 0 };
-    return { mode: this.mode, bet, newBonus: 0, held: 0 };
+    return { mode: this.mode, bet, newBonus: 0, held: 0, entry };
   }
 
   /** A stop button: `press` is the symbol index that would be centered next when the button was pressed. */
@@ -299,7 +299,7 @@ export class Machine {
       }
       return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, drawn: c.flag, entry: c.entry, order, completed, stops };
     }
-    const bonus = c.mode === 'BB' ? spec.bb : spec.rb;
+    const bonus = c.mode === 'BB' ? spec.bb : spec.rb!;
     const pay = m.payOf(completed);
     this.bonusGames++;
     this.bonusPaid += pay;

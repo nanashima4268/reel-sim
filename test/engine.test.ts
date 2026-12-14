@@ -167,3 +167,53 @@ describe('zero bonus and RT', () => {
     }
   });
 });
+
+import { AtController, atStats, playAt } from '../src/engine/at.ts';
+import { makeM2 } from '../src/machines/m2.ts';
+import { M2_A, M2_B } from '../src/machines/m2-draft.ts';
+
+describe('machine #2 (AT)', () => {
+  for (const params of [M2_A, M2_B]) {
+    const s2 = makeM2(params);
+    test(`${params.id}: static checks and control`, () => {
+      expect(staticChecks(s2, REG_6).filter((c) => !c.ok)).toEqual([]);
+      const r = controlCheck(s2, []);
+      expect(r.violations).toBe(0);
+      for (const c of r.capture.filter((x) => x.order === 'correct' && !/ゼロ/.test(x.label))) expect(c.rate).toBe(1);
+      expect(r.capture.find((x) => x.label === 'リプレイ')?.rate).toBe(1);
+    }, 120_000);
+  }
+
+  test('navigation shows only inside AT, the zone ends at the net limit, and the run replays', () => {
+    const cm = new CompiledMachine(makeM2(M2_B));
+    const run = () => {
+      const m = new Machine(cm, 5, new Rng(1));
+      const at = new AtController(cm, 5, new Rng(2));
+      const prng = new Rng(3);
+      const log: string[] = [];
+      let navOutsideAt = 0;
+      let maxNet = 0;
+      for (let g = 0; g < 60000; g++) {
+        const state = at.state;
+        const { result, nav, events } = playAt(m, at, 'nav', prng);
+        if (nav && state !== 'at') navOutsideAt++;
+        if (at.inZone) maxNet = Math.max(maxNet, at.zoneNet - at.zoneLow);
+        log.push(`${result.stops}:${events.map((e) => e.type).join('/')}`);
+      }
+      return { log, navOutsideAt, maxNet };
+    };
+    const a = run();
+    expect(a.navOutsideAt).toBe(0);
+    expect(a.maxNet).toBeLessThan(2400);
+    expect(run().log).toEqual(a.log);
+  });
+
+  test('following the navigation pays clearly more than ignoring it', () => {
+    const cm = new CompiledMachine(makeM2(M2_A));
+    const nav = atStats(cm, 0, 'nav', 300000, 1);
+    const ign = atStats(cm, 0, 'ignore', 300000, 1);
+    expect(nav.atNetPerGame).toBeGreaterThan(2.5);
+    expect(ign.atNetPerGame).toBeLessThan(0);
+    expect(nav.rate - ign.rate).toBeGreaterThan(0.2);
+  }, 60_000);
+});
