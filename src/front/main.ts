@@ -151,7 +151,7 @@ async function main() {
     stopped[i] = true;
     stopsDone++;
     press(cab.stopButtons[i], performance.now());
-    setTimeout(() => sound.stop(), Math.max(0, restAt - performance.now()));
+    setTimeout(() => sound.stop(i), Math.max(0, restAt - performance.now()));
     if (stopsDone === 3) {
       state = 'settling';
       setTimeout(() => sound.spinEnd(), Math.max(0, restAt - performance.now()));

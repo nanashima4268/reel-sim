@@ -18,8 +18,10 @@ export interface GameResult {
   bet: number;
   /** medals paid this game */
   pay: number;
-  /** flagged role mask (after carry-over adjustments) */
+  /** flagged role mask (after carry-over adjustments, includes a held bonus) */
   flag: number;
+  /** roles drawn by this game's lottery (a held bonus is not included) */
+  drawn: number;
   /** completed role mask */
   completed: number;
   /** final center positions (random player only) */
@@ -167,7 +169,7 @@ export class Machine {
       } else {
         this.held = c.bonusFlag;
       }
-      return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, completed, stops };
+      return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, drawn: c.flag, completed, stops };
     }
     const bonus = c.mode === 'BB' ? spec.bb : spec.rb;
     const pay = m.payOf(completed);
@@ -179,7 +181,7 @@ export class Machine {
       (bonus.maxWins !== undefined && this.bonusWins >= bonus.maxWins) ||
       (bonus.maxGames !== undefined && this.bonusGames >= bonus.maxGames);
     if (over) this.mode = 'normal';
-    return { mode: c.mode, bet: c.bet, pay, flag: c.flag, completed, stops };
+    return { mode: c.mode, bet: c.bet, pay, flag: c.flag, drawn: c.flag, completed, stops };
   }
 
   /** Play one whole game automatically. */

@@ -1,13 +1,48 @@
-/** Synthesized cabinet sounds (placeholders until CC0 samples are chosen). */
+/** Cabinet sounds: CC0 samples (Kenney, public/sounds) with synthesized fallbacks and synthesized lamp/motor sounds. */
 export class Sound {
   private ctx: AudioContext | null = null;
   private hum: { osc: OscillatorNode; gain: GainNode } | null = null;
   muted = false;
 
+  private buffers = new Map<string, AudioBuffer>();
+
   /** must be called from a user gesture */
   unlock() {
-    if (!this.ctx) this.ctx = new AudioContext();
+    if (!this.ctx) {
+      this.ctx = new AudioContext();
+      void this.load();
+    }
     if (this.ctx.state === 'suspended') void this.ctx.resume();
+  }
+
+  /** CC0 samples (Kenney); synthesized fallbacks are used until they load or if they fail */
+  private async load() {
+    const ctx = this.ctx!;
+    await Promise.all(
+      ['stop1', 'stop2', 'stop3', 'lever', 'bet', 'pay', 'button'].map(async (name) => {
+        try {
+          const res = await fetch(`./sounds/${name}.mp3`);
+          this.buffers.set(name, await ctx.decodeAudioData(await res.arrayBuffer()));
+        } catch {
+          /* keep the synthesized fallback */
+        }
+      }),
+    );
+  }
+
+  private sample(name: string, gain = 1, when = 0, rate = 1): boolean {
+    const ctx = this.ctx;
+    const buf = this.buffers.get(name);
+    if (!ctx || !buf) return false;
+    if (this.muted) return true;
+    const src = ctx.createBufferSource();
+    src.buffer = buf;
+    src.playbackRate.value = rate;
+    const g = ctx.createGain();
+    g.gain.value = gain;
+    src.connect(g).connect(ctx.destination);
+    src.start(ctx.currentTime + when);
+    return true;
   }
 
   private noise(dur: number, freq: number, q: number, gain: number, when = 0) {
@@ -46,15 +81,18 @@ export class Sound {
   }
 
   lever() {
+    if (this.sample('lever', 0.9)) return;
     this.noise(0.06, 1800, 1.2, 0.6);
     this.tone(90, 0.08, 0.25, 'square');
   }
 
   bet() {
+    if (this.sample('bet', 0.8)) return;
     this.noise(0.03, 3000, 2, 0.35);
   }
 
-  stop() {
+  stop(reel = 0) {
+    if (this.sample(`stop${reel + 1}`, 0.9)) return;
     this.tone(140, 0.09, 0.5, 'sine', 0, 70);
     this.noise(0.04, 2500, 1.5, 0.4);
   }
@@ -85,6 +123,10 @@ export class Sound {
   }
 
   pay(count: number) {
+    if (this.buffers.has('pay')) {
+      for (let i = 0; i < count; i++) this.sample('pay', 0.5, i * 0.07, 0.95 + (i % 3) * 0.05);
+      return;
+    }
     for (let i = 0; i < count; i++) this.tone(1320, 0.04, 0.12, 'square', i * 0.045);
   }
 
