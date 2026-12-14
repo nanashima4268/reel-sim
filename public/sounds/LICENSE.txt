@@ -1,26 +1,19 @@
-Sound effects in this folder are converted (ogg -> mp3, mono) from Kenney asset packs, CC0 1.0 (public domain).
-Casino Audio, Interface Sounds, Impact Sounds by Kenney Vleugels (https://kenney.nl). Credit is not required but appreciated.
+Sound effects in this folder (all CC0 1.0 / public domain) — sources and every edit: docs/sound/assets.md
+They are cut, filtered, peak-normalized and converted to mono mp3 from the originals below.
 
-stop1-3: Impact Sounds impactPlate_light_000-002 / lever: Interface Sounds switch_002 / bet: Casino Audio chips-collide-1 / pay: Casino Audio chip-lay-1 / button: Interface Sounds click_002
+Kenney Vleugels (https://kenney.nl), CC0 1.0 — credit not required but appreciated:
+  Digital Audio      https://kenney.nl/assets/digital-audio     (el-*, fx-lantern, fx-flash)
+  UI Audio           https://kenney.nl/assets/ui-audio          (ui-*, el-stop*, el-pay-tick*, el-nav, el-confirm)
+  Sci-fi Sounds      https://kenney.nl/assets/sci-fi-sounds     (fx-rock, fx-quake, fx-pick, fx-spark, fx-ore)
+  Music Jingles      https://kenney.nl/assets/music-jingles     (jg-*)
 
-	
+Freesound (https://freesound.org), CC0 1.0 — taken from the site's HQ preview files:
+  xkeril          Mechanical switch (latch) 02    https://freesound.org/people/xkeril/sounds/815493/          (mech-lever)
+  shdwtek         12 Volt Solenoid Clicks         https://freesound.org/people/shdwtek/sounds/679204/         (mech-brake-*)
+  Sadiquecat      Arcade button presses           https://freesound.org/people/Sadiquecat/sounds/737421/      (mech-button-*)
+  Diim_1          Caida Moneda 1 - Coin Drop      https://freesound.org/people/Diim_1/sounds/854249/          (mech-coin-in)
+  jack126guy      slot machine payout             https://freesound.org/people/jack126guy/sounds/361346/      (mech-hopper)
+  dominictreis    Many Coins Dumped on a Wooden Surface  https://freesound.org/people/dominictreis/sounds/334969/  (mech-coins-many)
+  Julien_Matthey  JM_MISC_Coin 01 - Falling from Machine https://freesound.org/people/Julien_Matthey/sounds/112813/ (mech-coin-fall)
 
-	Casino Audio (1.1)
-
-	by  Kenney Vleugels (Kenney.nl)
-
-			------------------------------
-
-	License (Creative Commons Zero, CC0)
-	http://creativecommons.org/publicdomain/zero/1.0/
-
-	You may use these assets in personal and commercial projects.
-	Credit (Kenney or www.kenney.nl) would be nice but is not mandatory.
-
-			------------------------------
-
-	Donate:   http://support.kenney.nl
-	Request:  http://request.kenney.nl
-
-	Follow on Twitter for updates:
-	@KenneyNL
+License text: http://creativecommons.org/publicdomain/zero/1.0/

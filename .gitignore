@@ -3,3 +3,5 @@ dist/
 .wrangler/
 *.log
 out/
+# music candidates while auditioning (docs/sound/PLAN.md); the chosen tracks get committed
+public/sounds/music/

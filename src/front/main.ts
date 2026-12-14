@@ -18,6 +18,7 @@ import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound } from './audio.ts';
+import type { Scene } from './sound-bank.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
@@ -154,15 +155,22 @@ async function main() {
     cab.lcd!.setTexture(lcd.target.texture);
     // the LCD's sound cues (design.md §7) → today's sounds; the sound thread owns what they sound like
     lcd.onCue = (c) => {
-      if (c.cue === 'lever') sound.effect(c.fx);
-      else if (c.cue === 'pick') sound.effect(`pick${c.tier}`);
+      if (c.cue === 'lever') sound.fx(c.fx);
+      else if (c.cue === 'pick') sound.fx(`pick${c.tier}`);
+      else if (c.cue === 'nav') sound.nav();
+      else if (c.cue === 'flash') sound.flash();
+      else if (c.cue === 'ore') sound.ore(c.color);
+      else if (c.cue === 'notice') sound.leverShow({ fx: 'none', notice: c.tier });
+      else if (c.cue === 'judgeColor') sound.leverShow({ fx: 'none', judgeTier: c.tier });
       else if (c.cue === 'stage' && (c.stage === 'pre' || c.stage === 'deep' || c.stage === 'deep2' || c.stage === 'shot')) sound.rumble();
       else if (c.cue === 'result') {
         if (c.kind === 'preFail' || c.kind === 'czFail') sound.fail();
         else if (c.kind === 'preWin') c.target === 'cz' ? sound.czStart() : sound.atStart();
         else if (c.kind === 'czWin') sound.atStart();
-        else if (c.kind === 'add') sound.add();
-        else if (c.kind === 'cont') sound.czStart();
+        else if (c.kind === 'add') sound.add(c.games ?? 0);
+        else if (c.kind === 'cont') sound.cont();
+        else if (c.kind === 'preGoOn') sound.goOn();
+        else if (c.kind === 'limit') sound.limit();
         else if (c.kind === 'end') sound.atEnd();
       }
     };
@@ -249,7 +257,20 @@ async function main() {
     ctrDirty = false;
     ctr.tick(t, { kind: live, call: ui.call });
   };
-  const sound = new Sound();
+  const sound = new Sound(store);
+  sound.medalless = isAt;
+  /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
+  const musicScene = (): Scene => {
+    if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : null;
+    if (at!.state === 'at') return 'at';
+    if (at!.state === 'cz') return 'cz';
+    return dir!.stage.kind === 'pre' ? 'pre' : 'normal';
+  };
+  if (params.get('soundlog')) {
+    const soundLog: { t: number; cue: string }[] = [];
+    (window as unknown as { __soundLog?: unknown }).__soundLog = soundLog;
+    sound.trace = (cue, t) => soundLog.push({ t, cue });
+  }
   const physics = { ...DEFAULT_PHYSICS };
   try {
     Object.assign(physics, JSON.parse(store.get('rs.physics') ?? '{}'));
@@ -413,6 +434,7 @@ async function main() {
     credit -= need - betPlaced;
     betPlaced = need;
     if (!restoring) {
+      sound.mark('bet');
       sound.bet();
       hud();
     }
@@ -444,6 +466,7 @@ async function main() {
         const o = ORDERS[orders[0]];
         navNow = [0, 0, 0];
         o.forEach((reel, k) => (navNow![reel] = k + 1));
+        if (!restoring && !lcd) sound.nav();
       }
     } else if (r.newBonus) {
       if (lampAtLever(gamesPlayed)) setLamp(true);
@@ -456,6 +479,7 @@ async function main() {
     sound.unlock();
     if (state !== 'idle') return;
     if (!startGame()) return;
+    sound.mark('lever', t);
     sound.lever();
     leverKick = t;
     const startAt = Math.max(t, lastStart + waitMs);
@@ -467,10 +491,9 @@ async function main() {
       stopped.fill(false);
       stopsDone = 0;
       state = 'spinning';
-      sound.spinStart();
-      if (lcd && leverShow) {
-        lcd.lever(lastStart, leverShow);
-      }
+      sound.mark('reelStart', lastStart);
+      sound.spinStart(physics.accelMs / physics.practiceSpeed);
+      if (lcd && leverShow) lcd.lever(lastStart, leverShow);
       showNav();
       hud();
     };
@@ -478,11 +501,24 @@ async function main() {
     else setTimeout(begin, startAt - t);
   };
 
+  /** between games, the left / right stop buttons step the volume and the PAYOUT display shows it (a common cabinet pattern) */
+  let volShownUntil = 0;
+  const cabinetVolume = (dir: 1 | -1) => {
+    const s = sound.apply({ level: sound.settings.level + dir });
+    cab.payout.set(String(s.level));
+    sound.preview();
+    volShownUntil = performance.now() + 1500;
+    setTimeout(() => {
+      if (performance.now() >= volShownUntil && state === 'idle') cab.payout.set('');
+    }, 1550);
+  };
+
   /** stop buttons work once every still-spinning reel has reached constant speed */
   const spinReady = (t: number) => motions.every((x) => x.phase !== 'spinning' || x.isConstant(t));
 
   const stop = (i: number, t: number) => {
     sound.unlock();
+    if (state === 'idle' && betPlaced === 0 && i !== 1) return cabinetVolume(i === 2 ? 1 : -1);
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
     if (!spinReady(t)) return;
@@ -497,7 +533,10 @@ async function main() {
     if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (navNow) showNav();
     press(cab.stopButtons[i], performance.now());
-    setTimeout(() => sound.stop(i), Math.max(0, restAt - performance.now()));
+    sound.mark(`press${i}`, t);
+    sound.mark(`rest${i}`, restAt);
+    sound.stop(i);
+    setTimeout(() => sound.rest(i), Math.max(0, restAt - performance.now()));
     if (stopsDone === 3) {
       state = 'settling';
       setTimeout(() => sound.spinEnd(), Math.max(0, restAt - performance.now()));
@@ -526,6 +565,7 @@ async function main() {
     replayGame = false;
     const bonusDone = res.completed & cm.bonusMask;
     if (res.pay > 0) {
+      const overflow = Math.max(0, credit + res.pay - 50);
       credit += res.pay;
       if (credit > 50) {
         medals += credit - 50;
@@ -533,7 +573,7 @@ async function main() {
       }
       if (!restoring) {
         cab.payout.set(String(res.pay));
-        sound.pay(res.pay);
+        sound.pay(res.pay, overflow);
       }
     } else if (!restoring) cab.payout.set('');
     if (res.completed & cm.replayMask) {
@@ -577,7 +617,9 @@ async function main() {
       st.hist.unshift({ type, at: st.sinceBonus, cherry: pendingCherry });
       st.sinceBonus = 0;
       pendingCherry = false;
+      if (!restoring) sound.bonusStart(type);
     }
+    if (!isAt && res.mode !== 'normal' && machine.mode === 'normal' && !restoring) sound.bonusEnd();
     st.slump.push(diff());
     // the counter's view of this game: its external signals only
     const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: !!at && at.state === 'at' };
@@ -588,6 +630,7 @@ async function main() {
       store.set(CTR_TIMES, JSON.stringify(ctrTimes));
     }
     ctrDirty = true;
+    if (!restoring) sound.scene(musicScene());
   };
 
   const setLamp = (on: boolean) => {
@@ -825,7 +868,7 @@ async function main() {
     physics.practiceSpeed = $<HTMLInputElement>('slow').checked ? 0.5 : 1;
     waitMs = Number($<HTMLSelectElement>('wait').value);
     store.set('rs.wait', String(waitMs));
-    sound.muted = $<HTMLInputElement>('mute').checked;
+    sound.apply({ muted: $<HTMLInputElement>('mute').checked });
     const ti = Number(themeSel.value);
     if (ti !== themeIndex) {
       themeIndex = ti;
@@ -1129,6 +1172,7 @@ async function main() {
       last = res.stops;
     }
     restoring = false;
+    sound.scene(musicScene());
     if (last) motions.forEach((m, i) => m.setRestSlot(indexToSlot(last![i], n)));
     lampOn = !isAt && machine.held !== 0;
     toast = '';
