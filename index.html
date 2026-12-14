@@ -4,6 +4,12 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <title>回胴模擬遊技台</title>
+<meta name="description" content="オリジナル機種だけを収録した、規則準拠のスロット・シミュレーター。リールの物理、設定推測の練習、データ表示。メダルに金銭的価値はありません。">
+<meta property="og:title" content="回胴模擬遊技台">
+<meta property="og:description" content="オリジナル機種「ラッキースワロー」を3Dで遊べる、規則準拠のスロット・シミュレーター。">
+<meta property="og:type" content="website">
+<meta name="theme-color" content="#0b0b0e">
+<link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <meta name="claude:search" content="オリジナルのスロット1号機を3Dで遊べる試作。リールの回転と停止、ランプ告知、レバーと停止ボタンを操作し、データを見ながら設定を推測する。暗い筐体に赤と金の差し色。">
 <style>
 :root{color-scheme:dark}
@@ -105,7 +111,7 @@ body.tuning .ctl{display:none}
   <label><input type="checkbox" id="slow"> 低速練習（リール半速）</label>
   <label><input type="checkbox" id="mute"> 音を消す</label>
   <label>配色 <select id="theme"></select></label>
-  <div class="row"><button id="settings-apply" type="button">適用</button><button id="settings-close" type="button">閉じる</button></div>
+  <div class="row"><button id="about-open" type="button" class="mini">このアプリについて</button><button id="settings-apply" type="button">適用</button><button id="settings-close" type="button">閉じる</button></div>
 </div></div>
 <div id="calib" class="modal" hidden><div>
   <h3>入力遅延の較正</h3>
@@ -114,6 +120,14 @@ body.tuning .ctl{display:none}
   <div id="calib-pad">ここをタップ</div>
   <p id="calib-result" class="sub"></p>
   <div class="row"><button id="calib-apply" type="button" disabled>この値を使う</button><button id="calib-restart" type="button">やり直す</button><button id="calib-close" type="button">閉じる</button></div>
+</div></div>
+<div id="about" class="modal" hidden><div>
+  <h3>回胴模擬遊技台について</h3>
+  <p>オリジナル機種だけを収録した、スロットのシミュレーターです。実在の遊技機の名称・図柄・演出・リール配列・スペックは使っていません。抽選・リール制御・出玉は、遊技機の認定及び型式の検定等に関する規則（別表第5）の数値に沿って作っています。</p>
+  <p>メダルに金銭的な価値はなく、換金や景品との交換はできません。実際の遊技とは異なります。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
+  <h4>使用素材</h4>
+  <ul class="sub"><li>効果音：Kenney（kenney.nl）Casino Audio / Interface Sounds / Impact Sounds — CC0</li><li>3D描画：three.js — MIT License</li><li>図柄・筐体の絵柄：オリジナル</li></ul>
+  <div class="row"><button id="about-close" type="button">閉じる</button></div>
 </div></div>
 <div id="answer" class="modal" hidden><div>
   <h3>答え合わせ</h3>

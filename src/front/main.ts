@@ -457,6 +457,8 @@ async function main() {
     $('settings').hidden = false;
   };
   $('settings-btn').addEventListener('click', openSettings);
+  $('about-open').addEventListener('click', () => ($('about').hidden = false));
+  $('about-close').addEventListener('click', () => ($('about').hidden = true));
   $('settings-close').addEventListener('click', () => ($('settings').hidden = true));
   $('settings-apply').addEventListener('click', async () => {
     money.yen = $<HTMLInputElement>('yen').checked;
@@ -746,4 +748,15 @@ $('notice-ok')?.addEventListener('click', () => {
   store.set('rs.notice', '1');
   notice.remove();
 });
+// Cookie-free Cloudflare Web Analytics, only when a token is given at build time (VITE_CF_BEACON_TOKEN)
+{
+  const token = import.meta.env.VITE_CF_BEACON_TOKEN as string | undefined;
+  if (token) {
+    const sc = document.createElement('script');
+    sc.defer = true;
+    sc.src = 'https://static.cloudflareinsights.com/beacon.min.js';
+    sc.dataset.cfBeacon = JSON.stringify({ token });
+    document.head.appendChild(sc);
+  }
+}
 void main();

@@ -10,7 +10,11 @@
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "vitest run",
-    "validate": "node tools/validate.ts"
+    "validate": "node tools/validate.ts",
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview",
+    "deploy": "vite build && wrangler deploy"
   },
   "devDependencies": {
     "@playwright/test": "^1.66.0",
@@ -18,7 +22,8 @@
     "@types/three": "^0.187.0",
     "typescript": "^7.0.2",
     "vite": "^8.4.2",
-    "vitest": "^5.1.2"
+    "vitest": "^5.1.2",
+    "wrangler": "^4.173.1"
   },
   "dependencies": {
     "three": "^0.187.0"
