@@ -119,6 +119,11 @@ export interface AtSpec {
   };
   /** normal games in the zone without AT, then AT starts */
   ceiling: number;
+  /**
+   * 前兆: games between winning CZ/AT and its start, as [games, weight][] per route. During them
+   * no new CZ/AT is drawn. Omit for an immediate start.
+   */
+  pre?: { cz: [number, number][]; direct: [number, number][]; ceiling: [number, number][] };
   /** normal state: per entry tag, chance of entering CZ or AT directly */
   normal: Record<string, { cz?: PerSetting; at?: PerSetting }>;
   cz: {

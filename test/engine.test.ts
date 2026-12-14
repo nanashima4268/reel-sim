@@ -217,3 +217,57 @@ describe('machine #2 (AT)', () => {
     expect(nav.rate - ign.rate).toBeGreaterThan(0.2);
   }, 60_000);
 });
+
+import { Director } from '../src/engine/show.ts';
+import { emptyTally, estimateAt, tallyGame } from '../src/engine/estimate-at.ts';
+import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+
+describe('machine #2 final (前兆, director, estimate)', () => {
+  const cm = new CompiledMachine(makeM2(M2));
+  const tagOf = cm.spec.lottery.map((e) => e.tag);
+  const session = (setting: number, seed: number, games: number) => {
+    const m = new Machine(cm, setting, new Rng(seed));
+    const at = new AtController(cm, setting, new Rng(seed ^ 0x2468ace0));
+    const dir = new Director(M2_SHOW, setting, seed ^ 0x0f0f0f0f);
+    const prng = new Rng(seed ^ 7);
+    const tally = emptyTally();
+    const issues: string[] = [];
+    let pending: { target: string; at: number } | null = null;
+    for (let g = 0; g < games; g++) {
+      const before = at.state;
+      const { result, nav, events } = playAt(m, at, 'nav', prng);
+      if (nav && before === 'pre') issues.push(`nav in 前兆 at ${g}`);
+      for (const e of events) {
+        if (e.type === 'preStart') pending = { target: e.target, at: g + e.games };
+        if ((e.type === 'czStart' || e.type === 'atStart') && pending) {
+          if (pending.at !== g) issues.push(`前兆 length off at ${g}`);
+          pending = null;
+        }
+      }
+      const tag = result.entry >= 0 ? tagOf[result.entry] : undefined;
+      const screen = dir.after(at, result.mode === 'normal' ? tag : undefined, events);
+      if (dir.stage.kind === 'pre' && dir.stage.real !== (at.state === 'pre')) issues.push(`stage mismatch at ${g}`);
+      tallyGame(tally, before, result.mode, tag, events, screen);
+    }
+    return { tally, issues };
+  };
+
+  test('前兆 ends exactly on time, no navigation during it, the stage follows the AT layer', () => {
+    const { issues, tally } = session(3, 11, 60000);
+    expect(issues).toEqual([]);
+    expect(Object.values(tally.screens).reduce((a, b) => a + b, 0)).toBeGreaterThan(50);
+  }, 60_000);
+
+  test('the estimate leans to the true setting and guarantees never rule it out', () => {
+    const flat = Array(6).fill(1 / 6);
+    for (const s of [0, 5]) {
+      let mean = 0;
+      for (let k = 0; k < 6; k++) {
+        const est = estimateAt(cm.spec, M2_SHOW, session(s, 100 + k, 8000).tally, flat);
+        expect(est.total[s]).toBeGreaterThan(0);
+        mean += est.total[s] / 6;
+      }
+      expect(mean).toBeGreaterThan(0.25);
+    }
+  }, 120_000);
+});

@@ -3,11 +3,13 @@ import { type CompiledMachine, type GameResult, Machine } from './machine.ts';
 import { Rng } from './rng.ts';
 import type { AtSpec } from './types.ts';
 
-export type AtState = 'normal' | 'cz' | 'at';
+export type AtState = 'normal' | 'pre' | 'cz' | 'at';
+export type PreTarget = 'cz' | 'direct' | 'ceiling';
 
 export type AtEvent =
   | { type: 'zoneStart' }
   | { type: 'zoneEnd'; reason: 'atEnd' | 'limit' }
+  | { type: 'preStart'; target: PreTarget; games: number }
   | { type: 'czStart' }
   | { type: 'czEnd'; success: boolean }
   | { type: 'atStart'; reason: 'cz' | 'direct' | 'ceiling' }
@@ -28,6 +30,9 @@ export class AtController {
   /** normal games in the zone since the zone started or the last AT ended */
   ceilingCount = 0;
   czLeft = 0;
+  /** 前兆 games left and what starts after them */
+  preLeft = 0;
+  preTarget: PreTarget = 'cz';
   setLeft = 0;
   /** games left in the stretch without navigation before the next set */
   gapLeft = 0;
@@ -81,12 +86,12 @@ export class AtController {
     if (this.state === 'normal') {
       this.ceilingCount++;
       const t = tag ? spec.normal[tag] : undefined;
-      if (this.hit(t?.at)) this.startAt(ev, 'direct');
-      else if (this.hit(t?.cz)) {
-        this.state = 'cz';
-        this.czLeft = spec.cz.games;
-        ev.push({ type: 'czStart' });
-      } else if (this.ceilingCount >= spec.ceiling) this.startAt(ev, 'ceiling');
+      if (this.hit(t?.at)) this.win(ev, 'direct');
+      else if (this.hit(t?.cz)) this.win(ev, 'cz');
+      else if (this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
+    } else if (this.state === 'pre') {
+      this.ceilingCount++;
+      if (--this.preLeft <= 0) this.launch(ev, this.preTarget);
     } else if (this.state === 'cz') {
       this.czLeft--;
       if (tag && this.hit(spec.cz.success[tag])) {
@@ -95,7 +100,7 @@ export class AtController {
       } else if (this.czLeft <= 0) {
         ev.push({ type: 'czEnd', success: false });
         this.state = 'normal';
-        if (this.ceilingCount >= spec.ceiling) this.startAt(ev, 'ceiling');
+        if (this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
       }
     } else {
       this.atGames++;
@@ -122,6 +127,24 @@ export class AtController {
     return ev;
   }
 
+  /** A CZ/AT was won: start it now, or after its 前兆. */
+  private win(ev: AtEvent[], target: PreTarget): void {
+    const table = this.spec.pre?.[target];
+    const games = table ? this.pick(table) : 0;
+    if (games <= 0) return this.launch(ev, target);
+    this.state = 'pre';
+    this.preLeft = games;
+    this.preTarget = target;
+    ev.push({ type: 'preStart', target, games });
+  }
+
+  private launch(ev: AtEvent[], target: PreTarget): void {
+    if (target !== 'cz') return this.startAt(ev, target);
+    this.state = 'cz';
+    this.czLeft = this.spec.cz.games;
+    ev.push({ type: 'czStart' });
+  }
+
   private startAt(ev: AtEvent[], reason: 'cz' | 'direct' | 'ceiling'): void {
     this.state = 'at';
     this.set = 1;
@@ -135,7 +158,7 @@ export class AtController {
     if (this.state === 'at') ev.push({ type: 'atEnd', sets: this.set, games: this.atGames });
     this.state = 'normal';
     this.inZone = false;
-    this.czLeft = this.setLeft = this.gapLeft = 0;
+    this.czLeft = this.setLeft = this.gapLeft = this.preLeft = 0;
     ev.push({ type: 'zoneEnd', reason });
   }
 
@@ -218,7 +241,7 @@ export function atStats(cm: CompiledMachine, setting: number, player: AtPlayer, 
   let limits = 0;
   for (let g = 0; g < games; g++) {
     const inAt = at.state === 'at';
-    if (at.state === 'normal' && m.mode === 'normal') normalGames++;
+    if ((at.state === 'normal' || at.state === 'pre') && m.mode === 'normal') normalGames++;
     const { result, events } = playAt(m, at, player, prng);
     inn += result.bet;
     out += result.pay;

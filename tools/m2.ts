@@ -4,8 +4,9 @@ import { REG_6 } from '../src/engine/regulation.ts';
 import { controlCheck, machineRateCompiled, passRate, staticChecks } from '../src/engine/validate.ts';
 import { makeM2 } from '../src/machines/m2.ts';
 import { M2_A, M2_B } from '../src/machines/m2-draft.ts';
+import { M2 } from '../src/machines/m2-final.ts';
 
-const spec = makeM2(process.argv.includes('B') ? M2_B : M2_A);
+const spec = makeM2(process.argv.includes('B') ? M2_B : process.argv.includes('A') ? M2_A : M2);
 for (const c of staticChecks(spec, REG_6)) if (!c.ok || process.argv.includes('-v')) console.log(c.ok ? 'OK ' : 'NG ', c.name, c.detail);
 let t = performance.now();
 const cr = controlCheck(spec, []);
