@@ -273,7 +273,7 @@ async function main() {
   };
   const sound = new Sound(store);
   sound.medalless = isAt;
-  sound.onChange = ({ level, muted }) => play.update({ level, muted });
+  sound.onChange = ({ level, music, muted }) => play.update({ level, music, muted });
   /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
   const musicScene = (): Scene => {
     if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : null;
@@ -1155,7 +1155,7 @@ async function main() {
   ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
   window.addEventListener('resize', () => (cab.resize(), showNav()));
   // the HTML UI (src/ui): what it shows and what it may ask the game to do
-  play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, level: sound.settings.level, seed });
+  play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, level: sound.settings.level, music: sound.settings.music, seed });
   Object.assign(actions, {
     counterPress,
     toggleAuto,
@@ -1166,6 +1166,10 @@ async function main() {
     },
     reveal,
     newMachine: () => newMachine(fixedSetting ? String(fixedSetting) : ''),
+    setMusic: (music: number) => {
+      sound.unlock();
+      sound.apply({ music });
+    },
     setLevel: (level: number) => {
       sound.unlock();
       sound.apply({ level });

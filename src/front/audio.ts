@@ -5,7 +5,7 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
-import { BANK, CUES, SCENE_CUE, type Bus, type CueId, type Scene, type Take } from './sound-bank.ts';
+import { BANK, CUES, SELECTED, SCENE_CUE, type Bus, type CueId, type Scene, type Take } from './sound-bank.ts';
 
 // ---------------------------------------------------------------- settings (shared with the settings UI)
 export const SOUND_KEY = 'rs.sound';
@@ -82,6 +82,7 @@ export class Sound {
   constructor(store?: Store) {
     this.store = store;
     this.s = parseSoundSettings(store?.get(SOUND_KEY) ?? null);
+    if (!import.meta.env?.DEV) return;
     try {
       this.picks = JSON.parse(store?.get(SOUND_LAB_KEY) ?? '{}') ?? {};
     } catch {
@@ -214,9 +215,9 @@ export class Sound {
     void this.switchMusic(cue, take);
   }
   private startScene() {
-    // BGM candidates are local audition files only until a selection is published.
-    if (!import.meta.env?.DEV || !import.meta.env.VITE_AUDITION_MUSIC) return;
-    void this.switchMusic(this.scene_ ? SCENE_CUE[this.scene_] : null);
+    const cue = this.scene_ ? SCENE_CUE[this.scene_] : null;
+    const selected = cue && (this.picks[cue] ?? SELECTED[cue]) !== undefined;
+    void this.switchMusic(selected ? cue : null);
   }
   private musicReq = 0;
   private async switchMusic(cue: CueId | null, take?: number) {
@@ -246,6 +247,7 @@ export class Sound {
     gain.gain.linearRampToValueAtTime(db(file.db ?? 0), t + 0.5);
     src.connect(gain).connect(this.bus.music);
     src.start(t);
+    this.log(cue, t - ctx.currentTime);
     this.music = { cue, file: file.file, src, gain };
   }
 
@@ -261,7 +263,7 @@ export class Sound {
   private take(id: CueId, variant?: number, force?: number): Take[] {
     const takes = BANK[id].takes as Take[][];
     if (force !== undefined && takes[force]) return takes[force];
-    const pick = this.picks[id];
+    const pick = this.picks[id] ?? SELECTED[id];
     if (pick !== undefined && takes[pick]) return takes[pick];
     return takes[variant !== undefined ? variant % takes.length : 0];
   }

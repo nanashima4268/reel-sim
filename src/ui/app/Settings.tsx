@@ -22,7 +22,7 @@ export function Settings() {
   const open = useStore(screen) === 'settings';
   const p = useStore(prefs);
   const i = useStore(info);
-  const { muted, level } = useStore(play);
+  const { muted, level, music } = useStore(play);
   const set = actions.setPrefs;
   return (
     <Dialog open={open} onOpenChange={(o) => !o && screen.set('none')}>
@@ -61,6 +61,12 @@ export function Settings() {
             <span className="flex items-center gap-2">
               <input id="set-level" type="range" min={0} max={10} step={1} value={level} className="accent-brass" onChange={(e) => actions.setLevel(e.currentTarget.valueAsNumber)} />
               <output className="w-6 text-right" htmlFor="set-level">{level}</output>
+            </span>
+          </Row>
+          <Row label="BGM音量" id="set-music">
+            <span className="flex items-center gap-2">
+              <input id="set-music" type="range" min={0} max={10} step={1} value={music} className="accent-brass" onChange={(e) => actions.setMusic(e.currentTarget.valueAsNumber)} />
+              <output className="w-6 text-right" htmlFor="set-music">{music}</output>
             </span>
           </Row>
           <Row label="音を消す" id="set-mute">

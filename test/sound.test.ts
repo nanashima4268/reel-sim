@@ -1,7 +1,7 @@
 import { existsSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SOUND, parseSoundSettings, SOUND_KEY, Sound, stepGain } from '../src/front/audio.ts';
-import { BANK, CUES } from '../src/front/sound-bank.ts';
+import { BANK, CUES, SELECTED, filesOf } from '../src/front/sound-bank.ts';
 
 describe('sound settings (rs.sound)', () => {
   it('falls back to defaults on missing or broken values', () => {
@@ -33,8 +33,22 @@ describe('sound settings (rs.sound)', () => {
 });
 
 describe('sound bank', () => {
+  it('ships only the selected tracks and retains the chosen effect variants', () => {
+    const selected = Object.fromEntries(CUES.flatMap(id => {
+      const take = SELECTED[id];
+      return take === undefined ? [] : [[id, BANK[id].takes[take].map(t => t.file)]];
+    }));
+    expect(selected).toEqual({
+      'bet.medal': ['mech-coin-in'], lever: ['mech-lever'], start: ['el-start'],
+      'pay.medal': ['el-pay-tick-alt'], 'fx.rock': ['fx-rock'],
+      'bgm.pre': ['music/b7-suspense'], 'bgm.big': ['music/b8-pixel-sprinter'],
+      'bgm.at': ['music/b8-pixel-sprinter'], 'bgm.reg': ['music/b10-the-rush'],
+    });
+    expect(filesOf({}).filter(f => f.startsWith('music/'))).toHaveLength(3);
+    for (const file of filesOf({})) expect(existsSync(`public/sounds/${file}.mp3`), file).toBe(true);
+  });
   it('every effect take points at a file in public/sounds', () => {
-    // music candidates are not committed while they are being auditioned (.gitignore)
+    // Only selected music ships. Effect variants are all available.
     for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) expect(existsSync(`public/sounds/${tk.file}.mp3`), `${id}: ${tk.file}`).toBe(true);
   });
 });

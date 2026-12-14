@@ -4,4 +4,7 @@ dist/
 *.log
 out/
 # music candidates while auditioning (docs/sound/PLAN.md); the chosen tracks get committed
-public/sounds/music/
+public/sounds/music/*
+!public/sounds/music/b7-suspense.mp3
+!public/sounds/music/b8-pixel-sprinter.mp3
+!public/sounds/music/b10-the-rush.mp3

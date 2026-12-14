@@ -101,3 +101,5 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | `music/b8-pixel-sprinter.mp3` | [Pixel Sprinter (loop)](https://opengameart.org/content/pixel-sprinter) | Zane Little Music | CC0 1.0 | `B8-pixel-sprinter-loop.ogg`（549 KB） | 34.3 s | 470 KB | — |
 | `music/b10-the-rush.mp3` | [The Rush](https://opengameart.org/content/the-rush) | tebruno99 (Thomas Bruno) | CC0 1.0 | `B10-the-rush.mp3`（3278 KB） | 139.7 s | 1911 KB | 作者の依頼により ID3 タグを残す |
 | `music/i-cloud-dancer.mp3` | [Cloud Dancer](https://incompetech.com/music/royalty-free/music.html) | Kevin MacLeod (incompetech.com) | CC BY 4.0（表記が必要） | `I-cloud-dancer.mp3`（6875 KB） | 219.9 s | 3007 KB | — |
+
+2026-12-15 採用分は前兆 Suspense、BIG・AT Pixel Sprinter、REG The Rush。上記の許可済み加工ファイルをそのまま使用（3曲とも CC0、タグ保持）。残り6曲は配信しない。

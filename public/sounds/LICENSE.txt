@@ -17,3 +17,8 @@ Freesound (https://freesound.org), CC0 1.0 — taken from the site's HQ preview 
   Julien_Matthey  JM_MISC_Coin 01 - Falling from Machine https://freesound.org/people/Julien_Matthey/sounds/112813/ (mech-coin-fall)
 
 License text: http://creativecommons.org/publicdomain/zero/1.0/
+
+Music (CC0 1.0, converted to stereo MP3 and loudness normalized)
+Suspense — wipics — https://opengameart.org/content/suspense-0
+Pixel Sprinter (loop) — Zane Little Music — https://opengameart.org/content/pixel-sprinter
+The Rush — tebruno99 (Thomas Bruno) — https://opengameart.org/content/the-rush

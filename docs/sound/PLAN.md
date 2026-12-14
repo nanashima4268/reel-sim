@@ -282,3 +282,8 @@ FreePD.com は閉鎖（2026-12-15 確認）。
 - 2026-12-15 曲の許可（9曲すべて）。OpenGameArt の CC0 7曲と、incompetech の CC BY 4.0 2曲（Night Cave、Cloud Dancer。採用したら表記が要る）を取得し、`public/sounds/music/` に変換した（合計 約12 MB。**選ぶまでコミットしない**。`.gitignore` に一時的に追加）。曲は表示の状態（1号機は BIG・REG 中、2号機は液晶の前兆・CZ・AT・通常）に合わせて切り替える（0.5秒で入れ替え、ファンファーレが鳴り終わってから始める）。曲は使うときに読み込む。
 - 2026-12-15 液晶・演出スレッドに合図の一覧を送って相談（ユーザーの了解あり）。返事待ち。
 - **次**：ユーザーが試聴ページで候補を選ぶ → 選ばれなかった素材を消し、選んだ曲をコミットし、LICENSE と「このアプリについて」を合わせる（CC BY の曲を選んだら表記を足す）→ 演出側の返事に合わせて SD5 → 1日分のオートで音割れ・曲の取り残しを確認（SD7）→ main への取り込みはユーザーの確認後。
+
+### 2026-12-15 採用指定
+指定の8項目と追加指定のAT（Pixel Sprinter）を0始まりで保存。未指定の操作音は従来の候補とバリエーションを維持。選ばれた3曲のみ本番で有効化し、設定に曲の音量を追加。通常・CZは未選曲のため無音。試聴用の上書きは開発時のみ。
+
+sound-bank.ts・audio.ts・sound-lab.ts で選択を共有。main.ts・bridge.ts・Settings.tsx でBGM音量を保存、About.tsx と LICENSE.txt に作者を記載。[素材台帳](assets.md)参照。npx tsc --noEmit -p .、npm run build、npx vitest run（46件、test/sound.test.ts に採用ファイル検査追加）、git diff --check 成功。Chromiumの http://localhost:5193/sound-lab.html で通常→前兆→CZ→AT→BIG→REG→通常を指定し、Web Audioで3曲のデコード・ループ開始・切替・無音への復帰を確認。http://localhost:5193/?m=m2&seed=31&set=6&wait=0 の390×844でBGM音量7→6の保存を確認（out/volume9.png）。聴感と長時間の音量バランスは未検証。次は実端末で確認。

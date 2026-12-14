@@ -56,6 +56,7 @@ export interface PlayView {
   view: ViewMode;
   muted: boolean;
   level: number;
+  music: number;
   seed: number;
 }
 
@@ -137,6 +138,7 @@ export interface Actions {
   toggleAuto(): void;
   cycleView(): void;
   setLevel(level: number): void;
+  setMusic(music: number): void;
   setMuted(muted: boolean): void;
   /** the canvas that mirrors the counter's LCD (null when unmounted) */
   setCounterCanvas(c: HTMLCanvasElement | null): void;
@@ -152,7 +154,7 @@ export interface Actions {
 }
 
 const noop = () => undefined;
-export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, hitA: 0, hitB: 0, mode: '', auto: false, view: 'focus', muted: false, level: 6, seed: 0 });
+export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, hitA: 0, hitB: 0, mode: '', auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
 export const data = new Store<DataView | null>(null);
 export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, slow: false, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
@@ -164,6 +166,7 @@ export const actions: Actions = {
   toggleAuto: noop,
   cycleView: noop,
   setLevel: noop,
+  setMusic: noop,
   setMuted: noop,
   setCounterCanvas: noop,
   reveal: () => ({ setting: 0, note: '', rows: [] }),

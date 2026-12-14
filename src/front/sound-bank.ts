@@ -1,6 +1,6 @@
 /**
  * Which sample each cue plays (data only). Files are in public/sounds/ (sources and edits: docs/sound/assets.md).
- * The first candidate is the default; the sound lab (?soundlab=1 / sound-lab.html) can pick another and stores it in
+ * SELECTED holds published picks; the sound lab (?soundlab=1 / sound-lab.html) can pick another and stores it in
  * localStorage `rs.soundlab`. A cue whose files fail to load falls back to the synthesized sound in audio.ts.
  */
 export type Bus = 'op' | 'mech' | 'pay' | 'notice' | 'music';
@@ -87,9 +87,19 @@ export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | null;
 export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg' };
 export const CUES = Object.keys(BANK) as CueId[];
 
+// Zero-based sound-lab export. Unselected music stays silent until approved.
+export const SELECTED: Partial<Record<CueId, number>> = {
+  'bet.medal': 1, lever: 0, start: 0, 'pay.medal': 1, 'fx.rock': 0,
+  'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0,
+};
+
 /** all files a bank (with the lab's picks) needs */
 export const filesOf = (picks: Partial<Record<CueId, number>>): string[] => {
   const s = new Set<string>();
-  for (const id of CUES) for (const tk of BANK[id].takes[picks[id] ?? 0] ?? BANK[id].takes[0]) s.add(tk.file);
+  for (const id of CUES) {
+    const index = picks[id] ?? SELECTED[id];
+    if ('loop' in BANK[id] && index === undefined) continue;
+    for (const tk of BANK[id].takes[index ?? 0] ?? BANK[id].takes[0]) s.add(tk.file);
+  }
   return [...s];
 };

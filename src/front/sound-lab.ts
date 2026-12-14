@@ -1,6 +1,6 @@
 /** Development page (sound-lab.html, not in the build): audition each cue's candidates and pick one. */
 import { PAY_MS, Sound } from './audio.ts';
-import { BANK, CUES, type CueId } from './sound-bank.ts';
+import { BANK, CUES, SELECTED, type CueId } from './sound-bank.ts';
 
 const store = { get: (k: string) => localStorage.getItem(k), set: (k: string, v: string) => localStorage.setItem(k, v) };
 const sound = new Sound(store);
@@ -109,7 +109,7 @@ for (const id of CUES) {
       if ('loop' in def) sound.playMusic(id as CueId, k);
       else sound.play(id as CueId, { take: k, variant: 0 });
     };
-    const pick = el('button', 'これにする', (sound.picks[id as CueId] ?? 0) === k ? 'on' : '');
+    const pick = el('button', 'これにする', (sound.picks[id] ?? SELECTED[id] ?? ('loop' in def ? -1 : 0)) === k ? 'on' : '');
     pick.onclick = () => {
       sound.picks[id as CueId] = k;
       sound.savePicks();
