@@ -51,7 +51,9 @@ const machineKey = (() => {
   return k in MACHINES ? k : 'm1';
 })();
 const SESSION_KEY = machineKey === 'm1' ? 'rs.session' : `rs.session.${machineKey}`;
-const WAIT_MS = 4100; // minimum game interval (interpretation standard; tunable)
+const WAIT_MS = 4100; // minimum game interval (interpretation standard)
+// Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
+const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
 const LAMP_AT_LEVER = 0.15; // share of bonuses announced at lever time (rest: after the 3rd stop)
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -156,6 +158,11 @@ async function main() {
   let bbCount = 0;
   let rbCount = 0;
   let lastStart = -Infinity;
+  const waitParam = params.get('wait');
+  let waitMs = (() => {
+    const v = waitParam !== null ? Number(waitParam) * 1000 : Number(store.get('rs.wait') ?? WAIT_MS);
+    return Number.isFinite(v) ? Math.min(WAIT_MS, Math.max(0, Math.round(v))) : WAIT_MS;
+  })();
   type State = 'idle' | 'waiting' | 'spinning' | 'settling';
   let state: State = 'idle';
   let betPlaced = 0;
@@ -311,7 +318,7 @@ async function main() {
     if (!startGame()) return;
     sound.lever();
     leverKick = t;
-    const startAt = Math.max(t, lastStart + WAIT_MS);
+    const startAt = Math.max(t, lastStart + waitMs);
     state = 'waiting';
     hud();
     const begin = () => {
@@ -585,6 +592,7 @@ async function main() {
   const themeSel = $<HTMLSelectElement>('theme');
   themeSel.innerHTML = THEMES.map((t, i) => `<option value="${i}">${t.id}：${t.name}</option>`).join('');
   const machineSel = $<HTMLSelectElement>('machine');
+  $<HTMLSelectElement>('wait').innerHTML = WAIT_CHOICES.map((ms) => `<option value="${ms}">${ms === WAIT_MS ? '4.1秒（標準）' : ms ? `${ms / 1000}秒` : 'なし'}</option>`).join('');
   machineSel.innerHTML = Object.entries(MACHINES).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
   const openSettings = () => {
     machineSel.value = machineKey;
@@ -594,6 +602,9 @@ async function main() {
     $<HTMLInputElement>('exch').value = String(money.exch);
     $<HTMLInputElement>('offset').value = String(offset);
     $<HTMLInputElement>('slow').checked = physics.practiceSpeed !== 1;
+    const waitSel = $<HTMLSelectElement>('wait');
+    if (![...waitSel.options].some((o) => o.value === String(waitMs))) waitSel.add(new Option(`${waitMs / 1000}秒（URL指定）`, String(waitMs)));
+    waitSel.value = String(waitMs);
     $<HTMLInputElement>('mute').checked = sound.muted;
     themeSel.value = String(themeIndex);
     $<HTMLSelectElement>('hall').value = hall;
@@ -613,6 +624,8 @@ async function main() {
     offset = Number($<HTMLInputElement>('offset').value) || 0;
     store.set('rs.offset', String(offset));
     physics.practiceSpeed = $<HTMLInputElement>('slow').checked ? 0.5 : 1;
+    waitMs = Number($<HTMLSelectElement>('wait').value);
+    store.set('rs.wait', String(waitMs));
     sound.muted = $<HTMLInputElement>('mute').checked;
     const ti = Number(themeSel.value);
     if (ti !== themeIndex) {
