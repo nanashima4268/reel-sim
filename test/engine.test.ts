@@ -124,3 +124,46 @@ describe('stop-order roles', () => {
     }
   });
 });
+
+describe('zero bonus and RT', () => {
+  // machine #1 with BIG turned into an avoided bonus and a higher replay rate while a bonus is held
+  const rp = spec.lottery[0];
+  const zero = {
+    ...spec,
+    roles: spec.roles.map((r) => (r.id === 'BB' ? { ...r, avoid: true } : r)),
+    lottery: [{ ...rp, rtWeights: { held: Array(6).fill(Math.round(65536 / 3)) } }, ...spec.lottery.slice(1)],
+    rt: { initial: 'base', states: [{ id: 'base' }, { id: 'held' }], on: [{ event: 'flag' as const, to: 'held' }, { event: 'end' as const, to: 'base' }] },
+  };
+
+  test('static checks include every RT state', () => {
+    const st = staticChecks(zero, REG_6);
+    expect(st.filter((c) => !c.ok)).toEqual([]);
+    expect(st.filter((c) => c.name.startsWith('リプレイ確率')).length).toBe(12);
+  });
+
+  test('random presses almost never line up an avoided bonus; the max player always does', () => {
+    const cm = new CompiledMachine(zero);
+    const m = new Machine(cm, 0, new Rng(11));
+    let heldGames = 0;
+    let bigs = 0;
+    let replays = 0;
+    for (let g = 0; g < 30000; g++) {
+      const wasHeld = m.held === cm.bbMask && m.mode === 'normal';
+      const r = m.play('random');
+      if (m.mode === 'BB' && r.mode === 'normal') bigs++;
+      if (wasHeld) {
+        heldGames++;
+        expect(m.rt === 'held' || m.mode !== 'normal').toBe(true);
+        if (r.completed & cm.replayMask) replays++;
+      }
+    }
+    expect(heldGames).toBeGreaterThan(5000);
+    expect(bigs).toBeLessThan(5);
+    expect(replays / heldGames).toBeGreaterThan(0.3);
+    const mx = new Machine(cm, 0, new Rng(12));
+    for (let g = 0; g < 5000; g++) {
+      const r = mx.play('max');
+      if (r.mode === 'normal' && r.flag & cm.bbMask) expect(mx.mode).toBe('BB');
+    }
+  });
+});

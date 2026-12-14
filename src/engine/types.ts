@@ -10,6 +10,11 @@ export interface RoleDef {
   pattern: (string | null)[];
   /** medals paid when completed (0 for replay and bonuses) */
   pay: number;
+  /**
+   * The control steers away from showing this role even when it is won (e.g. a zero-payout bonus
+   * that should stay held). The simulation test (max player) still lines it up.
+   */
+  avoid?: boolean;
 }
 
 /**
@@ -31,6 +36,31 @@ export interface LotteryEntry {
   roles: string[];
   weights: number[];
   order?: OrderRule;
+  /** replay-only entries: weights per RT state (states not listed use `weights`) */
+  rtWeights?: Record<string, number[]>;
+}
+
+/**
+ * RT: states with their own replay probability. Per 別表第5 (1) ハ (ニ) the replay probability may change
+ * only when (a) a bonus is flagged, (b) bonus symbols are displayed, (c) a bonus ends, (d) specific
+ * symbols are displayed while no bonus is flagged or active, (e) a set number of games after (c) or (d).
+ */
+export interface RtSpec {
+  initial: string;
+  states: {
+    id: string;
+    /** (e): after this many games in the state, move to `next` */
+    games?: number;
+    next?: string;
+  }[];
+  on: {
+    event: 'flag' | 'display' | 'end' | 'role';
+    /** event 'role': the role whose display triggers the move (d) */
+    role?: string;
+    /** only from these states (default: any) */
+    from?: string[];
+    to: string;
+  }[];
 }
 
 export interface BonusSpec {
@@ -66,6 +96,7 @@ export interface MachineSpec {
   bb: BonusSpec;
   rb: BonusSpec;
   priority: Priority;
+  rt?: RtSpec;
 }
 
 export const FIVE_LINES: number[][] = [

@@ -47,7 +47,7 @@ export function ordersMatching(pattern: string): number[] {
   return ORDERS.flatMap((o, i) => (o.every((r, k) => pattern[k] === '*' || pattern[k] === REEL_LETTERS[r]) ? [i] : []));
 }
 
-function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings: number): CompiledLottery {
+function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings: number, rt?: string): CompiledLottery {
   const masks = entries.map((e) => reels.mask(e.roles));
   const orderMasks = entries.map((e, i) => {
     const o = e.order;
@@ -66,7 +66,7 @@ function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings:
     const c = new Uint32Array(entries.length);
     let acc = 0;
     entries.forEach((e, i) => {
-      acc += e.weights[s];
+      acc += (rt !== undefined && e.rtWeights?.[rt]) ? e.rtWeights[rt][s] : e.weights[s];
       c[i] = acc;
     });
     if (acc > 65536) throw new Error(`lottery weights exceed 65536 for setting ${s + 1}`);
@@ -86,7 +86,10 @@ function draw(lot: CompiledLottery, setting: number, v: number): number {
 export class CompiledMachine {
   readonly reels: CompiledReels;
   readonly control: ReelControl;
+  /** normal-state lottery of the initial RT state (or the only one) */
   readonly normal: CompiledLottery;
+  /** normal-state lottery per RT state */
+  readonly normalByRt = new Map<string, CompiledLottery>();
   readonly bbLot: CompiledLottery;
   readonly rbLot: CompiledLottery;
   readonly bbMask: number;
@@ -100,12 +103,20 @@ export class CompiledMachine {
     this.spec = spec;
     this.reels = new CompiledReels(spec);
     const scores = spec.roles.map((r) => {
+      if (r.avoid) return -5000;
       const bonus = r.kind === 'BB' || r.kind === 'RB';
       if (spec.priority === 'bonus-first') return bonus ? 10000 : 100 + r.pay;
       return bonus ? 100 : 10000 + r.pay;
     });
     this.control = new ReelControl(this.reels, scores);
-    this.normal = compileLottery(this.reels, spec.lottery, spec.settings);
+    this.normal = compileLottery(this.reels, spec.lottery, spec.settings, spec.rt?.initial);
+    if (spec.rt) {
+      const replayIds = new Set(spec.roles.filter((r) => r.kind === 'replay').map((r) => r.id));
+      for (const e of spec.lottery)
+        if (e.rtWeights && !e.roles.every((id) => replayIds.has(id))) throw new Error('rtWeights only on replay-only entries');
+      for (const st of spec.rt.states)
+        this.normalByRt.set(st.id, st.id === spec.rt.initial ? this.normal : compileLottery(this.reels, spec.lottery, spec.settings, st.id));
+    }
     this.bbLot = compileLottery(this.reels, spec.bb.lottery, spec.settings);
     this.rbLot = compileLottery(this.reels, spec.rb.lottery, spec.settings);
     this.bbMask = this.reels.mask(spec.roles.filter((r) => r.kind === 'BB').map((r) => r.id));
@@ -146,7 +157,8 @@ export class CompiledMachine {
   }
 
   private lotteryId(lot: CompiledLottery): number {
-    return lot === this.normal ? 0 : lot === this.bbLot ? 1 : 2;
+    // RT variants of the normal lottery share entries (and so control cases) with it
+    return lot === this.bbLot ? 1 : lot === this.rbLot ? 2 : 0;
   }
 
   /** stop orders (indices into ORDERS) that are correct for an entry; null if order does not matter */
@@ -171,6 +183,9 @@ export class Machine {
   bonusPaid = 0;
   bonusGames = 0;
   bonusWins = 0;
+  /** RT state id ('' when the machine has no RT) */
+  rt: string;
+  rtGames = 0;
 
   readonly m: CompiledMachine;
   /** 0-based setting */
@@ -181,6 +196,31 @@ export class Machine {
     this.m = m;
     this.setting = setting;
     this.rng = rng;
+    this.rt = m.spec.rt?.initial ?? '';
+  }
+
+  private rtMove(event: 'flag' | 'display' | 'end' | 'role', completed = 0): void {
+    const rt = this.m.spec.rt;
+    if (!rt) return;
+    for (const t of rt.on) {
+      if (t.event !== event || (t.from && !t.from.includes(this.rt))) continue;
+      if (event === 'role' && !(completed & this.m.reels.mask([t.role!]))) continue;
+      this.rt = t.to;
+      this.rtGames = 0;
+      return;
+    }
+  }
+
+  /** (e): count a finished game in the current RT state */
+  private rtTick(): void {
+    const rt = this.m.spec.rt;
+    if (!rt) return;
+    const st = rt.states.find((x) => x.id === this.rt);
+    if (st?.games === undefined) return;
+    if (++this.rtGames >= st.games) {
+      this.rt = st.next!;
+      this.rtGames = 0;
+    }
   }
 
   private cur: { mode: Mode; bet: number; flag: number; entry: number; ctl: ControlCase; bonusFlag: number; newBonus: number } | null = null;
@@ -194,7 +234,8 @@ export class Machine {
     if (this.mode === 'normal') {
       const bet = this.replayNext ? 0 : spec.bet;
       this.replayNext = false;
-      const entry = draw(m.normal, this.setting, this.rng.u16());
+      const lot = this.rt ? m.normalByRt.get(this.rt)! : m.normal;
+      const entry = draw(lot, this.setting, this.rng.u16());
       const drop = this.held ? m.bonusMask : 0; // a new bonus cannot be drawn while one is held
       const flag = (entry >= 0 ? m.normal.masks[entry] : 0) & ~drop;
       const newBonus = flag & m.bonusMask;
@@ -232,9 +273,9 @@ export class Machine {
     let completed: number;
     let stops: number[] | undefined;
     if (max) {
-      // the simulation test: best stop order, every aimed role displayed
-      completed = c.ctl.target[0];
-      for (const t of c.ctl.target) if (m.payOf(t & ~m.bonusMask) > m.payOf(completed & ~m.bonusMask)) completed = t;
+      // the simulation test: best stop order, every role allowed in that order displayed
+      completed = c.ctl.allowed[0];
+      for (const t of c.ctl.allowed) if (m.payOf(t & ~m.bonusMask) > m.payOf(completed & ~m.bonusMask)) completed = t;
     } else {
       const st = this.stop;
       if (st.pos[0] < 0 || st.pos[1] < 0 || st.pos[2] < 0) throw new Error('finish before every reel stopped');
@@ -245,12 +286,16 @@ export class Machine {
     if (c.mode === 'normal') {
       const pay = m.payOf(completed & ~m.bonusMask);
       if (completed & m.replayMask) this.replayNext = true;
+      this.rtTick();
       if (completed & m.bonusMask) {
         this.mode = completed & m.bbMask ? 'BB' : 'RB';
         this.held = 0;
         this.bonusPaid = this.bonusGames = this.bonusWins = 0;
+        this.rtMove('display');
       } else {
         this.held = c.bonusFlag;
+        if (c.newBonus) this.rtMove('flag');
+        else if (!this.held) this.rtMove('role', completed);
       }
       return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, drawn: c.flag, entry: c.entry, order, completed, stops };
     }
@@ -263,7 +308,11 @@ export class Machine {
       (bonus.endWhenPaidOver !== undefined && this.bonusPaid > bonus.endWhenPaidOver) ||
       (bonus.maxWins !== undefined && this.bonusWins >= bonus.maxWins) ||
       (bonus.maxGames !== undefined && this.bonusGames >= bonus.maxGames);
-    if (over) this.mode = 'normal';
+    this.rtTick();
+    if (over) {
+      this.mode = 'normal';
+      this.rtMove('end');
+    }
     return { mode: c.mode, bet: c.bet, pay, flag: c.flag, drawn: c.flag, entry: c.entry, order, completed, stops };
   }
 

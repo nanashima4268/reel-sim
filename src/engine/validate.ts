@@ -24,10 +24,22 @@ export function staticChecks(spec: MachineSpec, reg: RegulationProfile): StaticC
   add('リールのコマ数', r.n <= reg.maxSymbolsPerReel, `${r.n}コマ`);
   add('図柄の種類', spec.symbols.length <= reg.maxSymbolKinds, `${spec.symbols.length}種類`);
   add('設定数', spec.settings <= reg.maxSettings, `${spec.settings}段階`);
-  for (let s = 0; s < spec.settings; s++) {
-    const rp = spec.lottery.filter((e) => e.roles.some((id) => spec.roles.find((x) => x.id === id)?.kind === 'replay'));
-    const p = rp.reduce((a, e) => a + e.weights[s], 0) / 65536;
-    add(`リプレイ確率 設定${s + 1}`, p >= reg.minReplayProb, `1/${(1 / p).toFixed(3)}（1/${(1 / reg.minReplayProb).toFixed(3)}以上）`);
+  const rp = spec.lottery.filter((e) => e.roles.some((id) => spec.roles.find((x) => x.id === id)?.kind === 'replay'));
+  for (const rt of spec.rt ? spec.rt.states.map((x) => x.id) : [undefined]) {
+    for (let s = 0; s < spec.settings; s++) {
+      const p = rp.reduce((a, e) => a + (rt !== undefined && e.rtWeights?.[rt] ? e.rtWeights[rt][s] : e.weights[s]), 0) / 65536;
+      const where = rt !== undefined ? `${rt} ` : '';
+      add(`リプレイ確率 ${where}設定${s + 1}`, p >= reg.minReplayProb, `1/${(1 / p).toFixed(3)}（1/${(1 / reg.minReplayProb).toFixed(3)}以上）`);
+    }
+  }
+  if (spec.rt) {
+    // (e) timers may only follow (c) bonus end or (d) a specific display
+    const ids = new Set(spec.rt.states.map((x) => x.id));
+    const bad = spec.rt.on.filter((t) => !ids.has(t.to) || (t.event === 'role' && !t.role)).length +
+      spec.rt.states.filter((x) => x.games !== undefined && (!x.next || !ids.has(x.next))).length;
+    const timed = new Set(spec.rt.states.filter((x) => x.games !== undefined).map((x) => x.id));
+    const viaAB = spec.rt.on.filter((t) => timed.has(t.to) && (t.event === 'flag' || t.event === 'display')).length;
+    add('RTの移行条件', bad === 0 && viaAB === 0, bad || viaAB ? `不正な移行 ${bad + viaAB}件` : `${spec.rt.states.length}状態・${spec.rt.on.length}条件`);
   }
   if (spec.bb.endWhenPaidOver !== undefined) add('BIGの終了枚数', spec.bb.endWhenPaidOver <= reg.bbMaxPaidOver, `${spec.bb.endWhenPaidOver}枚超で終了`);
 
