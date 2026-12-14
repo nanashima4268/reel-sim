@@ -1,3 +1,4 @@
+import { createHash } from 'node:crypto';
 import { describe, expect, test } from 'vitest';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { REG_6 } from '../src/engine/regulation.ts';
@@ -31,9 +32,17 @@ describe('machine #1', () => {
     const cm = new CompiledMachine(spec);
     const run = () => {
       const m = new Machine(cm, 5, new Rng(7));
-      return Array.from({ length: 2000 }, () => m.play('random').stops?.join(','));
+      return Array.from({ length: 2000 }, () => {
+        const { stops, pay } = m.play('random');
+        return [stops, pay];
+      });
     };
-    expect(run()).toEqual(run());
+    const games = run();
+    expect(games).toEqual(run());
+    // Baseline b2549a3, including payout and all three stop positions.
+    expect(createHash('sha256').update(JSON.stringify(games)).digest('hex')).toBe(
+      '7a72c5dea7a01d7ff3db26169ff93e4e34e07b3ea4bbdbc905f88b400bc98ceb',
+    );
   });
 });
 
