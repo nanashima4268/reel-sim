@@ -1,0 +1,161 @@
+<!DOCTYPE html>
+<html lang="ja"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>1号機の数値案</title>
+<meta name="claude:search" content="オリジナルのノーマル型スロット1号機の数値案3つを比較するページ。設定ごとの機械割、型式試験の合格率、設定の見分けやすさ、リール配列を並べて選ぶ。赤い帯と棒グラフの比較表。">
+<link href="https://fonts.googleapis.com/css2?family=M+PLUS+1p:wght@400;700;800&display=swap" rel="stylesheet">
+<style>
+:root{color-scheme:light dark;--bg:light-dark(#fff,#16070a);--ink:light-dark(#17090b,#f6ecec);--mute:light-dark(#5b4a4c,#c9b4b6);--red:light-dark(#b3102b,#8e0d22);--line:light-dark(#ead9db,#3a1a1f);--soft:light-dark(#fbf1f2,#220c10);--gold:#ffd400;--a:light-dark(#b3102b,#ff8a9b);--b:light-dark(#1f5fbf,#7fb0ff);--c:light-dark(#0a7d42,#5fd39a)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.7 "M PLUS 1p","Hiragino Sans",sans-serif;overflow-x:clip}
+.wrap{max-width:1180px;margin:0 auto;padding:0 18px}
+header{background:var(--red);color:#fff;padding:36px 0 30px}
+h1{font-size:clamp(28px,4.4vw,44px);line-height:1.12;margin:0 0 12px}
+header p{max-width:46em;margin:0 0 8px}
+.meta{font-size:13px;opacity:.85}
+section{padding:36px 0;border-bottom:1px solid var(--line)}
+h2{font-size:clamp(22px,3vw,30px);line-height:1.25;margin:0 0 14px}
+h3{font-size:18px;margin:22px 0 8px}
+p{max-width:48em}
+.cards{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:16px}
+.card{background:var(--soft);border-radius:14px;padding:16px 18px}
+.card h3{margin:0 0 6px;display:flex;gap:10px;align-items:center}
+.key{display:inline-grid;place-items:center;width:32px;height:32px;border-radius:8px;background:var(--red);color:#fff;font-weight:800}
+dl{margin:10px 0 0;display:grid;gap:6px}
+dl div{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;border-top:1px solid var(--line);padding-top:6px}
+dt{font-size:14px;color:var(--mute)}dd{margin:0;font-weight:800}
+.bar-row{display:grid;grid-template-columns:7.5em minmax(0,1fr) 9.5em;gap:10px;align-items:center;font-size:14px;margin:3px 0}
+.track{position:relative;height:16px;background:var(--soft);border-radius:4px}
+.fill{position:absolute;left:0;top:0;bottom:0;border-radius:4px}
+.fA{background:var(--a)}.fB{background:var(--b)}.fC{background:var(--c)}
+.mark{position:absolute;top:-3px;bottom:-3px;width:2px;background:var(--ink)}
+.val{font-weight:800}.val small{display:block;font-weight:400;color:var(--mute);font-size:12px}
+.scroll{overflow-x:auto}
+table{border-collapse:collapse;width:100%;font-size:14px;white-space:nowrap}
+th,td{border-bottom:1px solid var(--line);padding:6px 8px;text-align:right}
+th:first-child,td:first-child{text-align:left}
+th{background:var(--soft);font-size:13px}
+td.warn{color:var(--a);font-weight:800}
+.note{font-size:14px;color:var(--mute)}
+.reels{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:10px;max-width:520px}
+.reel{display:grid;gap:3px}
+.rh{text-align:center;font-weight:800}
+.sym{display:flex;justify-content:space-between;align-items:center;padding:3px 8px;border-radius:6px;font-size:13px;font-weight:700;background:var(--soft)}
+.sym i{font-style:normal;font-weight:400;color:var(--mute);font-size:11px}
+.s7{background:#c8102e;color:#fff}.s7 i{color:#ffd0d6}
+.sbr{background:#222;color:#fff}.sbr i{color:#bbb}
+.spl{background:#6a2c91;color:#fff}.spl i{color:#e0c8f0}
+.sch{background:#ffd6de;color:#7a0018}
+.ssu{background:#cdeccd;color:#0b4d23}
+.sbl{background:#ffe680;color:#5a4300}
+.srp{background:#d5e6ff;color:#123c7a}
+ul.checks{columns:2;padding-left:1.2em}
+.ok{color:var(--c)}.ng{color:var(--a)}
+.callout{border-left:6px solid var(--gold);background:var(--soft);padding:12px 16px;border-radius:0 10px 10px 0;margin:14px 0}
+@media(max-width:860px){.cards{grid-template-columns:minmax(0,1fr)}ul.checks{columns:1}.bar-row{grid-template-columns:6.5em minmax(0,1fr) 8em}}
+</style></head><body>
+<header><div class="wrap">
+<h1>1号機は3案とも現行規則に収まる。違いは「見分けやすさ」と「試験の通りやすさ」</h1>
+<p>同じリール配列・同じ配当で、ボーナス確率の配分だけを変えた3案です。どれも機械割は設定1が約97%、設定6が105〜107%で、実機の相場の範囲です。案Bは設定を見分けやすく、案Cは型式試験に最も通りやすく、案Aはその中間です。</p>
+<p class="meta">検証：設定ごとに 3,000,000 ゲームの長期試行、型式試験の模擬 300 回、リール制御の総当たり 1,055,754 通り。数値はすべてオリジナルで、実在機種のものではありません。</p>
+</div></header>
+<main class="wrap">
+<section><h2>3案の要点</h2><div class="cards"><article class="card">
+<h3><span class="key">A</span>標準バランス</h3>
+<p>BIG と REG の両方に設定差。最も一般的な形</p>
+<dl>
+<div><dt>機械割（設定1→6）</dt><dd>97.0% → 107.0%</dd></div>
+<div><dt>BIG（設定1→6）</dt><dd>1/290 → 1/255</dd></div>
+<div><dt>REG（設定1→6）</dt><dd>1/420 → 1/285</dd></div>
+<div><dt>8,000ゲームで高設定か低設定かを当てる率</dt><dd>82%</dd></div>
+<div><dt>試験の最低合格率（厳しい解釈）</dt><dd>79%</dd></div>
+<div><dt>試験の最低合格率（緩い解釈）</dt><dd>95%</dd></div>
+</dl></article><article class="card">
+<h3><span class="key">B</span>判別しやすい</h3>
+<p>BIG はほぼ設定差なし。REG と「チェリー＋REG」に設定差を集中</p>
+<dl>
+<div><dt>機械割（設定1→6）</dt><dd>97.0% → 106.5%</dd></div>
+<div><dt>BIG（設定1→6）</dt><dd>1/278 → 1/270</dd></div>
+<div><dt>REG（設定1→6）</dt><dd>1/480 → 1/260</dd></div>
+<div><dt>8,000ゲームで高設定か低設定かを当てる率</dt><dd>90%</dd></div>
+<div><dt>試験の最低合格率（厳しい解釈）</dt><dd>84%</dd></div>
+<div><dt>試験の最低合格率（緩い解釈）</dt><dd>94%</dd></div>
+</dl></article><article class="card">
+<h3><span class="key">C</span>安定（高ベース）</h3>
+<p>ボーナスを軽めにし、通常時の小役で支える。波が穏やかで試験に通りやすい</p>
+<dl>
+<div><dt>機械割（設定1→6）</dt><dd>97.5% → 105.0%</dd></div>
+<div><dt>BIG（設定1→6）</dt><dd>1/310 → 1/285</dd></div>
+<div><dt>REG（設定1→6）</dt><dd>1/450 → 1/330</dd></div>
+<div><dt>8,000ゲームで高設定か低設定かを当てる率</dt><dd>79%</dd></div>
+<div><dt>試験の最低合格率（厳しい解釈）</dt><dd>85%</dd></div>
+<div><dt>試験の最低合格率（緩い解釈）</dt><dd>97%</dd></div>
+</dl></article></div>
+<div class="callout"><strong>型式試験の「厳しい解釈」と「緩い解釈」</strong>：規則は「400回・1,600回・6,000回・17,500回の試験で範囲内」と定めています。17,500ゲームを続けて回したとき、その中の<strong>どの区間を切り出しても</strong>範囲内でなければならないとする読み方（厳しい）と、<strong>区切った連続ブロックごと</strong>に見る読み方（緩い）の両方で合格率を出しています。解説記事は厳しい方の読み方をしています。実機でも、高設定ほど運で落ちやすくなります。</div>
+</section>
+<section><h2>機械割は3案とも設定1で約97%、設定6で105〜107%</h2>
+<p>太い棒は完全攻略（小役を取りこぼさず、ボーナスもすぐ揃える）での機械割、右の小さな数字は目押しをしない場合です。縦線が100%です。</p>
+<div class="bar-row"><span class="lab">A・設定1</span>
+<span class="track"><span class="fill fA" style="width:40.00081107375594%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">97.0%<small>目押しなし 91.8%</small></span></div><div class="bar-row"><span class="lab">A・設定2</span>
+<span class="track"><span class="fill fA" style="width:45.011172123250454%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">98.5%<small>目押しなし 93.0%</small></span></div><div class="bar-row"><span class="lab">A・設定3</span>
+<span class="track"><span class="fill fA" style="width:51.67412735585294%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">100.5%<small>目押しなし 94.7%</small></span></div><div class="bar-row"><span class="lab">A・設定4</span>
+<span class="track"><span class="fill fA" style="width:60.02364689529901%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">103.0%<small>目押しなし 97.1%</small></span></div><div class="bar-row"><span class="lab">A・設定5</span>
+<span class="track"><span class="fill fA" style="width:66.66884229776026%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">105.0%<small>目押しなし 98.6%</small></span></div><div class="bar-row"><span class="lab">A・設定6</span>
+<span class="track"><span class="fill fA" style="width:73.33595533810333%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">107.0%<small>目押しなし 100.4%</small></span></div><div class="bar-row"><span class="lab">B・設定1</span>
+<span class="track"><span class="fill fB" style="width:39.99282280355898%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">97.0%<small>目押しなし 91.7%</small></span></div><div class="bar-row"><span class="lab">B・設定2</span>
+<span class="track"><span class="fill fB" style="width:43.34021121088646%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">98.0%<small>目押しなし 92.4%</small></span></div><div class="bar-row"><span class="lab">B・設定3</span>
+<span class="track"><span class="fill fB" style="width:50.002524052931705%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">100.0%<small>目押しなし 94.3%</small></span></div><div class="bar-row"><span class="lab">B・設定4</span>
+<span class="track"><span class="fill fB" style="width:58.32969023095591%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">102.5%<small>目押しなし 96.8%</small></span></div><div class="bar-row"><span class="lab">B・設定5</span>
+<span class="track"><span class="fill fB" style="width:65.01443930204336%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">104.5%<small>目押しなし 98.2%</small></span></div><div class="bar-row"><span class="lab">B・設定6</span>
+<span class="track"><span class="fill fB" style="width:71.68608327410786%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">106.5%<small>目押しなし 99.7%</small></span></div><div class="bar-row"><span class="lab">C・設定1</span>
+<span class="track"><span class="fill fC" style="width:41.68201671858759%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">97.5%<small>目押しなし 92.4%</small></span></div><div class="bar-row"><span class="lab">C・設定2</span>
+<span class="track"><span class="fill fC" style="width:44.978431376120675%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">98.5%<small>目押しなし 93.2%</small></span></div><div class="bar-row"><span class="lab">C・設定3</span>
+<span class="track"><span class="fill fC" style="width:49.99732839219481%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">100.0%<small>目押しなし 94.3%</small></span></div><div class="bar-row"><span class="lab">C・設定4</span>
+<span class="track"><span class="fill fC" style="width:56.666890722760364%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">102.0%<small>目押しなし 96.5%</small></span></div><div class="bar-row"><span class="lab">C・設定5</span>
+<span class="track"><span class="fill fC" style="width:61.653715793330676%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">103.5%<small>目押しなし 97.9%</small></span></div><div class="bar-row"><span class="lab">C・設定6</span>
+<span class="track"><span class="fill fC" style="width:66.68923104388487%"></span><span class="mark" style="left:50.000000000000014%"></span></span>
+<span class="val">105.0%<small>目押しなし 99.3%</small></span></div>
+</section>
+<section><h2>設定ごとの詳細</h2>
+<p>確率は通常時1ゲームあたり。「合格率」は型式試験を模擬した回数のうち合格した割合で、厳しい解釈で80%を下回るものを赤で示しています。</p>
+<h3>案A（標準バランス）</h3>
+<div class="scroll"><table>
+<thead><tr><th>設定</th><th>BIG</th><th>うちチェリー重複</th><th>REG</th><th>うちチェリー重複</th><th>プラム</th><th>チェリー単独</th><th>機械割（完全攻略）</th><th>機械割（目押しなし）</th><th>役物比率</th><th>合格率 最大獲得試験 厳/緩</th><th>合格率 目押しなし試験 厳/緩</th></tr></thead>
+<tbody><tr><td>1</td><td>1/290</td><td>1/1300</td><td>1/420</td><td>1/1300</td><td>1/5.66</td><td>1/36</td><td>97.0%</td><td>91.8%</td><td>41.2%</td><td class="">94% / 98%</td><td>99% / 100%</td></tr><tr><td>2</td><td>1/282</td><td>1/1280</td><td>1/390</td><td>1/1200</td><td>1/5.64</td><td>1/36</td><td>98.5%</td><td>93.0%</td><td>42.0%</td><td class="">91% / 100%</td><td>99% / 100%</td></tr><tr><td>3</td><td>1/274</td><td>1/1260</td><td>1/360</td><td>1/1100</td><td>1/5.58</td><td>1/36</td><td>100.5%</td><td>94.7%</td><td>42.7%</td><td class="">85% / 98%</td><td>97% / 100%</td></tr><tr><td>4</td><td>1/266</td><td>1/1240</td><td>1/330</td><td>1/1000</td><td>1/5.48</td><td>1/36</td><td>103.0%</td><td>97.1%</td><td>43.3%</td><td class="">88% / 97%</td><td>96% / 100%</td></tr><tr><td>5</td><td>1/260</td><td>1/1220</td><td>1/305</td><td>1/920</td><td>1/5.44</td><td>1/36</td><td>105.0%</td><td>98.6%</td><td>44.1%</td><td class="warn">79% / 97%</td><td>96% / 99%</td></tr><tr><td>6</td><td>1/255</td><td>1/1200</td><td>1/285</td><td>1/860</td><td>1/5.35</td><td>1/36</td><td>107.0%</td><td>100.4%</td><td>44.4%</td><td class="warn">79% / 95%</td><td>95% / 100%</td></tr></tbody></table></div>
+<p class="note">設定の見分けやすさ（推測が当たる率）：2,000ゲームで高低 69%・設定そのもの 28%／4,000ゲームで高低 75%・設定そのもの 31%／8,000ゲームで高低 82%・設定そのもの 38%</p><h3>案B（判別しやすい）</h3>
+<div class="scroll"><table>
+<thead><tr><th>設定</th><th>BIG</th><th>うちチェリー重複</th><th>REG</th><th>うちチェリー重複</th><th>プラム</th><th>チェリー単独</th><th>機械割（完全攻略）</th><th>機械割（目押しなし）</th><th>役物比率</th><th>合格率 最大獲得試験 厳/緩</th><th>合格率 目押しなし試験 厳/緩</th></tr></thead>
+<tbody><tr><td>1</td><td>1/278</td><td>1/1250</td><td>1/480</td><td>1/2400</td><td>1/5.69</td><td>1/36</td><td>97.0%</td><td>91.7%</td><td>41.5%</td><td class="">93% / 99%</td><td>97% / 100%</td></tr><tr><td>2</td><td>1/278</td><td>1/1250</td><td>1/420</td><td>1/1800</td><td>1/5.67</td><td>1/36</td><td>98.0%</td><td>92.4%</td><td>42.0%</td><td class="">93% / 99%</td><td>99% / 100%</td></tr><tr><td>3</td><td>1/276</td><td>1/1250</td><td>1/370</td><td>1/1400</td><td>1/5.58</td><td>1/36</td><td>100.0%</td><td>94.3%</td><td>42.4%</td><td class="">87% / 98%</td><td>97% / 100%</td></tr><tr><td>4</td><td>1/274</td><td>1/1250</td><td>1/325</td><td>1/1100</td><td>1/5.46</td><td>1/36</td><td>102.5%</td><td>96.8%</td><td>42.8%</td><td class="">90% / 98%</td><td>97% / 100%</td></tr><tr><td>5</td><td>1/272</td><td>1/1250</td><td>1/290</td><td>1/900</td><td>1/5.38</td><td>1/36</td><td>104.5%</td><td>98.2%</td><td>43.2%</td><td class="">85% / 97%</td><td>97% / 99%</td></tr><tr><td>6</td><td>1/270</td><td>1/1250</td><td>1/260</td><td>1/760</td><td>1/5.32</td><td>1/36</td><td>106.5%</td><td>99.7%</td><td>43.9%</td><td class="">84% / 94%</td><td>96% / 100%</td></tr></tbody></table></div>
+<p class="note">設定の見分けやすさ（推測が当たる率）：2,000ゲームで高低 77%・設定そのもの 33%／4,000ゲームで高低 84%・設定そのもの 41%／8,000ゲームで高低 90%・設定そのもの 48%</p><h3>案C（安定（高ベース））</h3>
+<div class="scroll"><table>
+<thead><tr><th>設定</th><th>BIG</th><th>うちチェリー重複</th><th>REG</th><th>うちチェリー重複</th><th>プラム</th><th>チェリー単独</th><th>機械割（完全攻略）</th><th>機械割（目押しなし）</th><th>役物比率</th><th>合格率 最大獲得試験 厳/緩</th><th>合格率 目押しなし試験 厳/緩</th></tr></thead>
+<tbody><tr><td>1</td><td>1/310</td><td>1/1400</td><td>1/450</td><td>1/1500</td><td>1/5.38</td><td>1/36</td><td>97.5%</td><td>92.4%</td><td>38.6%</td><td class="">97% / 100%</td><td>99% / 100%</td></tr><tr><td>2</td><td>1/304</td><td>1/1380</td><td>1/420</td><td>1/1400</td><td>1/5.37</td><td>1/36</td><td>98.5%</td><td>93.2%</td><td>39.1%</td><td class="">94% / 99%</td><td>99% / 100%</td></tr><tr><td>3</td><td>1/298</td><td>1/1360</td><td>1/395</td><td>1/1300</td><td>1/5.32</td><td>1/36</td><td>100.0%</td><td>94.3%</td><td>39.6%</td><td class="">89% / 99%</td><td>99% / 100%</td></tr><tr><td>4</td><td>1/294</td><td>1/1340</td><td>1/370</td><td>1/1200</td><td>1/5.21</td><td>1/36</td><td>102.0%</td><td>96.5%</td><td>39.8%</td><td class="">93% / 99%</td><td>98% / 100%</td></tr><tr><td>5</td><td>1/290</td><td>1/1320</td><td>1/350</td><td>1/1120</td><td>1/5.15</td><td>1/36</td><td>103.5%</td><td>97.9%</td><td>40.1%</td><td class="">85% / 97%</td><td>97% / 99%</td></tr><tr><td>6</td><td>1/285</td><td>1/1300</td><td>1/330</td><td>1/1050</td><td>1/5.10</td><td>1/36</td><td>105.0%</td><td>99.3%</td><td>40.4%</td><td class="">85% / 97%</td><td>99% / 100%</td></tr></tbody></table></div>
+<p class="note">設定の見分けやすさ（推測が当たる率）：2,000ゲームで高低 67%・設定そのもの 26%／4,000ゲームで高低 73%・設定そのもの 29%／8,000ゲームで高低 79%・設定そのもの 35%</p>
+</section>
+<section><h2>リール配列（3案共通のたたき台）</h2>
+<div class="reels"><div class="reel"><div class="rh">左</div><div class="sym s7"><i>0</i>赤7</div><div class="sym srp"><i>1</i>リプレイ</div><div class="sym spl"><i>2</i>プラム</div><div class="sym sch"><i>3</i>チェリー</div><div class="sym sbl"><i>4</i>ベル</div><div class="sym srp"><i>5</i>リプレイ</div><div class="sym spl"><i>6</i>プラム</div><div class="sym ssu"><i>7</i>スイカ</div><div class="sym sbr"><i>8</i>BAR</div><div class="sym srp"><i>9</i>リプレイ</div><div class="sym spl"><i>10</i>プラム</div><div class="sym s7"><i>11</i>赤7</div><div class="sym sbl"><i>12</i>ベル</div><div class="sym srp"><i>13</i>リプレイ</div><div class="sym spl"><i>14</i>プラム</div><div class="sym sch"><i>15</i>チェリー</div><div class="sym ssu"><i>16</i>スイカ</div><div class="sym srp"><i>17</i>リプレイ</div><div class="sym spl"><i>18</i>プラム</div><div class="sym sbr"><i>19</i>BAR</div><div class="sym sbl"><i>20</i>ベル</div></div><div class="reel"><div class="rh">中</div><div class="sym s7"><i>0</i>赤7</div><div class="sym spl"><i>1</i>プラム</div><div class="sym srp"><i>2</i>リプレイ</div><div class="sym sbl"><i>3</i>ベル</div><div class="sym ssu"><i>4</i>スイカ</div><div class="sym spl"><i>5</i>プラム</div><div class="sym srp"><i>6</i>リプレイ</div><div class="sym sbr"><i>7</i>BAR</div><div class="sym sbl"><i>8</i>ベル</div><div class="sym spl"><i>9</i>プラム</div><div class="sym srp"><i>10</i>リプレイ</div><div class="sym ssu"><i>11</i>スイカ</div><div class="sym sbl"><i>12</i>ベル</div><div class="sym spl"><i>13</i>プラム</div><div class="sym srp"><i>14</i>リプレイ</div><div class="sym sbr"><i>15</i>BAR</div><div class="sym ssu"><i>16</i>スイカ</div><div class="sym spl"><i>17</i>プラム</div><div class="sym srp"><i>18</i>リプレイ</div><div class="sym sbl"><i>19</i>ベル</div><div class="sym sbr"><i>20</i>BAR</div></div><div class="reel"><div class="rh">右</div><div class="sym s7"><i>0</i>赤7</div><div class="sym sbl"><i>1</i>ベル</div><div class="sym srp"><i>2</i>リプレイ</div><div class="sym spl"><i>3</i>プラム</div><div class="sym ssu"><i>4</i>スイカ</div><div class="sym s7"><i>5</i>赤7</div><div class="sym srp"><i>6</i>リプレイ</div><div class="sym spl"><i>7</i>プラム</div><div class="sym sbr"><i>8</i>BAR</div><div class="sym sbl"><i>9</i>ベル</div><div class="sym srp"><i>10</i>リプレイ</div><div class="sym spl"><i>11</i>プラム</div><div class="sym s7"><i>12</i>赤7</div><div class="sym sbl"><i>13</i>ベル</div><div class="sym srp"><i>14</i>リプレイ</div><div class="sym spl"><i>15</i>プラム</div><div class="sym ssu"><i>16</i>スイカ</div><div class="sym sbr"><i>17</i>BAR</div><div class="sym srp"><i>18</i>リプレイ</div><div class="sym spl"><i>19</i>プラム</div><div class="sym sbl"><i>20</i>ベル</div></div></div>
+<p class="note">中段に見える図柄の番号です。5ライン、引き込みは最大4コマ。BIG は赤7・赤7・赤7、REG は赤7・赤7・BAR、プラム 8枚、チェリー（左リール）2枚、スイカ 6枚、ベル 14枚、ボーナス中の小役 15枚。BIG は 240枚を超えたら終了（実際は 255枚）、REG は 6回入賞で終了。ボーナス中は 2枚掛け。</p>
+<h3>規則の静的チェック（3案共通）</h3><ul class="checks"><li><b class="ok">適合</b> BET：通常3 / ボーナス中2</li><li><b class="ok">適合</b> 1回の払い出し：最大15枚</li><li><b class="ok">適合</b> リールのコマ数：21コマ</li><li><b class="ok">適合</b> 図柄の種類：7種類</li><li><b class="ok">適合</b> 設定数：6段階</li><li><b class="ok">適合</b> BIGの終了枚数：240枚超で終了</li><li><b class="ok">適合</b> BIGの組合せ数：6 / 9261（6以下）</li><li><b class="ok">適合</b> REGの組合せ数：4 / 9261（18以下）</li><li><b class="ok">適合</b> リプレイの組合せ数：125 / 9261（64以上）</li><li><b class="ok">適合</b> 入賞の組合せ数：1192 / 9261（12.9%）</li></ul>
+<h3>リール制御の総当たり検査</h3>
+<p>当選していない役が揃ったケース：<strong>0件</strong>。目押しせずに止めたときに、当選役が揃う割合：</p>
+<ul class="checks"><li>リプレイ：100.0%</li><li>プラム：100.0%</li><li>チェリー：66.4%</li><li>スイカ：21.7%</li><li>ベル：68.0%</li><li>BIG：13.3%</li><li>BIG+チェリー：0.0%</li><li>REG：9.4%</li><li>REG+チェリー：0.0%</li><li>ボーナス中小役：100.0%</li></ul>
+<p class="note">リプレイ・プラム・ボーナス中の小役はどこで押しても必ず揃い、チェリー・スイカ・ベル・ボーナス図柄は狙う必要があります。</p>
+</section>
+</main></body></html>
