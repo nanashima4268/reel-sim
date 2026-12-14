@@ -18,7 +18,12 @@ import { type LcdBanner, type LcdView, RubyLcd } from './lcd-m2.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound } from './audio.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
-import { buildCabinet } from './cabinet.ts';
+import { buildCabinet, type View } from './cabinet.ts';
+import { buildCounter } from './counter.ts';
+import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
+import { drawFace } from './counter-face.ts';
+import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
 
 /** hall setting distributions (weights for settings 1..6) */
@@ -140,6 +145,88 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   if (themeIndex) await cab.setTheme(themeIndex);
   const lcd = cab.lcd ? new RubyLcd(cab.lcd.canvas, RUBY_THEMES[themeIndex]) : null;
+
+  // --- data counter on the cabinet top (docs/counter/PLAN.md). It only sees the machine's
+  // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
+  await loadCounterFonts('./fonts/').catch(() => undefined);
+  const ctr = buildCounter();
+  cab.scene.add(ctr.group);
+  const CTR_KEY = `rs.counter.${machineKey}`;
+  /** wall-clock times of today's hits; a restored session replays the games but not the clock */
+  const CTR_TIMES = `${SESSION_KEY}.times`;
+  let ctrStore = parseStore(store.get(CTR_KEY));
+  if (!ctrStore.days.length) {
+    try {
+      ctrStore = { ...ctrStore, days: fromHistory(JSON.parse(store.get('rs.history') ?? '[]'), machineKey) };
+    } catch {
+      /* no history */
+    }
+  }
+  const ctrRec = new CounterRecorder(Date.now());
+  const ctrTimes: number[] = (() => {
+    try {
+      return saved ? JSON.parse(store.get(CTR_TIMES) ?? '[]') : [];
+    } catch {
+      return [];
+    }
+  })();
+  if (!saved) store.set(CTR_TIMES, '[]');
+  let ui = initialUi();
+  let viewMode: View = 'focus';
+  let ctrDirty = true;
+  let ctrFaceAt = -1e9;
+  let ctrLcdAt = -1e9;
+  /** bumped whenever the counter's data or page change (the LCD caches its static screen) */
+  let ctrRev = 0;
+  const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
+  const ctrNumber = machineKey === 'm1' ? '127' : '238';
+  const ctrDays = () => [ctrRec.today, ...ctrStore.days];
+  // the full view grows upward to include the counter; the counter view frames its face
+  cab.setFrame('full', [500, ctr.top + 25 + 455, (ctr.top + 25 - 455) / 2]);
+  cab.setFrame('counter', [560, 300, ctr.center.y]);
+  const ctrModel = (now: number): LcdModel => ({
+    type: isAt ? 'at' : 'normal',
+    name: ctrName,
+    rate: rateLabel(money.lend),
+    days: ctrDays(),
+    best: ctrStore.best,
+    live: ctrRec.live,
+    page: ui.page,
+    day: ui.day,
+    scroll: ui.scroll,
+    menuIndex: ui.menuIndex,
+    message: HALL_MESSAGE,
+    now,
+  });
+  const counterPress = (key: CounterKey) => {
+    const now = performance.now();
+    const days = ctrDays();
+    ui = pressKey(ui, key, now, { days: days.length, hits: days[ui.day]?.hits.length ?? 0 });
+    ctr.press(key, now);
+    ctrDirty = true;
+  };
+  const ctrFrame = (t: number) => {
+    const before = ui;
+    ui = idle(ui, t);
+    if (ui !== before) ctrDirty = true;
+    if (ctrDirty) ctrRev++;
+    const live = ctrRec.live?.kind ?? null;
+    if (ctrDirty || (live && t - ctrFaceAt > 50)) {
+      const d = ctrDays();
+      drawFace(ctr.faceCanvas.getContext('2d')!, { type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
+      ctr.updateFace();
+      ctrFaceAt = t;
+    }
+    const dataOpen = !$('data').hidden;
+    if ((viewMode !== 'focus' || dataOpen) && (ctrDirty || t - ctrLcdAt > 33)) {
+      drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
+      ctr.updateLcd();
+      if (dataOpen) $<HTMLCanvasElement>('counter-lcd').getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
+      ctrLcdAt = t;
+    }
+    ctrDirty = false;
+    ctr.tick(t, { kind: live, call: ui.call });
+  };
   const sound = new Sound();
   const physics = { ...DEFAULT_PHYSICS };
   try {
@@ -484,6 +571,15 @@ async function main() {
       pendingCherry = false;
     }
     st.slump.push(diff());
+    // the counter's view of this game: its external signals only
+    const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: !!at && at.state === 'at' };
+    const hitsBefore = ctrRec.today.hits.length;
+    ctrRec.game(sig, restoring ? undefined : Date.now());
+    if (!restoring && ctrRec.today.hits.length > hitsBefore) {
+      ctrTimes.push(Date.now());
+      store.set(CTR_TIMES, JSON.stringify(ctrTimes));
+    }
+    ctrDirty = true;
   };
 
   const setLamp = (on: boolean) => {
@@ -500,6 +596,7 @@ async function main() {
     // tapping a reel window also stops that reel (handy while the tuning panel covers the buttons)
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number) => stop(i, t) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), press(cab.betButton, performance.now())) },
+    ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const onPointer = (e: PointerEvent | TouchEvent) => {
     const t = e.timeStamp - offset;
@@ -528,6 +625,7 @@ async function main() {
     else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t);
     else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t);
     else if (k === 'b') (sound.unlock(), placeBet());
+    else if (k in COUNTER_KEYS) counterPress(COUNTER_KEYS[k]);
     else return;
     e.preventDefault();
   });
@@ -665,6 +763,8 @@ async function main() {
         /* ignore */
       }
     }
+    if (gamesPlayed > 0) store.set(CTR_KEY, JSON.stringify(closeDay(ctrStore, ctrRec.today)));
+    store.set(CTR_TIMES, '[]');
     store.set(SESSION_KEY, '');
     store.set('rs.hall', hallId);
     const u = new URL(location.href);
@@ -739,12 +839,15 @@ async function main() {
     const wantHall = $<HTMLSelectElement>('hall').value;
     if (want !== (fixedSetting ? String(fixedSetting) : '') || wantHall !== hall) newMachine(want, wantHall);
   });
-  let full = false;
+  // views cycle: close-up → whole cabinet → the data counter on top
+  const VIEW_NEXT: Record<View, [View, string]> = { focus: ['full', '台上表示'], full: ['counter', '拡大表示'], counter: ['focus', '全体表示'] };
   $('view-btn').addEventListener('click', () => {
-    full = !full;
-    cab.setView(full ? 'full' : 'focus');
+    const [next, labelNext] = VIEW_NEXT[viewMode];
+    viewMode = next;
+    cab.setView(viewMode);
     showNav();
-    $('view-btn').querySelector('span')!.textContent = full ? '拡大表示' : '全体表示';
+    $('view-btn').querySelector('span')!.textContent = labelNext;
+    ctrDirty = true;
   });
   $('seed').textContent = String(seed);
 
@@ -996,6 +1099,7 @@ async function main() {
       p.obj.position.z = t < p.until ? 2 : 5;
       if (t >= p.until) pressed.splice(i, 1);
     }
+    ctrFrame(t);
     cab.renderer.render(cab.scene, cab.camera);
     requestAnimationFrame(loop);
   };
@@ -1022,6 +1126,7 @@ async function main() {
     lampOn = !isAt && machine.held !== 0;
     toast = '';
   }
+  ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
   window.addEventListener('resize', () => (cab.resize(), showNav()));
   hud();
   loop();

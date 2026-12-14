@@ -6,7 +6,7 @@ import { mkdir } from 'node:fs/promises';
 const dir = 'out/counter/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME });
-try {
+if (!process.argv.includes('--cabinet')) try {
   const page = await browser.newPage({ viewport: { width: 1700, height: 1000 } });
   page.on('pageerror', console.error);
   page.on('console', (m) => m.type() === 'error' && console.error(m.text()));
@@ -19,4 +19,50 @@ try {
   }
 } finally {
   await browser.close();
+}
+else await browser.close();
+
+// `node tools/counter.ts <name> --cabinet`: the real game page with the counter, in all three views,
+// fresh and after a stretch of auto play (same URL as tools/cabinet.ts).
+if (process.argv.includes('--cabinet')) {
+  const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+  try {
+    for (const m of ['m1', 'm2']) {
+      const page = await b.newPage({ viewport: { width: 1366, height: 850 } });
+      page.setDefaultTimeout(120000);
+      page.on('pageerror', console.error);
+      await page.addInitScript(() => localStorage.clear());
+      await page.goto(`http://localhost:5194/?m=${m}&seed=31&set=6&wait=0`);
+      await page.waitForSelector('#loading', { state: 'detached' });
+      if (await page.isVisible('#notice-ok')) await page.click('#notice-ok');
+      const shoot = async (tag: string) => {
+        for (const v of ['focus', 'full', 'counter']) {
+          await page.waitForTimeout(400);
+          await page.screenshot({ path: `${dir}/${m}-${tag}-${v}.png` });
+          await page.click('#view-btn');
+        }
+      };
+      await shoot('fresh');
+      await page.click('#auto');
+      await page.waitForTimeout(Number(process.env.PLAY_MS ?? 45000));
+      await page.click('#auto');
+      await shoot('played');
+      await page.keyboard.press('m');
+      await page.keyboard.press('.');
+      await page.keyboard.press('.');
+      await page.keyboard.press('/');
+      for (let i = 0; i < 2; i++) await page.click('#view-btn');
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${dir}/${m}-days-counter.png` });
+      await page.keyboard.press('c');
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${dir}/${m}-call-counter.png` });
+      await page.click('#data-btn');
+      await page.waitForTimeout(400);
+      await page.screenshot({ path: `${dir}/${m}-data.png` });
+      await page.close();
+    }
+  } finally {
+    await b.close();
+  }
 }

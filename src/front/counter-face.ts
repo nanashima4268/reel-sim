@@ -11,6 +11,12 @@ export const FACE_W = 460;
 export const FACE_H = 206;
 /** canvas pixels per millimetre */
 export const FACE_PX = 4;
+/** opening for the LCD (its black bezel) and the LCD's active area, in face millimetres from the top-left */
+export const LCD_OPEN = { x: 268, y: 40, w: 168, h: 100 };
+export const LCD_ACTIVE = { x: 275, y: 46.5, w: 154.08, h: 85.92 };
+/** call button and the five keys under the LCD (face millimetres) */
+export const CALL_RECT = { x: 20, y: 112, w: 56, h: 56 };
+export const KEY_RECTS = ['menu', 'left', 'right', 'ok', 'back'].map((id, i) => ({ id, x: 268 + i * 36.5, y: 150, w: 22, h: 20 }));
 
 const ASPECT = 0.596;
 const THICK = 0.173;
@@ -145,6 +151,8 @@ export function drawFace(g: C, m: FaceModel): void {
   g.strokeStyle = '#2a2a30';
   g.lineWidth = 0.5;
   g.strokeRect(9.5, 13, 441, 183);
+  // the LCD sits in an opening behind the panel
+  g.clearRect(LCD_OPEN.x, LCD_OPEN.y, LCD_OPEN.w, LCD_OPEN.h);
   const today = m.days[0];
   const normal = m.type === 'normal';
   const main: HitKind = normal ? 'BB' : 'AT';

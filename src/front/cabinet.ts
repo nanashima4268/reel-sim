@@ -22,7 +22,7 @@ const Y = {
   tray: [-410, -342],
 };
 
-export type View = 'focus' | 'full';
+export type View = 'focus' | 'full' | 'counter';
 
 export interface Cabinet {
   scene: THREE.Scene;
@@ -43,6 +43,8 @@ export interface Cabinet {
   lamps: Record<string, THREE.MeshBasicMaterial>;
   resize: () => void;
   setView: (v: View) => void;
+  /** override a view's framing: [width, height, centre y] in mm (used by the data counter) */
+  setFrame: (v: View, frame: number[]) => void;
   setTheme: (i: number) => Promise<void>;
   /** LCD screen (lcd layout only): draw on `canvas`, then call `update()` */
   lcd: { canvas: HTMLCanvasElement; update: () => void } | null;
@@ -551,6 +553,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // --- camera
   let view: View = 'focus';
+  const frames: Partial<Record<View, number[]>> = {};
   const resize = () => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
@@ -558,7 +561,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
     const focus = isLcd ? [370, 626, 64] : [392, 383, -50];
-    const [targetW, targetH, cy] = view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2];
+    const [targetW, targetH, cy] = frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
     const vfov = (camera.fov * Math.PI) / 180;
     const d = Math.max(targetW / 2 / (Math.tan(vfov / 2) * camera.aspect), targetH / 2 / Math.tan(vfov / 2));
     camera.position.set(0, cy + d * 0.12, d);
@@ -585,5 +588,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     if (gems.instanceColor) gems.instanceColor.needsUpdate = true;
   };
 
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setTheme, lcd, tick };
+    const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setFrame, setTheme, lcd, tick };
 }

@@ -13,7 +13,7 @@ export const HALL_MESSAGE = '本日もご来店いただき誠にありがとう
 export const rateLabel = (lend: number) => `${Number((1000 / lend).toFixed(1))}円スロ`;
 export const LCD_W = 800;
 export const LCD_H = 480;
-export type LcdPage = 'main' | 'history' | 'days' | 'slump' | 'area' | 'best' | 'menu' | 'live';
+export type LcdPage = 'main' | 'history' | 'days' | 'slump' | 'area' | 'best' | 'menu' | 'live' | 'guide';
 export const MENU: { page: LcdPage; label: string }[] = [
   { page: 'main', label: 'メインデータ' },
   { page: 'history', label: '当たり履歴' },
@@ -235,16 +235,19 @@ function titleBar(g: C, m: LcdModel, title: string) {
   label(g, m.rate, 108 + rw / 2, 30, 14, '#ffffff', 'center');
   label(g, m.name, 16, 52, 16, '#ffffff', 'left', 400);
   block(g, 326, 6, 468, 52);
+  if (title) label(g, title, 560, 43, 28, '#ffffff', 'center');
+  else ticker(g, m);
+}
+/** the hall message scrolling through the title block (redrawn every frame) */
+function ticker(g: C, m: LcdModel) {
+  if (!m.message) return;
   g.save();
   rr(g, 332, 10, 456, 44, 4);
   g.clip();
-  if (title) label(g, title, 560, 43, 28, '#ffffff', 'center');
-  else {
-    g.font = `700 30px ${F.gothic}, sans-serif`;
-    const tw = g.measureText(m.message).width;
-    const x = 788 - ((m.now / 1000) * 110) % (tw + 470);
-    label(g, m.message, x, 44, 30, '#ffffff', 'left');
-  }
+  g.font = `700 30px ${F.gothic}, sans-serif`;
+  const tw = g.measureText(m.message).width;
+  const x = 788 - ((m.now / 1000) * 110) % (tw + 470);
+  label(g, m.message, x, 44, 30, '#ffffff', 'left');
   g.restore();
 }
 function dayTag(g: C, k: number, x: number, y: number) {
@@ -633,6 +636,39 @@ function menuPage(g: C, m: LcdModel) {
   label(g, '◀ ▶ で選択　決定で表示　戻るでメイン', 400, 470, 15, LABEL.dim, 'center', 400);
 }
 
+/** shown while the call lamp is on: how to use the counter */
+function guidePage(g: C, m: LcdModel) {
+  titleBar(g, m, '');
+  g.save();
+  rr(g, 332, 10, 456, 44, 4);
+  g.fillStyle = Math.floor(m.now / 500) % 2 ? '#c4101c' : '#7a0a12';
+  g.fill();
+  g.restore();
+  label(g, '呼出中', 560, 44, 30, '#ffffff', 'center');
+  block(g, 6, 64, 788, 410);
+  label(g, 'データカウンターの使い方', 24, 100, 24, LABEL.best);
+  const rows: [string, string, string][] = [
+    ['呼出', 'C', '店員を呼ぶ（もう一度押すと解除）'],
+    ['メニュー', 'M', '画面の一覧を開く・閉じる'],
+    ['◀　▶', ',　.', '日付やページを切り替える'],
+    ['決定', '/', '選んだ画面を開く（メインでは当たり履歴）'],
+    ['戻る', 'N', '前の画面へ。メインでは本日に戻る'],
+  ];
+  rows.forEach(([b, k, t], i) => {
+    const y = 150 + i * 52;
+    rr(g, 24, y - 28, 130, 38, 6);
+    g.fillStyle = '#1a2a5a';
+    g.fill();
+    g.strokeStyle = '#9fb8ee';
+    g.lineWidth = 1.5;
+    g.stroke();
+    label(g, b, 89, y - 2, 20, '#ffffff', 'center');
+    label(g, k, 210, y - 2, 20, '#ffd36a', 'center');
+    label(g, t, 260, y - 2, 20, '#ffffff');
+  });
+  label(g, 'キー操作はキーボードの文字です。このシミュレーターでは呼出ランプが点滅するだけで、遊技には影響しません。', 24, 450, 14, LABEL.dim, 'left', 400);
+}
+
 function livePage(g: C, m: LcdModel) {
   const h = m.live!;
   titleBar(g, m, '');
@@ -647,8 +683,25 @@ function livePage(g: C, m: LcdModel) {
   historyGraph(g, 10, 300, 780, 174, m.days[0]);
 }
 
-/** Draw the whole screen. */
-export function drawLcd(g: C, m: LcdModel): void {
+let cache: { canvas: HTMLCanvasElement; rev: number } | null = null;
+/**
+ * Draw the whole screen. With `rev` (bumped by the caller whenever data or page change) the static
+ * screen is cached and only the ticker is redrawn; animated pages (bonus in progress, guide) always redraw.
+ */
+export function drawLcd(g: C, m: LcdModel, rev?: number): void {
+  const page = m.live && m.page === 'main' ? 'live' : m.page;
+  if (rev === undefined || page === 'live' || page === 'guide') return paint(g, m);
+  if (!cache || cache.rev !== rev) {
+    cache ??= { canvas: document.createElement('canvas'), rev };
+    cache.canvas.width = LCD_W;
+    cache.canvas.height = LCD_H;
+    cache.rev = rev;
+    paint(cache.canvas.getContext('2d')!, { ...m, message: '' });
+  }
+  g.drawImage(cache.canvas, 0, 0);
+  if (page === 'main' && m.day === 0) ticker(g, m);
+}
+function paint(g: C, m: LcdModel): void {
   g.save();
   background(g);
   const page = m.live && m.page === 'main' ? 'live' : m.page;
@@ -659,6 +712,7 @@ export function drawLcd(g: C, m: LcdModel): void {
   else if (page === 'area') areaPage(g, m);
   else if (page === 'best') bestPage(g, m);
   else if (page === 'menu') menuPage(g, m);
+  else if (page === 'guide') guidePage(g, m);
   else mainPage(g, m);
   g.restore();
 }

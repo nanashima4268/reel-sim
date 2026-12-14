@@ -71,6 +71,7 @@ button:hover {filter:brightness(1.18)}
 .modal .sub,#data .sub {color:#bfc2ce;line-height:1.6}
 #data {top:calc(var(--head) + 6px);bottom:calc(var(--foot) + 6px);padding:10px 18px}
 #data td,#data th {padding:5px 4px}
+#counter-lcd {display:block;width:100%;height:auto;margin:6px 0 10px;border-radius:6px;background:#060b1c}
 #data th {color:var(--gold)}
 #data tr:nth-child(even) {background:#ffffff06}
 @media(max-width:1050px) {
