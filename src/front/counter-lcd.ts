@@ -5,8 +5,12 @@
  * gradient-filled outlined numerals, coloured labels per item, a stacked-block hit history.
  * Bundled fonts (public/fonts, SIL OFL): M PLUS Rounded 1c Black, BIZ UDPGothic, Barlow Condensed.
  */
-import { areaBins, bestChain, count, type CounterType, type Day, type Hit, type HitKind, odds, slumpLine } from './counter-data.ts';
+import { areaBins, bestChain, count, withToday, type CounterType, type Day, type Hit, type HitKind, odds, slumpLine } from './counter-data.ts';
 
+/** the hall's scrolling message (a hall would set its own; this is a generic greeting) */
+export const HALL_MESSAGE = '本日もご来店いただき誠にありがとうございます';
+/** price label from medals lent per 1,000 yen: 50 → 20円スロ, 46 → 21.7円スロ */
+export const rateLabel = (lend: number) => `${Number((1000 / lend).toFixed(1))}円スロ`;
 export const LCD_W = 800;
 export const LCD_H = 480;
 export type LcdPage = 'main' | 'history' | 'days' | 'slump' | 'area' | 'best' | 'menu' | 'live';
@@ -220,13 +224,15 @@ function titleBar(g: C, m: LcdModel, title: string) {
   g.fillStyle = bg;
   g.fill();
   label(g, badge, 59, 30, 14, '#ffffff', 'center');
-  rr(g, 108, 14, 62, 20, 4);
+  g.font = `700 14px ${F.gothic}, sans-serif`;
+  const rw = g.measureText(m.rate).width + 16;
+  rr(g, 108, 14, rw, 20, 4);
   g.fillStyle = '#000';
   g.fill();
   g.strokeStyle = '#aab3c2';
   g.lineWidth = 1.5;
   g.stroke();
-  label(g, m.rate, 139, 30, 14, '#ffffff', 'center');
+  label(g, m.rate, 108 + rw / 2, 30, 14, '#ffffff', 'center');
   label(g, m.name, 16, 52, 16, '#ffffff', 'left', 400);
   block(g, 326, 6, 468, 52);
   g.save();
@@ -591,10 +597,11 @@ function areaPage(g: C, m: LcdModel) {
 
 function bestPage(g: C, m: LcdModel) {
   titleBar(g, m, '過去最高');
+  const b = withToday(m.best, m.days[0]);
   const cards: [string, string, string, Pal][] = [
-    [m.type === 'normal' ? '最高ボーナス回数' : '最高AT回数', fmt(m.best.hits), '回', PAL.gold],
-    ['最大差枚数', fmt(m.best.max), '枚', PAL.silver],
-    ['最高一撃（連荘中の獲得）', fmt(m.best.chainNet), '枚', PAL.gold],
+    [m.type === 'normal' ? '最高ボーナス回数' : '最高AT回数', fmt(b.hits), '回', PAL.gold],
+    ['最大差枚数', fmt(b.max), '枚', PAL.silver],
+    ['最高一撃（連荘中の獲得）', fmt(b.chainNet), '枚', PAL.gold],
   ];
   cards.forEach(([name, v, u, pal], i) => {
     const y = 64 + i * 138;

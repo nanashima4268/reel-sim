@@ -171,19 +171,16 @@ export function parseStore(raw: string | null): CounterStore {
   return emptyStore();
 }
 
+/** the saved best figures, updated with today's so far */
+export function withToday(best: CounterStore['best'], today?: Day): CounterStore['best'] {
+  if (!today || today.partial) return best;
+  return { hits: Math.max(best.hits, today.hits.length), max: Math.max(best.max, today.max), chainNet: Math.max(best.chainNet, bestChain(today).net) };
+}
+
 /** Close today and push it in front of the saved days. */
 export function closeDay(store: CounterStore, today: Day): CounterStore {
   if (today.games === 0) return store;
-  const ch = bestChain(today);
-  return {
-    v: 1,
-    days: [today, ...store.days].slice(0, KEEP_DAYS),
-    best: {
-      hits: Math.max(store.best.hits, today.hits.length),
-      max: Math.max(store.best.max, today.max),
-      chainNet: Math.max(store.best.chainNet, ch.net),
-    },
-  };
+  return { v: 1, days: [today, ...store.days].slice(0, KEEP_DAYS), best: withToday(store.best, today) };
 }
 
 /** Days from the older `rs.history` list (counts only), for machines with no counter data yet. */

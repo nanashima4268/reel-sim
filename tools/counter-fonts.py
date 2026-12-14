@@ -39,4 +39,8 @@ for name, out, chars in jobs:
     s.subset(font)
     dst = root / 'public' / 'fonts' / out
     subset.save_font(font, str(dst), opts)
+    cmap = font.getBestCmap()
+    missing = sorted({c for c in chars if not c.isspace() and ord(c) not in cmap})
     print(out, dst.stat().st_size, 'bytes', len(set(chars)), 'chars')
+    if out != 'ctr-italic-xbold.woff2' and missing:
+        sys.exit(f'{out}: the original font has no glyph for {"".join(missing)}')

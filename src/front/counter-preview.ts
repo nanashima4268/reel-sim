@@ -1,5 +1,5 @@
 /** Dev-only page (counter-preview.html): every LCD page of both machines from simulated play. */
-import { drawLcd, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts } from './counter-lcd.ts';
+import { drawLcd, HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { simulateDays } from './counter-sim.ts';
 
 const PAGES: LcdPage[] = ['main', 'history', 'days', 'slump', 'area', 'best', 'menu', 'live'];
@@ -23,7 +23,7 @@ async function run() {
       const m: LcdModel = {
         type: machine === 'm1' ? 'normal' : 'at',
         name: machine === 'm1' ? 'ラッキースワロー' : '紅玉坑道',
-        rate: '20スロ',
+        rate: rateLabel(46),
         days,
         best: sim.store.best,
         live: page === 'live' ? live : null,
@@ -31,7 +31,7 @@ async function run() {
         day: 0,
         scroll: 0,
         menuIndex: 2,
-        message: '本日もご来店いただき誠にありがとうございます',
+        message: HALL_MESSAGE,
         now: 2600,
       };
       const fig = document.createElement('figure');
