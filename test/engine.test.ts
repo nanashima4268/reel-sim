@@ -36,3 +36,27 @@ describe('machine #1', () => {
     expect(run()).toEqual(run());
   });
 });
+
+import { eventProbs, INTERNAL_EVENTS, posterior } from '../src/engine/estimate.ts';
+
+describe('setting estimate', () => {
+  test('internal counts from a long run point at the true setting', () => {
+    const cm = new CompiledMachine(spec);
+    const p = eventProbs(spec, INTERNAL_EVENTS);
+    const entries = spec.lottery.map((e) => ({ mask: cm.reels.mask(e.roles), roles: e.roles }));
+    for (const truth of [0, 5]) {
+      const m = new Machine(cm, truth, new Rng(99 + truth));
+      const counts = INTERNAL_EVENTS.map(() => 0);
+      let n = 0;
+      for (let g = 0; g < 60000; g++) {
+        const r = m.play('max');
+        if (r.mode !== 'normal') continue;
+        n++;
+        const e = entries.find((x) => x.mask === r.drawn);
+        if (e) INTERNAL_EVENTS.forEach((ev, i) => ev.match(e.roles) && counts[i]++);
+      }
+      const post = posterior(p, counts, n, Array(6).fill(1 / 6));
+      expect(post.indexOf(Math.max(...post))).toBe(truth);
+    }
+  });
+});

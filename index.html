@@ -8,6 +8,7 @@
 <style>
 :root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
+[hidden]{display:none !important}
 html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 "Hiragino Sans","Noto Sans JP",sans-serif;overflow:hidden;overscroll-behavior:none}
 #view{position:fixed;inset:0;width:100%;height:100%;touch-action:none;display:block}
 .hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 8px) 12px 8px;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;background:linear-gradient(#0b0b0ee6,#0b0b0e00);pointer-events:none}
@@ -33,6 +34,33 @@ html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 "H
 #tune .row{display:flex;gap:6px;flex-wrap:wrap}
 #tune button{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 12px;font:inherit;min-height:40px}
 body.tuning .ctl{display:none}
+#data{position:fixed;z-index:4;right:8px;top:calc(env(safe-area-inset-top) + 64px);bottom:calc(env(safe-area-inset-bottom) + 64px);width:min(380px,calc(100vw - 16px));overflow:auto;background:#141418ee;border:1px solid #3a3b44;border-radius:14px;padding:10px 14px;backdrop-filter:blur(6px)}
+#data .dh{display:flex;justify-content:space-between;align-items:center}
+#data h3{margin:0;font-size:16px}#data h4{margin:12px 0 4px;font-size:14px}
+#data .dh button{background:none;border:0;color:#f2ecec;font-size:22px;min-width:44px;min-height:44px}
+#data table{width:100%;border-collapse:collapse;font-size:13px;font-variant-numeric:tabular-nums}
+#data td,#data th{padding:3px 4px;border-bottom:1px solid #2a2b31;text-align:right}
+#data td:first-child,#data th:first-child{text-align:left}
+#data .sub,.modal .sub{font-size:11px;color:#9a9098;margin:0 0 6px}
+#slump{width:100%;height:120px;display:block;margin-top:8px;background:#0d0d10;border-radius:8px}
+#est{display:grid;grid-template-columns:3.4em 1fr 1fr;gap:3px 8px;font-size:12px;align-items:center}
+#est .b{height:14px;background:#2a2b31;border-radius:3px;position:relative;overflow:hidden}
+#est .b i{position:absolute;inset:0 auto 0 0;background:#ffd400}
+#est .b.r i{background:#7fb0ff}
+#est .b span{position:absolute;right:4px;top:-1px;font-size:11px;color:#fff;mix-blend-mode:difference}
+#hist{margin:0;padding-left:1.4em;font-size:12px;columns:2}
+.wide{width:100%;margin-top:12px;background:#b3102b;color:#fff;border:0;border-radius:10px;min-height:44px;font:inherit;font-weight:800}
+.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:8}
+.modal>div{background:#1c1d22;border:1px solid #3a3b44;border-radius:14px;padding:16px 18px;width:min(420px,100%);max-height:90vh;overflow:auto}
+.modal h3{margin:0 0 10px}
+.modal label{display:flex;gap:8px;align-items:center;justify-content:space-between;margin:8px 0;font-size:14px}
+.modal input[type=number],.modal select{font:16px/1.2 inherit;background:#0b0b0e;color:#fff;border:1px solid #3a3b44;border-radius:6px;padding:6px;width:7em}
+.modal input[type=checkbox]{width:22px;height:22px;accent-color:#ffd400}
+.modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
+.modal .row button{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 14px;font:inherit;min-height:44px}
+.modal .row button:first-child{background:#b3102b;border-color:#b3102b;color:#fff;font-weight:800}
+#answer-body table{width:100%;font-size:13px;border-collapse:collapse}#answer-body td{padding:3px 4px;border-bottom:1px solid #2a2b31}
+#answer-body .big{font-size:28px;font-weight:800;color:#ffd400}
 @media (max-width:600px){.keys{display:none}}
 </style>
 </head>
@@ -40,17 +68,44 @@ body.tuning .ctl{display:none}
 <canvas id="view"></canvas>
 <div class="hud">
   <span class="title">回胴模擬遊技台 試作</span>
-  <span>持ちメダル<b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span><span id="fps" title="描画のフレームレート"></span>
+  <span><span id="money-label">差枚</span><b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span><span id="fps" title="描画のフレームレート"></span>
 </div>
 <div class="ctl">
-  <button id="slow" type="button">低速練習：切</button>
-  <button id="mute" type="button">音：入</button>
-  <button id="reveal" type="button">設定を見る</button>
-  <button id="tune-open" type="button">動きの調整</button>
-  <button id="theme" type="button">配色 A</button>
+  <button id="data-btn" type="button">データ</button>
+  <button id="auto" type="button">オート：切</button>
   <button id="view-btn" type="button">全体を表示</button>
-  <label>遅延補正 <input id="offset" type="number" inputmode="numeric" step="5"> ms</label>
+  <button id="tune-open" type="button">動きの調整</button>
+  <button id="settings-btn" type="button">設定</button>
 </div>
+<aside id="data" hidden>
+  <div class="dh"><h3>データ</h3><button id="data-close" type="button" aria-label="閉じる">×</button></div>
+  <div id="data-body"></div>
+  <canvas id="slump" height="120"></canvas>
+  <h4>設定の推測</h4>
+  <p class="sub">左：打ち手に見える情報だけ（チェリーは狙う前提）　右：内部の当選情報も使う</p>
+  <div id="est"></div>
+  <h4>ボーナス履歴</h4>
+  <ol id="hist"></ol>
+  <button id="finish-btn" type="button" class="wide">終了して答え合わせ</button>
+</aside>
+<div id="settings" class="modal" hidden><div>
+  <h3>設定</h3>
+  <label>台の設定 <select id="set-mode"><option value="">おまかせ（伏せる）</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
+  <p class="sub">台の設定を変えると、新しい台で打ち直します。</p>
+  <label><input type="checkbox" id="yen"> 収支を円でも表示</label>
+  <label>貸出 1,000円あたり <input id="lend" type="number" step="1" min="1" inputmode="numeric"> 枚</label>
+  <label>交換 100円あたり <input id="exch" type="number" step="0.1" min="0.1" inputmode="decimal"> 枚</label>
+  <label>遅延補正 <input id="offset" type="number" inputmode="numeric" step="5"> ms</label>
+  <label><input type="checkbox" id="slow"> 低速練習（リール半速）</label>
+  <label><input type="checkbox" id="mute"> 音を消す</label>
+  <label>配色 <select id="theme"></select></label>
+  <div class="row"><button id="settings-apply" type="button">適用</button><button id="settings-close" type="button">閉じる</button></div>
+</div></div>
+<div id="answer" class="modal" hidden><div>
+  <h3>答え合わせ</h3>
+  <div id="answer-body"></div>
+  <div class="row"><button id="answer-new" type="button">新しい台で打つ</button><button id="answer-close" type="button">続ける</button></div>
+</div></div>
 <div class="keys">スペース：レバー　J K L：停止　B：ベット　シード <span id="seed"></span></div>
 <div id="tune" hidden>
   <h3>リールの動きの調整</h3>

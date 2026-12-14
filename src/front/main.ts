@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { eventProbs, INTERNAL_EVENTS, posterior, VISIBLE_EVENTS } from '../engine/estimate.ts';
 import { CompiledMachine, Machine } from '../engine/machine.ts';
 import { Rng } from '../engine/rng.ts';
 import { makeM1 } from '../machines/m1.ts';
@@ -36,7 +37,11 @@ async function main() {
   const spec = makeM1(M1_PARAMS);
   const cm = new CompiledMachine(spec);
   const setupRng = new Rng(seed ^ 0x5a5a5a5a);
-  const setting = setupRng.int(6);
+  const fixedSetting = Number(params.get('set') ?? 0);
+  const hallPrior = [1, 1, 1, 1, 1, 1].map((x) => x / 6); // uniform for now
+  const drawn = setupRng.int(6);
+  const setting = fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting - 1 : drawn;
+  const hidden = !(fixedSetting >= 1 && fixedSetting <= 6);
   const machine = new Machine(cm, setting, new Rng(seed));
   const fxRng = new Rng(seed ^ 0x13579bdf);
 
@@ -57,8 +62,29 @@ async function main() {
   const n = spec.reels[0].length;
   const motions = [0, 1, 2].map(() => new ReelMotion(physics, setupRng.int(n)));
 
-  let medals = 1000;
+  let medals = 0;
   let credit = 0;
+  let lent = 0;
+  let invest = 0;
+  const money = {
+    yen: store.get('rs.yen') === '1',
+    lend: Number(store.get('rs.lend') ?? 46),
+    exch: Number(store.get('rs.exch') ?? 5.6),
+  };
+  // statistics
+  const st = {
+    normal: 0,
+    sinceBonus: 0,
+    hist: [] as { type: 'BIG' | 'REG'; at: number; cherry: boolean }[],
+    vis: { PL: 0, CH: 0, SU: 0, BL: 0, RP: 0, CHRB: 0, CHBB: 0 },
+    internal: Object.fromEntries(INTERNAL_EVENTS.map((e) => [e.id, 0])) as Record<string, number>,
+    slump: [0] as number[],
+  };
+  let cherryWithNewBonus = false;
+  const visP = eventProbs(spec, VISIBLE_EVENTS);
+  const intP = eventProbs(spec, INTERNAL_EVENTS);
+  const entryMasks = spec.lottery.map((e) => ({ mask: cm.reels.mask(e.roles), roles: e.roles }));
+  const roleBit = (id: string) => cm.reels.mask([id]);
   let gamesPlayed = 0;
   let bbCount = 0;
   let rbCount = 0;
@@ -72,11 +98,16 @@ async function main() {
   const stopped = [false, false, false];
   let stopsDone = 0;
   let leverKick = -1e9;
+  let curNewBonus = 0;
+  let pendingCherry = false;
   let offset = Number(params.get('offset') ?? store.get('rs.offset') ?? 0);
   const pressed: { obj: THREE.Object3D; until: number }[] = [];
 
+  const diff = () => medals + credit - lent;
+  const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
   const hud = () => {
-    $('medals').textContent = String(medals + credit);
+    $('money-label').textContent = money.yen ? '収支' : '差枚';
+    $('medals').textContent = money.yen ? `${yenResult().toLocaleString()}円` : (diff() > 0 ? '+' : '') + diff();
     $('games').textContent = String(gamesPlayed);
     $('bb').textContent = String(bbCount);
     $('rb').textContent = String(rbCount);
@@ -86,6 +117,11 @@ async function main() {
   };
 
   const fillCredit = () => {
+    if (medals + credit < spec.bet) {
+      medals += money.lend;
+      lent += money.lend;
+      invest += 1000;
+    }
     const take = Math.min(50 - credit, medals);
     credit += take;
     medals -= take;
@@ -118,6 +154,8 @@ async function main() {
     const r = machine.begin();
     gamesPlayed++;
     lampAfterStop = false;
+    cherryWithNewBonus = false;
+    curNewBonus = r.newBonus;
     if (r.newBonus) {
       if (fxRng.next() / 4294967296 < LAMP_AT_LEVER) setLamp(true);
       else lampAfterStop = true;
@@ -138,11 +176,14 @@ async function main() {
     else setTimeout(begin, startAt - t);
   };
 
+  /** stop buttons work once every still-spinning reel has reached constant speed */
+  const spinReady = (t: number) => motions.every((x) => x.phase !== 'spinning' || x.isConstant(t));
+
   const stop = (i: number, t: number) => {
     sound.unlock();
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
-    if (!motions.every((x) => x.phase !== 'spinning' || x.isConstant(t))) return;
+    if (!spinReady(t)) return;
     const pressSlot = m.pressSlot(t);
     const pressIndex = slotToIndex(pressSlot, n);
     const q = machine.stopReel(i, pressIndex);
@@ -180,13 +221,29 @@ async function main() {
       sound.replay();
     }
     if (lampAfterStop) setLamp(true);
+    if (res.mode === 'normal') {
+      st.normal++;
+      st.sinceBonus++;
+      for (const id of ['PL', 'CH', 'SU', 'BL', 'RP'] as const) if (res.completed & roleBit(id)) st.vis[id]++;
+      if (curNewBonus && res.completed & roleBit('CH')) cherryWithNewBonus = true;
+      if (curNewBonus) pendingCherry = cherryWithNewBonus;
+      const entry = entryMasks.find((e) => e.mask === res.drawn);
+      if (entry) for (const ev of INTERNAL_EVENTS) if (ev.match(entry.roles)) st.internal[ev.id]++;
+    }
     if (bonusDone) {
       setLamp(false);
-      if (bonusDone & cm.bbMask) bbCount++;
+      const type = bonusDone & cm.bbMask ? 'BIG' : 'REG';
+      if (type === 'BIG') bbCount++;
       else rbCount++;
+      if (pendingCherry) st.vis[type === 'BIG' ? 'CHBB' : 'CHRB']++;
+      st.hist.unshift({ type, at: st.sinceBonus, cherry: pendingCherry });
+      st.sinceBonus = 0;
+      pendingCherry = false;
     }
+    st.slump.push(diff());
     state = 'idle';
     hud();
+    if (!$('data').hidden) renderData();
   };
 
   const setLamp = (on: boolean) => {
@@ -235,22 +292,129 @@ async function main() {
     e.preventDefault();
   });
 
-  // --- panel controls
-  $('slow').addEventListener('click', () => {
-    physics.practiceSpeed = physics.practiceSpeed === 1 ? 0.5 : 1;
-    $('slow').textContent = physics.practiceSpeed === 1 ? '低速練習：切' : '低速練習：入';
+  // --- data panel
+  const frac = (k: number, n: number) => (k > 0 ? `1/${(n / k).toFixed(1)}` : '-');
+  const renderData = () => {
+    const n = st.normal;
+    const rows: [string, number, string][] = [
+      ['BIG', bbCount, frac(bbCount, n)],
+      ['REG', rbCount, frac(rbCount, n)],
+      ['合算', bbCount + rbCount, frac(bbCount + rbCount, n)],
+      ['プラム', st.vis.PL, frac(st.vis.PL, n)],
+      ['チェリー', st.vis.CH, frac(st.vis.CH, n)],
+      ['スイカ', st.vis.SU, frac(st.vis.SU, n)],
+      ['ベル', st.vis.BL, frac(st.vis.BL, n)],
+      ['チェリー重複BIG', st.vis.CHBB, frac(st.vis.CHBB, n)],
+      ['チェリー重複REG', st.vis.CHRB, frac(st.vis.CHRB, n)],
+    ];
+    const moneyRow = money.yen ? `<tr><td>投資</td><td colspan="2">${invest.toLocaleString()}円</td></tr><tr><td>収支</td><td colspan="2">${yenResult().toLocaleString()}円</td></tr>` : '';
+    $('data-body').innerHTML = `<table><tr><td>総ゲーム数</td><td colspan="2">${gamesPlayed}</td></tr><tr><td>通常時</td><td colspan="2">${n}</td></tr><tr><td>前回ボーナスから</td><td colspan="2">${st.sinceBonus}</td></tr><tr><td>差枚</td><td colspan="2">${diff() > 0 ? '+' : ''}${diff()}</td></tr>${moneyRow}
+      <tr><th>役</th><th>回数</th><th>確率</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
+    const vis = posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior);
+    const intl = posterior(intP, INTERNAL_EVENTS.map((e) => st.internal[e.id]), Math.max(n, 1), hallPrior);
+    $('est').innerHTML = vis
+      .map(
+        (v, i) =>
+          `<span>設定${i + 1}</span><div class="b"><i style="width:${(v * 100).toFixed(1)}%"></i><span>${(v * 100).toFixed(1)}%</span></div><div class="b r"><i style="width:${(intl[i] * 100).toFixed(1)}%"></i><span>${(intl[i] * 100).toFixed(1)}%</span></div>`,
+      )
+      .join('');
+    $('hist').innerHTML = st.hist.slice(0, 20).map((h) => `<li>${h.type} ${h.at}G${h.cherry ? '（チェリー）' : ''}</li>`).join('') || '<li>まだありません</li>';
+    drawSlump();
+  };
+  const drawSlump = () => {
+    const c = $<HTMLCanvasElement>('slump');
+    const dpr = Math.min(devicePixelRatio, 2);
+    c.width = c.clientWidth * dpr;
+    c.height = c.clientHeight * dpr;
+    const g = c.getContext('2d')!;
+    g.clearRect(0, 0, c.width, c.height);
+    const d = st.slump;
+    const max = Math.max(100, ...d.map(Math.abs));
+    const y = (v: number) => c.height / 2 - (v / max) * (c.height / 2 - 6 * dpr);
+    g.strokeStyle = '#3a3b44';
+    g.beginPath();
+    g.moveTo(0, y(0));
+    g.lineTo(c.width, y(0));
+    g.stroke();
+    g.strokeStyle = '#ffd400';
+    g.lineWidth = 2 * dpr;
+    g.beginPath();
+    const step = Math.max(1, Math.floor(d.length / c.width));
+    for (let i = 0; i < d.length; i += step) {
+      const x = (i / Math.max(1, d.length - 1)) * c.width;
+      if (i === 0) g.moveTo(x, y(d[i]));
+      else g.lineTo(x, y(d[i]));
+    }
+    g.stroke();
+    g.fillStyle = '#9a9098';
+    g.font = `${11 * dpr}px sans-serif`;
+    g.fillText(`差枚 ${max}枚`, 4 * dpr, 12 * dpr);
+  };
+  $('data-btn').addEventListener('click', () => {
+    $('data').hidden = !$('data').hidden;
+    if (!$('data').hidden) renderData();
   });
-  $('mute').addEventListener('click', () => {
-    sound.muted = !sound.muted;
-    $('mute').textContent = sound.muted ? '音：切' : '音：入';
-  });
-  const themeBtn = $('theme');
-  themeBtn.textContent = `配色 ${THEMES[themeIndex].id}`;
-  themeBtn.addEventListener('click', async () => {
-    themeIndex = (themeIndex + 1) % THEMES.length;
-    store.set('rs.theme', String(themeIndex));
-    themeBtn.textContent = `配色 ${THEMES[themeIndex].id}`;
-    await cab.setTheme(THEMES[themeIndex]);
+  $('data-close').addEventListener('click', () => ($('data').hidden = true));
+
+  // --- answer
+  const showAnswer = () => {
+    const n = st.normal;
+    const vis = posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior);
+    const best = vis.indexOf(Math.max(...vis));
+    $('answer-body').innerHTML = `<p>この台の設定は <span class="big">設定${setting + 1}</span>${hidden ? '' : '（指定）'}</p>
+      <table><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>BIG / REG</td><td>${bbCount} / ${rbCount}</td></tr><tr><td>差枚</td><td>${diff()}</td></tr>
+      <tr><td>見える情報での推測</td><td>設定${best + 1}（${(vis[best] * 100).toFixed(0)}%）</td></tr>
+      <tr><td>正解の設定の確率</td><td>${(vis[setting] * 100).toFixed(1)}%</td></tr></table>`;
+    $('answer').hidden = false;
+  };
+  $('finish-btn').addEventListener('click', showAnswer);
+  $('answer-close').addEventListener('click', () => ($('answer').hidden = true));
+  const newMachine = (set: string) => {
+    const u = new URL(location.href);
+    u.searchParams.delete('seed');
+    if (set) u.searchParams.set('set', set);
+    else u.searchParams.delete('set');
+    location.href = u.toString();
+  };
+  $('answer-new').addEventListener('click', () => newMachine(fixedSetting ? String(fixedSetting) : ''));
+
+  // --- settings dialog
+  const themeSel = $<HTMLSelectElement>('theme');
+  themeSel.innerHTML = THEMES.map((t, i) => `<option value="${i}">${t.id}：${t.name}</option>`).join('');
+  const openSettings = () => {
+    $<HTMLSelectElement>('set-mode').value = fixedSetting ? String(fixedSetting) : '';
+    $<HTMLInputElement>('yen').checked = money.yen;
+    $<HTMLInputElement>('lend').value = String(money.lend);
+    $<HTMLInputElement>('exch').value = String(money.exch);
+    $<HTMLInputElement>('offset').value = String(offset);
+    $<HTMLInputElement>('slow').checked = physics.practiceSpeed !== 1;
+    $<HTMLInputElement>('mute').checked = sound.muted;
+    themeSel.value = String(themeIndex);
+    $('settings').hidden = false;
+  };
+  $('settings-btn').addEventListener('click', openSettings);
+  $('settings-close').addEventListener('click', () => ($('settings').hidden = true));
+  $('settings-apply').addEventListener('click', async () => {
+    money.yen = $<HTMLInputElement>('yen').checked;
+    money.lend = Math.max(1, Number($<HTMLInputElement>('lend').value) || 46);
+    money.exch = Math.max(0.1, Number($<HTMLInputElement>('exch').value) || 5.6);
+    store.set('rs.yen', money.yen ? '1' : '0');
+    store.set('rs.lend', String(money.lend));
+    store.set('rs.exch', String(money.exch));
+    offset = Number($<HTMLInputElement>('offset').value) || 0;
+    store.set('rs.offset', String(offset));
+    physics.practiceSpeed = $<HTMLInputElement>('slow').checked ? 0.5 : 1;
+    sound.muted = $<HTMLInputElement>('mute').checked;
+    const ti = Number(themeSel.value);
+    if (ti !== themeIndex) {
+      themeIndex = ti;
+      store.set('rs.theme', String(ti));
+      await cab.setTheme(THEMES[ti]);
+    }
+    $('settings').hidden = true;
+    hud();
+    const want = $<HTMLSelectElement>('set-mode').value;
+    if (want !== (fixedSetting ? String(fixedSetting) : '')) newMachine(want);
   });
   let full = false;
   $('view-btn').addEventListener('click', () => {
@@ -258,16 +422,28 @@ async function main() {
     cab.setView(full ? 'full' : 'focus');
     $('view-btn').textContent = full ? '寄って表示' : '全体を表示';
   });
-  $('reveal').addEventListener('click', () => {
-    $('reveal').textContent = `設定 ${setting + 1}`;
-  });
-  const offIn = $<HTMLInputElement>('offset');
-  offIn.value = String(offset);
-  offIn.addEventListener('change', () => {
-    offset = Number(offIn.value) || 0;
-    store.set('rs.offset', String(offset));
-  });
   $('seed').textContent = String(seed);
+
+  // --- auto play (normal speed; random timing, so small roles can be missed)
+  let auto = false;
+  let autoNext = 0;
+  let autoReel = 0;
+  $('auto').addEventListener('click', () => {
+    sound.unlock();
+    auto = !auto;
+    $('auto').textContent = auto ? 'オート：入' : 'オート：切';
+  });
+  const autoTick = (t: number) => {
+    if (!auto || t < autoNext) return;
+    if (state === 'idle') {
+      lever(t);
+      autoReel = 0;
+      autoNext = t + 200;
+    } else if (state === 'spinning' && spinReady(t)) {
+      stop(autoReel++, t);
+      autoNext = t + 180 + fxRng.int(260);
+    }
+  };
 
   // --- motion tuning
   const knobs: { key: keyof typeof physics; label: string; min: number; max: number; step: number; unit: string }[] = [
@@ -341,7 +517,7 @@ async function main() {
       cab.reels[i].rotation.x = (m.position(t) / physics.stepsPerRev) * Math.PI * 2;
     });
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
-    const canStop = state === 'spinning' && motions.every((m) => m.isConstant(t));
+    const canStop = state === 'spinning' && spinReady(t);
     cab.stopLeds.forEach((l, i) => (l.emissiveIntensity = canStop && !stopped[i] ? 2.2 : 0));
     cab.betLed.emissiveIntensity = state === 'idle' && !replayGame && betPlaced === 0 ? 1.6 : 0;
     const ready = state === 'idle' && (replayGame || betPlaced > 0);
@@ -352,6 +528,7 @@ async function main() {
     cab.lamps.START.color.set(ready ? '#7dff7a' : '#333333');
     cab.lamps.WAIT.color.set(state === 'waiting' ? '#ff5a5a' : '#333333');
     cab.tick(t);
+    autoTick(t);
     cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;
     const lk = (t - leverKick) / 160;
     cab.lever.rotation.x = lk < 1 ? -0.45 * Math.sin(Math.PI * lk) : 0;
