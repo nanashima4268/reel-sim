@@ -1,5 +1,4 @@
 import { loadIllustrations } from './lcd/end-art.ts';
-import { loadDepths } from './lcd/bg.ts';
 import * as THREE from 'three';
 import { eventProbs, INTERNAL_EVENTS, posterior, VISIBLE_EVENTS } from '../engine/estimate.ts';
 import { AtController, type AtEvent } from '../engine/at.ts';
@@ -163,7 +162,7 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (cab.lcd) await Promise.all([loadLcdFonts(), loadDepths(), loadIllustrations()]);
+  if (cab.lcd) await Promise.all([loadLcdFonts(), loadIllustrations()]);
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);

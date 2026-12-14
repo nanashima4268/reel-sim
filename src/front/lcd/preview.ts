@@ -1,5 +1,4 @@
 import { loadIllustrations } from './end-art.ts';
-import { loadDepths } from './bg.ts';
 /** Dev-only page (lcd-preview.html): the machine #2 LCD in fixed states at fixed times, for before/after shots. */
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
@@ -7,7 +6,7 @@ import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 import { loadLcdFonts } from './draw.ts';
 
-await Promise.all([loadLcdFonts(), loadDepths(), loadIllustrations()]);
+await Promise.all([loadLcdFonts(), loadIllustrations()]);
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];
