@@ -15,7 +15,7 @@ html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 "H
 .hud b{font-size:16px;color:#ffd400;margin-left:4px}
 .hud .title{font-weight:800;letter-spacing:.08em;margin-right:auto}
 #mode{color:#ff8a9b;font-weight:800}
-#fps{font-size:12px;color:#9a9098}
+#fps{position:fixed;right:8px;top:calc(env(safe-area-inset-top) + 44px);width:4.5em;height:1.4em;text-align:right;font-size:12px;color:#9a9098;contain:strict;pointer-events:none;z-index:3}
 .ctl{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom) + 10px);display:flex;flex-wrap:wrap;gap:6px;justify-content:flex-end;max-width:96vw}
 .ctl button,.ctl label{background:#1c1d22e6;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 10px;font:inherit;min-height:40px}
 .ctl input{width:4.5em;font:16px/1 inherit;background:#0b0b0e;color:#fff;border:1px solid #3a3b44;border-radius:6px;padding:4px}
@@ -60,15 +60,20 @@ body.tuning .ctl{display:none}
 .modal .row button{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 14px;font:inherit;min-height:44px}
 .modal .row button:first-child{background:#b3102b;border-color:#b3102b;color:#fff;font-weight:800}
 #answer-body table{width:100%;font-size:13px;border-collapse:collapse}#answer-body td{padding:3px 4px;border-bottom:1px solid #2a2b31}
+#calib-canvas{width:100%;height:90px;display:block;background:#0d0d10;border-radius:8px}
+#calib-pad{margin-top:10px;height:140px;border:2px dashed #3a3b44;border-radius:12px;display:grid;place-items:center;color:#9a9098;touch-action:none;user-select:none;-webkit-user-select:none}
+#calib-pad.hit{background:#2a2b31}
+.mini{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:8px;padding:4px 10px;font:inherit;min-height:36px}
 #answer-body .big{font-size:28px;font-weight:800;color:#ffd400}
 @media (max-width:600px){.keys{display:none}}
 </style>
 </head>
 <body>
 <canvas id="view"></canvas>
+<div id="fps" aria-hidden="true"></div>
 <div class="hud">
   <span class="title">回胴模擬遊技台 試作</span>
-  <span><span id="money-label">差枚</span><b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span><span id="fps" title="描画のフレームレート"></span>
+  <span><span id="money-label">差枚</span><b id="medals">0</b></span><span>ゲーム<b id="games">0</b></span><span>BIG<b id="bb">0</b></span><span>REG<b id="rb">0</b></span><span id="mode"></span>
 </div>
 <div class="ctl">
   <button id="data-btn" type="button">データ</button>
@@ -91,15 +96,24 @@ body.tuning .ctl{display:none}
 <div id="settings" class="modal" hidden><div>
   <h3>設定</h3>
   <label>台の設定 <select id="set-mode"><option value="">おまかせ（伏せる）</option><option>1</option><option>2</option><option>3</option><option>4</option><option>5</option><option>6</option></select></label>
-  <p class="sub">台の設定を変えると、新しい台で打ち直します。</p>
+  <label>店の設定配分 <select id="hall"></select></label>
+  <p class="sub">台の設定や配分を変えると、新しい台で打ち直します。おまかせの抽選と設定推測の両方にこの配分を使います。</p>
   <label><input type="checkbox" id="yen"> 収支を円でも表示</label>
   <label>貸出 1,000円あたり <input id="lend" type="number" step="1" min="1" inputmode="numeric"> 枚</label>
   <label>交換 100円あたり <input id="exch" type="number" step="0.1" min="0.1" inputmode="decimal"> 枚</label>
-  <label>遅延補正 <input id="offset" type="number" inputmode="numeric" step="5"> ms</label>
+  <label>遅延補正 <span><input id="offset" type="number" inputmode="numeric" step="5"> ms <button id="calib-open" type="button" class="mini">測る</button></span></label>
   <label><input type="checkbox" id="slow"> 低速練習（リール半速）</label>
   <label><input type="checkbox" id="mute"> 音を消す</label>
   <label>配色 <select id="theme"></select></label>
   <div class="row"><button id="settings-apply" type="button">適用</button><button id="settings-close" type="button">閉じる</button></div>
+</div></div>
+<div id="calib" class="modal" hidden><div>
+  <h3>入力遅延の較正</h3>
+  <p class="sub">白い線が中央の赤い線に重なる瞬間に、下の枠をタップ（PCはスペースキー）してください。リズムに合わせて20回。最初の4回は数えません。</p>
+  <canvas id="calib-canvas" height="90"></canvas>
+  <div id="calib-pad">ここをタップ</div>
+  <p id="calib-result" class="sub"></p>
+  <div class="row"><button id="calib-apply" type="button" disabled>この値を使う</button><button id="calib-restart" type="button">やり直す</button><button id="calib-close" type="button">閉じる</button></div>
 </div></div>
 <div id="answer" class="modal" hidden><div>
   <h3>答え合わせ</h3>

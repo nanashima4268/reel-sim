@@ -117,6 +117,12 @@ export class ReelMotion {
     return this.target + ring;
   }
 
+  /** put the reel at rest on a slot (used when restoring a saved session) */
+  setRestSlot(slot: number) {
+    this.phase = 'stopped';
+    this.rest = slot * this.stepsPerSymbol;
+  }
+
   /** slot (0..symbols-1) currently centered when at rest */
   restSlot(): number {
     return Math.round(this.rest / this.stepsPerSymbol) % this.p.symbols;
