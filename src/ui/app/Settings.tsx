@@ -1,3 +1,4 @@
+import { SafariGuide } from './SafariHint.tsx';
 import { ChevronRight } from 'lucide-react';
 import { useEffect, useState } from 'react';
 import { Button } from '@/ui/components/ui/button';
@@ -31,6 +32,7 @@ export function Settings() {
           <DialogTitle className="font-display text-lg text-brass">設定</DialogTitle>
           <DialogDescription>変えるとすぐに反映して、この端末に保存します。</DialogDescription>
         </DialogHeader>
+        <SafariGuide />
         <Section title="表示">
           <Row label="配色" id="set-theme">
             <ToggleGroup id="set-theme" type="single" value={String(p.themeIndex)} onValueChange={(v) => v && set({ themeIndex: Number(v) })} className="gap-1.5" aria-label="配色">

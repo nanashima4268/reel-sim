@@ -1,3 +1,4 @@
+import { safariPlatform, slowSamples } from '../ui/safari-fps.ts';
 import { loadIllustrations } from './lcd/end-art.ts';
 import * as THREE from 'three';
 import { eventProbs, INTERNAL_EVENTS, posterior, VISIBLE_EVENTS } from '../engine/estimate.ts';
@@ -28,7 +29,7 @@ import { drawFace } from './counter-face.ts';
 import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
-import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, type Prefs, prefs } from '../ui/bridge.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, safariRate, type Prefs, prefs } from '../ui/bridge.ts';
 import { mountUi } from '../ui/main.tsx';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
@@ -1060,13 +1061,28 @@ async function main() {
   const clock = () => performance.now();
   let fpsFrames = 0;
   let fpsT = clock();
+  const platform = safariPlatform(navigator.userAgent, navigator.maxTouchPoints);
+  let slow = 0;
+  if (platform) {
+    safariRate.set({ platform, fps: 0, low: false });
+    document.addEventListener('visibilitychange', () => {
+      fpsFrames = slow = 0;
+      fpsT = clock();
+      safariRate.set({ platform, fps: 0, low: false });
+    });
+  }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
   Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd }); // for automated checks
   const loop = () => {
     const t = clock();
     fpsFrames++;
     if (t - fpsT >= 1000) {
-      const f = `${Math.round((fpsFrames * 1000) / (t - fpsT))}fps`;
+      const fps = Math.round((fpsFrames * 1000) / (t - fpsT));
+      if (platform && !document.hidden && !notice.isConnected) {
+        slow = slowSamples(slow, fps, t - fpsT);
+        safariRate.set({ platform, fps, low: slow === 5 });
+      }
+      const f = `${fps}fps`;
       if (f !== fpsShown) {
         fpsShown = f;
         fpsEl.firstChild!.nodeValue = f;

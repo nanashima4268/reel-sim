@@ -1,3 +1,4 @@
+import { SafariHint } from './app/SafariHint.tsx';
 import { lazy, StrictMode, Suspense, useState } from 'react';
 import { createRoot } from 'react-dom/client';
 import { ControlBar } from './app/ControlBar.tsx';
@@ -18,6 +19,7 @@ export function mountUi(el: HTMLElement) {
     <StrictMode>
       <Hud />
       <ControlBar />
+      <SafariHint />
       <Suspense fallback={null}>
         <Once when={dataOpen} is={true}>
           <DataPanel />

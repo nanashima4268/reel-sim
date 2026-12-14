@@ -268,3 +268,10 @@ shadcn の変数名（E）に合わせ、`<html data-skin="m1|m2" data-theme="A|
 台上タブに実物と共通の呼出・メニュー・左右・決定・戻るを設ける。counterPress に集約し、遊技入力と分離する。
 
 DataPanel.tsx・bridge.ts・main.ts に6キーを実装。フォーカス中のEnterや空白がレバーを動かさないよう分離。tools/cabinet.ts --ui に操作を追加。Chromiumで390×844の2号機と1366×850の1号機を各7回操作。メニュー切替で液晶が変わり、遊技の完了なし。画面は out/buttons-m2.png と out/buttons-m1.png。実端末のタッチは未検証。
+
+### Safariの120fpsヒント
+既存の描画ループの実測を利用。初回案内と非表示期間を除き、約1秒ごとに5回連続110fps未満なら小さな案内を表示。110は揺れを許容する仮値。対応機種を断定しない。閉じたら再表示せず、設定から読めるようにする。
+
+src/ui/safari-fps.ts と src/front/main.ts で1秒単位の実測を判定。SafariHint.tsx・Settings.tsx・bridge.ts・main.tsx に15秒の案内と設定内の手順を追加。×または案内の選択で端末に非表示を保存。iPadのデスクトップ表示はタッチ数で推定。実測はゲームのループ回数であり画面の最大Hzではない。[Appleの動作設定](https://support.apple.com/ja-jp/guide/iphone/iph0b691d3ed/ios)、[Appleの電力モード](https://support.apple.com/ja-jp/guide/iphone/iphcab9aecd1/ios)、[Safariの機能フラグ手順](https://www.macrumors.com/how-to/enable-smoother-120hz-browsing-in-safari/)を参照。
+
+npx tsc --noEmit -p .、npm run build、npx vitest run（9ファイル48件、test/safari-fps.test.tsの判定2件含む）、git diff --check 成功。Playwright WebKit 2370の390×844、iPhone Safari相当のUAで http://localhost:5193/?m=m1&seed=31&set=6&wait=0 を確認。out/hint.png と out/guide.png に画面保存。案内を選んで設定を開き、非表示フラグ1を確認。実機のSafariでの120Hz、OS設定変更後の速度は未検証。
