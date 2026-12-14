@@ -27,6 +27,9 @@ import { drawFace } from './counter-face.ts';
 import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, type Prefs, prefs } from '../ui/bridge.ts';
+import { mountUi } from '../ui/main.tsx';
+import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
 /** hall setting distributions (weights for settings 1..6) */
 export const HALLS: Record<string, { name: string; w: number[] }> = {
@@ -36,9 +39,10 @@ export const HALLS: Record<string, { name: string; w: number[] }> = {
   event: { name: 'イベント日', w: [18, 14, 14, 14, 18, 22] },
 };
 /** playable machines: #1, #2 and the two trial options #2 was chosen from */
-const MACHINES: Record<string, { name: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable; skin: Skin; show?: ShowSpec }> = {
+const MACHINES: Record<string, { name: string; kind: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable; skin: Skin; show?: ShowSpec }> = {
   m1: {
     name: '1号機 ラッキースワロー',
+    kind: 'ノーマル・5ライン',
     skin: M1_SKIN,
     spec: () => makeM1(M1_PARAMS),
     pays: (s) => {
@@ -49,9 +53,9 @@ const MACHINES: Record<string, { name: string; spec: () => MachineSpec; pays: (s
       };
     },
   },
-  m2: { name: '2号機 紅玉坑道', spec: () => makeM2(M2), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
-  '2a': { name: '2号機 試作 案A（前兆なし）', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
-  '2b': { name: '2号機 試作 案B（純増 約7枚）', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2(M2), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
 };
 function m2Pays(s: MachineSpec): PayTable {
   const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
@@ -100,7 +104,6 @@ async function main() {
   }
   const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const spec = MACHINES[machineKey].spec();
-  $('machine-title').textContent = MACHINES[machineKey].name;
   const welcome = document.getElementById('welcome-title');
   if (welcome) welcome.textContent = MACHINES[machineKey].name;
   const cm = new CompiledMachine(spec);
@@ -148,6 +151,7 @@ async function main() {
   const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
+  applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
   if (cab.lcd) await loadLcdFonts();
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
@@ -247,11 +251,11 @@ async function main() {
       ctr.updateFace();
       ctrFaceAt = t;
     }
-    const dataOpen = !$('data').hidden;
-    if ((viewMode !== 'focus' || dataOpen) && (ctrDirty || t - ctrLcdAt > 33)) {
+    const mirror = dataOpen.get() ? counterCopy : null;
+    if ((viewMode !== 'focus' || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
       drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
       ctr.updateLcd();
-      if (dataOpen) $<HTMLCanvasElement>('counter-lcd').getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
+      if (mirror) mirror.getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
       ctrLcdAt = t;
     }
     ctrDirty = false;
@@ -285,10 +289,11 @@ async function main() {
   let credit = 0;
   let lent = 0;
   let invest = 0;
+  const stored = readPrefs(store.get, params);
   const money = {
-    yen: store.get('rs.yen') === '1',
-    lend: Number(store.get('rs.lend') ?? 46),
-    exch: Number(store.get('rs.exch') ?? 5.6),
+    yen: stored.yen,
+    lend: stored.lend,
+    exch: stored.exch,
   };
   // statistics
   const st = {
@@ -309,11 +314,7 @@ async function main() {
   let bbCount = 0;
   let rbCount = 0;
   let lastStart = -Infinity;
-  const waitParam = params.get('wait');
-  let waitMs = (() => {
-    const v = waitParam !== null ? Number(waitParam) * 1000 : Number(store.get('rs.wait') ?? WAIT_MS);
-    return Number.isFinite(v) ? Math.min(WAIT_MS, Math.max(0, Math.round(v))) : WAIT_MS;
-  })();
+  let waitMs = stored.waitMs;
   type State = 'idle' | 'waiting' | 'spinning' | 'settling';
   let state: State = 'idle';
   let betPlaced = 0;
@@ -328,18 +329,22 @@ async function main() {
   let log: string[] = [];
   let curPresses = '';
   let restoring = false;
-  let offset = Number(params.get('offset') ?? store.get('rs.offset') ?? 0);
+  let offset = stored.offset;
   const pressed: { obj: THREE.Object3D; until: number }[] = [];
 
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
+  // the gauge bar (src/ui/app/Hud.tsx) reads this snapshot; published only when a game changes
   const hud = () => {
-    $('money-label').textContent = money.yen ? '収支' : '差枚';
-    $('medals').textContent = money.yen ? `${yenResult().toLocaleString()}円` : (diff() > 0 ? '+' : '') + diff();
-    $('games').textContent = String(gamesPlayed);
-    $('bb').textContent = String(isAt ? czCount : bbCount);
-    $('rb').textContent = String(isAt ? atLog.length + (atRun ? 1 : 0) : rbCount);
-    $('mode').textContent = lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '';
+    if (info.get().played !== gamesPlayed) info.update({ played: gamesPlayed });
+    play.update({
+      yen: money.yen,
+      money: money.yen ? yenResult() : diff(),
+      games: gamesPlayed,
+      hitA: isAt ? czCount : bbCount,
+      hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
+      mode: lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '',
+    });
     cab.credit.set(String(credit));
     cab.games.set(String(gamesPlayed));
   };
@@ -406,13 +411,6 @@ async function main() {
     } else if (toast && !restoring) toastUntil = performance.now() + 2200;
   };
 
-  if (isAt) {
-    $('est').classList.add('at');
-    if ($('est').previousElementSibling) $('est').previousElementSibling!.textContent = '小役・通常時のCZ当選率・セット継続率・AT終了画面から推測します（役は演出で分かる前提）';
-    if ($('hist').previousElementSibling) $('hist').previousElementSibling!.textContent = 'AT履歴';
-    $('bb').previousSibling!.nodeValue = 'CZ';
-    $('rb').previousSibling!.nodeValue = 'AT';
-  }
 
   const fillCredit = () => {
     if (medals + credit < spec.bet) {
@@ -554,7 +552,7 @@ async function main() {
     state = 'idle';
     showNav();
     hud();
-    if (!$('data').hidden) renderData();
+    renderData();
   };
 
   const save = () => store.set(SESSION_KEY, JSON.stringify({ v: 1, seed, set: fixedSetting, hall, log: log.join('') }));
@@ -668,7 +666,7 @@ async function main() {
   if ('ontouchstart' in window) canvas.addEventListener('touchstart', onPointer, { passive: false });
   else canvas.addEventListener('pointerdown', onPointer);
   window.addEventListener('keydown', (e) => {
-    if (e.repeat) return;
+    if (e.repeat || modalOpen()) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
     if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);
@@ -683,127 +681,115 @@ async function main() {
 
   // --- data panel
   const frac = (k: number, n: number) => (k > 0 ? `1/${(n / k).toFixed(1)}` : '-');
-  const renderAtData = () => {
-    const moneyRow = money.yen ? `<tr><td>投資</td><td>${invest.toLocaleString()}円</td></tr><tr><td>収支</td><td>${yenResult().toLocaleString()}円</td></tr>` : '';
+  const signed = (v: number) => `${v > 0 ? '+' : ''}${v}`;
+  const hallName = () => (hidden ? (HALLS[hall] ?? HALLS.even).name : '設定指定');
+  /** this machine's facts for the data screen's footer (never the setting itself) */
+  const metaRows = () => [
+    { label: '店の配分', value: hidden ? `${hallName()}（設定は伏せ）` : '設定を指定' },
+    ...(money.yen ? [{ label: '投資', value: `${invest.toLocaleString()}円` }, { label: '収支', value: `${yenResult().toLocaleString()}円` }] : []),
+    { label: 'シード', value: String(seed) },
+  ];
+  const atDataView = (): DataView => {
     const firsts = atLog.length + (atRun ? 1 : 0);
     const reason: Record<string, string> = { cz: 'CZ経由', direct: '直撃', ceiling: '天井' };
-    $('data-body').innerHTML = `<table><tr><td>機種</td><td>${MACHINES[machineKey].name}</td></tr><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>現在</td><td>${atText()}</td></tr><tr><td>差枚</td><td>${diff() > 0 ? '+' : ''}${diff()}</td></tr>${moneyRow}
-      <tr><td>CZ</td><td>${czCount}回</td></tr><tr><td>AT初当たり</td><td>${firsts}回${firsts ? `（1/${(st.normal / firsts).toFixed(0)}）` : ''}</td></tr></table>`;
     const est = estimateAt(spec, show, tally, hallPrior);
     const pct = (x: number) => `${(x * 100).toFixed(1)}%`;
-    const roleRows = (
+    const roles = (
       [
         ['cherry', 'チェリー'],
         ['scherry', '強チェリー'],
         ['suika', 'スイカ'],
         ['chance', 'チャンス目'],
       ] as const
-    )
-      .map(([tag, name]) => {
-        const k = tally.roles[tag] ?? 0;
-        const tr = tally.trials[tag];
-        return `<tr><td>${name}</td><td>${k}回 ${frac(k, tally.games)}</td><td>${tr && tr.n ? `${tr.cz + tr.at}/${tr.n}（${pct((tr.cz + tr.at) / tr.n)}）` : '-'}</td></tr>`;
-      })
-      .join('');
-    const scr = show.endScreens
-      .filter((x) => tally.screens[x.id])
-      .map((x) => `<tr><td>${x.name}</td><td>${tally.screens[x.id]}回</td><td>${x.hint}</td></tr>`)
-      .join('');
-    const bars = (p: number[]) => p.map((v, i) => `<span>設定${i + 1}</span><div class="b"><i style="width:${(v * 100).toFixed(1)}%"></i><span>${pct(v)}</span></div>`).join('');
-    $('est').innerHTML = `<div class="est-one">${bars(est.total)}</div>
-      <table><tr><th>小役（通常時）</th><th>回数・確率</th><th>CZ・AT当選</th></tr>${roleRows}
-      <tr><td>セット継続</td><td colspan="2">${tally.sets.cont}/${tally.sets.cont + tally.sets.end}${tally.sets.cont + tally.sets.end ? `（${pct(tally.sets.cont / (tally.sets.cont + tally.sets.end))}）` : ''}</td></tr></table>
-      ${scr ? `<table><tr><th>AT終了画面</th><th>回数</th><th>意味</th></tr>${scr}</table>` : ''}
-      <details><summary>要素ごとの推測</summary>${est.parts.map((pt) => `<p class="sub">${pt.name}</p><div class="est-one">${bars(pt.post)}</div>`).join('')}</details>`;
-    $('hist').innerHTML = [...(atRun ? [{ ...atRun, live: true }] : []), ...atLog].slice(0, 20).map((h) => `<li>${reason[h.kind]} ${h.at}G → ${h.games}G ${h.net > 0 ? '+' : ''}${h.net}枚${'live' in h ? '（継続中）' : ''}</li>`).join('') || '<li>まだありません</li>';
-    drawSlump();
+    ).map(([tag, name]) => {
+      const k = tally.roles[tag] ?? 0;
+      const tr = tally.trials[tag];
+      return [name, `${k}回`, frac(k, tally.games), tr && tr.n ? `${tr.cz + tr.at}/${tr.n}（${pct((tr.cz + tr.at) / tr.n)}）` : '-'];
+    });
+    const sets = tally.sets.cont + tally.sets.end;
+    const screens = show.endScreens.filter((x) => tally.screens[x.id]).map((x) => [x.name, `${tally.screens[x.id]}回`, x.hint]);
+    return {
+      summary: [
+        { label: '差枚', value: signed(diff()) },
+        { label: '総ゲーム', value: String(gamesPlayed) },
+        { label: 'AT', value: `${firsts}回` },
+        { label: '初当たり', value: firsts ? `1/${(st.normal / firsts).toFixed(0)}` : '-' },
+      ],
+      roles: { head: ['小役（通常時）', '回数', '確率', 'CZ・AT当選'], rows: roles },
+      estimate: {
+        note: '小役・通常時のCZ当選率・セット継続率・AT終了画面から推測します（役は演出で分かる前提）',
+        visible: est.total,
+        tables: [
+          { head: ['セット継続', '回数', '率'], rows: [['継続／終了', `${tally.sets.cont}/${sets}`, sets ? pct(tally.sets.cont / sets) : '-']] },
+          ...(screens.length ? [{ head: ['AT終了画面', '回数', '意味'], rows: screens }] : []),
+        ],
+        parts: est.parts.map((pt) => ({ name: pt.name, post: pt.post })),
+      },
+      history: {
+        title: 'AT履歴',
+        items: [...(atRun ? [{ ...atRun, live: true }] : []), ...atLog].slice(0, 20).map((h) => `${reason[h.kind]} ${h.at}G → ${h.games}G ${signed(h.net)}枚${'live' in h ? '（継続中）' : ''}`),
+      },
+      meta: [{ label: '現在', value: atText() }, ...metaRows()],
+      slump: st.slump,
+    };
   };
-  const renderData = () => {
-    if (isAt) return renderAtData();
+  const dataView = (): DataView => {
+    if (isAt) return atDataView();
     const n = st.normal;
-    const rows: [string, number, string][] = [
-      ['BIG', bbCount, frac(bbCount, n)],
-      ['REG', rbCount, frac(rbCount, n)],
-      ['合算', bbCount + rbCount, frac(bbCount + rbCount, n)],
-      ['プラム', st.vis.PL, frac(st.vis.PL, n)],
-      ['チェリー', st.vis.CH, frac(st.vis.CH, n)],
-      ['スイカ', st.vis.SU, frac(st.vis.SU, n)],
-      ['ベル', st.vis.BL, frac(st.vis.BL, n)],
-      ['チェリー重複BIG', st.vis.CHBB, frac(st.vis.CHBB, n)],
-      ['チェリー重複REG', st.vis.CHRB, frac(st.vis.CHRB, n)],
+    const rows: [string, number][] = [
+      ['BIG', bbCount],
+      ['REG', rbCount],
+      ['合算', bbCount + rbCount],
+      ['プラム', st.vis.PL],
+      ['チェリー', st.vis.CH],
+      ['スイカ', st.vis.SU],
+      ['ベル', st.vis.BL],
+      ['チェリー重複BIG', st.vis.CHBB],
+      ['チェリー重複REG', st.vis.CHRB],
     ];
-    const moneyRow = money.yen ? `<tr><td>投資</td><td colspan="2">${invest.toLocaleString()}円</td></tr><tr><td>収支</td><td colspan="2">${yenResult().toLocaleString()}円</td></tr>` : '';
-    $('data-body').innerHTML = `<table><tr><td>店の配分</td><td colspan="2">${hidden ? (HALLS[hall] ?? HALLS.even).name : '設定指定'}</td></tr><tr><td>総ゲーム数</td><td colspan="2">${gamesPlayed}</td></tr><tr><td>通常時</td><td colspan="2">${n}</td></tr><tr><td>前回ボーナスから</td><td colspan="2">${st.sinceBonus}</td></tr><tr><td>差枚</td><td colspan="2">${diff() > 0 ? '+' : ''}${diff()}</td></tr>${moneyRow}
-      <tr><th>役</th><th>回数</th><th>確率</th></tr>${rows.map((r) => `<tr><td>${r[0]}</td><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('')}</table>`;
-    const vis = posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior);
-    const intl = posterior(intP, INTERNAL_EVENTS.map((e) => st.internal[e.id]), Math.max(n, 1), hallPrior);
-    $('est').innerHTML = vis
-      .map(
-        (v, i) =>
-          `<span>設定${i + 1}</span><div class="b"><i style="width:${(v * 100).toFixed(1)}%"></i><span>${(v * 100).toFixed(1)}%</span></div><div class="b r"><i style="width:${(intl[i] * 100).toFixed(1)}%"></i><span>${(intl[i] * 100).toFixed(1)}%</span></div>`,
-      )
-      .join('');
-    $('hist').innerHTML = st.hist.slice(0, 20).map((h) => `<li>${h.type} ${h.at}G${h.cherry ? '（チェリー）' : ''}</li>`).join('') || '<li>まだありません</li>';
-    drawSlump();
+    return {
+      summary: [
+        { label: '差枚', value: signed(diff()) },
+        { label: '総ゲーム', value: String(gamesPlayed) },
+        { label: 'BIG', value: String(bbCount) },
+        { label: 'REG', value: String(rbCount) },
+      ],
+      roles: { head: ['役', '回数', '確率'], rows: [['通常時ゲーム', String(n), ''], ['前回ボーナスから', String(st.sinceBonus), ''], ...rows.map(([name, k]) => [name, String(k), frac(k, n)])] },
+      estimate: {
+        note: '打ち手に見える情報だけで推測します（チェリーは狙う前提）',
+        visible: posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior),
+        internal: posterior(intP, INTERNAL_EVENTS.map((e) => st.internal[e.id]), Math.max(n, 1), hallPrior),
+        tables: [],
+        parts: [],
+      },
+      history: { title: 'ボーナス履歴', items: st.hist.slice(0, 20).map((h) => `${h.type} ${h.at}G${h.cherry ? '（チェリー）' : ''}`) },
+      meta: metaRows(),
+      slump: st.slump,
+    };
   };
-  const drawSlump = () => {
-    const c = $<HTMLCanvasElement>('slump');
-    const dpr = Math.min(devicePixelRatio, 2);
-    c.width = c.clientWidth * dpr;
-    c.height = c.clientHeight * dpr;
-    const g = c.getContext('2d')!;
-    g.clearRect(0, 0, c.width, c.height);
-    const d = st.slump;
-    const max = Math.max(100, ...d.map(Math.abs));
-    const y = (v: number) => c.height / 2 - (v / max) * (c.height / 2 - 6 * dpr);
-    g.strokeStyle = '#3a3b44';
-    g.beginPath();
-    g.moveTo(0, y(0));
-    g.lineTo(c.width, y(0));
-    g.stroke();
-    g.strokeStyle = '#ffd400';
-    g.lineWidth = 2 * dpr;
-    g.beginPath();
-    const step = Math.max(1, Math.floor(d.length / c.width));
-    for (let i = 0; i < d.length; i += step) {
-      const x = (i / Math.max(1, d.length - 1)) * c.width;
-      if (i === 0) g.moveTo(x, y(d[i]));
-      else g.lineTo(x, y(d[i]));
-    }
-    g.stroke();
-    g.fillStyle = '#9a9098';
-    g.font = `${11 * dpr}px sans-serif`;
-    g.fillText(`差枚 ${max}枚`, 4 * dpr, 12 * dpr);
+  /** recomputed after each game, only while the data screen is open */
+  const renderData = () => {
+    if (dataOpen.get()) dataStore.set(dataView());
   };
-  $('data-btn').addEventListener('click', () => {
-    $('data').hidden = !$('data').hidden;
-    if (!$('data').hidden) renderData();
-  });
-  $('data-close').addEventListener('click', () => ($('data').hidden = true));
+  dataOpen.subscribe(renderData);
+  let counterCopy: HTMLCanvasElement | null = null;
 
-  // --- answer
-  const showAnswer = () => {
-    if (isAt) {
-      const est = estimateAt(spec, show, tally, hallPrior);
-      const best = est.total.indexOf(Math.max(...est.total));
-      $('answer-body').innerHTML = `<p>この台の設定は <span class="big">設定${setting + 1}</span>${hidden ? `（店の配分：${(HALLS[hall] ?? HALLS.even).name}）` : '（指定）'}</p>
-        <table><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>AT初当たり</td><td>${atLog.length + (atRun ? 1 : 0)}回</td></tr><tr><td>差枚</td><td>${diff()}</td></tr>
-        <tr><td>見える情報での推測</td><td>設定${best + 1}（${(est.total[best] * 100).toFixed(0)}%）</td></tr>
-        <tr><td>正解の設定の確率</td><td>${(est.total[setting] * 100).toFixed(1)}%</td></tr></table>`;
-      $('answer').hidden = false;
-      return;
-    }
-    const n = st.normal;
-    const vis = posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior);
+  // --- answer: the only place the setting is shown, and only when the player asks
+  const reveal = (): AnswerView => {
+    const vis = isAt ? estimateAt(spec, show, tally, hallPrior).total : posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(st.normal, 1), hallPrior);
     const best = vis.indexOf(Math.max(...vis));
-    $('answer-body').innerHTML = `<p>この台の設定は <span class="big">設定${setting + 1}</span>${hidden ? `（店の配分：${(HALLS[hall] ?? HALLS.even).name}）` : '（指定）'}</p>
-      <table><tr><td>総ゲーム数</td><td>${gamesPlayed}</td></tr><tr><td>BIG / REG</td><td>${bbCount} / ${rbCount}</td></tr><tr><td>差枚</td><td>${diff()}</td></tr>
-      <tr><td>見える情報での推測</td><td>設定${best + 1}（${(vis[best] * 100).toFixed(0)}%）</td></tr>
-      <tr><td>正解の設定の確率</td><td>${(vis[setting] * 100).toFixed(1)}%</td></tr></table>`;
-    $('answer').hidden = false;
+    return {
+      setting: setting + 1,
+      note: hidden ? `店の配分：${hallName()}` : '設定を指定した台',
+      rows: [
+        ['総ゲーム数', String(gamesPlayed)],
+        isAt ? ['AT初当たり', `${atLog.length + (atRun ? 1 : 0)}回`] : ['BIG / REG', `${bbCount} / ${rbCount}`],
+        ['差枚', String(diff())],
+        ['見える情報での推測', `設定${best + 1}（${(vis[best] * 100).toFixed(0)}%）`],
+        ['正解の設定の確率', `${(vis[setting] * 100).toFixed(1)}%`],
+      ],
+    };
   };
-  $('finish-btn').addEventListener('click', showAnswer);
-  $('answer-close').addEventListener('click', () => ($('answer').hidden = true));
   const newMachine = (set: string, hallId = hall) => {
     if (gamesPlayed > 0) {
       try {
@@ -825,83 +811,61 @@ async function main() {
     else u.searchParams.delete('set');
     location.href = u.toString();
   };
-  $('answer-new').addEventListener('click', () => newMachine(fixedSetting ? String(fixedSetting) : ''));
 
-  // --- settings dialog
-  $<HTMLSelectElement>('hall').innerHTML = Object.entries(HALLS)
-    .map(([k, h]) => `<option value="${k}">${h.name}（${h.w.map((x) => Math.round((x / h.w.reduce((a, b) => a + b, 0)) * 100)).join('/')}%）</option>`)
-    .join('');
-  const themeSel = $<HTMLSelectElement>('theme');
-  themeSel.innerHTML = skin.themes.map((t, i) => `<option value="${i}">${t.id}：${t.name}</option>`).join('');
-  const machineSel = $<HTMLSelectElement>('machine');
-  $<HTMLSelectElement>('wait').innerHTML = WAIT_CHOICES.map((ms) => `<option value="${ms}">${ms === WAIT_MS ? '4.1秒（標準）' : ms ? `${ms / 1000}秒` : 'なし'}</option>`).join('');
-  machineSel.innerHTML = Object.entries(MACHINES).map(([k, m]) => `<option value="${k}">${m.name}</option>`).join('');
-  const openSettings = () => {
-    machineSel.value = machineKey;
-    $<HTMLSelectElement>('set-mode').value = fixedSetting ? String(fixedSetting) : '';
-    $<HTMLInputElement>('yen').checked = money.yen;
-    $<HTMLInputElement>('lend').value = String(money.lend);
-    $<HTMLInputElement>('exch').value = String(money.exch);
-    $<HTMLInputElement>('offset').value = String(offset);
-    $<HTMLInputElement>('slow').checked = physics.practiceSpeed !== 1;
-    const waitSel = $<HTMLSelectElement>('wait');
-    if (![...waitSel.options].some((o) => o.value === String(waitMs))) waitSel.add(new Option(`${waitMs / 1000}秒（URL指定）`, String(waitMs)));
-    waitSel.value = String(waitMs);
-    $<HTMLInputElement>('mute').checked = sound.muted;
-    themeSel.value = String(themeIndex);
-    $<HTMLSelectElement>('hall').value = hall;
-    $('settings').hidden = false;
-  };
-  $('settings-btn').addEventListener('click', openSettings);
-  $('about-open').addEventListener('click', () => ($('about').hidden = false));
-  $('about-close').addEventListener('click', () => ($('about').hidden = true));
-  $('settings-close').addEventListener('click', () => ($('settings').hidden = true));
-  $('settings-apply').addEventListener('click', async () => {
-    money.yen = $<HTMLInputElement>('yen').checked;
-    money.lend = Math.max(1, Number($<HTMLInputElement>('lend').value) || 46);
-    money.exch = Math.max(0.1, Number($<HTMLInputElement>('exch').value) || 5.6);
-    store.set('rs.yen', money.yen ? '1' : '0');
-    store.set('rs.lend', String(money.lend));
-    store.set('rs.exch', String(money.exch));
-    offset = Number($<HTMLInputElement>('offset').value) || 0;
-    store.set('rs.offset', String(offset));
-    physics.practiceSpeed = $<HTMLInputElement>('slow').checked ? 0.5 : 1;
-    waitMs = Number($<HTMLSelectElement>('wait').value);
-    store.set('rs.wait', String(waitMs));
-    sound.apply({ muted: $<HTMLInputElement>('mute').checked });
-    const ti = Number(themeSel.value);
+  // --- settings (src/ui/app/Settings.tsx, MachinePicker.tsx): same rs.* keys as before
+  const pct = (w: number[]) => w.map((x) => Math.round((x / w.reduce((a, b) => a + b, 0)) * 100)).join('/') + '%';
+  info.set({
+    themes: skin.themes.map((t) => ({ id: t.id, name: t.name, swatch: [t.frame.color, t.gem] })),
+    waits: [...WAIT_CHOICES, ...(WAIT_CHOICES.includes(waitMs) ? [] : [waitMs])].map((ms) => ({ ms, label: ms === WAIT_MS ? '4.1秒（標準）' : !WAIT_CHOICES.includes(ms) ? `${ms / 1000}秒（URL指定）` : ms ? `${ms / 1000}秒` : 'なし' })),
+    machines: Object.entries(MACHINES).map(([key, m]) => ({ key, name: m.name, kind: m.kind, trial: key === '2a' || key === '2b' })),
+    halls: Object.entries(HALLS).map(([key, h]) => ({ key, name: h.name, share: pct(h.w) })),
+    current: { machine: machineKey, setting: fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting : 0, hall },
+    played: gamesPlayed,
+  });
+  $('fps').hidden = !stored.fps;
+  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, slow: physics.practiceSpeed !== 1, waitMs, themeIndex, fps: stored.fps });
+  const setPrefs = async (p: Partial<Prefs>) => {
+    const want = { ...prefs.get(), ...p };
+    const saved = writePrefs(store.set, want);
+    ({ yen: money.yen, lend: money.lend, exch: money.exch, offset, waitMs } = saved);
+    physics.practiceSpeed = want.slow ? 0.5 : 1;
+    $('fps').hidden = !saved.fps;
+    const next = { ...want, ...saved };
+    prefs.set(next);
+    hud();
+    renderData();
+    const ti = next.themeIndex;
     if (ti !== themeIndex) {
       themeIndex = ti;
       store.set(THEME_KEY, String(ti));
+      applyThemeAttributes(skin.id, skin.themes[ti].id);
       await cab.setTheme(ti);
       if (lcd) lcd.setTheme(RUBY_THEMES[ti]);
     }
-    $('settings').hidden = true;
-    hud();
-    if (machineSel.value !== machineKey) {
+  };
+  const pick = (key: string, set: number, hallId: string) => {
+    if (key !== machineKey) {
+      // another machine: as before, its own saved session continues
       const u = new URL(location.href);
       for (const k of ['seed', 'set', 'hall']) u.searchParams.delete(k);
-      if (machineSel.value === 'm1') u.searchParams.delete('m');
-      else u.searchParams.set('m', machineSel.value);
+      if (key === 'm1') u.searchParams.delete('m');
+      else u.searchParams.set('m', key);
       location.href = u.toString();
       return;
     }
-    const want = $<HTMLSelectElement>('set-mode').value;
-    const wantHall = $<HTMLSelectElement>('hall').value;
-    if (want !== (fixedSetting ? String(fixedSetting) : '') || wantHall !== hall) newMachine(want, wantHall);
-  });
+    newMachine(set ? String(set) : '', hallId);
+  };
   // views cycle: close-up → whole cabinet → the data counter on top
-  const VIEW_NEXT: Record<View, [View, string]> = { focus: ['full', '台上表示'], full: ['counter', '拡大表示'], counter: ['focus', '全体表示'] };
-  $('view-btn').addEventListener('click', () => {
-    const [next, labelNext] = VIEW_NEXT[viewMode];
-    viewMode = next;
+  const VIEW_NEXT: Record<View, View> = { focus: 'full', full: 'counter', counter: 'focus' };
+  const cycleView = () => {
+    viewMode = VIEW_NEXT[viewMode];
     cab.setView(viewMode);
     showNav();
-    $('view-btn').querySelector('span')!.textContent = labelNext;
+    play.update({ view: viewMode });
     ctrDirty = true;
-  });
-  $('seed').textContent = String(seed);
+  };
 
+  let openCalib = () => {};
   // --- input latency calibration: tap in rhythm with a moving line, so reaction time cancels out
   {
     const PERIOD = 750;
@@ -973,15 +937,15 @@ async function main() {
         e.stopImmediatePropagation();
       }
     }, true);
-    $('calib-open').addEventListener('click', () => {
+    openCalib = () => {
       $('calib').hidden = false;
       start();
       requestAnimationFrame(draw);
-    });
+    };
     $('calib-restart').addEventListener('click', start);
     $('calib-close').addEventListener('click', () => ($('calib').hidden = true));
     $('calib-apply').addEventListener('click', () => {
-      $<HTMLInputElement>('offset').value = String(result);
+      void setPrefs({ offset: result });
       $('calib').hidden = true;
     });
   }
@@ -990,12 +954,11 @@ async function main() {
   let auto = false;
   let autoNext = 0;
   let autoReel = 0;
-  $('auto').addEventListener('click', () => {
+  const toggleAuto = () => {
     sound.unlock();
     auto = !auto;
-    $('auto').setAttribute('aria-pressed', String(auto));
-    $('auto').querySelector('span')!.textContent = auto ? 'オート中' : 'オート';
-  });
+    play.update({ auto });
+  };
   const autoTick = (t: number) => {
     if (!auto || t < autoNext) return;
     if (state === 'idle') {
@@ -1051,7 +1014,6 @@ async function main() {
     $('tune').hidden = !on;
     document.body.classList.toggle('tuning', on);
   };
-  $('tune-open').addEventListener('click', () => showTune(true));
   $('tune-close').addEventListener('click', () => showTune(false));
   $('tune-reset').addEventListener('click', () => {
     Object.assign(physics, DEFAULT_PHYSICS, { practiceSpeed: physics.practiceSpeed });
@@ -1179,8 +1141,31 @@ async function main() {
   }
   ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
   window.addEventListener('resize', () => (cab.resize(), showNav()));
+  // the HTML UI (src/ui): what it shows and what it may ask the game to do
+  play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, seed });
+  Object.assign(actions, {
+    toggleAuto,
+    cycleView,
+    setCounterCanvas: (c: HTMLCanvasElement | null) => {
+      counterCopy = c;
+      ctrDirty = true;
+    },
+    reveal,
+    newMachine: () => newMachine(fixedSetting ? String(fixedSetting) : ''),
+    setMuted: (m: boolean) => {
+      sound.muted = m;
+      play.update({ muted: m });
+    },
+    setPrefs: (p: Partial<Prefs>) => void setPrefs(p),
+    pick,
+    openLegacy: (screen: 'tune' | 'calib') => {
+      if (screen === 'calib') openCalib();
+      else showTune(true);
+    },
+  } satisfies typeof actions);
   hud();
   loop();
+  mountUi($('ui-root'));
   $('loading').remove();
 }
 

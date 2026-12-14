@@ -1,0 +1,111 @@
+/*
+ * Theme tokens for the HTML UI around the cabinet (docs/ui/PLAN.md §6).
+ * Names follow shadcn/ui; the values follow the cabinet's navy, brass and ivory (docs/cabinet/PLAN.md C6).
+ * <html data-skin="m1|m2" data-theme="A|B|C"> picks the per-machine colours; the dark base never changes.
+ */
+@import "tailwindcss";
+@import "tw-animate-css";
+@import "./shadcn-variants.css";
+
+@custom-variant dark (&:is(.dark *));
+
+@theme inline {
+  --color-background: var(--background);
+  --color-foreground: var(--foreground);
+  --color-card: var(--card);
+  --color-card-foreground: var(--card-foreground);
+  --color-popover: var(--popover);
+  --color-popover-foreground: var(--popover-foreground);
+  --color-primary: var(--primary);
+  --color-primary-foreground: var(--primary-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted-foreground);
+  --color-accent: var(--accent);
+  --color-accent-foreground: var(--accent-foreground);
+  --color-destructive: var(--destructive);
+  --color-border: var(--border);
+  --color-input: var(--input);
+  --color-ring: var(--ring);
+  --color-highlight: var(--highlight);
+  --color-brass: var(--brass);
+  --color-ivory: var(--ivory);
+  --color-gauge: var(--gauge);
+  --color-hit-big: var(--hit-big);
+  --color-hit-reg: var(--hit-reg);
+  --color-bar: var(--bar);
+  --radius-sm: calc(var(--radius) * 0.6);
+  --radius-md: calc(var(--radius) * 0.8);
+  --radius-lg: var(--radius);
+  --radius-xl: calc(var(--radius) * 1.4);
+  --font-sans: PanelUI, "Hiragino Sans", "Noto Sans JP", system-ui, sans-serif;
+  --font-display: var(--display, "Hiragino Mincho ProN", YuMincho, serif);
+  --font-gauge: Gauge, Menlo, ui-monospace, monospace;
+}
+
+:root {
+  color-scheme: dark;
+  --radius: 0.625rem;
+  /* fixed dark base */
+  --background: #101523;
+  --foreground: #f2ecec;
+  --card: #141824;
+  --card-foreground: #f2ecec;
+  --popover: #1a1e2b;
+  --popover-foreground: #f2ecec;
+  --secondary: #262b3b;
+  --secondary-foreground: #f2ecec;
+  --muted: #202433;
+  --muted-foreground: #b6b9c6;
+  --accent: #262b3b; /* shadcn meaning: hover / active background */
+  --accent-foreground: #f2ecec;
+  --destructive: #ff5a5a;
+  --border: #ffffff1f;
+  --input: #ffffff2b;
+  --brass: #d7ac63;
+  --ivory: #fff0cf;
+  --gauge: #ffd986;
+  --hit-big: #ff8494;
+  --hit-reg: #87dcff;
+  /* per machine and colour scheme (below); m1 A is the default */
+  --primary: #b3102b;
+  --primary-foreground: #ffffff;
+  --highlight: #ffd400;
+  --bar: #ffd400;
+  --ring: #ffd400;
+}
+/* --primary: buttons that commit (white text ≥ 4.5:1, computed 2026-12-15). --highlight: the theme's
+   second colour, for the selected tab, toggles and estimate bars. Values from art.ts / art-m2.ts. */
+[data-skin="m1"][data-theme="B"] { --primary: #7a5a12; --highlight: #ff5a7a; --bar: #f2c14e; --ring: #f2c14e; }
+[data-skin="m1"][data-theme="C"] { --primary: #3a7526; --highlight: #ff5c9d; --bar: #7ee06a; --ring: #ff5c9d; }
+[data-skin="m2"] { --primary: #a00e24; --highlight: #f2c14e; --bar: #f2c14e; --ring: #f2c14e; }
+[data-skin="m2"][data-theme="B"] { --primary: #a8240e; --highlight: #ffe7a8; --bar: #ffd27a; --ring: #ffe7a8; }
+[data-skin="m2"][data-theme="C"] { --primary: #8a0f36; --highlight: #dfe6ee; --bar: #ff8fb3; --ring: #dfe6ee; }
+
+@layer base {
+  #ui-root { font-family: var(--font-sans); color: var(--foreground); }
+  #ui-root *, [data-slot] { border-color: var(--border); outline-color: color-mix(in srgb, var(--ring) 50%, transparent); }
+}
+
+/* the console bars above and below the cabinet (look from docs/cabinet/PLAN.md C6) */
+@layer components {
+  .console-bar {
+    background: linear-gradient(#282b36, #151720 48%, #090a10);
+    box-shadow: 0 3px 16px #000a;
+  }
+  .console-bar::after {
+    content: "";
+    position: absolute;
+    inset-inline: 0;
+    bottom: 0;
+    height: 2px;
+    background: linear-gradient(105deg, #735532, #ffe9af 22%, #896639 44%, #ffdfa0 70%, #74502c);
+  }
+  .console-bar-bottom::after { bottom: auto; top: 0; }
+}
+
+/* the gauge bar is one row on phones now (was two rows, 81 px) */
+@media (max-width: 730px) {
+  :root { --head: calc(52px + env(safe-area-inset-top)); --foot: calc(62px + env(safe-area-inset-bottom)); }
+}
