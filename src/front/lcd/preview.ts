@@ -64,10 +64,24 @@ const CASES: Case[] = [
 ];
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
+if (params.has('perf')) {
+  // throughput of the LCD alone: 600 frames of the AT screen into its render target, one sync at the end
+  const s = new LcdScreen(theme);
+  const f = frame({ stage: { kind: 'at', judge: 0 }, set: 2, setLeft: 37, net: 212, nav: [2, 3, 1] });
+  const px = new Uint8Array(4);
+  for (let i = 0; i < 30; i++) (s.update(1000 + i * 16, f), s.render(renderer));
+  renderer.readRenderTargetPixels(s.target, 640, 443, 1, 1, px);
+  const t0 = performance.now();
+  for (let i = 0; i < 600; i++) (s.update(2000 + i * 16, f), s.render(renderer));
+  renderer.readRenderTargetPixels(s.target, 640, 443, 1, 1, px);
+  const gl = renderer.getContext();
+  const ext = gl.getExtension('WEBGL_debug_renderer_info');
+  (window as unknown as { __perf: unknown }).__perf = { gpu: ext ? gl.getParameter(ext.UNMASKED_RENDERER_WEBGL) : '?', msPerFrame: (performance.now() - t0) / 600 };
+}
 renderer.setSize(LCD_W, LCD_H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
 const root = document.getElementById('root')!;
-for (const c of CASES) {
+for (const c of params.has('perf') ? [] : CASES) {
   if (only && c.name !== only) continue;
   const scr = new LcdScreen(theme);
   const f = frame(c.f);
