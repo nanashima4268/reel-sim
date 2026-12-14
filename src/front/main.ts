@@ -150,7 +150,23 @@ async function main() {
   if (themeIndex) await cab.setTheme(themeIndex);
   if (cab.lcd) await loadLcdFonts();
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
-  if (lcd) cab.lcd!.setTexture(lcd.target.texture);
+  if (lcd) {
+    cab.lcd!.setTexture(lcd.target.texture);
+    // the LCD's sound cues (design.md §7) → today's sounds; the sound thread owns what they sound like
+    lcd.onCue = (c) => {
+      if (c.cue === 'lever') sound.effect(c.fx);
+      else if (c.cue === 'pick') sound.effect(`pick${c.tier}`);
+      else if (c.cue === 'stage' && (c.stage === 'pre' || c.stage === 'deep' || c.stage === 'deep2' || c.stage === 'shot')) sound.rumble();
+      else if (c.cue === 'result') {
+        if (c.kind === 'preFail' || c.kind === 'czFail') sound.fail();
+        else if (c.kind === 'preWin') c.target === 'cz' ? sound.czStart() : sound.atStart();
+        else if (c.kind === 'czWin') sound.atStart();
+        else if (c.kind === 'add') sound.add();
+        else if (c.kind === 'cont') sound.czStart();
+        else if (c.kind === 'end') sound.atEnd();
+      }
+    };
+  }
 
   // --- data counter on the cabinet top (docs/counter/PLAN.md). It only sees the machine's
   // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
@@ -365,21 +381,8 @@ async function main() {
     if ((at.state === 'normal' || at.state === 'pre') && machine.mode === 'normal' && !evs.some((e) => e.type === 'zoneEnd')) sinceAt++;
     if (lcdOn) {
       // the LCD shows these instead of toasts
-      if (toast && !restoring) lcdBanner(evs);
       toast = '';
     } else if (toast && !restoring) toastUntil = performance.now() + 2200;
-  };
-
-  /** sounds for what the LCD announces (the screen itself gets the Director's outcomes) */
-  const lcdBanner = (evs: AtEvent[]) => {
-    for (const e of evs) {
-      if (e.type === 'czStart') sound.czStart();
-      else if (e.type === 'czEnd' && !e.success) sound.fail();
-      else if (e.type === 'atStart') sound.atStart();
-      else if (e.type === 'add') sound.add();
-      else if (e.type === 'setStart' && e.set > 1) sound.czStart();
-      else if (e.type === 'atEnd') sound.atEnd();
-    }
   };
 
   if (isAt) {
@@ -467,7 +470,6 @@ async function main() {
       sound.spinStart();
       if (lcd && leverShow) {
         lcd.lever(lastStart, leverShow);
-        if (leverShow.fx !== 'none') sound.effect(leverShow.fx);
       }
       showNav();
       hud();
@@ -541,7 +543,6 @@ async function main() {
     if (lampAfterStop) setLamp(true);
     if (at && dir) {
       const before = at.state;
-      const wasPre = dir.stage.kind === 'pre';
       const evs = at.after(res);
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
       const shown = dir.after(at, tag, evs, res.mode);
@@ -553,8 +554,6 @@ async function main() {
         const run = atRun;
         lcdState.end = { id: screen, name: sc.name, sets: at.set, games: run ? run.games + 1 : 0, net: run ? run.net + res.pay - res.bet : 0 };
       }
-      if (!restoring && !wasPre && dir.stage.kind === 'pre') sound.rumble();
-      if (!restoring && shown.outcomes.some((o) => o.kind === 'preFail' && !o.quiet)) sound.fail();
       if (!restoring && lcd) lcd.settle(performance.now(), shown);
       onAtEvents(evs, res);
       navNow = null;

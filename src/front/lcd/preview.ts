@@ -87,6 +87,8 @@ const root = document.getElementById('root')!;
 for (const c of params.has('perf') ? [] : CASES) {
   if (only && c.name !== only) continue;
   const scr = new LcdScreen(theme);
+  const cueLog: string[] = [];
+  scr.onCue = (cue) => cueLog.push(JSON.stringify(cue));
   const f = frame(c.f);
   const evs = [...(c.ev ?? [])].sort((a, b) => b[0] - a[0]);
   // step through time so that effects that start on a frame (sparks) are born as they would be live
@@ -105,6 +107,7 @@ for (const c of params.has('perf') ? [] : CASES) {
   out.getContext('2d')!.drawImage(renderer.domElement, 0, 0);
   const fig = document.createElement('figure');
   fig.dataset.name = c.name;
+  fig.dataset.cues = cueLog.join(' ');
   const cap = document.createElement('figcaption');
   cap.textContent = c.name;
   out.style.width = '640px';

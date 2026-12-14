@@ -29,6 +29,29 @@ export const TIMING = {
   rushStep: 500,
 };
 
+/**
+ * Sound cues: what the screen starts showing, at the moment it starts (design.md §7). The sound
+ * thread turns them into sounds; the screen never plays audio itself.
+ */
+export type LcdCue =
+  | { cue: 'lever'; fx: 'lantern' | 'rock' | 'quake' }
+  /** pickaxe cut-in enters; the hit lands TIMING.cutIn.in ms later */
+  | { cue: 'pick'; tier: number }
+  /** AT add announced at the lever (band above the reels) */
+  | { cue: 'notice'; tier: number }
+  /** 継続ジャッジ colour on the last game of a set */
+  | { cue: 'judgeColor'; tier: number }
+  | { cue: 'ore'; color: 'blue' | 'red' }
+  | { cue: 'flash' }
+  /** the stage on screen changed */
+  | { cue: 'stage'; stage: 'normal' | 'pre' | 'deep' | 'deep2' | 'rush' | 'shot' | 'cz' | 'at' | 'judge' | 'end'; step?: number; tier?: number }
+  /** an outcome is pending: the pause (ため) before it starts now and lasts `ms` */
+  | { cue: 'hold'; ms: number }
+  /** an outcome banner appears */
+  | { cue: 'result'; kind: Outcome['kind']; target?: string; games?: number; tier?: number; set?: number }
+  /** an AT end screen appears */
+  | { cue: 'endScreen'; id: string };
+
 export interface LcdFrame {
   stage: Stage;
   set: number;
@@ -77,6 +100,9 @@ export class LcdScreen {
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(0, LCD_W, 0, -LCD_H, -100, 100);
   theme: RubyTheme;
+  /** receives sound cues (set by main.ts) */
+  onCue: ((c: LcdCue) => void) | null = null;
+  private cues: { at: number; c: LcdCue }[] = [];
 
   private bg = new Background(LCD_W, LCD_H);
   private rnd = visualRng(7);
@@ -94,6 +120,7 @@ export class LcdScreen {
   private lastStageKey = '';
   /** the frame drawn last; kept on screen until an outcome takes over (see settle) */
   private lastFrame: LcdFrame | null = null;
+  private lastCueStage = '';
   private held: LcdFrame | null = null;
   private holdUntil = -1e9;
 
@@ -331,6 +358,11 @@ export class LcdScreen {
     );
   }
 
+  private cue(at: number, c: LcdCue, now = false) {
+    if (now) this.onCue?.(c);
+    else this.cues.push({ at, c });
+  }
+
   setTheme(theme: RubyTheme) {
     this.theme = theme;
     this.makeStatic();
@@ -349,6 +381,10 @@ export class LcdScreen {
     this.stopAt = [-1e9, -1e9, -1e9];
     this.outcomes = this.outcomes.filter((x) => x.at > t - 50 && x.o.kind === 'end');
     const fx = show.fx;
+    if (fx === 'lantern' || fx === 'rock' || fx === 'quake') this.cue(t, { cue: 'lever', fx });
+    if (fx.startsWith('pick')) this.cue(t + TIMING.cutIn.delay, { cue: 'pick', tier: Number(fx.slice(4)) });
+    if (show.notice >= 0) this.cue(t, { cue: 'notice', tier: show.notice });
+    if (show.judgeTier >= 0) this.cue(t + TIMING.cutIn.delay, { cue: 'judgeColor', tier: show.judgeTier });
     if (fx === 'rock') for (let i = 0; i < 12; i++) this.spawnRock(t + i * 40);
     if (fx.startsWith('pick')) {
       const tier = Number(fx.slice(4));
@@ -358,6 +394,8 @@ export class LcdScreen {
 
   stop(t: number, stopsDone: number) {
     this.stopAt[stopsDone - 1] = t;
+    if (stopsDone === 1 && this.show && this.show.ore !== 'none') this.cue(t, { cue: 'ore', color: this.show.ore });
+    if (stopsDone === 3 && this.show?.flash) this.cue(t, { cue: 'flash' });
     if (stopsDone === 3 && this.show?.flash) for (let i = 0; i < 18; i++) this.spawnGem(t, LCD_W / 2, LCD_H * 0.45, this.theme.ruby);
   }
 
@@ -367,8 +405,17 @@ export class LcdScreen {
     let until = -1e9;
     for (const o of after.outcomes) {
       const hold = 'hold' in o ? o.hold : 0;
+      if (hold > 0 && !(o.kind === 'preFail' && o.quiet)) this.cue(at, { cue: 'hold', ms: hold });
       at += hold;
       this.outcomes.push({ o, at });
+      if (!(o.kind === 'preFail' && o.quiet))
+        this.cue(at, {
+          cue: 'result',
+          kind: o.kind,
+          ...(o.kind === 'preWin' ? { target: o.target } : {}),
+          ...(o.kind === 'add' ? { games: o.games, tier: o.tier } : {}),
+          ...(o.kind === 'cont' ? { set: o.set } : {}),
+        });
       // the next stage appears under the flash of a win, or once a loss / an end has been read
       if (o.kind !== 'add') until = Math.max(until, at + TIMING.banner.in + (o.kind === 'preFail' || o.kind === 'czFail' || o.kind === 'end' ? TIMING.banner.hold * 0.7 : 0));
       at += TIMING.banner.in + TIMING.banner.hold * 0.6;
@@ -392,6 +439,23 @@ export class LcdScreen {
       this.lastStageKey = key;
       this.stageAt = t;
     }
+    // stage cues (scene changes inside the normal stage make no sound)
+    const st = v.end ? 'end:' + v.end.id : k === 'pre' ? `${v.stage.phase}:${v.stage.step}` : k === 'at' && v.stage.judge ? `judge:${v.stage.judge}` : k;
+    if (st !== this.lastCueStage) {
+      if (this.lastCueStage !== '') {
+        const s = v.stage;
+        if (v.end) this.cue(t, { cue: 'endScreen', id: v.end.id }, true);
+        else if (s.kind === 'pre') this.cue(t, { cue: 'stage', stage: s.phase, ...(s.phase === 'rush' ? { step: s.step, tier: s.title } : {}) }, true);
+        else if (s.kind === 'at' && s.judge) this.cue(t, { cue: 'stage', stage: 'judge', step: s.judge }, true);
+        else this.cue(t, { cue: 'stage', stage: s.kind }, true);
+      }
+      this.lastCueStage = st;
+    }
+    for (let i = 0; i < this.cues.length; i++)
+      if (this.cues[i].at <= t) {
+        this.onCue?.(this.cues[i].c);
+        this.cues.splice(i--, 1);
+      }
     const all = this.scene.children;
     for (const o of all) if (o !== this.bg.mesh) o.visible = false;
     this.bg.update(t, this.bgParams(t, v), LCD_H);

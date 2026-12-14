@@ -60,6 +60,8 @@ try {
   );
   for (const [name, png] of shots) await writeFile(`${dir}/${name}.png`, Buffer.from(png, 'base64'));
   console.log(`${shots.length} states → ${dir}`);
+  const cues = await page.evaluate(() => [...document.querySelectorAll('figure')].map((f) => `${(f as HTMLElement).dataset.name}: ${(f as HTMLElement).dataset.cues ?? ''}`));
+  await writeFile(`${dir}/cues.txt`, cues.join('\n') + '\n');
   if (process.argv.includes('--play')) {
     const targets: [string, (s: Stage, at: AtController) => boolean][] = [
       ['normal', (s) => s.kind === 'normal' && s.scene === 0],
