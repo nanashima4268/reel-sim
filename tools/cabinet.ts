@@ -1,33 +1,68 @@
 import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 
+const portrait = process.argv.includes('--portrait');
+const theme = Number(process.env.THEME ?? 0);
 const dir = 'out/cabinet/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
 try {
   for (const m of ['m1', 'm2']) {
-    const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
+    const page = await browser.newPage({ viewport: portrait ? { width: 390, height: 844 } : { width: 800, height: 1000 } });
     page.setDefaultTimeout(120000);
+    await page.addInitScript(theme => {
+      localStorage.setItem('rs.theme', String(theme));
+      localStorage.setItem('rs.theme.m2', String(theme));
+    }, theme);
     page.on('pageerror', console.error);
     await page.route('**/src/front/main.ts*', async route => {
       const response = await route.fetch();
-      const body = (await response.text()).replace('requestAnimationFrame(loop)', 'void 0')
+      const body = (await response.text()).replace('requestAnimationFrame(loop)', 'window.stepFrame = loop')
         .replace('cab.tick(t)', 'cab.tick(0)').replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });
     });
     await page.goto(`http://localhost:5193/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
     await page.waitForFunction(() => '__lcdCanvas' in window);
+    const originalCamera = process.argv.includes('--original-camera');
     for (const view of ['focus', 'full', 'side'] as const) {
-      const png = await page.evaluate(view => {
+      const png = await page.evaluate(({ view, originalCamera }) => {
         const cab = (window as unknown as { cab: import('../src/front/cabinet.ts').Cabinet }).cab;
+        if (view !== 'side') cab.setView(view);
+        if (view === 'full' && originalCamera) {
+          // b2549a3 used a 930 mm vertical span at the 800 × 1000 reference viewport.
+          const d = 465 / Math.tan(cab.camera.fov * Math.PI / 360);
+          cab.camera.position.set(0, -35 + d * 0.12, d);
+          cab.camera.lookAt(0, -35, 0);
+        }
         if (view === 'side') {
           cab.camera.position.x = 950;
           cab.camera.lookAt(0, -35, -80);
-        } else cab.setView(view);
+        }
         cab.renderer.render(cab.scene, cab.camera);
         return cab.renderer.domElement.toDataURL().split(',')[1];
-      }, view);
+      }, { view, originalCamera });
       await writeFile(`${dir}/${m}-${view}.png`, Buffer.from(png, 'base64'));
+    }
+    if (portrait) {
+      await page.click('#notice-ok');
+      const points = await page.evaluate(() => {
+        const { cab } = window as unknown as { cab: import('../src/front/cabinet.ts').Cabinet };
+        cab.setView('focus');
+        cab.camera.updateMatrixWorld();
+        const rect = cab.renderer.domElement.getBoundingClientRect();
+        return [cab.betButton, cab.leverHit, ...cab.stopButtons].map(obj => {
+          const p = obj.getWorldPosition(obj.position.clone()).project(cab.camera);
+          return { x: rect.left + (p.x + 1) * rect.width / 2, y: rect.top + (1 - p.y) * rect.height / 2 };
+        });
+      });
+      for (const [i, p] of points.entries()) {
+        await page.mouse.click(p.x, p.y);
+        if (i === 1) await page.waitForTimeout(1200);
+      }
+      await page.waitForTimeout(500);
+      await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
+      await page.waitForFunction(() => '__last' in window, undefined, { timeout: 5000 });
+      console.log(m, await page.evaluate(() => (window as unknown as { __last: unknown }).__last));
     }
     await page.close();
   }

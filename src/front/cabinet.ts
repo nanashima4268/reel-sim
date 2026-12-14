@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
@@ -80,6 +81,25 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.2 });
   const black = new THREE.MeshStandardMaterial({ color: '#111216', metalness: 0.2, roughness: 0.7 });
 
+  // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
+  const graphite = new THREE.MeshStandardMaterial({ color: '#363941', metalness: 0.45, roughness: 0.38 });
+  const block = (id: string, mat: THREE.Material, w: number, h: number, d: number,
+    x: number, y: number, z: number, radius = 2, parent: THREE.Object3D = scene) => {
+    const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
+    mesh.name = id;
+    mesh.position.set(x, y, z);
+    parent.add(mesh);
+    return mesh;
+  };
+  block('BODY.back', graphite, 396, 886, 18, 0, -24, -300, 6);
+  for (const side of [-1, 1]) {
+    block(`BODY.wall.${side}`, graphite, 16, 886, 282, side * 190, -24, -158, 5);
+    block(`BODY.seam.${side}`, black, 22, 880, 12, side * 189, -24, -22);
+    block(`BODY.hinge.${side}`, black, 3, 866, 8, side * 198, -24, -44);
+  }
+  for (const y of [410, -458]) block(`BODY.end.${y}`, graphite, 368, 18, 284, 0, y, -158);
+  block('BODY.lower', black, 354, 212, 26, 0, -291, -9);
+
   // --- reels
   const R = DIM.reelRadius;
   const axisZ = -R - 6;
@@ -136,11 +156,26 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
     screen.position.set((LCD_RECT.x0 + LCD_RECT.x1) / 2, (LCD_RECT.y0 + LCD_RECT.y1) / 2, 6);
     scene.add(screen);
+    // Stepped reveal around the existing artwork. Keep the active pixels clear.
+    const bezel = new THREE.Shape();
+    roundedRect(bezel, -w / 2 - 7, -h / 2 - 7, w + 14, h + 14, 6);
+    const opening = new THREE.Path();
+    roundedRect(opening, -w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 2);
+    bezel.holes.push(opening);
+    const surround = new THREE.Mesh(new THREE.ExtrudeGeometry(bezel, {
+      depth: 10, bevelSize: 1, bevelThickness: 1, bevelSegments: 2,
+    }), [graphite, frameMat]);
+    surround.name = 'LCD.bezel';
+    surround.position.copy(screen.position).setZ(-1);
+    scene.add(surround);
+    screen.name = 'LCD.screen';
     const lcdGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
       new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.05, roughness: 0.05, envMapIntensity: 1.2 }),
     );
     lcdGlass.position.copy(screen.position).setZ(7);
+    lcdGlass.name = 'LCD.glass';
+    lcdGlass.material.depthWrite = false;
     scene.add(lcdGlass);
     lcd = { canvas: c, update: () => (tex.needsUpdate = true) };
   }
@@ -155,9 +190,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       roundedRect(hole, (i - 1) * DIM.reelPitchX - DIM.windowW / 2, -DIM.windowH / 2, DIM.windowW, DIM.windowH, 6);
       shape.holes.push(hole);
       const f = new THREE.Shape();
-      roundedRect(f, (i - 1) * DIM.reelPitchX - DIM.windowW / 2 - 5, -DIM.windowH / 2 - 5, DIM.windowW + 10, DIM.windowH + 10, 9);
+      // Leave a 1 mm seam between neighbouring rims, including both bevels.
+      const rim = (DIM.reelPitchX - DIM.windowW - 1) / 2 - 0.5;
+      roundedRect(f, (i - 1) * DIM.reelPitchX - DIM.windowW / 2 - rim, -DIM.windowH / 2 - rim,
+        DIM.windowW + 2 * rim, DIM.windowH + 2 * rim, 6 + rim);
       f.holes.push(hole);
-      const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 4, bevelEnabled: true, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 }), chrome);
+      const fm = new THREE.Mesh(new THREE.ExtrudeGeometry(f, { depth: 4, bevelEnabled: true, bevelSize: 0.5, bevelThickness: 1, bevelSegments: 2 }), chrome);
+      fm.name = `WINDOW.rim.${i}`;
       fm.position.z = 2;
       scene.add(fm);
     }
@@ -178,17 +217,17 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   // --- frame: columns, top cap, mouldings between panels
   const frame = new THREE.Group();
   scene.add(frame);
-  const colH = Y.top[1] - Y.tray[0] + 30;
+  const colH = Y.top[1] - Y.tray[0];
   for (const sx of [-1, 1]) {
-    const col = new THREE.Mesh(new THREE.BoxGeometry(36, colH, 40), frameMat);
-    col.position.set(sx * COL_X, (Y.top[1] + Y.tray[0]) / 2 + 15, 0);
-    frame.add(col);
+    const x = sx * COL_X;
+    block(`RAIL.post.${sx}`, frameMat, 36, colH, 42, x, -35, 0, 7);
+    block(`RAIL.channel.${sx}`, black, 20, 802, 6, x, 7, 21, 3);
+    block(`RAIL.inlay.${sx}`, graphite, 15, 796, 4, x, 7, 23);
+    block(`RAIL.edge.${sx}`, chrome, 3, 847, 4, x - sx * 14, -31, 19);
   }
-  const cap = new THREE.Mesh(new THREE.CylinderGeometry(COL_X + 18, COL_X + 18, 40, 48, 1, false, -Math.PI / 2, Math.PI), frameMat);
-  cap.rotation.x = Math.PI / 2;
-  cap.scale.set(1, 1, 0.22);
-  cap.position.set(0, Y.top[1], 0);
-  frame.add(cap);
+  block('BODY.crown', frameMat, 408, 30, 48, 0, 410, 0, 10);
+  block('BODY.lip', black, 363, 8, 6, 0, 405, 23);
+  block('BODY.trim', chrome, 352, 2, 3, 0, 406, 26);
   for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
@@ -196,7 +235,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
 
   // LED lens strips on the columns
-  const gemGeo = new THREE.OctahedronGeometry(7, 0);
+  const gemGeo = isLcd ? new THREE.OctahedronGeometry(7, 0) : new RoundedBoxGeometry(6, 16, 5, 2, 2);
   const gemMat = new THREE.MeshBasicMaterial({ color: '#ffffff', toneMapped: false });
   const gemYs: number[] = [];
   for (let y = Y.tray[1] + 20; y < Y.top[1] - 10; y += 24) gemYs.push(y);
@@ -204,11 +243,12 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const mtx = new THREE.Matrix4();
   gemYs.forEach((y, i) => {
     for (const [k, sx] of [-1, 1].entries()) {
-      mtx.makeRotationFromEuler(new THREE.Euler(0, Math.PI / 4, 0));
-      mtx.setPosition(sx * COL_X, y, 22);
+      mtx.makeRotationFromEuler(new THREE.Euler(0, isLcd ? Math.PI / 4 : 0, 0));
+      mtx.setPosition(sx * COL_X, y, 26);
       gems.setMatrixAt(i * 2 + k, mtx);
     }
   });
+  gems.name = 'RAIL.lenses';
   scene.add(gems);
   let gemColor = new THREE.Color('#ffffff');
 
@@ -253,9 +293,23 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   deck.position.set(0, -165, 28);
   deck.rotation.x = -1.0;
   scene.add(deck);
-  const deckMesh = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 30, 100, 14), deckMat);
-  deckMesh.position.z = -8;
-  deck.add(deckMesh);
+  block('DECK.surface', deckMat, PANEL_W + 30, 100, 14, 0, 0, -8, 5, deck);
+  // Cross-section in (-z, y). The top follows the underside of the tilted deck.
+  const profile = new THREE.Shape();
+  profile.moveTo(26, -147);
+  profile.lineTo(-58, -201);
+  profile.lineTo(-55, -208);
+  profile.lineTo(-11, -215);
+  profile.lineTo(26, -215);
+  profile.closePath();
+  const apron = new THREE.Mesh(new THREE.ExtrudeGeometry(profile, {
+    depth: 356, bevelThickness: 2, bevelSize: 2, bevelSegments: 3,
+  }), graphite);
+  apron.rotation.y = Math.PI / 2;
+  apron.position.x = -178;
+  apron.name = 'DECK.apron';
+  scene.add(apron);
+  block('DECK.edge', chrome, 352, 3, 4, 0, -49, -7, 1, deck);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const ring = new THREE.Mesh(new THREE.CylinderGeometry(radius + 4, radius + 5, 4, 48), chrome);
@@ -283,12 +337,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   bet.g.position.set(-35, 30, 0);
   deck.add(bet.g);
   // medal slot
-  const slot = new THREE.Mesh(new THREE.BoxGeometry(46, 22, 8), chrome);
-  slot.position.set(120, 28, 2);
-  deck.add(slot);
-  const slit = new THREE.Mesh(new THREE.BoxGeometry(30, 4, 2), black);
-  slit.position.set(120, 28, 6.5);
-  deck.add(slit);
+  if (!isLcd) {
+    block('INPUT.slot', chrome, 46, 22, 8, 120, 28, 2, 3, deck);
+    block('INPUT.slit', black, 30, 4, 2, 120, 28, 6.5, 1, deck);
+  }
   // lever
   const lever = new THREE.Group();
   lever.position.set(-120, -10, 2);
@@ -308,9 +360,15 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   lever.add(leverHit);
 
   // --- tray with speaker grilles
-  const tray = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 30, Y.tray[1] - Y.tray[0], 110), black);
-  tray.position.set(0, (Y.tray[0] + Y.tray[1]) / 2, 45);
-  scene.add(tray);
+  const baseY = (Y.tray[0] + Y.tray[1]) / 2;
+  const frontZ = isLcd ? 36 : 100;
+  block('BASE.plinth', black, 374, 74, 46, 0, baseY, 13, 7);
+  if (!isLcd) {
+    block('BASE.bowl', graphite, 364, 14, 76, 0, -462, 63, 5);
+    block('BASE.lip', black, 370, 53, 16, 0, -443, 92, 6);
+    block('BASE.trim', chrome, 352, 3, 6, 0, -419, 98, 1);
+    for (const sx of [-1, 1]) block(`BASE.cheek.${sx}`, black, 17, 54, 75, sx * 176, -443, 58, 6);
+  }
   const grilleTex = (() => {
     const c = document.createElement('canvas');
     c.width = c.height = 128;
@@ -325,8 +383,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     return t;
   })();
   for (const sx of [-1, 1]) {
-    const gr = new THREE.Mesh(new THREE.PlaneGeometry(90, 50), new THREE.MeshStandardMaterial({ map: grilleTex, roughness: 0.8 }));
-    gr.position.set(sx * 110, (Y.tray[0] + Y.tray[1]) / 2, 100.5);
+    const gr = new THREE.Mesh(new THREE.PlaneGeometry(90, 34), new THREE.MeshStandardMaterial({ map: grilleTex, roughness: 0.8 }));
+    const y = isLcd ? baseY : -444;
+    block(`BASE.speaker.${sx}`, graphite, 102, 40, 5, sx * 110, y, frontZ, 2);
+    gr.position.set(sx * 110, y, frontZ + 2.6);
     scene.add(gr);
   }
 
@@ -363,7 +423,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
     const focus = isLcd ? [PANEL_W - 10, 600, 68] : [PANEL_W - 10, 340, -45];
-    const [targetW, targetH, cy] = view === 'focus' ? focus : [2 * COL_X + 60, Y.top[1] - Y.tray[0] + 60, (Y.top[1] + Y.tray[0]) / 2];
+    const [targetW, targetH, cy] = view === 'focus' ? focus : [2 * COL_X + 60, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2];
     const vfov = (camera.fov * Math.PI) / 180;
     const d = Math.max(targetW / 2 / (Math.tan(vfov / 2) * camera.aspect), targetH / 2 / Math.tan(vfov / 2));
     camera.position.set(0, cy + d * 0.12, d);

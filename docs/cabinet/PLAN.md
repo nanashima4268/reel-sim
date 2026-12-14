@@ -31,3 +31,10 @@ Three.js 生成コードを正本とする。mm、右が +X、上が +Y、手前
 
 ## 記録 2026-12-14
 C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ差し替え、初回描画で止め、柱の時刻を0に固定。800×1000、露出1、初期配色、初期状態。npm run dev -- --port 5193、node tools/cabinet.ts before（CHROME に既存 Chromium headless shell 1255 のパスを指定）。http://localhost:5193/?m=m1&seed=31&set=6&wait=0 と m=m2。out/cabinet/before/ の focus・full・side 計6枚を目視。斜めで背板露出、正面で天冠の両端が突出。test/engine.test.ts に設定5・種7・random 2000G の停止位置と払出の基準ハッシュを追加。npx tsc --noEmit -p . 成功、npx vitest run 16件成功。次はC1。
+
+### C1〜C4 初版（A・B・D）
+- C1　src/front/cabinet.ts に BODY と RAIL を追加。body/ の6枚で背板露出の解消を確認。全体の高さ方向の撮影範囲を930から960 mmに拡大。下部板がBETと投入口に干渉したため、C3で上端を y −185 に下げた。
+- C2　同ファイルの LCD に立体枠、ガラスに深度書込無効を設定。既存の印刷と液晶描画を維持。WINDOW は計算上の外幅79、隙間1 mm（面取り込み）。画面四辺と3窓を目視。
+- C3　DECK に傾斜に沿う断面、BASE に開いた皿とスピーカー枠。現行の液晶型は全てメダルレスなので INPUT の投入口と皿を省略。今後液晶つきメダル機を追加するときは skin の独立属性にする。両機とも縦長でBET、レバー、左中右の順にマウス操作。各1Gの表示と停止は1号機 [13,4,17]、2号機 [15,4,18] で一致、各0枚。手動相当の入力時刻は固定していない。
+- C4　tools/cabinet.ts を拡張。C0と同じURL、node tools/cabinet.ts matched --original-camera で変更前と同じ3視点、after で新しい全体視点、THEME=1 と 2 で theme1 と theme2、portrait --portrait で390×844。各6枚を目視。液晶内の粒子は比較対象外。npx tsc --noEmit -p .、npx vitest run（16/16、1号機2000Gの基準一致）、npm run build、git diff --check 成功。
+- 新しい寸法・材質はオリジナル設計の仮値。外部素材追加なし。実端末のタッチ・性能、背面の詳細、実物との寸法照合は未検証。次は実端末での操作と負荷の確認、光沢とグリルの近接評価。
