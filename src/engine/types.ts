@@ -12,10 +12,25 @@ export interface RoleDef {
   pay: number;
 }
 
+/**
+ * Stop-order rule of a lottery entry (押し順役). Orders are written with L/C/R, `*` = any reel,
+ * e.g. "LCR" (left, center, right) or "C**" (center first).
+ */
+export interface OrderRule {
+  /** stop orders that count as correct */
+  correct: string[];
+  /** roles shown (and aimed at) when the order is correct */
+  hit: string[];
+  /** roles shown (and aimed at) when the order is wrong; empty = nothing */
+  miss: string[];
+}
+
 /** One lottery entry. weights are out of 65536, one per setting (index 0 = setting 1). */
 export interface LotteryEntry {
+  /** the flag: every role won by this entry. Roles not named in `order` may show in any order. */
   roles: string[];
   weights: number[];
+  order?: OrderRule;
 }
 
 export interface BonusSpec {

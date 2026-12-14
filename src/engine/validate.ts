@@ -1,3 +1,4 @@
+import { type ControlCase, newStopState, ORDERS, pushStop } from './control.ts';
 import { CompiledMachine, Machine, type Player } from './machine.ts';
 import type { RegulationProfile } from './regulation.ts';
 import { Rng } from './rng.ts';
@@ -45,59 +46,64 @@ export function staticChecks(spec: MachineSpec, reg: RegulationProfile): StaticC
 export interface ControlReport {
   scenarios: number;
   violations: number;
-  /** per flag label: capture rate of the flagged roles under random presses */
-  capture: { label: string; rate: number; mustCapture: boolean }[];
+  /**
+   * per flag: capture rate of the aimed roles under random presses. Order-dependent flags get one
+   * row for the correct orders and one for the wrong orders (`order`).
+   */
+  capture: { label: string; order?: 'correct' | 'wrong'; rate: number; mustCapture: boolean }[];
 }
 
 /**
  * Exhaustive control check: every flag x every stop order x every press position.
- * mustCapture flags (replay, high-frequency roles, in-bonus roles) should be 100%.
+ * mustCapture flags (replay, high-frequency roles, in-bonus roles, correct-order hits) should be 100%.
  */
-export function controlCheck(spec: MachineSpec): ControlReport {
+export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL']): ControlReport {
   const cm = new CompiledMachine(spec);
   const ctl = cm.control;
   const n = cm.reels.n;
-  const orders = [
-    [0, 1, 2],
-    [0, 2, 1],
-    [1, 0, 2],
-    [1, 2, 0],
-    [2, 0, 1],
-    [2, 1, 0],
-  ];
   const label = (mask: number) =>
     spec.roles.filter((_, i) => mask & (1 << i)).map((x) => x.name).join('+') || 'ハズレ';
-  const flags = new Map<number, boolean>();
-  const add = (mask: number, must: boolean) => flags.set(mask, (flags.get(mask) ?? false) || must);
-  const smallOnly = spec.lottery.map((e) => cm.reels.mask(e.roles) & ~cm.bonusMask);
-  for (const e of spec.lottery) {
-    const mask = cm.reels.mask(e.roles);
-    add(mask, (mask & cm.replayMask) !== 0 || spec.roles.some((r, i) => mask === 1 << i && r.id === 'PL'));
-  }
-  add(0, false);
-  for (const held of [cm.bbMask, cm.rbMask]) for (const s of [0, ...smallOnly]) add(s | held, false);
-  for (const e of [...spec.bb.lottery, ...spec.rb.lottery]) add(cm.reels.mask(e.roles), true);
+  const mustIds = cm.reels.mask(mustCaptureIds.filter((id) => cm.reels.roleIndex.has(id)));
+  const cases = new Map<string, { c: ControlCase; must: boolean; label: string }>();
+  const add = (c: ControlCase, must: boolean, mask: number) => {
+    const prev = cases.get(c.key);
+    cases.set(c.key, { c, must: (prev?.must ?? false) || must, label: label(mask) });
+  };
+  spec.lottery.forEach((e, i) => {
+    const mask = cm.normal.masks[i];
+    const smallOnly = mask & ~cm.bonusMask;
+    const must = (mask & cm.replayMask) !== 0 || (mask !== 0 && (mask & ~mustIds) === 0) || e.order !== undefined;
+    add(cm.caseFor(cm.normal, i), must, mask);
+    // the same small-role flag while a bonus is held (a new bonus is dropped)
+    for (const held of [cm.bbMask, cm.rbMask]) add(cm.caseFor(cm.normal, i, held, cm.bonusMask), false, smallOnly | held);
+  });
+  add(cm.plain(0), false, 0);
+  for (const held of [cm.bbMask, cm.rbMask]) add(cm.plain(held), false, held);
+  for (const lot of [cm.bbLot, cm.rbLot]) lot.masks.forEach((mask, i) => add(cm.caseFor(lot, i), true, mask));
 
   const before = ctl.violations;
   let scenarios = 0;
   const capture: ControlReport['capture'] = [];
-  const pos = new Int8Array(3);
-  for (const [mask, must] of flags) {
-    let got = 0;
-    let cnt = 0;
-    for (const order of orders)
+  for (const { c, must, label: name } of cases.values()) {
+    const got = [0, 0];
+    const cnt = [0, 0];
+    ORDERS.forEach((order, oi) => {
+      const target = c.target[oi];
+      const kind = c.correct && !c.correct[oi] ? 1 : 0;
       for (let a = 0; a < n; a++)
         for (let b = 0; b < n; b++)
-          for (let c = 0; c < n; c++) {
-            pos.fill(-1);
-            const press = [a, b, c];
-            for (const r of order) pos[r] = ctl.decide(mask, mask, pos, r, press[r]);
-            const done = cm.reels.completed([pos[0], pos[1], pos[2]]);
-            if (mask && (done & mask) === mask) got++;
-            cnt++;
+          for (let d = 0; d < n; d++) {
+            const st = newStopState();
+            const press = [a, b, d];
+            for (const r of order) pushStop(st, r, ctl.decide(c, st, r, press[r]));
+            const done = cm.reels.completed(st.pos);
+            if (target && (done & target) === target) got[kind]++;
+            if (target) cnt[kind]++;
             scenarios++;
           }
-    if (mask) capture.push({ label: label(mask), rate: got / cnt, mustCapture: must });
+    });
+    if (cnt[0]) capture.push({ label: name, order: c.ordered ? 'correct' : undefined, rate: got[0] / cnt[0], mustCapture: must });
+    if (cnt[1]) capture.push({ label: name, order: 'wrong', rate: got[1] / cnt[1], mustCapture: false });
   }
   return { scenarios, violations: ctl.violations - before, capture };
 }

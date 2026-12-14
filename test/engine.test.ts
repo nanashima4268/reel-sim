@@ -60,3 +60,67 @@ describe('setting estimate', () => {
     }
   });
 });
+
+import { ORDERS } from '../src/engine/control.ts';
+import { ordersMatching } from '../src/engine/machine.ts';
+import { controlCheck as orderControlCheck } from '../src/engine/validate.ts';
+
+describe('stop-order roles', () => {
+  // machine #1 reels with two order-dependent plum flags added
+  const ordered = {
+    ...spec,
+    lottery: [
+      ...spec.lottery,
+      { roles: ['PL'], weights: Array(6).fill(4000), order: { correct: ['L**'], hit: ['PL'], miss: [] } },
+      { roles: ['PL', 'CH'], weights: Array(6).fill(4000), order: { correct: ['CRL'], hit: ['PL'], miss: ['CH'] } },
+    ],
+  };
+
+  test('order patterns', () => {
+    expect(ordersMatching('L**')).toEqual([0, 1]);
+    expect(ordersMatching('CRL').map((i) => ORDERS[i].join(''))).toEqual(['120']);
+    expect(ordersMatching('***')).toHaveLength(6);
+  });
+
+  test('correct order always pays, wrong order never shows the hit role', () => {
+    const r = orderControlCheck(ordered);
+    expect(r.violations).toBe(0);
+    // rows without a held bonus (held variants also aim at the bonus and are not must-capture)
+    const rows = r.capture.filter((c) => c.order && !/BIG|REG/.test(c.label));
+    expect(rows.filter((c) => c.order === 'correct').map((c) => c.rate)).toEqual([1, 1]);
+    // wrong order of the plum-only flag aims at nothing, so it has no row; the cherry miss is partial
+    const wrong = rows.filter((c) => c.order === 'wrong');
+    expect(wrong).toHaveLength(1);
+    expect(wrong[0].rate).toBeGreaterThan(0);
+  }, 120_000);
+
+  test('machine reports entry and order; the max player takes the best order', () => {
+    const cm = new CompiledMachine(ordered);
+    const e6 = ordered.lottery.length - 1;
+    expect(cm.correctOrders(cm.normal, e6)).toEqual(ordersMatching('CRL'));
+    const m = new Machine(cm, 0, new Rng(5));
+    let seen = 0;
+    for (let g = 0; g < 4000; g++) {
+      if (m.mode !== 'normal') {
+        m.play('random');
+        continue;
+      }
+      m.begin();
+      const order = ORDERS[g % 6];
+      for (const r of order) m.stopReel(r, (g * 7 + r * 5) % 21);
+      const res = m.finish();
+      expect(res.order).toBe(g % 6);
+      if (res.entry === e6) {
+        seen++;
+        const plum = (res.completed & cm.reels.mask(['PL'])) !== 0;
+        expect(plum).toBe(order.join('') === '120');
+      }
+    }
+    expect(seen).toBeGreaterThan(100);
+    const mx = new Machine(cm, 0, new Rng(6));
+    for (let g = 0; g < 4000; g++) {
+      const res = mx.play('max');
+      if (res.mode === 'normal' && res.entry >= spec.lottery.length) expect(res.completed & cm.reels.mask(['PL'])).not.toBe(0);
+    }
+  });
+});

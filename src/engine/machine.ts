@@ -1,4 +1,4 @@
-import { ReelControl } from './control.ts';
+import { type ControlCase, newStopState, ORDERS, orderIndex, plainCase, pushStop, ReelControl, type StopState } from './control.ts';
 import { CompiledReels } from './reels.ts';
 import { Rng } from './rng.ts';
 import type { LotteryEntry, MachineSpec } from './types.ts';
@@ -24,17 +24,43 @@ export interface GameResult {
   drawn: number;
   /** completed role mask */
   completed: number;
+  /** index of the drawn lottery entry (-1 = nothing drawn) */
+  entry: number;
+  /** stop order used (index into ORDERS); -1 for the max player */
+  order: number;
   /** final center positions (random player only) */
   stops?: number[];
 }
 
-interface CompiledLottery {
+export interface CompiledLottery {
   cumulative: Uint32Array[]; // per setting
   masks: number[];
+  /** per entry: allowed/target masks per stop order (null = order independent) */
+  orderMasks: ({ allowed: number[]; target: number[]; correct: boolean[] } | null)[];
+}
+
+const REEL_LETTERS = 'LCR';
+
+/** Stop-order indices (into ORDERS) matching a pattern like "LCR" or "C**". */
+export function ordersMatching(pattern: string): number[] {
+  if (!/^[LCR*]{3}$/.test(pattern)) throw new Error(`bad stop order pattern ${pattern}`);
+  return ORDERS.flatMap((o, i) => (o.every((r, k) => pattern[k] === '*' || pattern[k] === REEL_LETTERS[r]) ? [i] : []));
 }
 
 function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings: number): CompiledLottery {
   const masks = entries.map((e) => reels.mask(e.roles));
+  const orderMasks = entries.map((e, i) => {
+    const o = e.order;
+    if (!o) return null;
+    const hit = reels.mask(o.hit);
+    const miss = reels.mask(o.miss);
+    if ((hit | miss) & ~masks[i]) throw new Error(`order roles must be part of the flag (${e.roles.join('+')})`);
+    const base = masks[i] & ~(hit | miss);
+    const correct = ORDERS.map(() => false);
+    for (const pat of o.correct) for (const k of ordersMatching(pat)) correct[k] = true;
+    const allowed = correct.map((c) => base | (c ? hit : miss));
+    return { allowed, target: allowed, correct };
+  });
   const cumulative: Uint32Array[] = [];
   for (let s = 0; s < settings; s++) {
     const c = new Uint32Array(entries.length);
@@ -46,13 +72,14 @@ function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings:
     if (acc > 65536) throw new Error(`lottery weights exceed 65536 for setting ${s + 1}`);
     cumulative.push(c);
   }
-  return { cumulative, masks };
+  return { cumulative, masks, orderMasks };
 }
 
+/** index of the drawn entry, or -1 */
 function draw(lot: CompiledLottery, setting: number, v: number): number {
   const c = lot.cumulative[setting];
-  for (let i = 0; i < c.length; i++) if (v < c[i]) return lot.masks[i];
-  return 0;
+  for (let i = 0; i < c.length; i++) if (v < c[i]) return i;
+  return -1;
 }
 
 /** Shared, reusable compiled machine (control memo is shared across instances for speed). */
@@ -88,6 +115,46 @@ export class CompiledMachine {
     this.pay = spec.roles.map((r) => r.pay);
   }
 
+  private readonly cases = new Map<string, ControlCase>();
+
+  /**
+   * Control case for an entry of `lot` (-1 = nothing drawn) with `extra` roles (a held bonus) added
+   * to every stop order. `drop` roles are removed from the entry first (a bonus that cannot be drawn
+   * while another is held).
+   */
+  caseFor(lot: CompiledLottery, entry: number, extra = 0, drop = 0): ControlCase {
+    const om = entry >= 0 ? lot.orderMasks[entry] : null;
+    if (!om) return this.plain(((entry >= 0 ? lot.masks[entry] : 0) & ~drop) | extra);
+    const key = `o${this.lotteryId(lot)}:${entry}:${extra}:${drop}`;
+    let c = this.cases.get(key);
+    if (!c) {
+      const allowed = om.allowed.map((a) => (a & ~drop) | extra);
+      c = { key, ordered: true, allowed, target: allowed, correct: om.correct };
+      this.cases.set(key, c);
+    }
+    return c;
+  }
+
+  plain(mask: number): ControlCase {
+    const key = `m${mask}`;
+    let c = this.cases.get(key);
+    if (!c) {
+      c = plainCase(mask);
+      this.cases.set(key, c);
+    }
+    return c;
+  }
+
+  private lotteryId(lot: CompiledLottery): number {
+    return lot === this.normal ? 0 : lot === this.bbLot ? 1 : 2;
+  }
+
+  /** stop orders (indices into ORDERS) that are correct for an entry; null if order does not matter */
+  correctOrders(lot: CompiledLottery, entry: number): number[] | null {
+    const om = entry >= 0 ? lot.orderMasks[entry] : null;
+    return om ? om.correct.flatMap((c, i) => (c ? [i] : [])) : null;
+  }
+
   payOf(mask: number): number {
     let p = 0;
     for (let i = 0; i < this.pay.length; i++) if (mask & (1 << i)) p += this.pay[i];
@@ -116,28 +183,31 @@ export class Machine {
     this.rng = rng;
   }
 
-  private cur: { mode: Mode; bet: number; flag: number; allowed: number; bonusFlag: number; newBonus: number } | null = null;
-  private readonly pos = new Int8Array(3);
+  private cur: { mode: Mode; bet: number; flag: number; entry: number; ctl: ControlCase; bonusFlag: number; newBonus: number } | null = null;
+  private stop: StopState = newStopState();
 
   /** Lever on: bet, draw the lottery. Returns what the cabinet may show (e.g. a lamp at lever time). */
   begin(): { mode: Mode; bet: number; newBonus: number; held: number } {
     const m = this.m;
     const spec = m.spec;
-    this.pos.fill(-1);
+    this.stop = newStopState();
     if (this.mode === 'normal') {
       const bet = this.replayNext ? 0 : spec.bet;
       this.replayNext = false;
-      let flag = draw(m.normal, this.setting, this.rng.u16());
-      if (this.held) flag &= ~m.bonusMask; // a new bonus cannot be drawn while one is held
+      const entry = draw(m.normal, this.setting, this.rng.u16());
+      const drop = this.held ? m.bonusMask : 0; // a new bonus cannot be drawn while one is held
+      const flag = (entry >= 0 ? m.normal.masks[entry] : 0) & ~drop;
       const newBonus = flag & m.bonusMask;
       const bonusFlag = newBonus | this.held;
-      this.cur = { mode: 'normal', bet, flag, allowed: flag | bonusFlag, bonusFlag, newBonus };
+      const ctl = m.caseFor(m.normal, entry, this.held, drop);
+      this.cur = { mode: 'normal', bet, flag, entry, ctl, bonusFlag, newBonus };
       return { mode: 'normal', bet, newBonus, held: this.held };
     }
     const lot = this.mode === 'BB' ? m.bbLot : m.rbLot;
-    const flag = draw(lot, this.setting, this.rng.u16());
+    const entry = draw(lot, this.setting, this.rng.u16());
+    const flag = entry >= 0 ? lot.masks[entry] : 0;
     const bet = (this.mode === 'BB' ? spec.bb : spec.rb).bet;
-    this.cur = { mode: this.mode, bet, flag, allowed: flag, bonusFlag: 0, newBonus: 0 };
+    this.cur = { mode: this.mode, bet, flag, entry, ctl: m.caseFor(lot, entry), bonusFlag: 0, newBonus: 0 };
     return { mode: this.mode, bet, newBonus: 0, held: 0 };
   }
 
@@ -145,8 +215,9 @@ export class Machine {
   stopReel(reel: number, press: number): number {
     const c = this.cur;
     if (!c) throw new Error('stopReel before begin');
-    const p = this.m.control.decide(c.allowed, c.allowed, this.pos, reel, press);
-    this.pos[reel] = p;
+    if (this.stop.pos[reel] >= 0) throw new Error(`reel ${reel} already stopped`);
+    const p = this.m.control.decide(c.ctl, this.stop, reel, press);
+    pushStop(this.stop, reel, p);
     return p;
   }
 
@@ -157,8 +228,20 @@ export class Machine {
     const c = this.cur;
     if (!c) throw new Error('finish before begin');
     this.cur = null;
-    const stops = max ? undefined : [this.pos[0], this.pos[1], this.pos[2]];
-    const completed = max ? c.allowed : m.reels.completed(stops!);
+    let order = -1;
+    let completed: number;
+    let stops: number[] | undefined;
+    if (max) {
+      // the simulation test: best stop order, every aimed role displayed
+      completed = c.ctl.target[0];
+      for (const t of c.ctl.target) if (m.payOf(t & ~m.bonusMask) > m.payOf(completed & ~m.bonusMask)) completed = t;
+    } else {
+      const st = this.stop;
+      if (st.pos[0] < 0 || st.pos[1] < 0 || st.pos[2] < 0) throw new Error('finish before every reel stopped');
+      stops = [st.pos[0], st.pos[1], st.pos[2]];
+      order = orderIndex(st.first, st.second);
+      completed = m.reels.completed(stops);
+    }
     if (c.mode === 'normal') {
       const pay = m.payOf(completed & ~m.bonusMask);
       if (completed & m.replayMask) this.replayNext = true;
@@ -169,7 +252,7 @@ export class Machine {
       } else {
         this.held = c.bonusFlag;
       }
-      return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, drawn: c.flag, completed, stops };
+      return { mode: 'normal', bet: c.bet, pay, flag: c.flag | c.bonusFlag, drawn: c.flag, entry: c.entry, order, completed, stops };
     }
     const bonus = c.mode === 'BB' ? spec.bb : spec.rb;
     const pay = m.payOf(completed);
@@ -181,7 +264,7 @@ export class Machine {
       (bonus.maxWins !== undefined && this.bonusWins >= bonus.maxWins) ||
       (bonus.maxGames !== undefined && this.bonusGames >= bonus.maxGames);
     if (over) this.mode = 'normal';
-    return { mode: c.mode, bet: c.bet, pay, flag: c.flag, drawn: c.flag, completed, stops };
+    return { mode: c.mode, bet: c.bet, pay, flag: c.flag, drawn: c.flag, entry: c.entry, order, completed, stops };
   }
 
   /** Play one whole game automatically. */
