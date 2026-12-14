@@ -138,4 +138,44 @@ export class Sound {
     this.tone(880, 0.12, 0.15, 'triangle');
     this.tone(1175, 0.12, 0.15, 'triangle', 0.1);
   }
+
+  // --- AT machine cues (synthesized, original)
+  /** 前兆: a low rumble */
+  rumble() {
+    this.noise(0.9, 90, 0.7, 0.9);
+    this.tone(55, 0.8, 0.18, 'sawtooth', 0, 40);
+  }
+
+  /** lever effect per lottery tag */
+  effect(tag: string) {
+    if (tag === 'cherry') this.noise(0.25, 600, 0.8, 0.7);
+    else if (tag === 'suika') [1760, 2349].forEach((f, i) => this.tone(f, 0.3, 0.12, 'triangle', i * 0.07));
+    else if (tag === 'chance') [988, 1319, 1760].forEach((f, i) => this.tone(f, 0.25, 0.14, 'square', i * 0.06));
+    else if (tag === 'scherry') {
+      this.tone(220, 0.6, 0.3, 'sawtooth', 0, 880);
+      this.noise(0.4, 1200, 0.6, 0.8);
+    }
+  }
+
+  czStart() {
+    [523, 659, 784, 1047].forEach((f, i) => this.tone(f, 0.22, 0.16, 'square', i * 0.09));
+  }
+
+  atStart() {
+    const seq = [523, 659, 784, 1047, 784, 1047, 1319, 1568];
+    seq.forEach((f, i) => this.tone(f, 0.24, 0.16, 'square', i * 0.11));
+    [1047, 1319, 1568].forEach((f) => this.tone(f, 1.2, 0.1, 'triangle', seq.length * 0.11));
+  }
+
+  add() {
+    [1568, 2093, 2637, 3136].forEach((f, i) => this.tone(f, 0.3, 0.13, 'triangle', i * 0.05));
+  }
+
+  fail() {
+    [392, 330, 262].forEach((f, i) => this.tone(f, 0.3, 0.14, 'triangle', i * 0.16));
+  }
+
+  atEnd() {
+    [784, 659, 523, 659, 784].forEach((f, i) => this.tone(f, 0.28, 0.13, 'triangle', i * 0.14));
+  }
 }

@@ -54,7 +54,7 @@ const loadImage = (src: string) =>
  * Draw a reel tape as a vertical strip canvas: slot k occupies rows [k*cellH, (k+1)*cellH).
  * `strip` is in engine order; slots are drawn in reverse (see physics.slotToIndex).
  */
-export async function drawTape(strip: string[], cellW = 360, cellH = 180): Promise<HTMLCanvasElement> {
+export async function drawTape(strip: string[], symbols: Record<string, string> = SYMBOL_SVG, cellW = 360, cellH = 180): Promise<HTMLCanvasElement> {
   const n = strip.length;
   const c = document.createElement('canvas');
   c.width = cellW;
@@ -65,7 +65,7 @@ export async function drawTape(strip: string[], cellW = 360, cellH = 180): Promi
   g.fillRect(0, 0, c.width, c.height);
   const imgs = new Map<string, HTMLImageElement>();
   for (const id of new Set(strip)) {
-    imgs.set(id, await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(SYMBOL_SVG[id])}`));
+    imgs.set(id, await loadImage(`data:image/svg+xml;charset=utf-8,${encodeURIComponent(symbols[id])}`));
   }
   for (let slot = 0; slot < n; slot++) {
     const id = strip[(n - slot) % n];

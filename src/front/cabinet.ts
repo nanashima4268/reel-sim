@@ -1,6 +1,8 @@
 import * as THREE from 'three';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
-import { lowerPanel, payPanel, type PayTable, plate, reelPanel, swallowPath, THEMES, topPanel, type Theme } from './art.ts';
+import { type PayTable, plate, swallowPath } from './art.ts';
+import { LCD_RECT } from './art-m2.ts';
+import type { Skin } from './skin.ts';
 import { DIM, REEL_FRAG, REEL_VERT, reelGeometry, roundedRect, SegmentDisplay } from './scene.ts';
 
 /**
@@ -38,7 +40,9 @@ export interface Cabinet {
   lamps: Record<string, THREE.MeshBasicMaterial>;
   resize: () => void;
   setView: (v: View) => void;
-  setTheme: (t: Theme) => Promise<void>;
+  setTheme: (i: number) => Promise<void>;
+  /** LCD screen (lcd layout only): draw on `canvas`, then call `update()` */
+  lcd: { canvas: HTMLCanvasElement; update: () => void } | null;
   tick: (t: number) => void;
 }
 
@@ -55,7 +59,8 @@ function setCanvas(tex: THREE.CanvasTexture, c: HTMLCanvasElement) {
   tex.needsUpdate = true;
 }
 
-export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable): Promise<Cabinet> {
+export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable, skin: Skin): Promise<Cabinet> {
+  const isLcd = skin.layout === 'lcd';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -112,8 +117,33 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     scene.add(mesh);
     return mesh;
   };
-  plane(Y.top, panels.top.mat, -2);
-  plane(Y.pay, panels.pay.mat, -2);
+  if (isLcd) plane([Y.pay[0], Y.top[1]], panels.top.mat, -2);
+  else {
+    plane(Y.top, panels.top.mat, -2);
+    plane(Y.pay, panels.pay.mat, -2);
+  }
+  // LCD: an unlit screen drawn by the caller
+  let lcd: Cabinet['lcd'] = null;
+  if (isLcd) {
+    const w = LCD_RECT.x1 - LCD_RECT.x0;
+    const h = LCD_RECT.y1 - LCD_RECT.y0;
+    const c = document.createElement('canvas');
+    c.width = 640;
+    c.height = Math.round((640 * h) / w);
+    const tex = new THREE.CanvasTexture(c);
+    tex.colorSpace = THREE.SRGBColorSpace;
+    tex.anisotropy = 4;
+    const screen = new THREE.Mesh(new THREE.PlaneGeometry(w, h), new THREE.MeshBasicMaterial({ map: tex, toneMapped: false }));
+    screen.position.set((LCD_RECT.x0 + LCD_RECT.x1) / 2, (LCD_RECT.y0 + LCD_RECT.y1) / 2, 6);
+    scene.add(screen);
+    const lcdGlass = new THREE.Mesh(
+      new THREE.PlaneGeometry(w, h),
+      new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.05, roughness: 0.05, envMapIntensity: 1.2 }),
+    );
+    lcdGlass.position.copy(screen.position).setZ(7);
+    scene.add(lcdGlass);
+    lcd = { canvas: c, update: () => (tex.needsUpdate = true) };
+  }
   plane(Y.lower, panels.lower.mat, 8);
   // reel panel with window holes; ExtrudeGeometry UVs are in mm, so remap the texture
   {
@@ -159,7 +189,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   cap.scale.set(1, 1, 0.22);
   cap.position.set(0, Y.top[1], 0);
   frame.add(cap);
-  for (const y of [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
+  for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
     frame.add(bar);
@@ -190,6 +220,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   lamp.scale.set(26, 26, 26);
   lamp.position.set(-88, -103, 6);
   lamp.rotation.z = 0.15;
+  lamp.visible = skin.lamp;
   scene.add(lamp);
 
   // --- status lamps left of the windows
@@ -300,7 +331,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
 
   // --- theme
-  const setTheme = async (t: Theme) => {
+  const setTheme = async (i: number) => {
+    const t = skin.themes[i];
     frameMat.color.set(t.frame.color);
     frameMat.metalness = t.frame.metalness;
     frameMat.roughness = t.frame.roughness;
@@ -309,12 +341,18 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     deckMat.roughness = t.deck.roughness;
     gemColor = new THREE.Color(t.gem);
     for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow;
-    setCanvas(panels.top.tex, topPanel(t, PANEL_W, Y.top[1] - Y.top[0]));
-    setCanvas(panels.pay.tex, await payPanel(t, PANEL_W, Y.pay[1] - Y.pay[0], pays));
-    setCanvas(panels.reel.tex, reelPanel(t, PANEL_W, Y.reel[1] - Y.reel[0]));
-    setCanvas(panels.lower.tex, lowerPanel(t, PANEL_W, Y.lower[1] - Y.lower[0]));
+    const art = await skin.panels(i, pays, {
+      top: [PANEL_W, Y.top[1] - Y.top[0]],
+      pay: [PANEL_W, Y.pay[1] - Y.pay[0]],
+      reel: [PANEL_W, Y.reel[1] - Y.reel[0]],
+      lower: [PANEL_W, Y.lower[1] - Y.lower[0]],
+    });
+    setCanvas(panels.top.tex, art.top);
+    if (art.pay) setCanvas(panels.pay.tex, art.pay);
+    setCanvas(panels.reel.tex, art.reel);
+    setCanvas(panels.lower.tex, art.lower);
   };
-  await setTheme(THEMES[0]);
+  await setTheme(0);
 
   // --- camera
   let view: View = 'focus';
@@ -323,7 +361,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const h = canvas.clientHeight;
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
-    const [targetW, targetH, cy] = view === 'focus' ? [PANEL_W - 10, 340, -45] : [2 * COL_X + 60, Y.top[1] - Y.tray[0] + 60, (Y.top[1] + Y.tray[0]) / 2];
+    // the LCD layout's close view keeps the screen in frame
+    const focus = isLcd ? [PANEL_W - 10, 600, 68] : [PANEL_W - 10, 340, -45];
+    const [targetW, targetH, cy] = view === 'focus' ? focus : [2 * COL_X + 60, Y.top[1] - Y.tray[0] + 60, (Y.top[1] + Y.tray[0]) / 2];
     const vfov = (camera.fov * Math.PI) / 180;
     const d = Math.max(targetW / 2 / (Math.tan(vfov / 2) * camera.aspect), targetH / 2 / Math.tan(vfov / 2));
     camera.position.set(0, cy + d * 0.12, d);
@@ -350,5 +390,5 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     if (gems.instanceColor) gems.instanceColor.needsUpdate = true;
   };
 
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setTheme, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setTheme, lcd, tick };
 }
