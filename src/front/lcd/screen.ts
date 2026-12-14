@@ -34,9 +34,11 @@ export const TIMING = {
  * thread turns them into sounds; the screen never plays audio itself.
  */
 export type LcdCue =
-  | { cue: 'lever'; fx: 'lantern' | 'rock' | 'quake' }
+  | { cue: 'lever'; fx: 'lantern' | 'rock' | 'quake'; ctx: CueCtx }
   /** pickaxe cut-in enters; the hit lands TIMING.cutIn.in ms later */
-  | { cue: 'pick'; tier: number }
+  | { cue: 'pick'; tier: number; ctx: CueCtx }
+  /** push-order navigation appears (AT, at the lever) */
+  | { cue: 'nav' }
   /** AT add announced at the lever (band above the reels) */
   | { cue: 'notice'; tier: number }
   /** 継続ジャッジ colour on the last game of a set */
@@ -51,6 +53,9 @@ export type LcdCue =
   | { cue: 'result'; kind: Outcome['kind']; target?: string; games?: number; tier?: number; set?: number }
   /** an AT end screen appears */
   | { cue: 'endScreen'; id: string };
+
+/** where a lever effect plays: normal play, a 前兆 (real or fake look the same), CZ, AT */
+export type CueCtx = 'normal' | 'pre' | 'cz' | 'at';
 
 export interface LcdFrame {
   stage: Stage;
@@ -121,6 +126,7 @@ export class LcdScreen {
   /** the frame drawn last; kept on screen until an outcome takes over (see settle) */
   private lastFrame: LcdFrame | null = null;
   private lastCueStage = '';
+  private navShown = false;
   private held: LcdFrame | null = null;
   private holdUntil = -1e9;
 
@@ -358,6 +364,11 @@ export class LcdScreen {
     );
   }
 
+  /** the stage on screen when a lever effect starts */
+  private get ctx(): CueCtx {
+    return (this.lastFrame?.stage.kind ?? '') as CueCtx;
+  }
+
   private cue(at: number, c: LcdCue, now = false) {
     if (now) this.onCue?.(c);
     else this.cues.push({ at, c });
@@ -381,8 +392,9 @@ export class LcdScreen {
     this.stopAt = [-1e9, -1e9, -1e9];
     this.outcomes = this.outcomes.filter((x) => x.at > t - 50 && x.o.kind === 'end');
     const fx = show.fx;
-    if (fx === 'lantern' || fx === 'rock' || fx === 'quake') this.cue(t, { cue: 'lever', fx });
-    if (fx.startsWith('pick')) this.cue(t + TIMING.cutIn.delay, { cue: 'pick', tier: Number(fx.slice(4)) });
+    const ctx = this.ctx;
+    if (fx === 'lantern' || fx === 'rock' || fx === 'quake') this.cue(t, { cue: 'lever', fx, ctx });
+    if (fx.startsWith('pick')) this.cue(t + TIMING.cutIn.delay, { cue: 'pick', tier: Number(fx.slice(4)), ctx });
     if (show.notice >= 0) this.cue(t, { cue: 'notice', tier: show.notice });
     if (show.judgeTier >= 0) this.cue(t + TIMING.cutIn.delay, { cue: 'judgeColor', tier: show.judgeTier });
     if (fx === 'rock') for (let i = 0; i < 12; i++) this.spawnRock(t + i * 40);
@@ -442,7 +454,8 @@ export class LcdScreen {
     // stage cues (scene changes inside the normal stage make no sound)
     const st = v.end ? 'end:' + v.end.id : k === 'pre' ? `${v.stage.phase}:${v.stage.step}` : k === 'at' && v.stage.judge ? `judge:${v.stage.judge}` : k;
     if (st !== this.lastCueStage) {
-      if (this.lastCueStage !== '') {
+      {
+        // also on the first frame, so a restored session starts with the right music
         const s = v.stage;
         if (v.end) this.cue(t, { cue: 'endScreen', id: v.end.id }, true);
         else if (s.kind === 'pre') this.cue(t, { cue: 'stage', stage: s.phase, ...(s.phase === 'rush' ? { step: s.step, tier: s.title } : {}) }, true);
@@ -451,9 +464,14 @@ export class LcdScreen {
       }
       this.lastCueStage = st;
     }
+    if (live.nav && !this.navShown) this.cue(t, { cue: 'nav' }, true);
+    this.navShown = !!live.nav;
     for (let i = 0; i < this.cues.length; i++)
       if (this.cues[i].at <= t) {
-        this.onCue?.(this.cues[i].c);
+        const c = this.cues[i].c;
+        // a lever before the first frame: take the context from the frame now on screen
+        if ((c.cue === 'lever' || c.cue === 'pick') && !c.ctx) c.ctx = v.stage.kind;
+        this.onCue?.(c);
         this.cues.splice(i--, 1);
       }
     const all = this.scene.children;
