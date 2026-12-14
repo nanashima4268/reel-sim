@@ -42,13 +42,11 @@ uniform float uTime, uZ, uVeinGlow, uFace, uCrack, uDark, uFlash, uAspect;
 uniform vec2 uShake;
 uniform vec3 uWall, uVein, uCore;
 
+uniform sampler2D uNoise;
 float hash(vec2 p) { p = fract(p * vec2(123.34, 456.21)); p += dot(p, p + 45.32); return fract(p.x * p.y); }
-float noise(vec2 p) {
-  vec2 i = floor(p), f = fract(p);
-  vec2 u = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), u.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), u.x), u.y);
-}
-float fbm(vec2 p) { float v = 0.0, a = 0.5; for (int i = 0; i < 4; i++) { v += a * noise(p); p *= 2.03; a *= 0.5; } return v; }
+// tileable fbm baked into a texture (period 8 units); channels hold independent fields
+float fbm(vec2 p) { return texture2D(uNoise, p / 8.0).r; }
+float fbmB(vec2 p) { return texture2D(uNoise, p / 8.0).g; }
 // cell edges for cracks
 float cells(vec2 p) {
   vec2 i = floor(p), f = fract(p);
@@ -69,22 +67,30 @@ void main() {
   float box = max(abs(p.x) * 0.82, abs(p.y) * 1.1);
   float rr = mix(length(p * vec2(0.9, 1.1)), box, 0.75);
   float a = atan(p.y, p.x);
-  float z = 0.32 / (rr + 0.015) + uZ;
-  vec2 wallUv = vec2(a * 2.6, z * 1.4);
+  float au = (a / 6.2831853 + 0.5) * 8.0;
+  float z = 1.1 / (rr + 0.015) + uZ;
+  vec2 wallUv = vec2(au * 2.0, z * 0.45);
   float n = fbm(wallUv);
-  vec3 col = mix(uWall * 0.35, uWall * 1.15, n);
+  float n2 = fbmB(wallUv * 4.0);
+  // rough rock: large shapes plus fine grain, lit from the cart's lamp (near walls brighter)
+  vec3 col = mix(uWall * 0.6, uWall * 1.8, n) * (0.75 + 0.5 * n2);
+  // the cart's own headlamp lights the nearest walls
+  col *= 0.75 + 0.9 * smoothstep(0.25, 0.8, rr);
   // ore veins
-  float v = smoothstep(0.6, 0.68, fbm(vec2(a * 4.0 + 3.1, z * 1.9)));
+  float v = smoothstep(0.68, 0.74, fbmB(vec2(au * 3.0, z * 0.6)));
   col += uVein * v * uVeinGlow * (0.75 + 0.25 * sin(uTime * 3.0 + z * 2.0));
-  // timber frames every 2 units of depth; posts and cap beams
-  float f = fract(z * 0.5);
-  float frame = smoothstep(0.0, 0.03, f) * smoothstep(0.2, 0.12, f);
-  vec3 wood = vec3(0.30, 0.17, 0.08) * (0.55 + 0.6 * fbm(wallUv * 3.0));
-  col = mix(col, wood, frame * 0.92);
-  // lamps hung on every other frame, upper corners
+  // lamps hung on every other frame: warm pools of light on the walls behind them
   float fl = fract(z * 0.25);
-  float lampRing = smoothstep(0.1, 0.0, abs(fl - 0.06)) * smoothstep(0.35, 0.18, abs(abs(a) - 1.05));
-  col += vec3(1.0, 0.72, 0.38) * lampRing * 0.9 * step(0.0, p.y);
+  col += vec3(1.0, 0.62, 0.28) * exp(-fl * 5.0) * 0.7 * (0.7 + 0.3 * n);
+  // timber frames every 2 units of depth: a beam with a lit front edge
+  float f = fract(z * 0.5);
+  float frame = smoothstep(0.0, 0.02, f) * smoothstep(0.17, 0.11, f);
+  vec3 wood = vec3(0.46, 0.28, 0.13) * (0.55 + 0.7 * fbm(vec2(au * 6.0, z * 2.0)));
+  wood += vec3(0.35, 0.22, 0.10) * smoothstep(0.05, 0.0, abs(f - 0.03));
+  col = mix(col, wood, frame);
+  // the lamp itself, upper corners of the frame
+  float lampRing = smoothstep(0.05, 0.0, abs(fl - 0.04)) * smoothstep(0.3, 0.12, abs(abs(a) - 0.95));
+  col += vec3(1.0, 0.8, 0.5) * lampRing * 1.4 * step(0.0, p.y);
   // floor: rails and sleepers below the vanishing point
   if (p.y < 0.0) {
     float h = -p.y;
@@ -92,24 +98,30 @@ void main() {
     float railW = 0.012 * h + 0.0015;
     float zf = 0.06 / (h + 0.004) + uZ * 1.2;
     float sleeper = smoothstep(0.0, 0.05, fract(zf)) * smoothstep(0.3, 0.22, fract(zf)) * step(abs(p.x), 0.6 * h);
-    col = mix(col, vec3(0.20, 0.12, 0.07) * (0.6 + 0.5 * n), sleeper * 0.85);
-    col = mix(col, vec3(0.75, 0.70, 0.66), smoothstep(railW, railW * 0.4, rail) * 0.9);
+    col = mix(col, vec3(0.30, 0.18, 0.10) * (0.6 + 0.5 * n), sleeper * 0.9);
+    col = mix(col, vec3(0.85, 0.80, 0.74), smoothstep(railW, railW * 0.4, rail) * 0.95);
   }
-  // depth fog: dark in the middle distance, light at the far end
-  col *= smoothstep(0.02, 0.32, rr) * 0.85 + 0.15;
-  col += uCore * (exp(-rr * 10.0) * 1.6 + exp(-rr * 3.5) * 0.25);
+  // depth: walls fade into the dark middle distance, light at the far end
+  col *= smoothstep(0.01, 0.2, rr) * 0.9 + 0.1;
+  col += uCore * (exp(-rr * 12.0) * 1.3 + exp(-rr * 3.5) * 0.18);
   // rock face (CZ): a wall closing the shaft, with cracks that grow
   if (uFace > 0.0) {
     float fr = length(p * vec2(0.85, 1.0));
-    float inside = smoothstep(0.48, 0.44, fr) * uFace;
+    float inside = smoothstep(0.5, 0.46, fr) * uFace;
     float rock = fbm(p * 6.0);
-    vec3 face = mix(uWall * 0.5, uWall * 1.3, rock);
+    float grain = fbm(p * 22.0);
+    // a lit rock face: lighter in the middle where the lamp hits it, with a dark rim
+    vec3 face = mix(uWall * 0.7, uWall * 1.9, rock) * (0.85 + 0.3 * grain);
+    face *= 1.15 - fr * 1.2;
     float e = cells(p * 5.5 + 3.0);
     float reach = smoothstep(uCrack * 0.5 + 0.02, uCrack * 0.5 - 0.06, fr);
-    float crack = smoothstep(0.06, 0.0, e) * reach;
-    face += uVein * crack * (1.5 + 0.5 * sin(uTime * 6.0));
-    face += uCore * exp(-fr * 7.0) * uCrack * 0.8;
+    float crack = smoothstep(0.05, 0.0, e) * reach;
+    face *= 1.0 - smoothstep(0.08, 0.0, e) * reach * 0.6;
+    face += uVein * crack * (1.6 + 0.5 * sin(uTime * 6.0));
+    face += uCore * exp(-fr * 7.0) * uCrack * 0.6;
+    float rim = smoothstep(0.42, 0.5, fr) * smoothstep(0.54, 0.5, fr);
     col = mix(col, face, inside);
+    col *= 1.0 - rim * uFace * 0.5;
   }
   // vignette, darkness, flash
   vec2 q = vUv - 0.5;
@@ -119,6 +131,52 @@ void main() {
   gl_FragColor = vec4(toLinear(col), 1.0);
 }
 `;
+
+/** a 256² tileable value-noise fbm (r and g: two independent fields), made once */
+function noiseTexture(): THREE.DataTexture {
+  const N = 256;
+  const data = new Uint8Array(N * N * 4);
+  const grid = (cells: number, seed: number) => {
+    const v = new Float32Array(cells * cells);
+    let s = seed >>> 0;
+    for (let i = 0; i < v.length; i++) {
+      s = (Math.imul(s, 1664525) + 1013904223) >>> 0;
+      v[i] = s / 4294967296;
+    }
+    return (x: number, y: number) => {
+      const fx = (x / N) * cells;
+      const fy = (y / N) * cells;
+      const ix = Math.floor(fx);
+      const iy = Math.floor(fy);
+      const ux = fx - ix;
+      const uy = fy - iy;
+      const sx = ux * ux * (3 - 2 * ux);
+      const sy = uy * uy * (3 - 2 * uy);
+      const at = (i: number, j: number) => v[((j % cells) * cells + (i % cells)) | 0];
+      return (at(ix, iy) * (1 - sx) + at(ix + 1, iy) * sx) * (1 - sy) + (at(ix, iy + 1) * (1 - sx) + at(ix + 1, iy + 1) * sx) * sy;
+    };
+  };
+  for (const [ch, seed] of [[0, 11], [1, 29]] as const) {
+    const oct = [8, 16, 32, 64].map((c, k) => grid(c, seed + k * 101));
+    for (let y = 0; y < N; y++)
+      for (let x = 0; x < N; x++) {
+        let f = 0;
+        let a = 0.5;
+        for (const o of oct) {
+          f += a * o(x, y);
+          a *= 0.5;
+        }
+        data[(y * N + x) * 4 + ch] = Math.round(Math.min(1, f / 0.9375) * 255);
+      }
+  }
+  const t = new THREE.DataTexture(data, N, N, THREE.RGBAFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.needsUpdate = true;
+  return t;
+}
 
 export class Background {
   readonly mesh: THREE.Mesh;
@@ -134,6 +192,7 @@ export class Background {
       depthWrite: false,
       toneMapped: false,
       uniforms: {
+        uNoise: { value: noiseTexture() },
         uTime: { value: 0 },
         uZ: { value: 0 },
         uVeinGlow: { value: 0.4 },

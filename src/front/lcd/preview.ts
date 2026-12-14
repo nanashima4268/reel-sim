@@ -57,6 +57,7 @@ const CASES: Case[] = [
   { name: 'at-judge3', f: atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), ev: [L(600, { judgeTier: 3 })] },
   { name: 'at-cont', f: atF({ set: 3, setLeft: 50 }), ev: [A(400, { kind: 'cont', set: 3, hold: 0 })] },
   { name: 'limit', f: atF({}), ev: [A(400, { kind: 'limit', screen: null })] },
+  ...['odd', 'even', 'high', 'ge2', 'ge5'].map((id) => ({ name: `end-${id}`, f: { end: { id, name: id, sets: 1, games: 50, net: 98 } } })),
   { name: 'end-default', f: { end: { id: 'default', name: 'いつもの坑夫たち', sets: 3, games: 163, net: 466 } } },
   { name: 'end-ge4', f: { end: { id: 'ge4', name: '金のトロッコ', sets: 3, games: 163, net: 466 } } },
   { name: 'end-six', f: { end: { id: 'six', name: '紅玉の王冠', sets: 3, games: 163, net: 466 } } },

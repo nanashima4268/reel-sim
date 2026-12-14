@@ -6,6 +6,7 @@
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import { LCD_RECT, type RubyTheme } from '../art-m2.ts';
+import { END_ART_H, END_ART_W, drawEndArt } from './end-art.ts';
 import { Background, type BgParams, mixRgb, type Rgb, rgb } from './bg.ts';
 import {
   clamp01, easeIn, easeOut, gemTexture, glowTexture, NUM_FONT, paint, pop, Quad, RAINBOW, span, TextQuad,
@@ -44,14 +45,8 @@ export interface LcdFrame {
   end: { id: string; name: string; sets: number; games: number; net: number } | null;
 }
 
-/** end-screen gem colours by screen id */
-const END_GEMS: Record<string, [string, string, string]> = {
-  odd: ['#9fd0ff', '#2f7fe0', '#0b2e66'],
-  even: ['#b6ffb0', '#2fbf4a', '#0b5a1c'],
-  high: ['#e6b3ff', '#9b3fe0', '#3e0b66'],
-  ge2: ['#ffffff', '#b8bec8', '#5a606c'],
-  ge4: ['#fff4c4', '#e0a82e', '#7a4a00'],
-};
+/** end-screen glow colour by screen id */
+const END_GLOW: Record<string, string> = { odd: '#2f7fe0', even: '#2fbf4a', high: '#9b3fe0', ge2: '#dfe6f0', ge4: '#ffcf5a', six: '#ff3040' };
 const GOLD: [string, string, string] = ['#fff4c4', '#ffb000', '#7a4a00'];
 
 const style = (size: number, fill: TextStyle['fill'], outer = '#ffffff', inner = '#1a0004', glow?: string): TextStyle => ({
@@ -136,11 +131,12 @@ export class LcdScreen {
   private endNet = new TextQuad({ size: 120, fill: ['#fff6d0', '#ffc94a'], strokes: [['#2a0a00', 0.1], ['#ffffff', 0.04]], font: NUM_FONT, weight: 800, glow: '#ff9a00' });
   private endName = new TextQuad(style(40, '#ffffff', '#000000', '#000000'));
   private endGem = new Quad(null, 300, 300);
+  private endArt = new Map<string, THREE.Texture>();
   private endGlow = new Quad(null, 800, 800, true);
 
   constructor(theme: RubyTheme) {
     this.theme = theme;
-    this.target = new THREE.WebGLRenderTarget(LCD_W, LCD_H, { samples: 4 });
+    this.target = new THREE.WebGLRenderTarget(LCD_W, LCD_H);
     this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
     this.target.texture.anisotropy = 4;
     this.camera.position.z = 10;
@@ -424,30 +420,30 @@ export class LcdScreen {
     const th = this.theme;
     const s = v.stage;
     const wall0 = rgb(th.rock[1]);
-    let p: BgParams = { speed: 0.35, wall: mixRgb(wall0, rgb('#6a4a3a'), 0.35), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0 };
-    if (s.kind === 'normal' && s.scene === 1) p = { ...p, wall: mixRgb(wall0, rgb('#203040'), 0.25), core: mixRgb(rgb(th.lamp), rgb('#ffffff'), 0.2), speed: 0.5 };
+    let p: BgParams = { speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0 };
+    if (s.kind === 'normal' && s.scene === 1) p = { ...p, wall: mixRgb(wall0, rgb('#203040'), 0.25), core: mixRgb(rgb(th.lamp), rgb('#ffffff'), 0.2), speed: 1.6 };
     if (s.kind === 'pre') {
       const deep = s.phase === 'deep' || s.phase === 'deep2' || s.phase === 'rush';
       if (deep) {
         const k = easeOut(span(t, this.stageAt, this.stageAt + 1200));
         p.wall = mixRgb(p.wall, mixRgb(wall0, rgb(th.ruby[2]), 0.6), k);
         p.core = mixRgb(p.core, rgb(th.ruby[0]), k);
-        p.speed = 0.35 + 0.65 * k;
+        p.speed = 1.2 + 1.8 * k;
         p.veinGlow = s.phase === 'deep2' ? 1.4 : 0.7;
       }
       if (s.phase === 'rush') {
         p.face = easeOut(span(t, this.stageAt, this.stageAt + 700));
         p.crack = (s.step - 1) / 3 + 0.2 * easeOut(span(t, this.leverAt, this.leverAt + 400));
-        p.speed = 0.1;
+        p.speed = 0.3;
         p.shake = 3;
       }
     }
     if (s.kind === 'cz') {
-      p = { ...p, wall: mixRgb(wall0, rgb('#4a2a30'), 0.4), core: rgb(th.ruby[0]), face: 1, crack: 0.15 + 0.08 * (v.czGames - v.czLeft), speed: 0.05, veinGlow: 0.8 };
+      p = { ...p, wall: mixRgb(wall0, rgb('#7a5a50'), 0.6), core: rgb(th.ruby[0]), face: 1, crack: 0.15 + 0.08 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
     }
     if (s.kind === 'at') {
-      p = { ...p, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 2.4 };
-      if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 1.2 };
+      p = { ...p, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 7 };
+      if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 3 };
     }
     // lever effects that act on the whole screen
     const fx = this.show?.fx;
@@ -686,20 +682,14 @@ export class LcdScreen {
     this.endLine.set(`${e.sets} SET    ${e.games} G`).at(LCD_W / 2, 158, 1);
     this.endNet.set(`+${Math.max(0, e.net)}枚`).at(LCD_W / 2, 262, 1);
     const cy = LCD_H * 0.64;
-    const bob = Math.sin(t / 420) * 6;
-    const c = e.id === 'six' ? this.theme.ruby : e.id === 'ge5' ? (['#ffffff', RAINBOW[Math.floor(t / 200) % 6], '#202020'] as [string, string, string]) : END_GEMS[e.id];
-    if (c) {
-      this.endGlow.tint(c[1]);
-      this.endGlow.at(LCD_W / 2, cy, 0.8 + 0.05 * Math.sin(t / 300), 0, 0.7);
-      this.endGem.setTexture(this.gem(c), 300, 300);
-      this.endGem.at(LCD_W / 2, cy + bob, e.id === 'six' ? 1.15 : 1, 0.1);
-    } else {
-      // default picture: a lamp-lit cart of ore
-      this.endGlow.tint('#ffb347');
-      this.endGlow.at(LCD_W / 2, cy, 0.7, 0, 0.45);
-      this.endGem.setTexture(this.gem(this.theme.ruby), 300, 300);
-      this.endGem.at(LCD_W / 2, cy + bob, 0.7, 0.1);
-    }
+    const key = `${e.id}:${this.theme.id}`;
+    let tex = this.endArt.get(key);
+    if (!tex) this.endArt.set(key, (tex = paint(END_ART_W, END_ART_H, (g) => drawEndArt(g, e.id, this.theme))));
+    const glow = e.id === 'ge5' ? RAINBOW[Math.floor(t / 200) % 6] : (END_GLOW[e.id] ?? '#ffb347');
+    this.endGlow.tint(glow);
+    this.endGlow.at(LCD_W / 2, cy, 0.85 + 0.05 * Math.sin(t / 300), 0, 0.6);
+    this.endGem.setTexture(tex, END_ART_W * 0.9, END_ART_H * 0.9);
+    this.endGem.at(LCD_W / 2, cy + Math.sin(t / 420) * 5, 1);
     this.endName.set(e.name).at(LCD_W / 2, LCD_H - 50, 1, 0, 0.95);
   }
 
@@ -719,8 +709,22 @@ export class LcdScreen {
   private spawnGem(t: number, x: number, y: number, c: [string, string, string]) {
     this.spawn(t, this.gem(c), '#ffffff', x, y, 800, 46, 1100, 1400, false);
   }
+  private rockTex: THREE.Texture | null = null;
   private spawnRock(t: number) {
-    this.spawn(t, this.gem(['#8a7468', '#4a3a32', '#1a1210']), '#ffffff', 100 + this.rnd() * (LCD_W - 200), -40, 120, 60, 1200, 1500, false);
+    this.rockTex ??= paint(96, 96, (g) => {
+      const gr = g.createLinearGradient(10, 10, 86, 86);
+      gr.addColorStop(0, '#a08a7c');
+      gr.addColorStop(1, '#2a201c');
+      g.fillStyle = gr;
+      g.beginPath();
+      [[48, 6], [80, 20], [90, 54], [70, 88], [30, 84], [8, 56], [16, 22]].forEach(([x, y], i) => (i ? g.lineTo(x, y) : g.moveTo(x, y)));
+      g.closePath();
+      g.fill();
+      g.strokeStyle = 'rgba(0,0,0,0.5)';
+      g.lineWidth = 3;
+      g.stroke();
+    });
+    this.spawn(t, this.rockTex, '#ffffff', 100 + this.rnd() * (LCD_W - 200), -60, 120, 100, 1300, 1500, false);
     const p = this.particles.find((q) => q.t0 === t)!;
     if (p) (p.vx *= 0.2), (p.vy = 100 + this.rnd() * 200);
   }
