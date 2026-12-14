@@ -1,95 +1,110 @@
 <!DOCTYPE html>
-<html lang="ja"><head><meta charset="utf-8"><title>データカウンター 方針スケッチ</title>
+<html lang="ja"><head><meta charset="utf-8"><title>データカウンター 方針スケッチ v2</title>
 <style>
-  :root { color-scheme: light dark; }
   body { margin: 0; font-family: var(--font-sans, system-ui, sans-serif); }
-  .note { font-size: 12px; color: var(--muted-foreground, #888); margin: 4px 0 10px; }
+  .note { font-size: 12px; color: var(--muted-foreground, #888); margin: 4px 0 10px; line-height: 1.5; }
   h3 { font-size: 14px; margin: 14px 0 4px; }
-  /* front face: 440 x 220 mm at 1.5 px/mm */
-  .face { position: relative; width: 660px; height: 330px; margin: 0 auto; border-radius: 22px;
-    background: linear-gradient(#24252b, #111216 60%, #0b0b0e); box-shadow: inset 0 0 0 2px #3a3b42, inset 0 3px 0 #50525a, 0 8px 18px rgba(0,0,0,.35); }
-  .lamp { position: absolute; left: 36px; right: 36px; top: 8px; height: 18px; border-radius: 9px;
-    background: linear-gradient(#fff, #ffd9a0 40%, #e98a2b); box-shadow: 0 0 18px #ffb060, inset 0 -3px 4px rgba(0,0,0,.25); }
-  .trim { position: absolute; left: 10px; right: 10px; top: 34px; height: 2px; background: linear-gradient(90deg, #6d5326, #d7ac63, #6d5326); }
-  .glass { position: absolute; left: 18px; right: 18px; top: 44px; bottom: 60px; border-radius: 10px; background: #050506;
-    box-shadow: inset 0 0 0 1px #2c2d33; overflow: hidden; }
-  .glass::after { content: ''; position: absolute; inset: 0; background: linear-gradient(160deg, rgba(255,255,255,.10), transparent 35%); pointer-events: none; }
-  .lcd { position: absolute; left: 161px; top: 8px; width: 288px; height: 180px; background: #0d1424; border-radius: 3px; }
-  .seg { position: absolute; font-family: var(--font-mono, ui-monospace, monospace); font-weight: 700; color: #ff5a1c; text-shadow: 0 0 6px #ff3a00; text-align: right; }
-  .seg .off { color: #2a0f07; text-shadow: none; }
-  .lbl { position: absolute; font-size: 10px; color: #c9c2b4; letter-spacing: .1em; }
-  .keys { position: absolute; left: 0; right: 0; bottom: 14px; display: flex; justify-content: center; gap: 16px; }
-  .key { width: 64px; height: 32px; border-radius: 16px; background: radial-gradient(#5a5d68, #2b2d33); box-shadow: inset 0 0 0 2px #777a85, 0 2px 0 #000;
-    color: #e8e4da; font-size: 11px; display: grid; place-items: center; }
-  .key.call { width: 92px; background: radial-gradient(#ffd27a, #c47a1a); color: #2a1400; box-shadow: inset 0 0 0 2px #ffe3a8, 0 0 12px #ffb040; }
-  .stay { position: absolute; bottom: -18px; width: 40px; height: 18px; background: linear-gradient(#777, #333); border-radius: 0 0 4px 4px; }
-  /* LCD page mocks */
-  .pages { display: grid; grid-template-columns: repeat(2, 1fr); gap: 10px; }
-  .page { background: #0d1424; color: #e9eefb; border-radius: var(--radius, 8px); padding: 10px 12px; font-size: 11px; aspect-ratio: 16/10; box-sizing: border-box; position: relative; }
-  .page .t { color: #9fb3dc; font-size: 10px; display: flex; justify-content: space-between; border-bottom: 1px solid #2a3756; padding-bottom: 3px; margin-bottom: 5px; }
-  .page table { width: 100%; border-collapse: collapse; font-family: var(--font-mono, monospace); }
-  .page td, .page th { padding: 1px 3px; text-align: right; }
-  .page th { color: #9fb3dc; font-weight: 400; }
-  .page td:first-child, .page th:first-child { text-align: left; }
-  .b { color: #ff6d6d; } .r { color: #6db4ff; } .a { color: #ffcf4a; }
-  svg { display: block; }
+  svg { display: block; max-width: 100%; height: auto; }
 </style></head><body>
-<p class="note">方針スケッチ（数字はすべて見本。寸法は仮値：幅440×高さ220 mm、液晶は10.1インチ相当）。左右の7セグで液晶をはさむ横長型。</p>
-<div class="face">
-  <div class="lamp"></div><div class="trim"></div>
-  <div class="glass">
-    <span class="lbl" style="left:18px;top:10px">BIG</span>
-    <div class="seg" style="left:14px;top:20px;width:130px;font-size:52px"><span class="off">8</span>12</div>
-    <span class="lbl" style="left:18px;top:92px">REG</span>
-    <div class="seg" style="left:14px;top:102px;width:130px;font-size:52px"><span class="off">88</span>7</div>
-    <div class="lcd">
-      <svg viewBox="0 0 288 180" width="288" height="180" font-family="system-ui" font-size="11">
-        <text x="10" y="18" fill="#9fb3dc">本日　基本データ</text><text x="278" y="18" fill="#9fb3dc" text-anchor="end">1/5</text>
-        <line x1="8" x2="280" y1="24" y2="24" stroke="#2a3756"/>
-        <g fill="#e9eefb"><text x="12" y="44">総ゲーム数</text><text x="140" y="44" text-anchor="end">3,412</text>
-          <text x="12" y="62">BIG</text><text x="140" y="62" text-anchor="end" fill="#ff6d6d">12　1/284</text>
-          <text x="12" y="80">REG</text><text x="140" y="80" text-anchor="end" fill="#6db4ff">7　1/487</text>
-          <text x="12" y="98">合成</text><text x="140" y="98" text-anchor="end">1/180</text>
-          <text x="12" y="116">最大出玉</text><text x="140" y="116" text-anchor="end">1,860</text></g>
-        <rect x="152" y="34" width="126" height="88" fill="#0a1020" stroke="#2a3756"/>
-        <line x1="152" x2="278" y1="90" y2="90" stroke="#33415f"/>
-        <polyline fill="none" stroke="#ffd400" stroke-width="1.5" points="154,90 170,96 182,84 190,98 204,70 214,76 226,60 240,72 252,54 264,64 276,58"/>
-        <text x="12" y="150" fill="#9fb3dc" font-size="10">◀前日　　メニュー　　翌日▶</text>
-      </svg>
-    </div>
-    <span class="lbl" style="right:14px;top:10px">スタート</span>
-    <div class="seg" style="right:14px;top:34px;width:140px;font-size:54px"><span class="off">8</span>143</div>
-    <span class="lbl" style="right:14px;top:118px">G</span>
-  </div>
-  <div class="keys"><div class="key">◀</div><div class="key">メニュー</div><div class="key">▶</div><div class="key call">呼出</div></div>
-  <div class="stay" style="left:90px"></div><div class="stay" style="right:90px"></div>
-</div>
-<p class="note" style="margin-top:26px">上端：呼出ランプの乳白レンズ帯（平常は弱い白、BIG・AT 中は色替え、呼出で点滅）。前面：黒い光沢アクリル、金属調の細い縁。下：天冠に固定する2本の脚。2号機は左の窓が AT 回数、中の窓は CZ（要判断）。</p>
-<h3>液晶のページ（見本値）</h3>
-<div class="pages">
-  <div class="page"><div class="t"><span>本日　当たり履歴</span><span>2/5</span></div>
-    <table><tr><th>回</th><th>種別</th><th>ゲーム</th><th>獲得</th></tr>
-    <tr><td>19</td><td class="r">REG</td><td>88</td><td>96</td></tr>
-    <tr><td>18</td><td class="b">BIG</td><td>412</td><td>252</td></tr>
-    <tr><td>17</td><td class="b">BIG</td><td>31</td><td>249</td></tr>
-    <tr><td>16</td><td class="r">REG</td><td>207</td><td>98</td></tr>
-    <tr><td>15</td><td class="b">BIG</td><td>156</td><td>251</td></tr></table></div>
-  <div class="page"><div class="t"><span>本日　スランプグラフ</span><span>3/5</span></div>
-    <svg viewBox="0 0 300 140" width="100%" height="85%"><line x1="0" x2="300" y1="90" y2="90" stroke="#33415f"/>
-    <rect x="70" y="10" width="8" height="125" fill="#ff6d6d" opacity=".15"/><rect x="150" y="10" width="5" height="125" fill="#6db4ff" opacity=".15"/>
-    <polyline fill="none" stroke="#ffd400" stroke-width="2" points="0,90 40,104 70,112 78,80 120,92 150,100 155,92 190,108 215,70 250,82 300,56"/>
-    <text x="2" y="134" fill="#9fb3dc" font-size="10">0G</text><text x="298" y="134" fill="#9fb3dc" font-size="10" text-anchor="end">3,412G</text></svg></div>
-  <div class="page"><div class="t"><span>日別データ</span><span>4/5</span></div>
-    <table><tr><th></th><th>本日</th><th>前日</th><th>2日前</th><th>3日前</th></tr>
-    <tr><td>総G</td><td>3,412</td><td>6,830</td><td>1,204</td><td>5,511</td></tr>
-    <tr><td class="b">BIG</td><td>12</td><td>21</td><td>3</td><td>18</td></tr>
-    <tr><td class="r">REG</td><td>7</td><td>19</td><td>2</td><td>11</td></tr>
-    <tr><td>合成</td><td>1/180</td><td>1/171</td><td>1/241</td><td>1/190</td></tr>
-    <tr><td>最終G</td><td>143</td><td>52</td><td>388</td><td>9</td></tr>
-    <tr><td>最大出玉</td><td>1,860</td><td>2,410</td><td>310</td><td>1,530</td></tr></table></div>
-  <div class="page"><div class="t"><span>2号機の基本（AT 機）</span><span>1/5</span></div>
-    <table><tr><td>総ゲーム数</td><td>2,960</td></tr><tr><td class="a">AT 初当たり</td><td class="a">6　1/493</td></tr>
-    <tr><td>CZ（要判断）</td><td>14</td></tr><tr><td>スタート</td><td>211</td></tr><tr><td>最大出玉</td><td>1,320</td></tr></table>
-    <p style="margin:6px 0 0;color:#9fb3dc;font-size:10px">設定・前兆・天井までの残りは出さない</p></div>
-</div>
+<p class="note">スケッチ v2（数字は見本）。外形 460×206 mm の実測クラスに合わせた配置を 1 mm＝1.5 px で描画。7セグは直立・角丸・45°の切れ目・消灯セグは濃い灰色。液晶は 7インチ 16:9（154×87 mm）。</p>
+<svg id="face" viewBox="0 0 460 206" width="690" height="309"></svg>
+<h3>液晶の画面（見本値）</h3>
+<svg id="pages" viewBox="0 0 328 186" width="690" height="391"></svg>
+<script>
+const NS = 'http://www.w3.org/2000/svg';
+const el = (p, tag, a, text) => { const e = document.createElementNS(NS, tag); for (const k in a) e.setAttribute(k, a[k]); if (text != null) e.textContent = text; p.appendChild(e); return e; };
+// 7-segment digit: segments a..g as polygons inside a w x h box, thickness t, gap g
+function segPolys(w, h, t, g) {
+  const m = h / 2, ht = t / 2;
+  const H = (x0, x1, y) => [[x0 + g, y], [x0 + g + ht, y - ht], [x1 - g - ht, y - ht], [x1 - g, y], [x1 - g - ht, y + ht], [x0 + g + ht, y + ht]];
+  const V = (x, y0, y1) => [[x, y0 + g], [x + ht, y0 + g + ht], [x + ht, y1 - g - ht], [x, y1 - g], [x - ht, y1 - g - ht], [x - ht, y0 + g + ht]];
+  return { a: H(ht, w - ht, ht), b: V(w - ht, ht, m), c: V(w - ht, m, h - ht), d: H(ht, w - ht, h - ht), e: V(ht, m, h - ht), f: V(ht, ht, m), g: H(ht, w - ht, m) };
+}
+const MAP = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgedc', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', ' ': '' };
+function digits(p, x, y, h, n, value, color, opts = {}) {
+  const w = h * 0.56, t = h * 0.14, g = h * 0.022, pitch = w + h * 0.14;
+  const s = value == null ? '' : String(value);
+  const text = s.padStart(n, ' ');
+  let cx = x;
+  for (let i = 0; i < n; i++) {
+    // a leading half digit can show only "1" (segments b, c), as on 2.5-digit windows
+    const half = opts.half && i === 0;
+    const segs = segPolys(half ? t * 1.6 : w, h, t, g), on = MAP[text[i]] ?? '';
+    const gx = el(p, 'g', { transform: `translate(${half ? cx - t * 0.6 : cx},${y})` });
+    cx += half ? t * 1.6 + h * 0.1 : pitch;
+    for (const k of half ? 'bc' : 'abcdefg') el(gx, 'polygon', { points: segs[k].map((q) => q.join(',')).join(' '), fill: on.includes(k) ? color : '#262628', ...(on.includes(k) ? { filter: 'url(#glow)' } : {}) });
+  }
+  return cx;
+}
+const face = document.getElementById('face');
+el(face, 'defs', {}).innerHTML = `
+  <filter id="glow" x="-30%" y="-30%" width="160%" height="160%"><feGaussianBlur stdDeviation="0.6" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter>
+  <linearGradient id="gloss" x1="0" y1="0" x2="0.3" y2="1"><stop offset="0" stop-color="#fff" stop-opacity=".13"/><stop offset=".35" stop-color="#fff" stop-opacity="0"/></linearGradient>
+  <linearGradient id="strip" x1="0" x2="1"><stop offset="0" stop-color="#9fd8ff"/><stop offset=".5" stop-color="#f4fbff"/><stop offset="1" stop-color="#9fd8ff"/></linearGradient>
+  <radialGradient id="call" cx=".5" cy=".45" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".7" stop-color="#e6ecf5"/><stop offset="1" stop-color="#a9b4c6"/></radialGradient>`;
+el(face, 'rect', { x: 0, y: 0, width: 460, height: 206, rx: 6, fill: '#0a0a0c' });
+el(face, 'rect', { x: 0, y: 0, width: 460, height: 4, rx: 2, fill: 'url(#strip)', opacity: .9 });
+el(face, 'rect', { x: 0, y: 4, width: 3, height: 198, fill: '#bfe6ff', opacity: .7 });
+el(face, 'rect', { x: 457, y: 4, width: 3, height: 198, fill: '#bfe6ff', opacity: .7 });
+el(face, 'rect', { x: 9.5, y: 13, width: 441, height: 183, rx: 3, fill: 'none', stroke: '#2a2b30', 'stroke-width': .6 });
+// number plate
+el(face, 'rect', { x: 30, y: 40, width: 26, height: 11, rx: 1, fill: '#f2f2f0' });
+el(face, 'text', { x: 43, y: 48.6, 'font-size': 8.5, 'font-weight': 700, 'text-anchor': 'middle', fill: '#111', 'font-family': 'system-ui' }, '127');
+// call button (chamfered square)
+const cb = [[24, 112], [72, 112], [76, 116], [76, 164], [72, 168], [24, 168], [20, 164], [20, 116]];
+el(face, 'polygon', { points: cb.map((q) => q.join(',')).join(' '), fill: 'url(#call)', stroke: '#d9dde6', 'stroke-width': 1 });
+el(face, 'text', { x: 48, y: 145, 'font-size': 13, 'font-weight': 700, 'text-anchor': 'middle', fill: '#1b1d22' }, '呼出');
+// labels (printed mask, lit when active)
+const lab = (x, y, s, on, c = '#e9e9e9') => el(face, 'text', { x, y, 'font-size': 5.2, fill: on ? c : '#3a3a3e', 'font-weight': 600 }, s);
+lab(88, 36, '本日', true); lab(102, 36, '前日', false); lab(116, 36, '最高', false); lab(134, 36, 'BIG', true, '#ff4a3a'); lab(148, 36, 'AT', false);
+// main digits: 2.5 digits (leading '1' only) h=60
+digits(face, 92, 41, 60, 3, 23, '#ff3b2f', { half: true });
+// small grid: 本日 / 1日前 / 2日前 x (BIG, REG)
+const rows = [['本日', 23, 11], ['1日前', 31, 19], ['2日前', 6, 4]];
+lab(210, 36, 'BIG', true, '#ff4a3a'); lab(242, 36, 'REG', true, '#ffd23a');
+rows.forEach(([n, b, r], i) => { const y = 39 + i * 24; el(face, 'text', { x: 188, y: y + 2.5, 'font-size': 4.2, fill: '#7fdc8a' }, n);
+  digits(face, 202, y + 4, 18, 3, b, '#ff3b2f', { half: true }); digits(face, 234, y + 4, 18, 3, r, '#ffc72c', { half: true }); });
+// start + total
+lab(88, 114, 'スタート', true, '#7cf08a'); lab(114, 114, '前日最終', false);
+digits(face, 88, 118, 34, 4, 143, '#46e05a');
+lab(186, 124, '累計', true, '#ffa23a'); lab(198, 124, '合成確率', false);
+digits(face, 186, 128, 22, 5, 3412, '#ff9a1f');
+// LCD
+el(face, 'rect', { x: 268, y: 40, width: 168, height: 100, rx: 2, fill: '#050507', stroke: '#1f2026' });
+const lcd = el(face, 'svg', { x: 275, y: 46, width: 154, height: 87, viewBox: '0 0 328 186' });
+// keys
+['メニュー', '◀', '▶', '決定', '戻る'].forEach((s, i) => { const x = 268 + i * 36.5, y = 150;
+  const pts = [[x + 2, y], [x + 20, y], [x + 22, y + 2], [x + 22, y + 18], [x + 20, y + 20], [x + 2, y + 20], [x, y + 18], [x, y + 2]];
+  el(face, 'polygon', { points: pts.map((q) => q.join(',')).join(' '), fill: '#121318', stroke: '#8fb4ff', 'stroke-width': .8 });
+  el(face, 'text', { x: x + 11, y: y + 12.5, 'font-size': s.length > 2 ? 4.6 : 7, 'text-anchor': 'middle', fill: '#cfe0ff' }, s); });
+el(face, 'rect', { x: 0, y: 0, width: 460, height: 206, rx: 6, fill: 'url(#gloss)' });
+
+// LCD main page drawn into both the face and the large preview
+function mainPage(p) {
+  const T = (x, y, s, sz, c = '#e9eefb', a = 'start', w = 400) => el(p, 'text', { x, y, 'font-size': sz, fill: c, 'text-anchor': a, 'font-weight': w, 'font-family': 'system-ui' }, s);
+  el(p, 'rect', { x: 0, y: 0, width: 328, height: 186, fill: '#0b1430' });
+  const box = (x, y, w, h) => el(p, 'rect', { x, y, width: w, height: h, fill: '#0f1c42', stroke: '#3a5596', 'stroke-width': .8, rx: 1.5 });
+  box(3, 3, 158, 26); T(9, 20, '合成確率', 9, '#9fb8ee'); T(155, 23, '1/180', 17, '#fff', 'end', 700);
+  box(3, 32, 158, 26); T(9, 49, '最大差枚数', 9, '#9fb8ee'); T(145, 52, '1,860', 17, '#fff', 'end', 700); T(155, 52, '枚', 7, '#9fb8ee', 'end');
+  box(164, 3, 161, 55); el(p, 'line', { x1: 168, x2: 321, y1: 38, y2: 38, stroke: '#3a5596', 'stroke-width': .5 });
+  T(168, 11, '2,000', 6, '#9fb8ee'); T(168, 55, '-1,000', 6, '#9fb8ee');
+  el(p, 'polyline', { points: '168,38 182,42 196,47 204,33 220,40 236,44 244,30 262,35 276,22 292,27 306,18 320,21', fill: 'none', stroke: '#fff', 'stroke-width': 1.2 });
+  el(p, 'rect', { x: 301, y: 47, width: 22, height: 9, fill: '#c81e2c' }); T(312, 54, '本日', 6, '#fff', 'middle');
+  box(3, 61, 322, 98);
+  const base = 128, blk = 50, bh = 2.1, step = 2.85; // 1 block = 50G
+  [[500, '500'], [1000, '1,000']].forEach(([v, s]) => { const y = base - (v / blk) * step; el(p, 'line', { x1: 24, x2: 322, y1: y, y2: y, stroke: '#5c6f9e', 'stroke-width': .4 }); T(6, y + 2, s, 5.5, '#9fb8ee'); });
+  const hist = [[143, null], [88, 'RB'], [412, 'BB'], [31, 'BB'], [207, 'RB'], [156, 'BB'], [519, 'BB'], [64, 'RB'], [298, 'BB'], [9, 'BB'], [177, 'RB']];
+  hist.forEach(([g, kind], i) => { const x = 30 + i * 26.5, n = Math.max(1, Math.ceil(g / blk));
+    for (let k = 0; k < n; k++) el(p, 'rect', { x, y: base - (k + 1) * step, width: 20, height: bh, rx: 1, fill: k === n - 1 && g > 500 ? '#ffd23a' : '#4fd35d' });
+    T(x + 10, base - n * step - 2, String(g), 6.5, '#fff', 'middle', 700);
+    el(p, 'rect', { x, y: base + 2, width: 20, height: 8, fill: '#000', stroke: '#e9eefb', 'stroke-width': .5 });
+    T(x + 10, base + 8.5, i ? String(i) : '現在', i ? 6.5 : 5, '#fff', 'middle', 700);
+    if (kind) { el(p, 'rect', { x: x - 1, y: base + 12, width: 22, height: 8, rx: 3, fill: kind === 'BB' ? '#d8283a' : '#e6b21c' }); T(x + 10, base + 18.2, kind === 'BB' ? 'BIG' : 'REG', 5.5, '#fff', 'middle', 700); } });
+  el(p, 'rect', { x: 55.5 - 1, y: base + 22, width: 48, height: 7, rx: 3, fill: '#2e5fd0' }); T(79.5, base + 27.5, '2連', 5.5, '#fff', 'middle', 700);
+  T(6, base + 18.2, '種別', 5, '#9fb8ee'); T(6, base + 27.5, '連荘', 5, '#9fb8ee');
+  box(3, 162, 322, 21); T(9, 177, '◀▶ で日付　メニューで画面を選択', 9, '#e9eefb');
+}
+mainPage(lcd);
+mainPage(document.getElementById('pages'));
+</script>
 </body></html>
