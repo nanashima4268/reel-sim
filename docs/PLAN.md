@@ -33,7 +33,8 @@
 - ✅ 2号機の本番仕様 `src/machines/m2-final.ts`（案A＋前兆。前兆中は新しい抽選をしないので通常時の当選率を3%上げて機械割を案Aにそろえた：設定1 95.8%、設定6 110.5%）
 - ✅ 演出の抽選の土台 `src/engine/show.ts`、AT機の設定推測 `src/engine/estimate-at.ts`、データ画面・答え合わせ
 - ✅ 機種ごとの見た目の切り替え `src/front/skin.ts`、液晶つき筐体、2号機の図柄・パネル・赤系3配色 `src/front/art-m2.ts`
-- **液晶画面と演出の設計は、別スレッドまたは別モデルが設計からやる**（ユーザー指示）。今の `src/front/lcd-m2.ts` と演出の数値は仮。引き継ぎ：`docs/m2/presentation-handoff.md`
+- **液晶画面と演出は保留（2026-12-14 ユーザー指示）**。今の `src/front/lcd-m2.ts` と演出の数値は仮。再開用の計画：`docs/presentation/PLAN.md`、引き継ぎ：`docs/m2/presentation-handoff.md`
+- 筐体の作り直しは Codex（gpt-6.3-astra）のスレッドで進行中。計画と記録：`docs/cabinet/PLAN.md`
 - 曲探し（フリー素材、ダウンロードは1件ずつ許可）：液晶・演出側に含めるか未確認
 - 6号機RBの終了条件：規則は「8回以下の入賞」のみでゲーム数上限なし。1号機は12G上限を持たせている（要判断・影響は小）
 - 公開後の追加機能：種のURL共有、JSON/CSV書き出し
