@@ -18,7 +18,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 ## 作り方の決定
 
 - できるだけ素材を使い、合う素材がない音だけ合成する（決定 [0008](../decisions/0008-sound-from-assets.md)）。
-- 停止は、押した瞬間に電子音、止まった瞬間に小さな機械音。
+- 停止は、押した瞬間に電子音、止まった瞬間に小さな機械音。受け付けた押下で停止予定時刻が決まり次第、制動音とモーターの減衰を Web Audio に予約する。すべりで停止順が変わるときは未来の減衰だけを時刻順に組み直し、最後の停止から80 ms後に発振を終える。
 - 曲：前兆は Suspense、BIG と AT は Pixel Sprinter、REG は The Rush。2号機の通常時と CZ は未選曲で無音。
 
 ## 音の経路
@@ -106,7 +106,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 ## 確かめ方
 
 - `npm test`（`test/sound.test.ts`）：設定の読み込みと、採用した素材の存在。
-- 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
+- 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
 - 試聴：`sound-lab.html`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
 - 素材の作り直し：`node tools/sound-assets.ts <ダウンロード先>`。
 

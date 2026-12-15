@@ -69,7 +69,7 @@ await mkdir('out/sound', { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.GPU ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--enable-unsafe-swiftshader'])] });
 let md = `# 音の鳴る時点：${label}（${new Date().toISOString()}、${withWait ? 'ウェイトあり・早めにレバー' : 'wait=0'}）\n`;
 try {
-  for (const m of ['m1', 'm2']) {
+  for (const m of ['m1', 'm2', 'm3']) {
     const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
     page.on('pageerror', console.error);
     await page.addInitScript(() => localStorage.clear());

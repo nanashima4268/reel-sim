@@ -60,7 +60,7 @@ export class Sound {
   private duckGain: GainNode | null = null;
   private buffers = new Map<string, AudioBuffer>();
   private voices = new Map<CueId, AudioScheduledSourceNode[]>();
-  private motor: { osc: OscillatorNode; gain: GainNode; running: number } | null = null;
+  private motor: { osc: OscillatorNode; gain: GainNode; brakes: number[] } | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private s: SoundSettings;
   private store?: Store;
@@ -404,7 +404,7 @@ export class Sound {
     gain.gain.linearRampToValueAtTime(db(-30), t + 0.08);
     osc.connect(f).connect(gain).connect(this.bus.mech);
     osc.start(t);
-    this.motor = { osc, gain, running: 3 };
+    this.motor = { osc, gain, brakes: [] };
   }
 
   /** stop button pressed (electronic sound and the button's own click) */
@@ -414,24 +414,31 @@ export class Sound {
   }
 
   /** a reel came to rest (brake click) */
-  rest(reel = 0) {
-    if (!this.play('rest', { variant: reel, log: `rest${reel}` })) {
-      this.tone(140, 0.07, 0.3, 'mech', 'sine', 0, 70);
-      this.noise(0.03, 2500, 1.5, 0.2, 'mech');
+  rest(reel = 0, when = 0) {
+    if (!this.play('rest', { variant: reel, log: `rest${reel}`, when })) {
+      this.tone(140, 0.07, 0.3, 'mech', 'sine', when, 70);
+      this.noise(0.03, 2500, 1.5, 0.2, 'mech', when);
     }
     const m = this.motor;
-    if (m && this.ctx) {
-      m.running = Math.max(0, m.running - 1);
-      m.gain.gain.setTargetAtTime(db(-30) * (m.running / 3), this.ctx.currentTime, 0.01);
-    }
+    if (!m || !this.ctx) return;
+    // A later press can brake first. Rewrite only the affected future envelope.
+    const at = this.ctx.currentTime + when;
+    m.brakes.push(at);
+    m.brakes.sort((a, b) => a - b);
+    const gain = m.gain.gain;
+    gain.cancelScheduledValues(at);
+    m.brakes.forEach((time, i) => {
+      if (time >= at) gain.setTargetAtTime(db(-30) * Math.max(0, 2 - i) / 3, time, 0.01);
+    });
   }
 
   spinEnd() {
     const ctx = this.ctx;
     if (!this.motor || !ctx) return;
-    const { osc, gain } = this.motor;
-    gain.gain.setTargetAtTime(0, ctx.currentTime, 0.01);
-    osc.stop(ctx.currentTime + 0.08);
+    const { osc, gain, brakes } = this.motor;
+    const end = Math.max(ctx.currentTime, ...brakes);
+    gain.gain.setTargetAtTime(0, end, 0.01);
+    osc.stop(end + 0.08);
     this.motor = null;
   }
 

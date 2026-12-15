@@ -52,3 +52,37 @@ describe('sound bank', () => {
     for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) expect(existsSync(`public/sounds/${tk.file}.mp3`), `${id}: ${tk.file}`).toBe(true);
   });
 });
+
+it('schedules brake samples and drops motor gain in physical stop order', () => {
+  const sound = new Sound({ get: () => null, set: () => {} });
+  const targets = new Map<number, number>();
+  const starts: number[] = [];
+  let end = 0;
+  Object.assign(sound, {
+    ctx: { currentTime: 10 },
+    play: (_id: string, options: { when: number }) => {
+      starts.push(options.when);
+      return true;
+    },
+    motor: {
+      brakes: [],
+      gain: { gain: {
+        cancelScheduledValues(at: number) {
+          for (const t of targets.keys()) if (t >= at) targets.delete(t);
+        },
+        setTargetAtTime(value: number, time: number) { targets.set(time, value); },
+      } },
+      osc: { stop: (t: number) => { end = t; } },
+    },
+  });
+  sound.rest(0, 0.18);
+  sound.rest(1, 0.09);
+  sound.rest(2, 0.13);
+  sound.spinEnd();
+  expect(starts).toEqual([0.18, 0.09, 0.13]);
+  expect([...targets.keys()]).toEqual([10.09, 10.13, 10.18]);
+  expect(targets.get(10.09)).toBeCloseTo(2 * targets.get(10.13)!, 6);
+  expect(targets.get(10.13)).toBeGreaterThan(0);
+  expect(targets.get(10.18)).toBe(0);
+  expect(end).toBeCloseTo(10.26);
+});

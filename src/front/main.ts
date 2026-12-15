@@ -675,12 +675,17 @@ async function main() {
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
     if (!spinReady(t)) return;
+    sound.mark(`press${i}`, t);
+    sound.stop(i);
+    press(cab.stopButtons[i], performance.now());
     const pressSlot = m.pressSlot(t);
     const pressIndex = slotToIndex(pressSlot, n);
     const q = machine.stopReel(i, pressIndex);
     curPresses += i.toString(36) + pressIndex.toString(36);
     const slide = (pressIndex - q + n) % n;
     const restAt = m.stop(t, slide);
+    sound.mark(`rest${i}`, restAt);
+    sound.rest(i, Math.max(0, restAt - performance.now()) / 1000);
     stopped[i] = true;
     stopsDone++;
     if (lcd && !restoring) lcd.stop(t, stopsDone);
@@ -689,14 +694,9 @@ async function main() {
       toast = '左から押さないと抽選を受けません';
       toastUntil = performance.now() + 2200;
     }
-    press(cab.stopButtons[i], performance.now());
-    sound.mark(`press${i}`, t);
-    sound.mark(`rest${i}`, restAt);
-    sound.stop(i);
-    setTimeout(() => sound.rest(i), Math.max(0, restAt - performance.now()));
     if (stopsDone === 3) {
       state = 'settling';
-      setTimeout(() => sound.spinEnd(), Math.max(0, restAt - performance.now()));
+      sound.spinEnd();
     }
   };
 
