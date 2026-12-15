@@ -61,3 +61,20 @@ export const REG_6: RegulationProfile = {
   rbComboMax: 1 / 500,
   bbMaxPaidOver: 285,
 };
+
+/**
+ * 5号機: 別表第5 as in force before 2018-02-01 (e-Gov, version of 2016-06-23, checked 2026-12-15).
+ * Comparison with REG_6 and the industry rules of each period: docs/m3/PLAN.md.
+ */
+export const REG_5: RegulationProfile = {
+  ...REG_6,
+  id: '5',
+  name: '5号機（2018年1月までの規則）',
+  tests: [
+    { games: 400, lo: null, hi: 3 },
+    { games: 6000, lo: null, hi: 1.5 },
+    { games: 17500, lo: 11 / 20, hi: 1.2 },
+  ],
+  bbComboMax: 1 / 1500, // BB over 360 medals; up to 360 the limit is 2/1500
+  bbMaxPaidOver: 465,
+};

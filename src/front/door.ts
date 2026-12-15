@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { roundedRect } from './scene.ts';
 import { moulding } from './fittings.ts';
 
 export const envelope = { width: 475, top: 424, bottom: -386, rear: -285, skin: 18 };
@@ -28,7 +29,9 @@ function prism(sides: number) {
     colors: number[] = [];
   const vertex = (i: number, r: number, z: number, energy: number) => {
     const a = (i * 2 * Math.PI) / sides;
-    points.push(Math.cos(a) * r, Math.sin(a) * r, z);
+    // Project the outside ring to the edges of a rectangular light guide.
+    const scale = r / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
+    points.push(Math.cos(a) * scale, Math.sin(a) * scale, z);
     colors.push(energy, energy, energy);
   };
   for (let i = 0; i < sides; i++) {
@@ -68,7 +71,17 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     back = rear + skin;
   box(graphite, 458, h, skin, 0, mid, rear + skin / 2, 3);
   for (const sign of [-1, 1]) {
-    box(graphite, 16, h, front - back, sign * 221, mid, (front + back) / 2, 3);
+    const side = new T.Shape();
+    const span = front - back;
+    roundedRect(side, -span / 2 + 1, -h / 2 + 1, span - 2, h - 2, 3);
+    const handle = new T.Path();
+    roundedRect(handle, -49, 60, 98, 29, 10);
+    side.holes.push(handle);
+    const wall = new T.ExtrudeGeometry(side, { depth: 14, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 });
+    wall.rotateY((sign * Math.PI) / 2);
+    add(wall, graphite, sign * 214, mid, (front + back) / 2);
+    box(black, 5, 39, 108, sign * 211, mid + 74, (front + back) / 2);
+    box(black, 8, 7, 89, sign * 220, mid + 85, (front + back) / 2);
     box(graphite, 426, 16, front - back, 0, mid + sign * (h / 2 - 8), (front + back) / 2);
     box(black, 22, h - 4, 7, sign * 219, mid, front + 3);
     box(frame, 19, h - 10, 36, sign * 222, mid, -22, 4);
@@ -130,8 +143,14 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
   box(black, 413, 22, 9, 0, 408, 52, 4);
   // Two perforated speaker masks framing the central pilot light.
   for (const s of [-1, 1]) {
-    box(graphite, 94, 18, 4, s * 152, 408, 57);
-    for (let i = 0; i < 21; i++) box(black, 2.8, 14, 2, s * (112 + i * 4), 408, 59, 1);
+    box(frame, 109, 41, 42, s * 164, 402, 54, 9);
+    box(chrome, 101, 34, 12, s * 164, 402, 73, 5);
+    box(black, 97, 30, 9, s * 164, 402, 77, 4);
+    for (let i = 0; i < 11; i++) {
+      const fin = new RoundedBoxGeometry(4, 26, 7, 1, 1.5);
+      fin.rotateZ(s * 0.28);
+      add(fin, graphite, s * (124 + i * 8), 402, 83);
+    }
   }
   const cells: T.Matrix4[] = [];
   const cell = (x: number, y: number, z: number, w: number, h: number, angle = 0) => {
@@ -150,20 +169,18 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     ]) {
       const height = n * pitch + 10;
       const x = s * 206;
-      box(chrome, 45, height, 18, x, y, z - 11, 8);
-      box(black, 40, height - 5, 11, x, y, z - 4, 5);
-      for (const edge of [-1, 1]) {
-        box(chrome, 2.4, height - 14, 7, x + edge * 18.5, y, z + 3, 1);
-      }
-      box(lens, 39, height - 6, 11, x, y, z + 4, 5);
+      const w = lcd && y === 0 ? 22 : lcd ? 34 : 30;
+      box(chrome, w + 10, height, 18, x, y, z - 11, 7);
+      box(black, w + 6, height - 4, 11, x, y, z - 4, 5);
+      box(lens, w + 4, height - 5, 12, x, y, z + 4, 5);
       for (let i = 0; i < n; i++) {
         const cy = y + (i - (n - 1) / 2) * pitch;
-        const bias = (i % 2 === 0 ? 1 : -1) * s;
-        const ring = new T.TorusGeometry(1, 0.085, 6, lcd ? 8 : 16);
-        ring.scale(15.6, pitch * 0.44, 22).rotateZ(bias * 0.14);
-        add(ring, chrome, x + bias, cy, z + 3);
-        cell(x + bias, cy, z + 3, 14.8, pitch * 0.42, bias * 0.14);
-        if (i % 2 && i < n - 1) box(brass, 36, 1.5, 3, x, cy + pitch / 2, z + 7, 0.6);
+        cell(x, cy, z + 2, w / 2, pitch / 2);
+        for (const edge of [-1, 1]) {
+          const rib = new RoundedBoxGeometry(w * 0.59, 1.25, 2, 1, 0.55);
+          rib.rotateZ(edge * (lcd ? 0.58 : 0.36));
+          add(rib, i % 3 === 0 ? brass : chrome, x + (edge * w) / 4, cy, z + 7);
+        }
       }
     }
     for (let i = 0; i < 9; i++) cell(s * (6 + i * 11), 408, 57, 5.5, 9);
@@ -200,7 +217,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
       map: new T.CanvasTexture(spot),
       transparent: true,
       blending: T.AdditiveBlending,
-      opacity: 0.55,
+      opacity: 0.36,
       depthWrite: false,
       toneMapped: false,
     }),
@@ -218,7 +235,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
       const wave = Math.max(0, Math.cos(2 * Math.PI * (t / 1650 - i / count))) ** 8;
       color
         .copy(tint)
-        .multiplyScalar(0.44 + 1.25 * wave)
+        .multiplyScalar(0.28 + 1.15 * wave)
         .addScalar(0.018 + 0.23 * wave);
       lamps.setColorAt(i, color);
       lamps.setColorAt(count + i, color);
