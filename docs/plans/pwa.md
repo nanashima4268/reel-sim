@@ -20,7 +20,7 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 |段階|内容|要点|
 |---|---|---|
 |1 配信（[#22](https://github.com/nanashima4268/reel-sim/issues/22)）|ファイルの分割、`_headers`、404、読み込み失敗の扱い、公開後の検査|1文字の変更での再取得を約1.1 MB から約110 kB へ|
-|2 アプリ（[#23](https://github.com/nanashima4268/reel-sim/issues/23)）|アイコン、マニフェスト、起動時の台、追加の案内|アイコンは案を見比べてユーザーが選ぶ|
+|2 アプリ（[#23](https://github.com/nanashima4268/reel-sim/issues/23)）|アイコン、マニフェスト、起動時の台、追加の案内|アイコンは今のファビコンの燕（4案と見比べてユーザーが選んだ）|
 |3 オフラインと更新（[#24](https://github.com/nanashima4268/reel-sim/issues/24)）|サービスワーカー、お知らせ、戻す手順|遊技中に切り替えない|
 |4 記録（[#25](https://github.com/nanashima4268/reel-sim/issues/25)）|書き出し・読み込み、消えにくい保存|2 の案内から移し方へ導く|
 |5 消灯防止（[#26](https://github.com/nanashima4268/reel-sim/issues/26)）|オート中だけ|ほかの段階と独立|
@@ -61,7 +61,7 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 ## 進み具合
 
 - 段階1：実装済み。公開先での確認は、取り込みの後に `tools/delivery-check.ts` で行う。
-- 次は段階2（アイコンの案から）。
+- 次は段階2。
 
 ## 分かったことと途中の決定
 
