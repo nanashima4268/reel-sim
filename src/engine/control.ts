@@ -6,6 +6,16 @@ const POS_STATES = 22 * 22 * 22; // each reel: position 0..20, or 21 = not stopp
 const PREFIXES = 16; // (first stopped reel + 1) * 4 + (second stopped reel + 1)
 const ILLEGAL = -1e9;
 
+/** What has been worked out for one control case so far. */
+interface CaseMemo {
+  /** 0 = unknown, 1 = feasible, 2 = not */
+  feasible: Int8Array;
+  /** NaN = unknown */
+  value: Float64Array;
+  /** decided stop + 1 for every stop order, stopped positions and press (0 = unknown) */
+  stops: Int8Array;
+}
+
 /** The six stop orders, as reel indices (0 left, 1 center, 2 right). */
 export const ORDERS: readonly (readonly number[])[] = [
   [0, 1, 2],
@@ -41,13 +51,13 @@ export function plainCase(mask: number): ControlCase {
 
 /** Cursor of a game in progress: stopped positions plus the stop order so far. */
 export interface StopState {
-  pos: Int8Array;
+  pos: number[];
   first: number;
   second: number;
 }
 
 export function newStopState(): StopState {
-  return { pos: new Int8Array([-1, -1, -1]), first: -1, second: -1 };
+  return { pos: [-1, -1, -1], first: -1, second: -1 };
 }
 
 export function pushStop(s: StopState, reel: number, pos: number): void {
@@ -67,8 +77,9 @@ export function pushStop(s: StopState, reel: number, pos: number): void {
  * cases every remaining order is equally likely.
  */
 export class ReelControl {
-  private readonly feasibleMemo = new Map<string, Int8Array>();
-  private readonly valueMemo = new Map<string, Float64Array>();
+  private readonly memos = new Map<string, CaseMemo>();
+  private lastCase: ControlCase | null = null;
+  private lastMemo: CaseMemo | null = null;
   violations = 0;
 
   private readonly reels: CompiledReels;
@@ -88,6 +99,28 @@ export class ReelControl {
     this.roleScore = roleScore;
     this.bonusMask = bonusMask;
     if (reels.n > 21 || reels.reelCount !== 3) throw new Error('control supports 3 reels of up to 21 symbols');
+  }
+
+  private memo(c: ControlCase): CaseMemo {
+    if (c === this.lastCase) return this.lastMemo!;
+    let m = this.memos.get(c.key);
+    if (!m) {
+      const size = c.ordered ? POS_STATES * PREFIXES : POS_STATES;
+      const n = this.reels.n;
+      m = { feasible: new Int8Array(size), value: new Float64Array(size).fill(NaN), stops: new Int8Array(3 * n + 9 * n ** 2 + 6 * n ** 3) };
+      this.memos.set(c.key, m);
+    }
+    this.lastCase = c;
+    this.lastMemo = m;
+    return m;
+  }
+
+  /** index into CaseMemo.stops: first stops, then second stops, then third stops */
+  private stopIndex(s: StopState, reel: number, press: number): number {
+    const n = this.reels.n;
+    if (s.first < 0) return reel * n + press;
+    if (s.second < 0) return 3 * n + ((s.first * 3 + reel) * n + s.pos[s.first]) * n + press;
+    return 3 * n + 9 * n * n + ((orderIndex(s.first, s.second) * n + s.pos[s.first]) * n + s.pos[s.second]) * n + press;
   }
 
   private key(c: ControlCase, p: Int8Array, f: number, s: number): number {
@@ -127,11 +160,7 @@ export class ReelControl {
   }
 
   feasible(c: ControlCase, p: Int8Array, f: number, s: number): boolean {
-    let memo = this.feasibleMemo.get(c.key);
-    if (!memo) {
-      memo = new Int8Array(c.ordered ? POS_STATES * PREFIXES : POS_STATES);
-      this.feasibleMemo.set(c.key, memo);
-    }
+    const memo = this.memo(c).feasible;
     const k = this.key(c, p, f, s);
     if (memo[k] !== 0) return memo[k] === 1;
     let ok = true;
@@ -162,11 +191,7 @@ export class ReelControl {
   }
 
   private value(c: ControlCase, p: Int8Array, f: number, s: number): number {
-    let memo = this.valueMemo.get(c.key);
-    if (!memo) {
-      memo = new Float64Array(c.ordered ? POS_STATES * PREFIXES : POS_STATES).fill(NaN);
-      this.valueMemo.set(c.key, memo);
-    }
+    const memo = this.memo(c).value;
     const k = this.key(c, p, f, s);
     const cached = memo[k];
     if (!Number.isNaN(cached)) return cached;
@@ -219,6 +244,10 @@ export class ReelControl {
    * `state` holds the reels already stopped and their order; it is not modified.
    */
   decide(c: ControlCase, state: StopState, reel: number, press: number): number {
+    const inRange = press >= 0 && press < this.reels.n;
+    const stops = this.memo(c).stops;
+    const at = inRange ? this.stopIndex(state, reel, press) : -1;
+    if (inRange && stops[at] > 0) return stops[at] - 1;
     const p = Int8Array.from(state.pos);
     p[reel] = -1;
     const f = state.first < 0 ? reel : state.first;
@@ -228,6 +257,7 @@ export class ReelControl {
       this.violations++;
       return press;
     }
+    if (inRange) stops[at] = pos + 1;
     return pos;
   }
 }

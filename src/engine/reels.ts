@@ -12,6 +12,8 @@ export class CompiledReels {
   /** pattern[role][reel] = symbol index or -1 (any) */
   readonly pattern: Int8Array[];
   readonly lines: number[][];
+  /** completed() + 1 per set of positions, filled as they come up (0 = unknown) */
+  private readonly done: Int32Array;
 
   constructor(spec: MachineSpec) {
     const symIndex = new Map(spec.symbols.map((s, i) => [s.id, i]));
@@ -37,6 +39,7 @@ export class CompiledReels {
       }),
     );
     this.lines = spec.lines;
+    this.done = new Int32Array(this.reelCount === 3 ? this.n ** 3 : 0);
   }
 
   mask(roleIds: string[]): number {
@@ -56,6 +59,9 @@ export class CompiledReels {
 
   /** bitmask of roles completed on any active line (all reels must be stopped) */
   completed(pos: ArrayLike<number>): number {
+    const k = (pos[0] * this.n + pos[1]) * this.n + pos[2];
+    const known = this.done[k]; // undefined without the table (not 3 reels)
+    if (known > 0) return known - 1;
     let m = 0;
     for (const line of this.lines) {
       for (let ri = 0; ri < this.pattern.length; ri++) {
@@ -71,6 +77,7 @@ export class CompiledReels {
         if (ok) m |= 1 << ri;
       }
     }
+    if (known === 0) this.done[k] = m + 1;
     return m;
   }
 

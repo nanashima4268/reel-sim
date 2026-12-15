@@ -37,6 +37,8 @@ export interface CompiledLottery {
   masks: number[];
   /** per entry: allowed/target masks per stop order (null = order independent) */
   orderMasks: ({ allowed: number[]; target: number[]; correct: boolean[] } | null)[];
+  /** control cases asked for so far, per entry + 1 (see CompiledMachine.caseFor) */
+  cases: { extra: number; drop: number; c: ControlCase }[][];
 }
 
 const REEL_LETTERS = 'LCR';
@@ -72,7 +74,7 @@ function compileLottery(reels: CompiledReels, entries: LotteryEntry[], settings:
     if (acc > 65536) throw new Error(`lottery weights exceed 65536 for setting ${s + 1}`);
     cumulative.push(c);
   }
-  return { cumulative, masks, orderMasks };
+  return { cumulative, masks, orderMasks, cases: [-1, ...entries.keys()].map(() => []) };
 }
 
 /** index of the drawn entry, or -1 */
@@ -97,6 +99,8 @@ export class CompiledMachine {
   readonly bonusMask: number;
   readonly replayMask: number;
   readonly pay: number[];
+  /** role mask of each RT move (0 = not moved by a role) */
+  readonly rtRoles: number[];
   readonly spec: MachineSpec;
 
   constructor(spec: MachineSpec) {
@@ -126,6 +130,7 @@ export class CompiledMachine {
     this.bonusMask = this.bbMask | this.rbMask;
     this.replayMask = this.reels.mask(spec.roles.filter((r) => r.kind === 'replay').map((r) => r.id));
     this.pay = spec.roles.map((r) => r.pay);
+    this.rtRoles = (spec.rt?.on ?? []).map((t) => (t.event === 'role' ? this.reels.mask([t.role!]) : 0));
   }
 
   private readonly cases = new Map<string, ControlCase>();
@@ -136,6 +141,14 @@ export class CompiledMachine {
    * while another is held).
    */
   caseFor(lot: CompiledLottery, entry: number, extra = 0, drop = 0): ControlCase {
+    const known = lot.cases[entry + 1];
+    for (const k of known) if (k.extra === extra && k.drop === drop) return k.c;
+    const c = this.makeCase(lot, entry, extra, drop);
+    known.push({ extra, drop, c });
+    return c;
+  }
+
+  private makeCase(lot: CompiledLottery, entry: number, extra: number, drop: number): ControlCase {
     const om = entry >= 0 ? lot.orderMasks[entry] : null;
     if (!om) return this.plain(((entry >= 0 ? lot.masks[entry] : 0) & ~drop) | extra);
     const key = `o${this.lotteryId(lot)}:${entry}:${extra}:${drop}`;
@@ -156,6 +169,21 @@ export class CompiledMachine {
       this.cases.set(key, c);
     }
     return c;
+  }
+
+  private readonly shown = new Map<ControlCase, number>();
+
+  /** roles displayed in the simulation test: best stop order, every role allowed in that order */
+  bestShown(c: ControlCase): number {
+    let best = this.shown.get(c);
+    if (best === undefined) {
+      best = c.allowed[0];
+      for (const t of c.allowed) if (this.payOf(t & ~this.bonusMask) > this.payOf(best & ~this.bonusMask)) best = t;
+      // order-dependent replays pay the same in every order: all of them count as displayed (docs/m3/PLAN.md)
+      if (best & this.replayMask) for (const t of c.allowed) best |= t & this.replayMask;
+      this.shown.set(c, best);
+    }
+    return best;
   }
 
   private lotteryId(lot: CompiledLottery): number {
@@ -204,9 +232,10 @@ export class Machine {
   private rtMove(event: 'flag' | 'display' | 'end' | 'role', completed = 0): void {
     const rt = this.m.spec.rt;
     if (!rt) return;
-    for (const t of rt.on) {
+    for (let i = 0; i < rt.on.length; i++) {
+      const t = rt.on[i];
       if (t.event !== event || (t.from && !t.from.includes(this.rt))) continue;
-      if (event === 'role' && !(completed & this.m.reels.mask([t.role!]))) continue;
+      if (event === 'role' && !(completed & this.m.rtRoles[i])) continue;
       this.rt = t.to;
       this.rtGames = 0;
       return;
@@ -275,11 +304,7 @@ export class Machine {
     let completed: number;
     let stops: number[] | undefined;
     if (max) {
-      // the simulation test: best stop order, every role allowed in that order displayed
-      completed = c.ctl.allowed[0];
-      for (const t of c.ctl.allowed) if (m.payOf(t & ~m.bonusMask) > m.payOf(completed & ~m.bonusMask)) completed = t;
-      // order-dependent replays pay the same in every order: all of them count as displayed (docs/m3/PLAN.md)
-      if (completed & m.replayMask) for (const t of c.ctl.allowed) completed |= t & m.replayMask;
+      completed = m.bestShown(c.ctl);
     } else {
       const st = this.stop;
       if (st.pos[0] < 0 || st.pos[1] < 0 || st.pos[2] < 0) throw new Error('finish before every reel stopped');

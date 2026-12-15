@@ -11,6 +11,7 @@ import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M2 } from '../src/machines/m2-final.ts';
 import { makeM2 } from '../src/machines/m2.ts';
+import { run } from './parallel.ts';
 
 const N = Number(process.argv[2] ?? 1_000_000);
 const pct = (x: number, d = 1) => `${(x * 100).toFixed(d)}%`;
@@ -183,6 +184,29 @@ export function atMachine(cm: CompiledMachine, setting: number, games: number, s
   return { rate: out / inn, per50: 50 / (free / freeG), hit: ng / hits, cz: ng / cz, czWin: win / cz, nets, waits, days };
 }
 
+/** the AT layer on average pays: no reels, so about 100 times faster */
+export function fastAt(cm: CompiledMachine, pays: { base: number[]; nav: number[] }, s: number, games: number) {
+  const at = new AtController(cm, s, new Rng(11 + s));
+  const rng = new Rng(21 + s);
+  const cum = cm.normal.cumulative[s];
+  const rp = cm.spec.lottery.findIndex((e) => e.tag === 'replay');
+  let inn = 0, out = 0, hits = 0, normal = 0, free = false, loss = 0, lossG = 0;
+  for (let g = 0; g < games; g++) {
+    const v = rng.u16();
+    let e = -1;
+    for (let i = 0; i < cum.length; i++) if (v < cum[i]) { e = i; break; }
+    const inAt = at.state === 'at';
+    if (at.state === 'normal' || at.state === 'pre') normal++;
+    const pay = e < 0 ? 0 : inAt ? pays.nav[e] : pays.base[e];
+    const bet = free ? 0 : 3;
+    free = e === rp;
+    inn += bet; out += pay;
+    if (!inAt) { loss += bet - pay; lossG++; }
+    for (const x of at.after({ mode: 'normal', bet, pay, flag: 0, drawn: 0, completed: 0, entry: e, order: 0 })) if (x.type === 'atStart') hits++;
+  }
+  return { rate: out / inn, hit: normal / hits, per50: (50 * lossG) / loss };
+}
+
 const dayLine = (d: number[]) => {
   const mean = d.reduce((a, b) => a + b, 0) / d.length;
   const sd = Math.sqrt(d.reduce((a, b) => a + (b - mean) ** 2, 0) / d.length);
@@ -199,15 +223,16 @@ if (import.meta.main) {
   const silent = 1 - m2.lottery.reduce((a, e) => a + e.weights[0], 0) / 65536;
   console.log(`2号機 何も成立しない割合 ${pct(silent)}`);
   console.log('== 1号機 打ち方別');
-  for (const s of [0, 3, 5])
-    for (const k of ['random', 'lamp', 'cherry', 'full'] as Skill[]) {
-      const r = normalMachine(c1, s, k, N);
-      console.log(`設定${s + 1} ${k.padEnd(6)} 割${pct(r.rate)} 50枚${r.per50.toFixed(1)}G 合算1/${r.bonus.toFixed(0)} 成立後${r.wait.toFixed(1)}G BIG+${r.bb.toFixed(0)}(${r.bbG.toFixed(1)}G) REG+${r.rb.toFixed(0)}(${r.rbG.toFixed(1)}G)`);
-      if (k === 'cherry') console.log(`   ${dayLine(r.days)}`);
-    }
+  const jobs1 = [0, 3, 5].flatMap((s) => (['random', 'lamp', 'cherry', 'full'] as Skill[]).map((k) => ({ s, k, r: run('normalMachine', m1, s, k, N) })));
+  const jobs2 = [0, 1, 2, 3, 4, 5].map((s) => run('atMachine', m2, s, N * 3));
+  for (const { s, k, r: job } of jobs1) {
+    const r = await job;
+    console.log(`設定${s + 1} ${k.padEnd(6)} 割${pct(r.rate)} 50枚${r.per50.toFixed(1)}G 合算1/${r.bonus.toFixed(0)} 成立後${r.wait.toFixed(1)}G BIG+${r.bb.toFixed(0)}(${r.bbG.toFixed(1)}G) REG+${r.rb.toFixed(0)}(${r.rbG.toFixed(1)}G)`);
+    if (k === 'cherry') console.log(`   ${dayLine(r.days)}`);
+  }
   console.log('== 2号機 ナビに従う');
   for (let s = 0; s < 6; s++) {
-    const r = atMachine(c2, s, N * 3);
+    const r = await jobs2[s];
     console.log(`設定${s + 1} 割${pct(r.rate)} 50枚${r.per50.toFixed(1)}G 初当たり1/${r.hit.toFixed(0)} CZ1/${r.cz.toFixed(0)} 成功${pct(r.czWin, 0)} 獲得 平均${(r.nets.reduce((a, b) => a + b, 0) / r.nets.length).toFixed(0)} 中央${quant(r.nets, 0.5)} 上位10%${quant(r.nets, 0.9)} 上位1%${quant(r.nets, 0.99)} 1000枚以上${pct(r.nets.filter((x) => x >= 1000).length / r.nets.length)}`);
     console.log(`   間隔 250G以内${pct(r.waits.filter((x) => x <= 250).length / r.waits.length, 0)} 500G以内${pct(r.waits.filter((x) => x <= 500).length / r.waits.length, 0)} 中央${quant(r.waits, 0.5)} / ${dayLine(r.days)}`);
   }

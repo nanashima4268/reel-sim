@@ -8,15 +8,14 @@
  *     with the real engine.
  */
 import { writeFileSync } from 'node:fs';
-import { AtController } from '../src/engine/at.ts';
 import { newStopState, ORDERS, pushStop } from '../src/engine/control.ts';
 import { CompiledMachine } from '../src/engine/machine.ts';
-import { Rng } from '../src/engine/rng.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import type { M1Params } from '../src/machines/m1.ts';
 import { M2 } from '../src/machines/m2-final.ts';
 import { type M2Params, makeM2, per } from '../src/machines/m2.ts';
 import { M2_REVIEW } from '../src/machines/review-options.ts';
+import { run } from './parallel.ts';
 
 // ---------- machine #1
 /** medals in and out of one BIG and one REG (measured: tools/gameplay.ts) */
@@ -116,28 +115,6 @@ function params(sh: Shape, cz: number[], tail: number[]): M2Params {
   };
 }
 
-/** the AT layer on average pays: no reels, so about 100 times faster */
-function fast(cm: CompiledMachine, pays: { base: number[]; nav: number[] }, s: number, games: number) {
-  const at = new AtController(cm, s, new Rng(11 + s));
-  const rng = new Rng(21 + s);
-  const cum = cm.normal.cumulative[s];
-  const rp = cm.spec.lottery.findIndex((e) => e.tag === 'replay');
-  let inn = 0, out = 0, hits = 0, normal = 0, free = false, loss = 0, lossG = 0;
-  for (let g = 0; g < games; g++) {
-    const v = rng.u16();
-    let e = -1;
-    for (let i = 0; i < cum.length; i++) if (v < cum[i]) { e = i; break; }
-    const inAt = at.state === 'at';
-    if (at.state === 'normal' || at.state === 'pre') normal++;
-    const pay = e < 0 ? 0 : inAt ? pays.nav[e] : pays.base[e];
-    const bet = free ? 0 : 3;
-    free = e === rp;
-    inn += bet; out += pay;
-    if (!inAt) { loss += bet - pay; lossG++; }
-    for (const x of at.after({ mode: 'normal', bet, pay, flag: 0, drawn: 0, completed: 0, entry: e, order: 0 })) if (x.type === 'atStart') hits++;
-  }
-  return { rate: out / inn, hit: normal / hits, per50: (50 * lossG) / loss };
-}
 function pays(cm: CompiledMachine) {
   const n = cm.reels.n;
   const mean = (e: number, order: readonly number[]) => {
@@ -155,25 +132,25 @@ function pays(cm: CompiledMachine) {
   return { base: es.map((e) => mean(e, ORDERS[0])), nav: es.map((e) => mean(e, ORDERS[cm.correctOrders(cm.normal, e)?.[0] ?? 0])) };
 }
 const G = 24_000_000;
-const m2 = SHAPES.map((sh, i) => {
+const m2 = await Promise.all(SHAPES.map(async (sh, i) => {
   if (process.argv[2] && process.argv[2] !== sh.id) return M2_REVIEW[i];
-  const build = (cz: number[]) => new CompiledMachine(makeM2(params(sh, cz, sh.strength)));
-  const pay = pays(build(lin(1, 1)));
-  const cz = RATE2.map((want, s) => {
-    const f = (x: number) => fast(build(Array(6).fill(x)), pay, s, G);
+  const build = (cz: number[]) => makeM2(params(sh, cz, sh.strength));
+  const pay = pays(new CompiledMachine(build(lin(1, 1))));
+  const cz = await Promise.all(RATE2.map(async (want, s) => {
+    const f = (x: number) => run('fastAt', build(Array(6).fill(x)), pay, s, G);
     // secant steps with the same random streams
     let [x0, x1] = [0.75, 0.95];
-    let [y0, y1] = [f(x0).rate, f(x1).rate];
+    let [y0, y1] = (await Promise.all([f(x0), f(x1)])).map((r) => r.rate);
     for (let k = 0; k < 2; k++) {
       const x2 = Math.min(1.6, Math.max(0.3, x1 + ((want - y1) * (x1 - x0)) / (y1 - y0)));
-      [x0, y0, x1, y1] = [x1, y1, x2, f(x2).rate];
+      [x0, y0, x1, y1] = [x1, y1, x2, (await f(x2)).rate];
     }
-    const r = f(x1);
+    const r = await f(x1);
     console.log(sh.id, `設定${s + 1} cz×${x1.toFixed(3)} → 初当たり1/${r.hit.toFixed(0)} 割${(r.rate * 100).toFixed(1)}% 50枚${r.per50.toFixed(1)}G`);
     return Math.round(x1 * 1000) / 1000;
-  });
+  }));
   return params(sh, cz, sh.strength);
-});
+}));
 const js = (x: unknown) => JSON.stringify(x, null, 2);
 writeFileSync(
   'src/machines/review-options.ts',
