@@ -54,8 +54,10 @@ export interface Cabinet {
   setInsets: (top: number, right: number, bottom: number, left: number) => void;
   setTheme: (i: number) => Promise<void>;
   /** LCD screen (lcd layout only): draw on `canvas`, then call `update()`; or show another texture */
-  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void } | null;
+  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void; inView: () => boolean } | null;
   lights: CabinetLights;
+  /** draw the whole scene once, also what the camera doesn't see, so that nothing is built during play */
+  prepare: () => void;
   tick: (t: number) => void;
 }
 
@@ -180,6 +182,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     plane(Y.top, panels.top.mat, -2);
     plane(Y.pay, panels.pay.mat, -2);
   }
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
+  const sees = (mesh: THREE.Mesh) =>
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsObject(mesh);
   // LCD: an unlit screen drawn by the caller
   let lcd: Cabinet['lcd'] = null;
   if (isLcd) {
@@ -220,7 +226,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lcdGlass.material.depthWrite = false;
     scene.add(lcdGlass);
     const screenMat = screen.material;
-    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)) };
+    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)), inView: () => sees(screen) };
   }
   block('PRINT.lowerBack', black, 352, 107, 19, 0, -265, 11, 4);
   plane(Y.lower, panels.lower.mat, 21);
@@ -670,6 +676,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lights.frame(t, gemColor, reelUniforms, calm.matches);
     illuminate(t, lights, calm.matches);
   };
+  const prepare = () => {
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.frustumCulled) return;
+      culled.push(o);
+      o.frustumCulled = false;
+    });
+    renderer.render(scene, camera);
+    for (const o of culled) o.frustumCulled = true;
+  };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, lights, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, lights, prepare, tick };
 }

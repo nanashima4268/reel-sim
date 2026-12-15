@@ -119,55 +119,85 @@ export function roundedRect(shape: THREE.Shape | THREE.Path, x: number, y: numbe
   shape.quadraticCurveTo(x, y, x + r, y);
 }
 
-/** 7-segment display drawn to a canvas texture. */
+const SEG: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': '' };
+/** One glyph with room for its glow. Digits stand 64 px apart, so neighbouring cells overlap. */
+const CELL = { w: 88, h: 112, left: 16, pitch: 64 };
+
+/** RGBA pixels (straight alpha) of one character on a transparent ground */
+function segmentCell(ch: string, color: string): Uint8ClampedArray {
+  const canvas = document.createElement('canvas');
+  canvas.width = CELL.w;
+  canvas.height = CELL.h;
+  const g = canvas.getContext('2d', { willReadFrequently: true })!;
+  const on = SEG[ch] ?? '';
+  const seg = (k: string, rx: number, ry: number, w: number, h: number) => {
+    g.shadowColor = color;
+    g.shadowBlur = on.includes(k) ? 10 : 0;
+    g.fillStyle = on.includes(k) ? color : 'rgba(255,60,40,0.08)';
+    g.beginPath();
+    const u = CELL.left + rx, v = 8 + ry;
+    const l = Math.max(w, h);
+    const points = [[0, 4], [4, 0], [l - 4, 0], [l, 4], [l - 4, 8], [4, 8]];
+    for (const [a, b] of points) g.lineTo(u + (w > h ? a : b), v + (w > h ? b : a));
+    g.closePath();
+    g.fill();
+  };
+  seg('a', 8, 0, 36, 8);
+  seg('g', 8, 44, 36, 8);
+  seg('d', 8, 88, 36, 8);
+  seg('f', 0, 6, 8, 40);
+  seg('b', 44, 6, 8, 40);
+  seg('e', 0, 50, 8, 40);
+  seg('c', 44, 50, 8, 40);
+  return g.getImageData(0, 0, CELL.w, CELL.h).data;
+}
+
+/**
+ * 7-segment display. The glyphs are rasterized once; a change only composes their pixels into an
+ * array. Uploading a canvas instead costs several ms per display on iOS Safari (docs/research/rendering.md).
+ */
 export class SegmentDisplay {
-  readonly canvas = document.createElement('canvas');
-  readonly texture: THREE.CanvasTexture;
+  readonly texture: THREE.DataTexture;
   private last = '';
   private readonly digits: number;
-  private readonly color: string;
+  private readonly pixels: Uint8Array;
+  private readonly width: number;
+  private readonly cells: Map<string, Uint8ClampedArray>;
   constructor(digits: number, color = '#ff3b2f') {
     this.digits = digits;
-    this.color = color;
-    this.canvas.width = digits * 64 + 16;
-    this.canvas.height = 112;
-    this.texture = new THREE.CanvasTexture(this.canvas);
+    this.width = digits * CELL.pitch + 16;
+    this.pixels = new Uint8Array(this.width * CELL.h * 4);
+    this.cells = new Map(Object.keys(SEG).map((ch) => [ch, segmentCell(ch, color)]));
+    this.texture = new THREE.DataTexture(this.pixels, this.width, CELL.h);
     this.texture.colorSpace = THREE.SRGBColorSpace;
+    this.texture.flipY = true;
+    this.texture.magFilter = THREE.LinearFilter;
+    this.texture.minFilter = THREE.LinearMipmapLinearFilter;
+    this.texture.generateMipmaps = true;
     this.set('');
   }
   set(text: string) {
     const s = text.padStart(this.digits, ' ').slice(-this.digits);
     if (s === this.last) return;
     this.last = s;
-    const g = this.canvas.getContext('2d')!;
-    g.fillStyle = '#120404';
-    g.fillRect(0, 0, this.canvas.width, this.canvas.height);
-    const SEG: Record<string, string> = { '0': 'abcdef', '1': 'bc', '2': 'abged', '3': 'abgcd', '4': 'fgbc', '5': 'afgcd', '6': 'afgcde', '7': 'abc', '8': 'abcdefg', '9': 'abcdfg', '-': 'g', ' ': '' };
-    for (let i = 0; i < this.digits; i++) {
-      const x = 12 + i * 64;
-      const on = SEG[s[i]] ?? '';
-      const seg = (k: string, rx: number, ry: number, w: number, h: number) => {
-        g.shadowColor = this.color;
-        g.shadowBlur = on.includes(k) ? 10 : 0;
-        g.fillStyle = on.includes(k) ? this.color : 'rgba(255,60,40,0.08)';
-        g.beginPath();
-        const u = x + rx, v = 8 + ry;
-        const l = Math.max(w,h);
-        const points = [[0,4],[4,0],[l-4,0],[l,4],[l-4,8],[4,8]];
-        for (const [a,b] of points) g.lineTo(u + (w>h ? a : b), v + (w>h ? b : a));
-        g.closePath();
-        g.fill();
-      };
-      seg('a', 8, 0, 36, 8);
-      seg('g', 8, 44, 36, 8);
-      seg('d', 8, 88, 36, 8);
-      seg('f', 0, 6, 8, 40);
-      seg('b', 44, 6, 8, 40);
-      seg('e', 0, 50, 8, 40);
-      seg('c', 44, 50, 8, 40);
+    const out = this.pixels;
+    for (let i = 0; i < out.length; i += 4) {
+      out[i] = 0x12;
+      out[i + 1] = out[i + 2] = 0x04;
+      out[i + 3] = 255;
     }
-    g.shadowBlur = 0;
+    for (let i = 0; i < this.digits; i++) {
+      const cell = this.cells.get(s[i]) ?? this.cells.get(' ')!;
+      const x0 = 12 - CELL.left + i * CELL.pitch;
+      for (let y = 0; y < CELL.h; y++)
+        for (let x = Math.max(0, -x0); x < CELL.w && x0 + x < this.width; x++) {
+          const a = (y * CELL.w + x) * 4;
+          const k = cell[a + 3] / 255;
+          if (!k) continue;
+          const b = (y * this.width + x0 + x) * 4;
+          for (let c = 0; c < 3; c++) out[b + c] = Math.round(out[b + c] + (cell[a + c] - out[b + c]) * k);
+        }
+    }
     this.texture.needsUpdate = true;
   }
 }
-

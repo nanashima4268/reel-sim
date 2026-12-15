@@ -33,8 +33,8 @@ import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
 import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
-import { drawFace } from './counter-face.ts';
-import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { CounterPrinter } from './counter-paint.ts';
+import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
@@ -283,6 +283,11 @@ async function main() {
   await loadCounterFonts('./fonts/').catch(() => undefined);
   const ctr = buildCounter();
   cab.scene.add(ctr.group);
+  const printer = new CounterPrinter((what, pixels) => {
+    ctr.print(what, pixels);
+    if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
+  });
+  await printer.open(new URL('./fonts/', location.href).href);
   const CTR_KEY = `rs.counter.${machineKey}`;
   /** wall-clock times of today's hits; a restored session replays the games but not the clock */
   const CTR_TIMES = `${SESSION_KEY}.times`;
@@ -308,6 +313,8 @@ async function main() {
   let ctrDirty = true;
   let ctrFaceAt = -1e9;
   let ctrLcdAt = -1e9;
+  /** the LCD's data changed and is not drawn yet */
+  let lcdDue = true;
   /** bumped whenever the counter's data or page change (the LCD caches its static screen) */
   let ctrRev = 0;
   const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
@@ -342,20 +349,22 @@ async function main() {
     const before = ui;
     ui = idle(ui, t);
     if (ui !== before) ctrDirty = true;
-    if (ctrDirty) ctrRev++;
+    if (ctrDirty) {
+      ctrRev++;
+      lcdDue = true;
+    }
     const live = ctrRec.live?.kind ?? null;
     if (ctrDirty || (live && t - ctrFaceAt > 50)) {
       const d = ctrDays();
-      drawFace(ctr.faceCanvas.getContext('2d')!, { type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
-      ctr.updateFace();
+      printer.face({ type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
       ctrFaceAt = t;
     }
     const mirror = screen.get() === 'data' ? counterCopy : null;
-    if ((viewMode !== 'focus' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
-      drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
-      ctr.updateLcd();
-      if (mirror) mirror.getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
-      ctrLcdAt = t;
+    if ((viewMode !== 'focus' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (lcdDue || t - ctrLcdAt > 33)) {
+      if (printer.lcd(() => ctrModel(t), ctrRev, t)) {
+        ctrLcdAt = t;
+        lcdDue = false;
+      }
     }
     ctrDirty = false;
     ctr.tick(t, { kind: live, call: ui.call });
@@ -1253,7 +1262,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
-      lcd.render(cab.renderer);
+      // the show and its cues go on; only the picture waits while nobody can see it
+      if (cab.lcd!.inView()) lcd.render(cab.renderer);
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
@@ -1330,6 +1340,9 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   hud();
+  lcd?.prepare(cab.renderer);
+  tray?.prepare(cab.prepare);
+  cab.prepare();
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it

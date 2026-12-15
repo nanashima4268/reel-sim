@@ -88,6 +88,9 @@ export class Background {
     this.tunnel = gallery((grain ??= noiseTexture()), w / h);
     this.mesh = this.tunnel.mesh;
   }
+  prepare(draw: () => void) {
+    this.tunnel.prepare(draw);
+  }
   update(t: number, p: BgParams, h: number) {
     const dt = this.last < 0 ? 0 : Math.min(0.1, (t - this.last) / 1000);
     this.last = t;

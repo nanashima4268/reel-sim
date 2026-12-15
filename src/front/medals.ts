@@ -81,6 +81,24 @@ export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onH
       saved.q.set(q.x, q.y, q.z, q.w);
     }
   }
+  /**
+   * Draw one vanishing medal in each finish. Without this the first medal of a session stops the
+   * game for most of a second on a phone while its shader is built.
+   */
+  function prepare(draw: () => void) {
+    mesh.setColorAt(0, tint.setScalar(1));
+    mesh.setMatrixAt(0, pose.matrix.makeScale(0, 0, 0));
+    shadow.setMatrixAt(0, pose.matrix);
+    const counts = [mesh.count, shadow.count];
+    mesh.count = shadow.count = 1;
+    for (const [geometry, material] of [[coarse, light], [coarse, steel], [fine, steel]] as const) {
+      mesh.geometry = geometry;
+      mesh.material = material;
+      draw();
+    }
+    [mesh.count, shadow.count] = counts;
+    mesh.instanceMatrix.needsUpdate = shadow.instanceMatrix.needsUpdate = true;
+  }
   let last = 0, pressure = 0, level = 0;
   function tick(now: number) {
     const dt = now - last;
@@ -145,5 +163,6 @@ export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onH
     sync: (total: number, paid = 0, interval = 90, delay = 0) =>
       hopper.sync(total, paid, performance.now(), interval, delay),
     tick,
+    prepare,
   };
 }
