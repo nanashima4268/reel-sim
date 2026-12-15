@@ -40,6 +40,7 @@
 |[counter](research/counter.md)|データカウンターの調査と実測|
 |[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)|音の型、素材の出典と加工、時点の計測|
 |[ui](research/ui.md)|画面UIの資料|
+|[rendering](research/rendering.md)|実端末での描画の計測と、遅れの原因|
 |[pwa](research/pwa.md)|公開先の応答、キャッシュ・更新・保存の調査と計測|
 
 ## 種類ごとの決まり

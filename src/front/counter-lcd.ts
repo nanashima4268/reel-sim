@@ -55,7 +55,8 @@ export async function loadCounterFonts(base = './fonts/'): Promise<void> {
     new FontFace(F.gothic, `url(${base}../type/bizudpgothic.woff2)`, { weight: '400' }),
     new FontFace(F.condensed, `url(${base}../type/barlowcondensed.woff2)`, { weight: '700' }),
   ];
-  await Promise.all(faces.map(async (f) => document.fonts.add(await f.load())));
+  const fonts = typeof document === 'undefined' ? (self as unknown as { fonts: FontFaceSet }).fonts : document.fonts;
+  await Promise.all(faces.map(async (f) => fonts.add(await f.load())));
   fontsReady = true;
 }
 
@@ -117,7 +118,10 @@ function label(g: C, s: string, x: number, y: number, size: number, color: strin
   g.fillStyle = color;
   g.fillText(s, x, y);
 }
-let scratch: HTMLCanvasElement | null = null;
+type Sheet = HTMLCanvasElement | OffscreenCanvas;
+/** off-screen canvas, in the page or in a worker */
+const sheet = (): Sheet => (typeof document === 'undefined' ? new OffscreenCanvas(1, 1) : document.createElement('canvas'));
+let scratch: Sheet | null = null;
 /**
  * A display numeral: white outer rim, dark outline, metallic gradient, gloss on the upper half.
  * `font` picks the rounded black face or the condensed face.
@@ -127,11 +131,11 @@ function numeral(g: C, s: string, x: number, y: number, size: number, pal: Pal, 
   g.font = fam;
   const w = Math.ceil(g.measureText(s).width + size * 0.5);
   const h = Math.ceil(size * 1.35);
-  scratch ??= document.createElement('canvas');
+  scratch ??= sheet();
   const c = scratch;
   c.width = Math.max(c.width, w);
   c.height = Math.max(c.height, h);
-  const o = c.getContext('2d')!;
+  const o = c.getContext('2d') as C;
   o.clearRect(0, 0, c.width, c.height);
   o.font = fam;
   o.textAlign = 'left';
@@ -683,7 +687,7 @@ function livePage(g: C, m: LcdModel) {
   historyGraph(g, 10, 300, 780, 174, m.days[0]);
 }
 
-let cache: { canvas: HTMLCanvasElement; rev: number } | null = null;
+let cache: { canvas: Sheet; rev: number } | null = null;
 /**
  * Draw the whole screen. With `rev` (bumped by the caller whenever data or page change) the static
  * screen is cached and only the ticker is redrawn; animated pages (bonus in progress, guide) always redraw.
@@ -692,11 +696,11 @@ export function drawLcd(g: C, m: LcdModel, rev?: number): void {
   const page = m.live && m.page === 'main' ? 'live' : m.page;
   if (rev === undefined || page === 'live' || page === 'guide') return paint(g, m);
   if (!cache || cache.rev !== rev) {
-    cache ??= { canvas: document.createElement('canvas'), rev };
+    cache ??= { canvas: sheet(), rev };
     cache.canvas.width = LCD_W;
     cache.canvas.height = LCD_H;
     cache.rev = rev;
-    paint(cache.canvas.getContext('2d')!, { ...m, message: '' });
+    paint(cache.canvas.getContext('2d') as C, { ...m, message: '' });
   }
   g.drawImage(cache.canvas, 0, 0);
   if (page === 'main' && m.day === 0) ticker(g, m);

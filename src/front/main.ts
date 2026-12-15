@@ -32,9 +32,10 @@ import type { Scene } from './sound-bank.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
+import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
-import { drawFace } from './counter-face.ts';
-import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { CounterPrinter } from './counter-paint.ts';
+import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
@@ -241,6 +242,13 @@ async function main() {
   /** lamp timing is a pure function of the game number, so replaying a saved session reproduces it */
   const lampAtLever = (g: number) => new Rng((seed ^ Math.imul(g + 1, 0x9e3779b1)) >>> 0).next() / 4294967296 < LAMP_AT_LEVER;
 
+  // the counter's fonts and its drawing thread load while the cabinet is built
+  const counterFonts = loadCounterFonts('./fonts/').catch(() => undefined);
+  const printer = new CounterPrinter((what, pixels) => {
+    ctr.print(what, pixels);
+    if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
+  });
+  const printerReady = printer.open(new URL('./fonts/', location.href).href);
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
@@ -282,9 +290,10 @@ async function main() {
 
   // --- data counter on the cabinet top (docs/specs/counter.md). It only sees the machine's
   // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
-  await loadCounterFonts('./fonts/').catch(() => undefined);
+  await counterFonts;
   const ctr = buildCounter();
   cab.scene.add(ctr.group);
+  await printerReady;
   const CTR_KEY = `rs.counter.${machineKey}`;
   /** wall-clock times of today's hits; a restored session replays the games but not the clock */
   const CTR_TIMES = `${SESSION_KEY}.times`;
@@ -306,10 +315,13 @@ async function main() {
   })();
   if (!saved) store.set(CTR_TIMES, '[]');
   let ui = initialUi();
-  let viewMode: View = 'focus';
+  /** only the aiming view is remembered: the others are for looking around */
+  let viewMode: View = store.get('rs.ui.view') === 'aim' ? 'aim' : 'focus';
   let ctrDirty = true;
   let ctrFaceAt = -1e9;
   let ctrLcdAt = -1e9;
+  /** the LCD's data changed and is not drawn yet */
+  let lcdDue = true;
   /** bumped whenever the counter's data or page change (the LCD caches its static screen) */
   let ctrRev = 0;
   const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
@@ -344,20 +356,22 @@ async function main() {
     const before = ui;
     ui = idle(ui, t);
     if (ui !== before) ctrDirty = true;
-    if (ctrDirty) ctrRev++;
+    if (ctrDirty) {
+      ctrRev++;
+      lcdDue = true;
+    }
     const live = ctrRec.live?.kind ?? null;
     if (ctrDirty || (live && t - ctrFaceAt > 50)) {
       const d = ctrDays();
-      drawFace(ctr.faceCanvas.getContext('2d')!, { type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
-      ctr.updateFace();
+      printer.face({ type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
       ctrFaceAt = t;
     }
     const mirror = screen.get() === 'data' ? counterCopy : null;
-    if ((viewMode !== 'focus' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
-      drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
-      ctr.updateLcd();
-      if (mirror) mirror.getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
-      ctrLcdAt = t;
+    if ((viewMode === 'full' || viewMode === 'counter' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (lcdDue || t - ctrLcdAt > 33)) {
+      if (printer.lcd(() => ctrModel(t), ctrRev, t)) {
+        ctrLcdAt = t;
+        lcdDue = false;
+      }
     }
     ctrDirty = false;
     ctr.tick(t, { kind: live, call: ui.call });
@@ -439,6 +453,7 @@ async function main() {
   const hud = () => {
     if (info.get().played !== gamesPlayed) info.update({ played: gamesPlayed });
     play.update({
+      idle: state === 'idle',
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
@@ -469,7 +484,8 @@ async function main() {
   };
   const showNav = () => {
     const el = $('nav');
-    if (!navNow || lcdOn) {
+    // the LCD has its own navigation, but the aiming view leaves it out of the picture
+    if (!navNow || (lcdOn && viewMode !== 'aim')) {
       el.hidden = true;
       return;
     }
@@ -483,7 +499,7 @@ async function main() {
     };
     const [l] = px(-36, 61);
     const [r] = px(36, 61);
-    const size = Math.round(Math.min(64, (r - l) * 0.75));
+    const size = Math.round(Math.min(64, (r - l) * 0.75, Math.max(28, px(0, 61)[1] - 8)));
     el.querySelectorAll('b').forEach((b, i) => {
       const [x, y] = px((i - 1) * 80, 61);
       Object.assign(b.style, { left: `${x}px`, top: `${y - 4}px`, width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.62)}px` });
@@ -630,6 +646,19 @@ async function main() {
     return true;
   };
 
+  const pace = new Pace();
+  let quality = STEPS[0];
+  /** when the scene and the LCD were last drawn; 0 = draw on the next frame */
+  let drawnAt = 0;
+  let lcdAt = 0;
+  const setQuality = (step: number) => {
+    if (quality === STEPS[step]) return;
+    quality = STEPS[step];
+    cab.setDensity(quality.density);
+    lcd?.setScale(quality.lcdScale);
+    // both start out empty at their new size
+    drawnAt = lcdAt = 0;
+  };
   const lever = (t: number) => {
     sound.unlock();
     if (state !== 'idle' || leaving) return;
@@ -637,6 +666,8 @@ async function main() {
     sound.mark('lever', t);
     sound.lever();
     leverKick = t;
+    physics.practiceSpeed = prefs.get().speed;
+    setQuality(pace.lever());
     const startAt = Math.max(t, lastStart + waitMs);
     state = 'waiting';
     hud();
@@ -875,7 +906,7 @@ async function main() {
       return ray.intersectObject(obj,true).length > 0;
     });
     return target ? () => target.act(t) : undefined;
-  }, () => state === 'spinning');
+  }, () => state === 'spinning', () => viewMode === 'aim');
   window.addEventListener('keydown', (e) => {
     if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
@@ -1070,12 +1101,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     played: gamesPlayed,
   });
   $('fps').hidden = !stored.fps;
-  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, slow: physics.practiceSpeed !== 1, waitMs, themeIndex, fps: stored.fps });
+  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, speed: stored.speed, waitMs, themeIndex, fps: stored.fps });
   const setPrefs = async (p: Partial<Prefs>) => {
     const want = { ...prefs.get(), ...p };
     const saved = writePrefs(store.set, want);
     ({ yen: money.yen, lend: money.lend, exch: money.exch, offset, waitMs } = saved);
-    physics.practiceSpeed = want.slow ? 0.5 : 1;
     $('fps').hidden = !saved.fps;
     const next = { ...want, ...saved };
     prefs.set(next);
@@ -1101,10 +1131,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     newMachine(set ? String(set) : '', hallId);
   };
-  // views cycle: close-up → whole cabinet → the data counter on top
-  const VIEW_NEXT: Record<View, View> = { focus: 'full', full: 'counter', counter: 'focus' };
-  const cycleView = () => {
-    viewMode = VIEW_NEXT[viewMode];
+  const setView = (v: View) => {
+    viewMode = v;
+    store.set('rs.ui.view', v === 'aim' ? 'aim' : '');
+    if (v === 'aim' && auto) toggleAuto();
     cab.setView(viewMode);
     showNav();
     play.update({ view: viewMode });
@@ -1207,7 +1237,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     });
   }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
-  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd }); // for automated checks
+  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __cab: cab, __pace: pace }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
     [cab.leverHit, cab.betButton, ...cab.stopButtons, ...cab.reels].map((o) => {
@@ -1215,8 +1245,16 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       return [((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight];
     });
   Object.assign(window, { __pressPoints: pressPoints, __games: () => gamesPlayed });
+  // --- drawing only as much as is seen moving: heat is what slows a phone down (docs/research/rendering.md)
+  const IDLE_MS = 12; // under one frame at 60 fps, over one at 120
+  let touchedAt = 0;
+  let restingSince = 0;
+  for (const type of ['pointerdown', 'pointermove', 'wheel', 'rs-camera', 'resize']) window.addEventListener(type, () => (touchedAt = performance.now()), { passive: true });
   const loop = () => {
     const t = clock();
+    pace.frame(t, state === 'spinning');
+    // a still machine is looked at closely: show it in full again
+    if (state === 'idle' && t - restingSince > 2000) setQuality(0);
     fpsFrames++;
     if (t - fpsT >= 1000) {
       const fps = Math.round((fpsFrames * 1000) / (t - fpsT));
@@ -1272,7 +1310,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
-      lcd.render(cab.renderer);
+      // aiming leaves only a sliver of it in sight. The show and its cues go on; only the picture waits while nobody can see it
+      if (cab.lcd!.inView() && t - lcdAt >= (viewMode === 'aim' ? 100 : quality.lcdMs - 4)) {
+        lcd.render(cab.renderer);
+        lcdAt = t;
+      }
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
@@ -1289,7 +1331,12 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       if (t > start && cap.position.z === 5) pressed.delete(cap);
     }
     ctrFrame(t);
-    cab.renderer.render(cab.scene, cab.camera);
+    const resting = (state === 'idle' || state === 'waiting') && !pressed.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    if (!resting) restingSince = t;
+    if (!resting || t - drawnAt >= IDLE_MS) {
+      cab.renderer.render(cab.scene, cab.camera);
+      drawnAt = t;
+    }
     requestAnimationFrame(loop);
   };
   // --- restore a saved session by replaying its presses through the engine
@@ -1325,7 +1372,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     counterPress,
     toggleAuto,
     applyUpdate,
-    cycleView,
+    setView,
+    lever: (at: number) => lever(at - offset),
     setCounterCanvas: (c: HTMLCanvasElement | null) => {
       counterCopy = c;
       ctrDirty = true;
@@ -1349,7 +1397,12 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     tune,
     refit,
   } satisfies typeof actions);
+  if (viewMode === 'aim') cab.setView('aim');
   hud();
+  lcd?.prepare(cab.renderer);
+  tray?.prepare(cab.prepare);
+  cab.prepare();
+  await pace.probe();
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it

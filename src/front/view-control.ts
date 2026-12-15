@@ -76,6 +76,8 @@ export function bindView(
   refresh: () => void,
   pick: (e: PointerEvent) => (() => void) | undefined,
   spinning: () => boolean,
+  /** one finger doesn't turn the cabinet: a press that slips must not move what the player aims at */
+  steady: () => boolean,
 ) {
   const points = new Map<number, Point>();
   let pending: (() => void) | undefined;
@@ -128,7 +130,7 @@ export function bindView(
       control.scale(Math.max(8, distance(p, other)) / Math.max(8, distance(prev, other)));
       control.move((-dx * pinchScale) / 2, (dy * pinchScale) / 2);
     } else {
-      if (multi || (!dragging && distance(p, start) < 6)) return;
+      if (multi || (!e.shiftKey && steady()) || (!dragging && distance(p, start) < 6)) return;
       dragging = true;
       pending = undefined;
       if (e.shiftKey) control.move(-dx * control.mmPerPixel, dy * control.mmPerPixel);

@@ -25,7 +25,7 @@ const Y = {
   tray: [envelope.bottom, -320],
 };
 
-export type View = 'focus' | 'full' | 'counter';
+export type View = 'focus' | 'aim' | 'full' | 'counter';
 
 export interface Cabinet {
   scene: THREE.Scene;
@@ -46,6 +46,8 @@ export interface Cabinet {
   lamps: Record<string, THREE.MeshBasicMaterial>;
   control: ViewControl;
   aim: () => void;
+  /** most canvas pixels per CSS pixel (the screen's own density is never exceeded) */
+  setDensity: (limit: number) => void;
   resize: () => void;
   setView: (v: View) => void;
   /** override a view's framing: [width, height, centre y] in mm (used by the data counter) */
@@ -54,8 +56,10 @@ export interface Cabinet {
   setInsets: (top: number, right: number, bottom: number, left: number) => void;
   setTheme: (i: number) => Promise<void>;
   /** LCD screen (lcd layout only): draw on `canvas`, then call `update()`; or show another texture */
-  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void } | null;
+  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void; inView: () => boolean } | null;
   lights: CabinetLights;
+  /** draw the whole scene once, also what the camera doesn't see, so that nothing is built during play */
+  prepare: () => void;
   tick: (t: number) => void;
 }
 
@@ -180,6 +184,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     plane(Y.top, panels.top.mat, -2);
     plane(Y.pay, panels.pay.mat, -2);
   }
+  const frustum = new THREE.Frustum();
+  const projection = new THREE.Matrix4();
+  const sees = (mesh: THREE.Mesh) =>
+    frustum.setFromProjectionMatrix(projection.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse)).intersectsObject(mesh);
   // LCD: an unlit screen drawn by the caller
   let lcd: Cabinet['lcd'] = null;
   if (isLcd) {
@@ -220,7 +228,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lcdGlass.material.depthWrite = false;
     scene.add(lcdGlass);
     const screenMat = screen.material;
-    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)) };
+    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)), inView: () => sees(screen) };
   }
   block('PRINT.lowerBack', black, 352, 107, 19, 0, -265, 11, 4);
   plane(Y.lower, panels.lower.mat, 21);
@@ -631,7 +639,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // --- camera
   let view: View = 'focus';
-  const frames: Partial<Record<View, number[]>> = {};
+  // aim view: the three windows across the width, with room above for the navigation and the stops below
+  const frames: Partial<Record<View, number[]>> = { aim: [256, 318, -58] };
   let insets = [0, 0, 0, 0];
   const control = new ViewControl();
   const aim = () => {
@@ -655,6 +664,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     aim();
   };
+  const setDensity = (limit: number) => {
+    const ratio = Math.min(window.devicePixelRatio, limit);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  };
   const setInsets = (...px: [number, number, number, number]) => ((insets = px), aim());
   resize();
   const setView = (v: View) => {
@@ -670,6 +683,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lights.frame(t, gemColor, reelUniforms, calm.matches);
     illuminate(t, lights, calm.matches);
   };
+  const prepare = () => {
+    const culled: THREE.Object3D[] = [];
+    scene.traverse((o) => {
+      if (!o.frustumCulled) return;
+      culled.push(o);
+      o.frustumCulled = false;
+    });
+    renderer.render(scene, camera);
+    for (const o of culled) o.frustumCulled = true;
+  };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, lights, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, lights, prepare, tick };
 }

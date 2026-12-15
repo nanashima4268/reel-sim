@@ -376,6 +376,14 @@ export function gallery(grain: THREE.Texture, aspect: number) {
   mesh.add(arches, far);
   return {
     mesh,
+    /** build every room now and let `draw` send it to the GPU, so entering one later costs nothing */
+    prepare(draw: () => void) {
+      for (let room = 0; room < 4; room++) {
+        if (!rooms.has(room)) rooms.set(room, chamber(room));
+        far.geometry = rooms.get(room)!;
+        draw();
+      }
+    },
     update(t: number, distance: number, p: BgParams, shake: THREE.Vector2) {
       if (!rooms.has(p.room)) rooms.set(p.room, chamber(p.room));
       far.geometry = rooms.get(p.room)!;

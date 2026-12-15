@@ -79,7 +79,8 @@ export class Quad {
     const old = this.mesh.material.map;
     if (old !== tex) {
       this.mesh.material.map = tex;
-      this.mesh.material.needsUpdate = true;
+      // the shader changes only when a map appears, not when it is swapped
+      if (!old) this.mesh.material.needsUpdate = true;
       if (dispose && old) old.dispose();
     }
     this.w = w;
@@ -187,10 +188,11 @@ export function textCanvas(s: string, st: TextStyle): HTMLCanvasElement {
   return c;
 }
 
-/** Text that redraws its texture only when the string changes. */
+/** Text that redraws its texture only when the string or the look changes. */
 export class TextQuad extends Quad {
   private text = '';
   private style: TextStyle;
+  private look = '';
 
   constructor(style: TextStyle) {
     super(null, 1, 1);
@@ -198,7 +200,10 @@ export class TextQuad extends Quad {
   }
 
   set(s: string, style?: TextStyle): this {
-    if (s === this.text && !style) return this;
+    // callers pass a fresh but usually equal style on every frame
+    const look = style ? JSON.stringify(style) : this.look;
+    if (s === this.text && look === this.look) return this;
+    this.look = look;
     if (style) this.style = style;
     this.text = s;
     const c = textCanvas(s || ' ', this.style);

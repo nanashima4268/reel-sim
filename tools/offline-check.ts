@@ -110,6 +110,15 @@ try {
   await p.setViewportSize({ width: 390, height: 844 });
   await p.waitForTimeout(1000);
   await p.screenshot({ path: 'out/app/update-notice-phone.png' });
+  await p.setViewportSize({ width: 844, height: 390 });
+  await p.waitForTimeout(1000);
+  await p.screenshot({ path: 'out/app/update-notice-land.png' });
+  const corner = await p.getByRole('button', { name: '新しい版' }).boundingBox();
+  const points = await p.evaluate(() => (window as unknown as { __pressPoints: () => number[][] }).__pressPoints());
+  check('held sideways, only a key in the corner, clear of what the player presses', !!corner && corner.height >= 44 && !(await notice(p).isVisible()) && points.every(([x, y]) => x > corner.x + corner.width + 22 || y < corner.y - 22), [corner, points]);
+  await p.getByRole('button', { name: '新しい版' }).click();
+  check('… which leads to the offer in 設定', await p.getByRole('region', { name: '新しい版があります' }).getByRole('button', { name: '新しくする' }).waitFor({ timeout: 10_000 }).then(() => true, () => false));
+  await p.keyboard.press('Escape');
   await p.setViewportSize({ width: 1366, height: 850 });
   await p.waitForTimeout(1000);
   const n = await games(p);
