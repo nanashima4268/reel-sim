@@ -58,6 +58,8 @@ export function staticChecks(spec: MachineSpec, reg: RegulationProfile): StaticC
 export interface ControlReport {
   scenarios: number;
   violations: number;
+  /** results showing a bonus together with a win or replay (解釈基準 (1)ロ(ニ)): must be 0 */
+  together: number;
   /**
    * per flag: capture rate of the aimed roles under random presses. Order-dependent flags get one
    * row for the correct orders and one for the wrong orders (`order`).
@@ -95,6 +97,7 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
 
   const before = ctl.violations;
   let scenarios = 0;
+  let together = 0;
   const capture: ControlReport['capture'] = [];
   for (const { c, must, label: name } of cases.values()) {
     const got = [0, 0];
@@ -109,6 +112,7 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
             const press = [a, b, d];
             for (const r of order) pushStop(st, r, ctl.decide(c, st, r, press[r]));
             const done = cm.reels.completed(st.pos);
+            if (done & cm.bonusMask && done & ~cm.bonusMask) together++;
             if (target && (done & target) === target) got[kind]++;
             if (target) cnt[kind]++;
             scenarios++;
@@ -117,7 +121,7 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
     if (cnt[0]) capture.push({ label: name, order: c.ordered ? 'correct' : undefined, rate: got[0] / cnt[0], mustCapture: must });
     if (cnt[1]) capture.push({ label: name, order: 'wrong', rate: got[1] / cnt[1], mustCapture: false });
   }
-  return { scenarios, violations: ctl.violations - before, capture };
+  return { scenarios, violations: ctl.violations - before, together, capture };
 }
 
 export interface RateReport {

@@ -59,7 +59,7 @@ export function pushStop(s: StopState, reel: number, pos: number): void {
  * Reel stop control.
  *
  * Hard rule: a role outside the case's `allowed` mask (for the stop order actually used) is never
- * displayed, whatever the remaining presses are (checked over every press position of every remaining
+ * displayed, and no bonus is displayed together with a win or a replay, whatever the remaining presses are (checked over every press position of every remaining
  * reel, in any stop order).
  * Soft goal: maximise the score of `target` roles completed, assuming the remaining presses are random.
  * For order-independent cases the remaining reels are assumed to be stopped left to right; for ordered
@@ -73,16 +73,39 @@ export class ReelControl {
   private readonly reels: CompiledReels;
   /** score per role index when that role is completed */
   private readonly roleScore: number[];
+  /** bonus roles: never shown together with a win or a replay */
+  private readonly bonusMask: number;
+  /** リーチ目 as symbol ids per reel (-1 = any) on one active line */
+  private readonly reach: number[][];
 
-  constructor(reels: CompiledReels, roleScore: number[]) {
+  constructor(reels: CompiledReels, roleScore: number[], bonusMask = 0, reach: number[][] = []) {
+    this.reach = reach;
     this.reels = reels;
     this.roleScore = roleScore;
+    this.bonusMask = bonusMask;
     if (reels.n > 21 || reels.reelCount !== 3) throw new Error('control supports 3 reels of up to 21 symbols');
   }
 
   private key(c: ControlCase, p: Int8Array, f: number, s: number): number {
     const k = (p[0] + 1) * 484 + (p[1] + 1) * 22 + (p[2] + 1);
     return c.ordered ? k * PREFIXES + (f + 1) * 4 + (s + 1) : k;
+  }
+
+  /**
+   * A result that must not be shown: a role that was not won, or a bonus together with a win or replay
+   * (技術上の規格解釈基準 2024-08-23, 別表第5 (1)ロ(ニ)).
+   */
+  private illegal(p: ArrayLike<number>, done: number, allowed: number): boolean {
+    if ((done & ~allowed) !== 0 || ((done & this.bonusMask) !== 0 && (done & ~this.bonusMask) !== 0)) return true;
+    // a リーチ目 counts only when nothing lines up, so it never costs a win
+    return this.reach.length > 0 && done === 0 && (allowed & this.bonusMask) === 0 && this.isReach(p);
+  }
+
+  /** the stopped reels show a リーチ目 */
+  isReach(p: ArrayLike<number>): boolean {
+    for (const f of this.reach)
+      for (const line of this.reels.lines) if (f.every((id, r) => id < 0 || this.reels.symbolAt(r, p[r], line[r]) === id)) return true;
+    return false;
   }
 
   private slot(c: ControlCase, f: number, s: number): number {
@@ -99,7 +122,7 @@ export class ReelControl {
     if (memo[k] !== 0) return memo[k] === 1;
     let ok = true;
     if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0) {
-      ok = (this.reels.completed(p) & ~c.allowed[this.slot(c, f, s)]) === 0;
+      ok = !this.illegal(p, this.reels.completed(p), c.allowed[this.slot(c, f, s)]);
     } else {
       const n = this.reels.n;
       outer: for (let r = 0; r < 3; r++) {
@@ -137,7 +160,7 @@ export class ReelControl {
     if (p[0] >= 0 && p[1] >= 0 && p[2] >= 0) {
       const slot = this.slot(c, f, s);
       const done = this.reels.completed(p);
-      if (done & ~c.allowed[slot]) v = ILLEGAL;
+      if (this.illegal(p, done, c.allowed[slot])) v = ILLEGAL;
       else {
         v = 0;
         const got = done & c.target[slot];

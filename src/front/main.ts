@@ -7,6 +7,7 @@ import { AtController, type AtEvent } from '../engine/at.ts';
 import { ORDERS } from '../engine/control.ts';
 import { CompiledMachine, Machine } from '../engine/machine.ts';
 import { Rng } from '../engine/rng.ts';
+import { loadSession, machineVersion, type SavedSession } from '../engine/save.ts';
 import type { MachineSpec } from '../engine/types.ts';
 import { makeM1 } from '../machines/m1.ts';
 import { M1_PARAMS } from '../machines/m1-final.ts';
@@ -58,7 +59,7 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
       const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
       return {
         rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], p('BL')], [['PL', 'PL', 'PL'], p('PL')], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['RP', 'RP', 'RP'], 'REPLAY']],
-        note: '3枚掛け・5ライン',
+        note: '3枚掛け・5ライン・左と中に7かBARが並べばボーナス',
       };
     },
   },
@@ -83,7 +84,7 @@ function m2Pays(s: MachineSpec): PayTable {
   const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
   return {
     rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', 'CH'], p('SCH')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY']],
-    note: '3枚掛け・中段1ライン・押し順ベルはナビに従う',
+    note: s.at?.leftFirst ? '3枚掛け・中段1ライン・ナビに従う・ナビなしは左から' : '3枚掛け・中段1ライン・押し順ベルはナビに従う',
   };
 }
 const machineKey = (() => {
@@ -114,33 +115,91 @@ const store = {
   },
 };
 
+/** the hidden setting (0-based) of a machine, from its seed and the hall's distribution */
+function drawSetting(seed: number, hall: string, rng = new Rng(seed ^ 0x5a5a5a5a)): number {
+  const w = (HALLS[hall] ?? HALLS.even).w;
+  let u = (rng.next() / 4294967296) * w.reduce((a, b) => a + b, 0);
+  for (let i = 0; i < 6; i++) if ((u -= w[i]) < 0) return i;
+  return 5;
+}
+
+interface HistoryEntry {
+  at: string;
+  machine: string;
+  games: number;
+  setting: number;
+  hidden: boolean;
+  hall: string;
+  bb?: number;
+  rb?: number;
+  ats?: number;
+  diff?: number;
+}
+function addHistory(e: HistoryEntry) {
+  try {
+    const h = JSON.parse(store.get('rs.history') ?? '[]');
+    h.unshift(e);
+    store.set('rs.history', JSON.stringify(h.slice(0, 50)));
+  } catch {
+    /* ignore */
+  }
+}
+
+/** a save made with other numbers cannot be replayed: its totals go to the history and the counter's past days */
+function retire(s: SavedSession) {
+  store.set(SESSION_KEY, '');
+  const games = s.sum?.games ?? Math.floor(s.log.length / 6);
+  if (!games) return;
+  const hidden = !(s.set >= 1 && s.set <= 6);
+  const e: HistoryEntry = { at: new Date().toLocaleString(), machine: machineKey, games, setting: hidden ? drawSetting(s.seed, s.hall) + 1 : s.set, hidden, hall: s.hall, ...(s.sum && { bb: s.sum.bb, rb: s.sum.rb, ats: s.sum.ats, diff: s.sum.diff }) };
+  const key = `rs.counter.${machineKey}`;
+  // without totals (v1) the day's medals are unknown, so the counter does not get a day for it
+  if (s.sum) store.set(key, JSON.stringify(closeDay(parseStore(store.get(key)), fromHistory([e], machineKey)[0])));
+  addHistory(e);
+}
+
+/** tells once that the machine was replaced (same look and key handling as the first notice) */
+function tellRetired(s: SavedSession) {
+  if (!s.log || document.getElementById('notice')) return;
+  const box = document.createElement('div');
+  box.id = 'notice';
+  box.setAttribute('role', 'dialog');
+  box.setAttribute('aria-modal', 'true');
+  box.setAttribute('aria-labelledby', 'retired-title');
+  const sum = s.sum ? `${s.sum.games}G・差枚 ${s.sum.diff > 0 ? '+' : ''}${s.sum.diff}枚` : `${Math.floor(s.log.length / 6)}G`;
+  const body = document.createElement('div');
+  const h = Object.assign(document.createElement('h2'), { id: 'retired-title', textContent: '台の仕様が変わりました' });
+  const p1 = Object.assign(document.createElement('p'), { textContent: '前回の続きは再開できないため、新しい台で始めます。' });
+  const p2 = Object.assign(document.createElement('p'), { textContent: `前回の結果（${sum}）は履歴に残しました。` });
+  const ok = Object.assign(document.createElement('button'), { type: 'button', textContent: '新しい台を打つ' });
+  ok.addEventListener('click', () => box.remove());
+  body.append(h, p1, p2, ok);
+  box.append(body);
+  document.body.append(box);
+  ok.focus();
+}
+
 async function main() {
   const params = new URLSearchParams(location.search);
-  // a saved session continues unless the URL names a seed
-  let saved: { v: number; seed: number; set: number; hall: string; log: string } | null = null;
-  try {
-    const raw = store.get(SESSION_KEY);
-    if (raw && !params.has('seed')) saved = JSON.parse(raw);
-  } catch {
-    saved = null;
-  }
-  const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const spec = MACHINES[machineKey].spec();
+  const version = machineVersion(machineKey, spec, MACHINES[machineKey].show);
+  // a saved session continues unless the URL names a seed or the machine's numbers have changed since
+  const loaded = params.has('seed') ? ({ state: 'none' } as const) : loadSession(store.get(SESSION_KEY), machineKey, version);
+  const saved: SavedSession | null = loaded.state === 'ok' ? loaded.save : null;
+  const outdated = loaded.state === 'outdated' ? loaded.save : null;
+  if (outdated) retire(outdated);
+  const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const welcome = document.getElementById('welcome-title');
   if (welcome) welcome.textContent = MACHINES[machineKey].name;
   const cm = new CompiledMachine(spec);
   const isAt = spec.at !== undefined;
-  const setupRng = new Rng(seed ^ 0x5a5a5a5a);
-  const fixedSetting = saved ? saved.set : Number(params.get('set') ?? 0);
-  const hall = saved?.hall ?? params.get('hall') ?? store.get('rs.hall') ?? 'even';
+  const fixedSetting = saved ? saved.set : Number(params.get('set') ?? outdated?.set ?? 0);
+  const hall = saved?.hall ?? params.get('hall') ?? outdated?.hall ?? store.get('rs.hall') ?? 'even';
   const hallW = (HALLS[hall] ?? HALLS.even).w;
   const hallSum = hallW.reduce((a, b) => a + b, 0);
   const hallPrior = hallW.map((x) => x / hallSum);
-  const drawn = (() => {
-    let u = (setupRng.next() / 4294967296) * hallSum;
-    for (let i = 0; i < 6; i++) if ((u -= hallW[i]) < 0) return i;
-    return 5;
-  })();
+  const setupRng = new Rng(seed ^ 0x5a5a5a5a);
+  const drawn = drawSetting(seed, hall, setupRng);
   const setting = fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting - 1 : drawn;
   const hidden = !(fixedSetting >= 1 && fixedSetting <= 6);
   const machine = new Machine(cm, setting, new Rng(seed));
@@ -623,6 +682,10 @@ async function main() {
     stopsDone++;
     if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (navNow) showNav();
+    if (stopsDone === 1 && i !== 0 && !navNow && spec.at?.leftFirst && at?.state !== 'at' && !restoring) {
+      toast = '左から押さないと抽選を受けません';
+      toastUntil = performance.now() + 2200;
+    }
     press(cab.stopButtons[i], performance.now());
     sound.mark(`press${i}`, t);
     sound.mark(`rest${i}`, restAt);
@@ -648,7 +711,7 @@ async function main() {
     renderData();
   };
 
-  const save = () => store.set(SESSION_KEY, JSON.stringify({ v: 1, seed, set: fixedSetting, hall, log: log.join('') }));
+  const save = () => store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
 
   /** apply a finished game's result to medals, lamps and statistics */
   const settle = (res: ReturnType<Machine['finish']>) => {
@@ -684,7 +747,7 @@ async function main() {
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
       const shown = dir.after(at, tag, evs, res.mode);
       const screen = shown.screen;
-      tallyGame(tally, before, res.mode, tag, evs, screen);
+      tallyGame(tally, before, res.mode, tag, evs, screen, { at: spec.at!, order: res.order });
       if (screen) {
         endScreens.unshift(screen);
         const sc = show.endScreens.find((x) => x.id === screen)!;
@@ -958,13 +1021,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   const newMachine = (set: string, hallId = hall) => {
     if (gamesPlayed > 0) {
-      try {
-        const h = JSON.parse(store.get('rs.history') ?? '[]');
-        h.unshift({ at: new Date().toLocaleString(), machine: machineKey, games: gamesPlayed, setting: setting + 1, hidden, hall, bb: bbCount, rb: rbCount, ats: atLog.length, diff: diff() });
-        store.set('rs.history', JSON.stringify(h.slice(0, 50)));
-      } catch {
-        /* ignore */
-      }
+      addHistory({ at: new Date().toLocaleString(), machine: machineKey, games: gamesPlayed, setting: setting + 1, hidden, hall, bb: bbCount, rb: rbCount, ats: atLog.length, diff: diff() });
     }
     if (gamesPlayed > 0) store.set(CTR_KEY, JSON.stringify(closeDay(ctrStore, ctrRec.today)));
     store.set(CTR_TIMES, '[]');
@@ -1272,6 +1329,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   loop();
   mountUi($('ui-root'));
   $('loading').remove();
+  if (outdated) tellRetired(outdated);
 }
 
 const notice = $('notice');

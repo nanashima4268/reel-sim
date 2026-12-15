@@ -34,6 +34,8 @@ export interface M2Params {
   commonBell: number;
   /** what a wrong order shows: the 1-medal role or nothing */
   missPays: boolean;
+  /** no bell is correct with the left reel first (the same total odds go to the other four orders) */
+  leftMiss?: boolean;
   cherry: number[];
   strongCherry: number[];
   suika: number[];
@@ -51,8 +53,9 @@ export const per = (xs: number[]): PerSetting => xs.map((x) => (x <= 0 ? 0 : x >
 export const ORDER_NAMES = ORDERS.map((o) => o.map((r) => 'LCR'[r]).join(''));
 
 export function makeM2(p: M2Params): MachineSpec {
-  const bell6 = Math.floor(w(p.orderBell) / 6);
-  const bells: LotteryEntry[] = ORDER_NAMES.map((o) => ({
+  const orders = p.leftMiss ? ORDER_NAMES.filter((o) => o[0] !== 'L') : ORDER_NAMES;
+  const bell6 = Math.floor(w(p.orderBell) / orders.length);
+  const bells: LotteryEntry[] = orders.map((o) => ({
     roles: p.missPays ? ['BL', 'ONE'] : ['BL'],
     weights: Array(6).fill(bell6),
     order: { correct: [o], hit: ['BL'], miss: p.missPays ? ['ONE'] : [] },

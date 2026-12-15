@@ -39,9 +39,11 @@ describe('machine #1', () => {
     };
     const games = run();
     expect(games).toEqual(run());
-    // Baseline b2549a3, including payout and all three stop positions.
+    // Payout and all three stop positions. Updated 2026-12-15 (was 7a72c5de…, baseline b2549a3): a held bonus
+    // and a replay no longer line up together (docs/gameplay/PLAN.md G1): 59b39cd5…; then the odds and リーチ目 of
+    // option B, chosen by the user (docs/gameplay/PLAN.md §7).
     expect(createHash('sha256').update(JSON.stringify(games)).digest('hex')).toBe(
-      '7a72c5dea7a01d7ff3db26169ff93e4e34e07b3ea4bbdbc905f88b400bc98ceb',
+      'b14e9edd5bcae4d69769e5a160feac98c6234c58c8f307c55724aff64d451a0f',
     );
   });
 });
@@ -256,7 +258,7 @@ describe('machine #2 final (前兆, director, estimate)', () => {
       const tag = result.entry >= 0 ? tagOf[result.entry] : undefined;
       const screen = dir.after(at, result.mode === 'normal' ? tag : undefined, events, result.mode).screen;
       if (dir.stage.kind === 'pre' && dir.realPre !== (at.state === 'pre')) issues.push(`stage mismatch at ${g}`);
-      tallyGame(tally, before, result.mode, tag, events, screen);
+      tallyGame(tally, before, result.mode, tag, events, screen, { at: cm.spec.at!, order: result.order });
     }
     return { tally, issues };
   };
@@ -276,7 +278,8 @@ describe('machine #2 final (前兆, director, estimate)', () => {
         expect(est.total[s]).toBeGreaterThan(0);
         mean += est.total[s] / 6;
       }
-      expect(mean).toBeGreaterThan(0.25);
+      // a blind guess is 0.167; the options of 2026-12-15 differ less by setting than the first numbers (was 0.25)
+      expect(mean).toBeGreaterThan(0.19);
     }
   }, 120_000);
 });

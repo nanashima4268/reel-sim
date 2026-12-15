@@ -15,6 +15,7 @@ import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
+import { machineVersion } from '../src/engine/save.ts';
 import { Director, type Stage } from '../src/engine/show.ts';
 import { makeM2 } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
@@ -78,13 +79,13 @@ try {
       const p = await browser.newPage({ viewport: { width: 800, height: 1000 } });
       p.setDefaultTimeout(120000);
       p.on('pageerror', console.error);
-      await p.addInitScript(([t, log]) => {
+      await p.addInitScript(([t, log, ver]) => {
         if (sessionStorage.getItem('seeded')) return;
         sessionStorage.setItem('seeded', '1');
         localStorage.setItem('rs.theme.m2', String(t));
         localStorage.setItem('rs.notice', '1');
-        localStorage.setItem('rs.session.m2', JSON.stringify({ v: 1, seed: 31, set: 6, hall: 'even', log }));
-      }, [theme, log] as const);
+        localStorage.setItem('rs.session.m2', JSON.stringify({ v: 2, seed: 31, set: 6, hall: 'even', log, ver }));
+      }, [theme, log, machineVersion('m2', makeM2(M2), M2_SHOW)] as const);
       await p.route('**/src/front/main.ts*', async (route) => {
         const response = await route.fetch();
         const body = (await response.text()).replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');

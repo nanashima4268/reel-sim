@@ -61,6 +61,8 @@ export interface ShowSpec {
   /** games per normal-state scene before the Director picks the next one */
   sceneGames: number;
   scenes: number;
+  /** scene weights in 低確 / 高確 (the only hint of 高確); omit to pick evenly */
+  highScene?: { low: number[]; high: number[] };
   /** AT end screens with weights per setting (any total) and the lowest setting each allows */
   endScreens: { id: string; name: string; hint: string; min: number; w: number[] }[];
 }
@@ -230,7 +232,7 @@ export class Director {
       if (this.fakeLeft === 0 || (this.quiet && this.fakeLeft === 3)) {
         out.push({ kind: 'preFail', quiet: this.fakeLeft > 0, hold: this.hold(sp.hold.pre) });
         this.fakeLeft = 0;
-        this.stage = this.normalStage();
+        this.stage = this.normalStage(at);
       } else this.stage = this.preStage(this.fakeLeft, this.fakeTotal, prev);
     } else {
       const won = has('czStart') || has('atStart') || has('preStart');
@@ -241,7 +243,7 @@ export class Director {
         this.up = this.chance(sp.deepUp.fake);
         this.title = this.pickW(sp.rushTitle.fake) as Tier;
         this.stage = this.preStage(this.fakeLeft, this.fakeTotal, prev);
-      } else this.stage = this.normalStage();
+      } else this.stage = this.normalStage(at);
     }
     return { outcomes: out, screen };
   }
@@ -259,11 +261,12 @@ export class Director {
     return { kind: 'pre', phase, left, total, step, title: this.title };
   }
 
-  private normalStage(): Stage {
+  private normalStage(at: AtController): Stage {
     const scene = this.stage.kind === 'normal' ? this.stage.scene : 0;
     if (--this.sceneLeft > 0) return { kind: 'normal', scene };
     this.sceneLeft = this.spec.sceneGames;
-    return { kind: 'normal', scene: this.rng.int(this.spec.scenes) };
+    const w = this.spec.highScene;
+    return { kind: 'normal', scene: w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes) };
   }
 
   private hold([a, b]: [number, number]): number {

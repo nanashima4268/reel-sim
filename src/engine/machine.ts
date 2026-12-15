@@ -105,10 +105,12 @@ export class CompiledMachine {
     const scores = spec.roles.map((r) => {
       if (r.avoid) return -5000;
       const bonus = r.kind === 'BB' || r.kind === 'RB';
-      if (spec.priority === 'bonus-first') return bonus ? 10000 : 100 + r.pay;
+      // a replay may never be missed, so it comes before the bonus too
+      if (spec.priority === 'bonus-first') return bonus ? 10000 : r.kind === 'replay' ? 20000 : 100 + r.pay;
       return bonus ? 100 : 10000 + r.pay;
     });
-    this.control = new ReelControl(this.reels, scores);
+    const bonusIds = spec.roles.filter((r) => r.kind === 'BB' || r.kind === 'RB').map((r) => r.id);
+    this.control = new ReelControl(this.reels, scores, this.reels.mask(bonusIds), (spec.reach ?? []).map((f) => f.map((id) => (id === null ? -1 : spec.symbols.findIndex((y) => y.id === id)))));
     this.normal = compileLottery(this.reels, spec.lottery, spec.settings, spec.rt?.initial);
     if (spec.rt) {
       const replayIds = new Set(spec.roles.filter((r) => r.kind === 'replay').map((r) => r.id));

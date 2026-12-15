@@ -20,13 +20,13 @@ const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.inde
 const cm = new CompiledMachine(makeM2(M2));
 const spec = cm.spec;
 const tagOf = spec.lottery.map((e) => e.tag);
-const DAY = 8000;
+const DAY = 8000; // `scene:` rows below give the chance of 高確 while that scene shows
 
 /** targets from design.md §4: [min, max] expectation, by key */
 const TARGET: Record<string, [number, number]> = {
   'normal:pick0': [0.05, 0.1], 'normal:pick1': [0.1, 0.2], 'normal:pick2': [0.2, 0.35], 'normal:pick3': [0.4, 0.6], 'normal:pick4': [0.7, 0.9], 'normal:pick5': [1, 1],
   'title:0': [0.15, 0.25], 'title:1': [0.3, 0.4], 'title:2': [0.45, 0.6], 'title:3': [0.65, 0.8], 'title:4': [0.85, 0.95], 'title:5': [1, 1],
-  'judge:0': [0.35, 0.45], 'judge:1': [0.4, 0.5], 'judge:2': [0.5, 0.65], 'judge:3': [0.7, 0.85], 'judge:4': [0.9, 1], 'judge:5': [1, 1],
+  'judge:0': [0.4, 0.5], 'judge:1': [0.5, 0.65], 'judge:2': [0.65, 0.8], 'judge:3': [0.8, 0.92], 'judge:4': [0.9, 1], 'judge:5': [1, 1],
   'pre:enter': [0.4, 0.6], 'pre:deep2': [0.7, 0.8], 'pre:quiet': [0, 0], 'pre:long': [1, 1],
 };
 
@@ -48,6 +48,7 @@ function simulate(setting: number, seed: number) {
   let cur: { deep2: boolean; title: number; rush: boolean; long: boolean } | null = null;
   for (let i = 0; i < N; i++) {
     const before = dir.stage;
+    if (before.kind === 'normal' && at.state === 'normal') add(c, `scene:${before.scene}`, at.highLeft > 0);
     const g = playShow(m, at, dir, tagOf, prng);
     const L = dir.lastLever;
     if (L) {

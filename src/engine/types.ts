@@ -99,6 +99,11 @@ export interface MachineSpec {
   /** optional: machines without a REG */
   rb?: BonusSpec;
   priority: Priority;
+  /**
+   * リーチ目: symbols on one active line (null = any) that stop without a win or replay only while a
+   * bonus is won. The control avoids them in every other game.
+   */
+  reach?: (string | null)[][];
   rt?: RtSpec;
   at?: AtSpec;
   art?: ArtSpec;
@@ -127,6 +132,16 @@ export interface AtSpec {
   pre?: { cz: [number, number][]; direct: [number, number][]; ceiling: [number, number][] };
   /** normal state: per entry tag, chance of entering CZ or AT directly */
   normal: Record<string, { cz?: PerSetting; at?: PerSetting }>;
+  /**
+   * 高確 (never shown outright): while it lasts `normal` here replaces the chances above. `up` = per tag,
+   * chance of entering it; `start` = chance of being in it when a zone starts (a new machine, after an AT).
+   */
+  high?: { up: Record<string, PerSetting>; games: [number, number][]; start: PerSetting; normal: Record<string, { cz?: PerSetting; at?: PerSetting }> };
+  /**
+   * Without navigation the left reel must be stopped first: otherwise the game draws nothing for CZ/AT
+   * and the ceiling and 前兆 do not advance (a penalty limited to that game, allowed from 6.1号機).
+   */
+  leftFirst?: boolean;
   cz: {
     games: number;
     /** navigate stop-order bells during CZ (default false) */

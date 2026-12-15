@@ -11,6 +11,7 @@ import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
+import { machineVersion } from '../src/engine/save.ts';
 import { Director } from '../src/engine/show.ts';
 import { makeM2 } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
@@ -41,6 +42,7 @@ function beforeEnd(seed: number, setting: number): { log: string; games: number;
   }
 }
 
+const version = machineVersion('m2', makeM2(M2), M2_SHOW);
 const port = process.env.PORT ?? '5198';
 const dir = 'out/session';
 await mkdir(dir, { recursive: true });
@@ -54,12 +56,12 @@ try {
     p.setDefaultTimeout(120_000);
     p.on('pageerror', (e) => (bad++, console.error('page error', e.message)));
     p.on('console', (m) => m.type() === 'error' && (bad++, console.error('console', m.text())));
-    await p.addInitScript(([seed, set, log]) => {
+    await p.addInitScript(([seed, set, log, ver]) => {
       if (sessionStorage.getItem('seeded')) return;
       sessionStorage.setItem('seeded', '1');
       localStorage.setItem('rs.notice', '1');
-      localStorage.setItem('rs.session.m2', JSON.stringify({ v: 1, seed, set, hall: 'even', log }));
-    }, [seed, setting + 1, log] as const);
+      localStorage.setItem('rs.session.m2', JSON.stringify({ v: 2, seed, set, hall: 'even', log, ver }));
+    }, [seed, setting + 1, log, version] as const);
     type W = { __lcdView: { nav: number[] | null; stage: unknown; end: unknown } };
     const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('rs.session.m2')!).log.length / 6);
     const open = async () => {

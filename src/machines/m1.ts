@@ -39,6 +39,7 @@ export interface M1Params {
   rbWins: number;
   priority: MachineSpec['priority'];
   reels?: string[][];
+  reach?: MachineSpec['reach'];
 }
 
 const w = (x: number) => Math.round(65536 / x);
@@ -79,6 +80,7 @@ export function makeM1(p: M1Params): MachineSpec {
     bb: { bet: p.bonusBet, lottery: [{ roles: ['JAC'], weights: all(1.02) }], endWhenPaidOver: p.bbEndWhenPaidOver },
     rb: { bet: p.bonusBet, lottery: [{ roles: ['JAC'], weights: all(1.02) }], maxWins: p.rbWins, maxGames: 12 },
     priority: p.priority,
+    ...(p.reach && { reach: p.reach }),
   };
 }
 

@@ -15,6 +15,13 @@
  */
 import { chromium, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { machineVersion } from '../src/engine/save.ts';
+import { makeM1 } from '../src/machines/m1.ts';
+import { M1_PARAMS } from '../src/machines/m1-final.ts';
+import { makeM2 } from '../src/machines/m2.ts';
+import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+
+const VERSION: Record<string, string> = { m1: machineVersion('m1', makeM1(M1_PARAMS)), m2: machineVersion('m2', makeM2(M2), M2_SHOW) };
 
 const name = process.argv[2] ?? 'current';
 const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
@@ -86,15 +93,15 @@ try {
         page.setDefaultTimeout(120000);
         page.on('pageerror', (e) => console.error(m, size, e.message));
         await page.addInitScript(
-          ({ m, log, notice, theme }) => {
+          ({ m, log, notice, theme, ver }) => {
             if (sessionStorage.getItem('shot-init')) return;
             sessionStorage.setItem('shot-init', '1');
             localStorage.clear();
             if (!notice) localStorage.setItem('rs.notice', '1');
             localStorage.setItem(m === 'm1' ? 'rs.theme' : `rs.theme.${m}`, theme);
-            localStorage.setItem(m === 'm1' ? 'rs.session' : `rs.session.${m}`, JSON.stringify({ v: 1, seed: 31, set: 0, hall: 'even', log }));
+            localStorage.setItem(m === 'm1' ? 'rs.session' : `rs.session.${m}`, JSON.stringify({ v: 2, seed: 31, set: 0, hall: 'even', log, ver }));
           },
-          { m, log: LOG, notice, theme },
+          { m, log: LOG, notice, theme, ver: VERSION[m] },
         );
         await page.goto(`http://localhost:${port}/?m=${m}&wait=0`);
         await page.waitForFunction(() => !document.getElementById('loading'));

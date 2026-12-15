@@ -4,6 +4,9 @@
  *   CHROME=<chromium headless shell> node tools/ui-check.ts [--port 5197]
  */
 import { chromium, type Page } from '@playwright/test';
+import { machineVersion } from '../src/engine/save.ts';
+import { makeM1 } from '../src/machines/m1.ts';
+import { M1_PARAMS } from '../src/machines/m1-final.ts';
 
 const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
@@ -117,13 +120,13 @@ try {
   // --- saving: a session of 5 games with the setting hidden, then each change is stored at once
   p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
   p.setDefaultTimeout(5000);
-  await p.addInitScript(() => {
+  await p.addInitScript((ver) => {
     if (sessionStorage.getItem('init')) return;
     sessionStorage.setItem('init', '1');
     const old = { 'rs.notice': '1', 'rs.yen': '1', 'rs.lend': '50', 'rs.exch': '5', 'rs.offset': '35', 'rs.hall': 'event', 'rs.theme': '1' };
     for (const [k, v] of Object.entries(old)) localStorage.setItem(k, v);
-    localStorage.setItem('rs.session', JSON.stringify({ v: 1, seed: 31, set: 0, hall: 'event', log: '001020'.repeat(5) }));
-  });
+    localStorage.setItem('rs.session', JSON.stringify({ v: 2, seed: 31, set: 0, hall: 'event', log: '001020'.repeat(5), ver }));
+  }, machineVersion('m1', makeM1(M1_PARAMS)));
   const ls = (k: string) => p.evaluate((k) => localStorage.getItem(k), k);
   const ready = () => p.waitForFunction(() => !document.getElementById('loading'));
   const go = async (name: string) => {

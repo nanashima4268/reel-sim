@@ -39,6 +39,8 @@ export class AtController {
   set = 0;
   atGames = 0;
   added = 0;
+  /** games left in 高確 (0 = 低確) */
+  highLeft = 0;
 
   readonly spec: AtSpec;
   readonly cm: CompiledMachine;
@@ -90,24 +92,30 @@ export class AtController {
       this.zoneNet = this.zoneLow = 0;
       this.ceilingCount = 0;
       ev.push({ type: 'zoneStart' });
+      const h = spec.high;
+      if (h) this.highLeft = this.hit(h.start) ? this.pick(h.games) : 0;
     }
     this.zoneNet += r.pay - r.bet;
     if (this.zoneNet < this.zoneLow) this.zoneLow = this.zoneNet;
     if (r.mode !== 'normal') return ev; // a lined-up bonus pauses the AT layer
     const tag = r.entry >= 0 ? this.tagOf[r.entry] : undefined;
 
+    // leftFirst penalty (ORDERS 0 and 1 stop the left reel first): the game draws nothing and the ceiling
+    // and 前兆 stand still, or stopping another reel first up to the ceiling would pay over 100%
+    const off = spec.leftFirst === true && r.order >= 2 && this.state !== 'at';
     if (this.state === 'normal') {
-      this.ceilingCount++;
-      const t = tag ? spec.normal[tag] : undefined;
+      if (!off) this.ceilingCount++;
+      const t = tag && !off ? (this.highLeft > 0 ? spec.high!.normal : spec.normal)[tag] : undefined;
+      this.tickHigh(off ? undefined : tag);
       if (this.hit(t?.at)) this.win(ev, 'direct');
       else if (this.hit(t?.cz)) this.win(ev, 'cz');
-      else if (this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
+      else if (!off && this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
     } else if (this.state === 'pre') {
-      this.ceilingCount++;
-      if (--this.preLeft <= 0) this.launch(ev, this.preTarget);
+      if (!off) this.ceilingCount++;
+      if (!off && --this.preLeft <= 0) this.launch(ev, this.preTarget);
     } else if (this.state === 'cz') {
       this.czLeft--;
-      if (tag && this.hit(spec.cz.success[tag])) {
+      if (tag && !off && this.hit(spec.cz.success[tag])) {
         ev.push({ type: 'czEnd', success: true });
         this.startAt(ev, 'cz');
       } else if (this.czLeft <= 0) {
@@ -138,6 +146,14 @@ export class AtController {
     const net = spec.zone.measure === 'low' ? this.zoneNet - this.zoneLow : this.zoneNet;
     if (this.inZone && net >= spec.zone.netLimit) this.endZone(ev, 'limit');
     return ev;
+  }
+
+  /** 高確: one game passes; a role may start or renew it */
+  private tickHigh(tag: string | undefined): void {
+    const h = this.spec.high;
+    if (!h) return;
+    if (this.highLeft > 0) this.highLeft--;
+    if (tag && this.hit(h.up[tag])) this.highLeft = Math.max(this.highLeft, this.pick(h.games));
   }
 
   /** A CZ/AT was won: start it now, or after its 前兆. */
@@ -171,7 +187,7 @@ export class AtController {
     if (this.state === 'at') ev.push({ type: 'atEnd', sets: this.set, games: this.atGames });
     this.state = 'normal';
     this.inZone = false;
-    this.czLeft = this.setLeft = this.gapLeft = this.preLeft = 0;
+    this.czLeft = this.setLeft = this.gapLeft = this.preLeft = this.highLeft = 0;
     ev.push({ type: 'zoneEnd', reason });
   }
 
