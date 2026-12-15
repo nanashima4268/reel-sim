@@ -38,11 +38,12 @@ import { CounterPrinter } from './counter-paint.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
-import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
 import { asApp, firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
 import { mountUi } from '../ui/main.tsx';
 import { moveTo, switchAtStart, update, watchUpdates } from '../pwa/update.ts';
+import { IMPORTED_KEY, type Records, replace } from '../ui/records.ts';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
 /** hall setting distributions (weights for settings 1..6) */
@@ -97,6 +98,8 @@ const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
 const LAMP_AT_LEVER = 0.15; // share of bonuses announced at lever time (rest: after the 3rd stop)
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
+/** set once the page is about to be replaced: what it would still save belongs to the past */
+let frozen = false;
 const store = {
   get(k: string) {
     try {
@@ -106,10 +109,12 @@ const store = {
     }
   },
   set(k: string, v: string) {
+    if (frozen) return;
     try {
       localStorage.setItem(k, v);
+      if (saveFailed.get()) saveFailed.set(false);
     } catch {
-      /* ignore */
+      saveFailed.set(true); // play goes on; the records page says so
     }
   },
 };
@@ -661,7 +666,7 @@ async function main() {
   };
   const lever = (t: number) => {
     sound.unlock();
-    if (state !== 'idle' || leaving) return;
+    if (state !== 'idle' || frozen) return;
     if (!startGame()) return;
     sound.mark('lever', t);
     sound.lever();
@@ -750,21 +755,34 @@ async function main() {
   };
 
   /** the page is being replaced: nothing may start or be saved any more */
-  let leaving = false;
   const leave = (url?: string) => {
-    leaving = true;
+    frozen = true;
     void moveTo(url);
   };
   /** updates between games: at once, or after the game being played */
   const applyUpdate = () => {
-    if (leaving) return;
+    if (frozen) return;
     if (auto) toggleAuto();
     update.update({ asked: true });
     if (state === 'idle') leave();
   };
+  const replaceRecords = (r: Records) => {
+    if (!replace(localStorage, r, Date.now())) return false;
+    // the machine played last in those records; a seed in the URL would start another one
+    const u = new URL(location.href);
+    for (const k of ['seed', 'set', 'hall']) u.searchParams.delete(k);
+    const last = r[LAST_KEY];
+    nameMachine(u.searchParams, last && Object.hasOwn(MACHINES, last) ? last : 'm1');
+    leave(u.toString());
+    return true;
+  };
+  // another window replaced the records: this one must not save over them
+  window.addEventListener('storage', (e) => {
+    if (e.key === IMPORTED_KEY) leave();
+  });
 
   const save = () => {
-    if (!leaving) store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
+    store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
   };
 
   /** apply a finished game's result to medals, lamps and statistics */
@@ -1372,6 +1390,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     counterPress,
     toggleAuto,
     applyUpdate,
+    replaceRecords,
     setView,
     lever: (at: number) => lever(at - offset),
     setCounterCanvas: (c: HTMLCanvasElement | null) => {

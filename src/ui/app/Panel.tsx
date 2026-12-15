@@ -13,6 +13,7 @@ const load = {
   About: () => import('./About.tsx'),
   Calibrate: () => import('./Calibrate.tsx'),
   Tune: () => import('./Tune.tsx'),
+  Records: () => import('./Records.tsx'),
 };
 const Data = lazy(load.Data);
 const Pick = lazy(load.Pick);
@@ -20,6 +21,7 @@ const Settings = lazy(load.Settings);
 const About = lazy(load.About);
 const Calibrate = lazy(load.Calibrate);
 const Tune = lazy(load.Tune);
+const Records = lazy(load.Records);
 
 /** fetches every page once play is possible: a version published later removes this version's files */
 export const preloadPages = () => void Promise.allSettled(Object.values(load).map((f) => f()));
@@ -51,6 +53,7 @@ const PAGES: Record<Exclude<Screen, 'none'>, { title: string; body: React.Compon
   about: { title: 'このサイトについて', body: About, from: 'settings' },
   calib: { title: '遅延補正を測る', body: Calibrate, from: 'settings' },
   tune: { title: 'リールの動き', body: Tune, from: 'settings' },
+  records: { title: '記録の保存と移動', body: Records, from: 'settings' },
 };
 
 /**
