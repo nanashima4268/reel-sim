@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { hall, glazing, mouldedABS, laminate } from './finishes.ts';
+import { hall, glazing, mouldedABS, laminate, stopBank } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
 import type { Skin } from './skin.ts';
@@ -31,7 +31,7 @@ export interface Cabinet {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   reels: THREE.Mesh[];
-  reelUniforms: { rowLight: THREE.Vector3; backlight: { value: number } }[];
+  reelUniforms: { rowLight: THREE.Vector3; exposure: { value: number }; backlight: { value: number } }[];
   lamp: THREE.MeshStandardMaterial;
   stopButtons: THREE.Group[];
   stopLeds: THREE.MeshStandardMaterial[];
@@ -58,11 +58,18 @@ export interface Cabinet {
   tick: (t: number) => void;
 }
 
-function panelMat(foil: boolean) {
+function panelMat(foil: boolean, table = false) {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const mat = laminate(tex, foil);
+  if (table) {
+    mat.roughness = 0.52;
+    mat.specularIntensity = 0.2;
+    mat.clearcoat = 0.065;
+    mat.clearcoatRoughness = 0.48;
+    mat.envMapIntensity = 0.12;
+  }
   return { tex, mat };
 }
 
@@ -115,17 +122,18 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     tex.flipY = false;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const rowLight = new THREE.Vector3(1, 1, 1);
+    const exposure = { value: 0 };
     const backlight = { value: 0.8 };
     const mat = new THREE.ShaderMaterial({
       vertexShader: REEL_VERT,
       fragmentShader: REEL_FRAG,
-      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / DIM.symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
+      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / DIM.symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
     });
     const mesh = new THREE.Mesh(reelGeometry(R, DIM.tapeWidth), mat);
     mesh.position.set((i - 1) * DIM.reelPitchX, 0, axisZ);
     scene.add(mesh);
     reels.push(mesh);
-    reelUniforms.push({ rowLight, backlight });
+    reelUniforms.push({ rowLight, exposure, backlight });
   });
   const box = new THREE.Mesh(new THREE.BoxGeometry(300, 240, 10), new THREE.MeshBasicMaterial({ color: 0x050505 }));
   box.position.set(0, 0, axisZ - R - 20);
@@ -133,7 +141,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // --- printed panels
   const foil = skin.id === 'm1' || skin.id === 'm2';
-  const panels = { top: panelMat(foil), pay: panelMat(foil), reel: panelMat(foil), lower: panelMat(foil) };
+  const panels = { top: panelMat(foil), pay: panelMat(foil, true), reel: panelMat(foil), lower: panelMat(foil, isLcd) };
   const plane = (y: number[], m: THREE.Material, z = 0) => {
     const h = y[1] - y[0];
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, h), m);
@@ -345,8 +353,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   outline.bezierCurveTo(110,-3,98,-20,76,-23);
   outline.quadraticCurveTo(0,-31,-76,-23);
   outline.bezierCurveTo(-98,-20,-110,-3,-109,19);
-  const smoked = new THREE.MeshStandardMaterial({color:'#080911',roughness:0.28,metalness:0.65,envMapIntensity:0.055});
-  const bank = casting(outline,3,1.4,smoked);
+  const stopPower = new THREE.Vector3();
+  const bank = casting(outline,3,1.4,stopBank(stopPower));
   bank.position.z = 5;
   bank.name = 'DECK.stopBank';
   deck.add(bank);
@@ -514,7 +522,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const mouth = new THREE.Path();
     roundedRect(mouth,-44,-11,88,22,3);
     flange.holes.push(mouth);
-    const outlet = casting(flange,11,0.85,chrome);
+    const outlet = casting(flange,11,0.85,chrome,4);
     outlet.name = 'BASE.spout';
     outlet.position.set(0,46,32);
     pan.add(outlet);
@@ -590,6 +598,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const lights = new CabinetLights();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
+    for (let i = 0; i < 3; i++) stopPower.setComponent(i, stopLeds[i].emissiveIntensity);
     lights.frame(t, gemColor, reelUniforms, calm.matches);
     illuminate(t, lights, calm.matches);
   };

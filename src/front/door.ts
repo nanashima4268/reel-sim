@@ -10,14 +10,14 @@ export const envelope = { width: 475, top: 424, bottom: -386, rear: -285, skin: 
 type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
 
 // Section normal to the z axis. Rounded corners on both the outline and the lip.
-export function casting(path: T.Shape, depth: number, radius: number, mat: T.Material) {
+export function casting(path: T.Shape, depth: number, radius: number, mat: T.Material, curveSegments = 12) {
   return new T.Mesh(
     new T.ExtrudeGeometry(path, {
       depth,
       bevelThickness: radius,
       bevelSize: radius,
       bevelSegments: 3,
-      curveSegments: 12,
+      curveSegments,
     }),
     mat,
   );
@@ -45,7 +45,13 @@ function prism(sides: number) {
     vertex(i, 0.56, 3, 0.36);
     vertex(i, 0.56, 3, e);
     vertex(i + 1, 0.56, 3, 0.6);
-    vertex(0, 0, 5, 3);
+    vertex(i, 0.14, 4.2, 1.35);
+    vertex(i + 1, 0.56, 3, 0.6);
+    vertex(i + 1, 0.14, 4.2, 1.35);
+    vertex(i, 0.14, 4.2, 1.35);
+    vertex(i, 0.14, 4.2, 1.35);
+    vertex(i + 1, 0.14, 4.2, 1.35);
+    vertex(0, 0, 4.6, 3);
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
@@ -93,7 +99,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     const throat = new T.Path();
     roundedRect(throat,-49,-14.5,98,29,10);
     lip.holes.push(throat);
-    const bezel = casting(lip,1,0.6,black).geometry;
+    const bezel = casting(lip,1,0.6,black,4).geometry;
     bezel.rotateY(sign*Math.PI/2);
     add(bezel,black,sign*229,mid+74.5,(front+back)/2);
     // Recessed joint and folded edge of the rear cover.

@@ -1,3 +1,4 @@
+import { capHeight, leverAngle } from './actuators.ts';
 import { bindView, type CameraCommand } from './view-control.ts';
 import { safariPlatform, slowSamples } from '../ui/safari-fps.ts';
 import { loadIllustrations } from './lcd/end-art.ts';
@@ -428,7 +429,7 @@ async function main() {
   let curPresses = '';
   let restoring = false;
   let offset = stored.offset;
-  const pressed: { obj: THREE.Object3D; until: number }[] = [];
+  const pressed = new Map<THREE.Object3D, number>();
 
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
@@ -587,7 +588,7 @@ async function main() {
 
   const press = (obj: THREE.Object3D, now: number) => {
     const cap = obj.getObjectByName('cap');
-    if (cap) pressed.push({ obj: cap, until: now + 90 });
+    if (cap) pressed.set(cap, now);
   };
 
   /** bet + lever: draws the lottery. Returns false if no medals could be bet. */
@@ -863,7 +864,7 @@ async function main() {
     else if (k === 'j' || k === '1' || k === 'arrowleft') stop(0, t);
     else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t);
     else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t);
-    else if (k === 'b') (sound.unlock(), placeBet());
+    else if (k === 'b') (sound.unlock(), placeBet(), press(cab.betButton, performance.now()));
     else if (k in COUNTER_KEYS) counterPress(COUNTER_KEYS[k]);
     else return;
     e.preventDefault();
@@ -1214,6 +1215,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     glide(0.2);
     motions.forEach((m, i) => {
+      // Short symmetric exposure at cruise only. Never sample ahead in the motor.
+      cab.reelUniforms[i].exposure.value = m.isConstant(t) ? m.v / physics.stepsPerRev : 0;
       cab.reels[i].rotation.x = (m.position(t) / physics.stepsPerRev) * Math.PI * 2;
     });
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
@@ -1261,12 +1264,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.tick(t);
     autoTick(t);
     cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;
-    const lk = (t - leverKick) / 160;
-    cab.lever.rotation.x = lk < 1 ? 0.45 * Math.sin(Math.PI * lk) : 0;
-    for (let i = pressed.length - 1; i >= 0; i--) {
-      const p = pressed[i];
-      p.obj.position.z = t < p.until ? 2 : 5;
-      if (t >= p.until) pressed.splice(i, 1);
+    cab.lever.rotation.x = leverAngle(t - leverKick);
+    for (const [cap, start] of pressed) {
+      cap.position.z = capHeight(t - start);
+      if (t > start && cap.position.z === 5) pressed.delete(cap);
     }
     ctrFrame(t);
     cab.renderer.render(cab.scene, cab.camera);
