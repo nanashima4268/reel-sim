@@ -22,7 +22,8 @@ Machine（抽選）── AtController（AT）── Director（演出抽選）�
 ```
 
 - `Director.lever()` がレバー時の演出、`after()` が全停止後の結果を決める。レバー時に `AtController.peek` でそのゲームの当否を受け取るので、レバー予告の色は当否を反映できる。
-- 描画は液晶専用の Three.js シーン（1280×886、60fps）。描画先のテクスチャを `Cabinet.lcd.setTexture` で筐体に貼る。方式の理由は決定 [0007](../decisions/0007-webgl-lcd.md)。
+- 描画は液晶専用の Three.js シーン（1280×886、60fps）。120 Hz の画面でも60fpsで描き、台の液晶が画面に映っていない間は描かない。合図（音・発光）は毎フレーム進める。描画が遅れ続けるときは30fps・0.75倍に下げる（[cabinet](cabinet.md)）。
+- 文字は、文字と書式が同じなら描き直さない。描画先のテクスチャを `Cabinet.lcd.setTexture` で筐体に貼る。方式の理由は決定 [0007](../decisions/0007-webgl-lcd.md)。
 - 時間は `src/front/lcd/screen.ts` の `TIMING`。実機の資料に時間の記載がないため、すべて設計値。
 
 |ファイル（`src/front/lcd/`）|役割|

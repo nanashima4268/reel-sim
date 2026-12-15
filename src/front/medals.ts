@@ -35,6 +35,7 @@ function contactShadows() {
 
 export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onHit']>) {
   await ready;
+  Hopper.rehearse();
   const hopper = new Hopper();
   hopper.onHit = impact;
   const fine = blank(), coarse = blank(24);

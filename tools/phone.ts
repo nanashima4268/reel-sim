@@ -1,0 +1,78 @@
+/**
+ * Frame pacing on a real iPhone, driven over USB by Safari's own WebDriver (docs/research/rendering.md).
+ *   safaridriver -p 4790 &      (iPhone: 設定 → アプリ → Safari → 詳細 → リモートオートメーション)
+ *   node tools/phone.ts <https origin> <label> <m1,m2:1,…> [seconds]
+ * A case is a machine and how many times the view key is pressed. Keep the phone awake and untouched.
+ * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
+ * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
+ */
+import { appendFileSync, mkdirSync } from 'node:fs';
+
+const [origin, label, cases, seconds = '40'] = process.argv.slice(2);
+if (!origin?.startsWith('https://') || !cases) throw Error('usage: node tools/phone.ts <https origin> <label> <cases> [seconds]');
+const call = async (method: string, path: string, body?: unknown) => {
+  const r = await fetch(`http://localhost:${process.env.DRIVER_PORT ?? 4790}${path}`, { method, ...(body ? { body: JSON.stringify(body) } : {}) });
+  const { value } = (await r.json()) as { value: any };
+  if (!r.ok) throw Error(`${path}: ${value?.message}`);
+  return value;
+};
+
+/** runs in the page */
+async function measure(views: number, secs: number) {
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const page = window as unknown as { __games?: () => number; __pace?: { step: number } };
+  for (let i = 0; i < 300 && !page.__games; i++) await wait(100);
+  document.getElementById('notice')?.remove();
+  await wait(2500);
+  const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent || '').startsWith(name))!;
+  for (let i = 0; i < views; i++) {
+    button('視点').click();
+    await wait(500);
+  }
+  const raf = window.requestAnimationFrame.bind(window);
+  const gaps: number[] = [];
+  const work: number[] = [];
+  let last = 0;
+  window.requestAnimationFrame = (draw) =>
+    raf((t) => {
+      const t0 = performance.now();
+      if (last) gaps.push(t - last);
+      last = t;
+      draw(t);
+      work.push(performance.now() - t0);
+    });
+  const before = page.__games!();
+  button('オート').click();
+  await wait(secs * 1000);
+  button('オート').click();
+  window.requestAnimationFrame = raf;
+  const stat = (a: number[]) => {
+    const s = [...a].sort((x, y) => x - y);
+    return [0.5, 0.95, 0.99, 1].map((k) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * k))] * 10) / 10);
+  };
+  const thirds = [0, 1, 2].map((k) => {
+    const a = gaps.slice((gaps.length * k) / 3, (gaps.length * (k + 1)) / 3);
+    return Math.round((1000 * a.length) / a.reduce((x, y) => x + y, 0));
+  });
+  return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), games: page.__games!() - before, step: page.__pace?.step };
+}
+
+const { sessionId } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS' } } });
+const at = `/session/${sessionId}`;
+try {
+  await call('POST', `${at}/timeouts`, { script: 600000, pageLoad: 120000 });
+  mkdirSync('out', { recursive: true });
+  for (const one of cases.split(',')) {
+    const [machine, views = '0'] = one.split(':');
+    await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
+    const result = await call('POST', `${at}/execute/async`, {
+      script: `const done = arguments[2]; (${measure})(arguments[0], arguments[1]).then(done, (e) => done(String(e)));`,
+      args: [Number(views), Number(seconds)],
+    });
+    const line = JSON.stringify({ label, case: one, result });
+    console.log(line);
+    appendFileSync('out/phone.jsonl', line + '\n');
+  }
+} finally {
+  await call('DELETE', at);
+}
