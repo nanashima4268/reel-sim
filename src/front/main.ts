@@ -381,13 +381,19 @@ async function main() {
       since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null,
       hitA: isAt ? czCount : bbCount,
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
-      mode: lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : artText(),
+      status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus(),
     });
     cab.credit.set(String(credit));
     cab.games.set(String(gamesPlayed));
   };
 
   /** ART as announced; a win still in its 前兆 reads as normal play */
+  const artStatus = () =>
+    !art || art.state === 'normal' || art.state === 'pre'
+      ? null
+      : art.state === 'prep'
+        ? { label: 'ART準備中', value: String(art.left), unit: 'G' }
+        : { label: 'ART残り', value: String(art.left), unit: 'G', gain: signed(atRun?.net ?? 0) };
   const artText = () =>
     !art || art.state === 'normal' || art.state === 'pre' ? '' : art.state === 'prep' ? `ART準備中 ${art.left}G` : `ART 残り${art.left}G ${signed(atRun?.net ?? 0)}枚`;
   const atText = () => {

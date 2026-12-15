@@ -20,6 +20,8 @@ const open = async () => {
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&set=6&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
+  // right after loading the page misses Tab presses for a moment
+  await p.waitForTimeout(1000);
   return p;
 };
 /** moves the focus with Tab, so that it counts as keyboard focus */

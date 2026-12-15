@@ -52,8 +52,11 @@ export interface PlayView {
   since: number | null;
   hitA: number;
   hitB: number;
-  /** BIG中 / REG中 / ウェイト中 (normal machines); empty otherwise */
-  mode: string;
+  /**
+   * what is running now (BIG, REG, ART), shown in place of 前回から; null in normal play and on
+   * machines whose LCD says it. Waiting is not here: the cabinet's WAIT lamp shows that.
+   */
+  status: { label: string; value: string; unit?: string; gain?: string } | null;
   auto: boolean;
   view: ViewMode;
   muted: boolean;
@@ -180,7 +183,7 @@ export interface Actions {
 }
 
 const noop = () => undefined;
-export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, mode: '', auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
+export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, status: null, auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
 export const data = new Store<DataView | null>(null);
 export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, slow: false, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
