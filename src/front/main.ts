@@ -1197,7 +1197,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     });
   }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
-  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd }); // for automated checks
+  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __cab: cab }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
     [cab.leverHit, cab.betButton, ...cab.stopButtons, ...cab.reels].map((o) => {
