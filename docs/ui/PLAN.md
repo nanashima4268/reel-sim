@@ -3,7 +3,7 @@
 対象は3D筐体の外側にあるHTML：上の計器列、下の操作列、データ画面、設定、機種の選択、店の設定配分、設定推測と答え合わせ、オート、ウェイト、配色、お知らせ、「このサイトについて」、入力遅延の較正、動きの調整。
 筐体の3Dと台の操作部（BET・レバー・ストップ、C6）、台の液晶、データカウンターの3Dと液晶の中身、音の中身は対象外。
 
-状態：**計画（U0 の基準撮影まで）。§10 の4項目はユーザー決定済み（2026-12-15）。依存の一覧（§5.1）の合意待ち。実装は未着手。**
+状態：**U0〜U5 完了、main に統合済み（2026-12-15、筐体スレッドが統合）。U6 は検査と画面の見直しまで済み、ブランチ `ui` にある。main への取り込みはユーザー確認待ち。実端末と VoiceOver は未検証。**
 
 ## 守ること
 - 抽選・出玉・エンジン（`src/engine`、`src/machines`）は変えない。1号機2000Gの基準ハッシュ（`test/engine.test.ts`）を維持。
@@ -156,7 +156,7 @@
 |---|---|---|---|---|
 |react、react-dom|19.3.1|MIT|実行時|画面UI|
 |radix-ui|1.8.4|MIT|実行時|shadcn の部品の土台（ダイアログ、タブ、スイッチ、ポップオーバー、セレクト、トグル群）|
-|vaul|1.1.2|MIT|実行時|スマホの下からのシート（指で引いて閉じる。shadcn の Drawer）|
+|vaul|1.1.2|MIT|実行時|スマホのメニューのシート（指で引いて閉じる。shadcn の Drawer）。データ画面には使わない（記録の U6 参照）|
 |class-variance-authority|0.7.1|**Apache-2.0**|実行時|部品の見た目の種類分け（shadcn の標準）。同梱するので「このサイトについて」にライセンス表記を足す|
 |clsx|2.1.1|MIT|実行時|クラス名の結合|
 |tailwind-merge|3.7.3|MIT|実行時|クラス名の衝突の解消（shadcn の `cn()`）|
@@ -275,3 +275,31 @@ DataPanel.tsx・bridge.ts・main.ts に6キーを実装。フォーカス中のE
 src/ui/safari-fps.ts と src/front/main.ts で1秒単位の実測を判定。SafariHint.tsx・Settings.tsx・bridge.ts・main.tsx に15秒の案内と設定内の手順を追加。×または案内の選択で端末に非表示を保存。iPadのデスクトップ表示はタッチ数で推定。実測はゲームのループ回数であり画面の最大Hzではない。[Appleの動作設定](https://support.apple.com/ja-jp/guide/iphone/iph0b691d3ed/ios)、[Appleの電力モード](https://support.apple.com/ja-jp/guide/iphone/iphcab9aecd1/ios)、[Safariの機能フラグ手順](https://www.macrumors.com/how-to/enable-smoother-120hz-browsing-in-safari/)を参照。
 
 npx tsc --noEmit -p .、npm run build、npx vitest run（9ファイル48件、test/safari-fps.test.tsの判定2件含む）、git diff --check 成功。Playwright WebKit 2370の390×844、iPhone Safari相当のUAで http://localhost:5193/?m=m1&seed=31&set=6&wait=0 を確認。out/hint.png と out/guide.png に画面保存。案内を選んで設定を開き、非表示フラグ1を確認。実機のSafariでの120Hz、OS設定変更後の速度は未検証。
+
+## 2026-12-15 U1〜U5 の実装（統合前にブランチ `ui` で行った分）
+- U1：依存を §5.1 のとおり導入。shadcn CLI が一覧にない `cn` を足したので外し、`src/ui/lib/utils.ts`（clsx＋tailwind-merge）に置き換えた。`data-open:` などの書き分けは shadcn の CSS から `src/ui/shadcn-variants.css` に写した（MIT）。空の島の段階で筐体の画面は側灯の点滅以外同じ。
+- U2〜U5：`src/ui/app/` に計器列・操作列・メニュー・データ画面・台を選ぶ・設定・このサイトについて・答え合わせ。`main.ts` は HTML ではなく値（`DataView`）を渡す。初回案内・較正・動きの調整は `index.html` の HTML のまま見た目だけ揃えた。
+- データの値は変更前の画面と一致（種31・固定押し300G。1号機：通常時282、前回から181、REG 3・1/94.0、プラム60・1/4.7、スイカ1、ベル2。2号機：AT 2回・1/150、CZ 1）。
+- 設定の読み書きは `src/ui/prefs-keys.ts` に分け、既存キーの互換を `test/prefs-keys.test.ts` で確認。
+
+## 2026-12-15 U6 統合後の見直し（main 64a69b8 を取り込んだ上で）
+統合で失われた変更がないことを差分で確認。統合後の画面を、両機 × PC 1366×850・縦 390×844・横 844×390・小さい横 667×375 で撮り、次を直した。
+
+|見つけたこと|原因|対応|
+|---|---|---|
+|2号機の配色B・CでUIの色が変わらない|統合で `body` にも `data-skin` が付き、`html` の配色別の色を打ち消した|`theme.css` の指定を `:root` に限定|
+|キーボードで操作列・タブを使えない（Enter・Space・矢印がレバーや停止になる）|遊技のキー処理が `window` で先に取る|`uiOwnsKey`（`bridge.ts`）：Tab で移ったフォーカス上の Enter・Space・矢印は部品に渡す。マウスで押した後の Space は今までどおりレバー|
+|小さい横向き（667×375）でデータの中身の高さがゼロ|幅だけでスマホ縦と判定|`phone:`（幅730以下かつ高さ521以上）と `short:`（高さ520以下）に分けた|
+|部品が設計より約12%小さく、補足の文字が10.5 px|ページの基準文字が14 px|基準（1rem）を16 pxに。本文は14 pxのまま|
+|スマホのデータ画面が操作列を覆い、操作列が支援技術から隠れる|vaul は `modal={false}` でも背景を `aria-hidden` にする|データ画面は普通の `aside` に。つまみを下に引く・×・データボタン・Esc で閉じる|
+|小さい見出しと機種名の「号機」がつぶれる|題字用の太い書体を小さく使用、合成の太字|見出しは BIZ UDPゴシック。題字用の書体は計器列の機種名だけ|
+|区切り線が白い、横向きの答え合わせが上下に切れる、設定番号が2段に割れる、2号機の履歴が折り返す|—|それぞれ修正|
+
+- スマホのタップ領域は 44 px 以上にした（音量のつまみとスイッチは行の高さで確保）。
+- `console.css` から、`src/ui` に移って使われなくなった規則を削除。
+- §6 の `--accent` は shadcn の意味（重ねたときの地の色）に合わせ、配色の2色目は `--highlight`・`--bar` とした。確定値は `src/ui/theme.css`。決定ボタンは白文字との対比 5.6〜9.5:1（計算値）。
+- `tools/ui-shots.ts`：GPU（Metal）で描くようにし、画面の大きさ・配色・画面を選べるようにした。`tools/ui-check.ts` を追加（キーの行き先、6配色、既存設定の引き継ぎ、すぐ保存、新しい台への移行で `rs.history`・`rs.counter.m1` が書かれること、設定が表示されないこと、タップ領域）。
+- 配布サイズ（gzip）：最初に読む JS 339 kB、CSS 14 kB。空の島だけで +69 kB、操作列まで入れて +120 kB（統合前の 195 kB 比）で、§5.1 の見積もりの上限。残りの増加は液晶・音などの統合分。ダイアログとデータ画面は開いたときに読む（1.7〜11.6 kB）。
+
+未検証：実端末のタッチと速度、VoiceOver・TalkBack、Safari・Firefox でのキー操作。つまみを引いて閉じる動きは Chromium のマウス操作で確認（40 px では閉じず、150 px で閉じる）。
+次：ユーザーに画面を見せて確認 → main へ。初回案内・較正・動きの調整の React 化は必要になったら行う。

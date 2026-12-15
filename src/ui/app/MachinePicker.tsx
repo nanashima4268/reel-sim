@@ -37,7 +37,7 @@ export function MachinePicker() {
     <Dialog open={open} onOpenChange={(o) => !o && screen.set('none')}>
       <DialogContent className={sheetClass}>
         <DialogHeader>
-          <DialogTitle className="font-display text-lg text-brass">台を選ぶ</DialogTitle>
+          <DialogTitle className="text-lg font-bold text-brass">台を選ぶ</DialogTitle>
           <DialogDescription>機種と、新しい台の条件を選びます。</DialogDescription>
         </DialogHeader>
         <ToggleGroup type="single" value={machine} onValueChange={(v) => v && setMachine(v)} aria-label="機種" className="grid w-full grid-cols-2 gap-2">
@@ -45,7 +45,7 @@ export function MachinePicker() {
         </ToggleGroup>
         {trials.length > 0 && (
           <Collapsible defaultOpen={trials.some((m) => m.key === machine)}>
-            <CollapsibleTrigger className="group flex min-h-9 items-center gap-1.5 text-xs text-muted-foreground hover:text-foreground">
+            <CollapsibleTrigger className="group flex min-h-9 items-center phone:min-h-11 gap-1.5 text-xs text-muted-foreground hover:text-foreground">
               <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
               試作（2号機の比較用）
             </CollapsibleTrigger>
@@ -61,12 +61,12 @@ export function MachinePicker() {
         ) : (
           <>
             <Section title="台の設定">
-              <ToggleGroup type="single" value={String(setting)} onValueChange={(v) => v && setSetting(Number(v))} aria-label="台の設定" className="flex w-full flex-wrap justify-start gap-1.5">
-                <ToggleGroupItem value="0" className="h-10 border px-3">
+              <ToggleGroup type="single" value={String(setting)} onValueChange={(v) => v && setSetting(Number(v))} aria-label="台の設定" className="flex w-full flex-wrap justify-start gap-1.5 phone:grid phone:grid-cols-6">
+                <ToggleGroupItem value="0" className="h-10 border px-3 phone:col-span-6 phone:h-11">
                   おまかせ（伏せる）
                 </ToggleGroupItem>
                 {[1, 2, 3, 4, 5, 6].map((n) => (
-                  <ToggleGroupItem key={n} value={String(n)} className="size-10 border font-gauge text-base">
+                  <ToggleGroupItem key={n} value={String(n)} className="size-10 phone:h-11 phone:w-full border font-gauge text-base">
                     {n}
                   </ToggleGroupItem>
                 ))}

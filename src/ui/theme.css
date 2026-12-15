@@ -8,6 +8,9 @@
 @import "./shadcn-variants.css";
 
 @custom-variant dark (&:is(.dark *));
+/* a phone held upright, and a screen too low for two-line bars (a phone held sideways) */
+@custom-variant phone (@media (max-width: 730px) and (min-height: 521px));
+@custom-variant short (@media (max-height: 520px));
 
 @theme inline {
   --color-background: var(--background);
@@ -76,16 +79,17 @@
   --ring: #ffd400;
 }
 /* --primary: buttons that commit (white text ≥ 4.5:1, computed 2026-12-15). --highlight: the theme's
-   second colour, for the selected tab, toggles and estimate bars. Values from art.ts / art-m2.ts. */
-[data-skin="m1"][data-theme="B"] { --primary: #7a5a12; --highlight: #ff5a7a; --bar: #f2c14e; --ring: #f2c14e; }
-[data-skin="m1"][data-theme="C"] { --primary: #3a7526; --highlight: #ff5c9d; --bar: #7ee06a; --ring: #ff5c9d; }
-[data-skin="m2"] { --primary: #a00e24; --highlight: #f2c14e; --bar: #f2c14e; --ring: #f2c14e; }
-[data-skin="m2"][data-theme="B"] { --primary: #a8240e; --highlight: #ffe7a8; --bar: #ffd27a; --ring: #ffe7a8; }
-[data-skin="m2"][data-theme="C"] { --primary: #8a0f36; --highlight: #dfe6ee; --bar: #ff8fb3; --ring: #dfe6ee; }
+   second colour, for the selected tab, toggles and estimate bars. Values from art.ts / art-m2.ts.
+   :root only: <body> carries data-skin too (console.css picks the display face by it). */
+:root[data-skin="m1"][data-theme="B"] { --primary: #7a5a12; --highlight: #ff5a7a; --bar: #f2c14e; --ring: #f2c14e; }
+:root[data-skin="m1"][data-theme="C"] { --primary: #3a7526; --highlight: #ff5c9d; --bar: #7ee06a; --ring: #ff5c9d; }
+:root[data-skin="m2"] { --primary: #a00e24; --highlight: #f2c14e; --bar: #f2c14e; --ring: #f2c14e; }
+:root[data-skin="m2"][data-theme="B"] { --primary: #a8240e; --highlight: #ffe7a8; --bar: #ffd27a; --ring: #ffe7a8; }
+:root[data-skin="m2"][data-theme="C"] { --primary: #8a0f36; --highlight: #dfe6ee; --bar: #ff8fb3; --ring: #dfe6ee; }
 
 @layer base {
   #ui-root { font-family: var(--font-sans); color: var(--foreground); }
-  #ui-root *, [data-slot] { border-color: var(--border); outline-color: color-mix(in srgb, var(--ring) 50%, transparent); }
+  #ui-root *, [data-slot], [data-slot] * { border-color: var(--border); outline-color: color-mix(in srgb, var(--ring) 50%, transparent); }
 }
 
 /* the console bars above and below the cabinet (look from docs/cabinet/PLAN.md C6) */
@@ -106,6 +110,9 @@
 }
 
 /* the gauge bar is one row on phones now (was two rows, 81 px) */
-@media (max-width: 730px) {
+@media (max-width: 730px) and (min-height: 521px) {
   :root { --head: calc(52px + env(safe-area-inset-top)); --foot: calc(62px + env(safe-area-inset-bottom)); }
+}
+@media (max-height: 520px) {
+  :root { --head: calc(34px + env(safe-area-inset-top)); --foot: calc(50px + env(safe-area-inset-bottom)); }
 }

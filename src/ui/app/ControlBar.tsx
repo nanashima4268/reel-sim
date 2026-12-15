@@ -5,7 +5,7 @@ import { Drawer, DrawerContent, DrawerDescription, DrawerHeader, DrawerTitle, Dr
 import { Popover, PopoverContent, PopoverTrigger } from '@/ui/components/ui/popover';
 import { Switch } from '@/ui/components/ui/switch';
 import { actions, dataOpen, play, screen, type ViewMode } from '../bridge.ts';
-import { useMedia, useStore } from '../hooks/use-store.ts';
+import { PHONE, useMedia, useStore } from '../hooks/use-store.ts';
 
 const VIEW_NAME: Record<ViewMode, string> = { focus: '拡大', full: '全体', counter: '台上' };
 
@@ -13,7 +13,7 @@ const VIEW_NAME: Record<ViewMode, string> = { focus: '拡大', full: '全体', c
 export const ControlBar = memo(function ControlBar() {
   const v = useStore(play);
   const dataShown = useStore(dataOpen);
-  const phone = useMedia('(max-width: 730px)');
+  const phone = useMedia(PHONE);
   const [menu, setMenu] = useState(false);
   const menuButton = (
     <Button variant="console" size="bar" aria-label="メニュー" aria-expanded={menu} aria-haspopup="dialog">
@@ -22,7 +22,7 @@ export const ControlBar = memo(function ControlBar() {
     </Button>
   );
   return (
-    <nav aria-label="遊技の操作" className="console-bar console-bar-bottom [.tuning_&]:hidden fixed inset-x-0 bottom-0 z-[1] flex h-(--foot) items-center justify-end gap-1.5 px-[2vw] pb-[env(safe-area-inset-bottom)] max-[1050px]:justify-center max-[730px]:gap-1 max-[730px]:px-1">
+    <nav aria-label="遊技の操作" className="console-bar console-bar-bottom [.tuning_&]:hidden fixed inset-x-0 bottom-0 z-[1] flex h-(--foot) items-center justify-end gap-1.5 px-[2vw] pb-[env(safe-area-inset-bottom)] max-[1050px]:justify-center phone:gap-1 phone:px-1">
       <Button variant="console" size="bar" aria-pressed={dataShown} onClick={() => dataOpen.set(!dataShown)}>
         <BarChart3 aria-hidden />
         <span>データ</span>
@@ -42,7 +42,7 @@ export const ControlBar = memo(function ControlBar() {
           </DrawerTrigger>
           <DrawerContent>
             <DrawerHeader className="text-left">
-              <DrawerTitle className="font-display text-ivory">{v.machineName}</DrawerTitle>
+              <DrawerTitle className="text-ivory">{v.machineName}</DrawerTitle>
               <DrawerDescription className="sr-only">メニュー</DrawerDescription>
             </DrawerHeader>
             <MenuItems close={() => setMenu(false)} phone />

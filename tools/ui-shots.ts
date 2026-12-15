@@ -5,11 +5,13 @@
  *
  *   npx vite --port 5197 --strictPort &
  *   CHROME=<chromium headless shell> node tools/ui-shots.ts <name> [--port 5197] [--legacy]
+ *     [--sizes pc,phone,land,small] [--theme 0|1|2] [--only play,data] [--soft]
  *
  * Writes out/ui/<name>/{m1,m2}-{pc,phone}-<screen>.png. One page per machine and size: each
  * screen is opened by clicking the page's own controls and closed again with Escape; a screen
  * whose control is missing is skipped and listed. --legacy uses the old UI's controls (the
- * out/ui/before set was taken that way, with one fresh page per screen).
+ * out/ui/before set was taken that way, with one fresh page per screen). Renders on the Mac's GPU
+ * (about 60 fps); --soft uses the software renderer instead (about 4 fps, any machine).
  */
 import { chromium, type Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
@@ -22,7 +24,17 @@ await mkdir(dir, { recursive: true });
 const GAMES = 300;
 // every game: left, centre, right, each pressed at index 0 (the engine slides to a legal stop)
 const LOG = '001020'.repeat(GAMES);
-const sizes = { pc: { width: 1366, height: 850 }, phone: { width: 390, height: 844 } } as const;
+const opt = (k: string, d: string) => (process.argv.includes(k) ? process.argv[process.argv.indexOf(k) + 1] : d);
+const ALL_SIZES: Record<string, { width: number; height: number }> = {
+  pc: { width: 1366, height: 850 },
+  phone: { width: 390, height: 844 },
+  // a phone held sideways, and a small one
+  land: { width: 844, height: 390 },
+  small: { width: 667, height: 375 },
+};
+const sizes = opt('--sizes', 'pc,phone').split(',').map((k) => [k, ALL_SIZES[k]] as const);
+const theme = opt('--theme', '0');
+const only = opt('--only', '').split(',').filter(Boolean);
 
 /** a step: a CSS selector, or text:<visible text> for a button / tab / link with that text */
 type Step = string;
@@ -61,35 +73,39 @@ const locate = (page: Page, step: Step) => {
   return page.locator(step).filter({ visible: true }).first();
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+const browser = await chromium.launch({ executablePath: process.env.CHROME, args: process.argv.includes('--soft') ? ['--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const skipped: string[] = [];
 try {
   for (const m of ['m1', 'm2']) {
-    for (const [size, viewport] of Object.entries(sizes)) {
+    for (const [size, viewport] of sizes) {
+      const touch = size !== 'pc';
       const fresh = async (notice: boolean): Promise<Page> => {
-        const page = await browser.newPage({ viewport, deviceScaleFactor: size === 'phone' ? 2 : 1, hasTouch: size === 'phone', isMobile: size === 'phone' });
+        const page = await browser.newPage({ viewport, deviceScaleFactor: touch ? 2 : 1, hasTouch: touch, isMobile: touch });
         page.setDefaultTimeout(120000);
         page.on('pageerror', (e) => console.error(m, size, e.message));
         await page.addInitScript(
-          ({ m, log, notice }) => {
+          ({ m, log, notice, theme }) => {
             if (sessionStorage.getItem('shot-init')) return;
             sessionStorage.setItem('shot-init', '1');
             localStorage.clear();
             if (!notice) localStorage.setItem('rs.notice', '1');
+            localStorage.setItem(m === 'm1' ? 'rs.theme' : `rs.theme.${m}`, theme);
             localStorage.setItem(m === 'm1' ? 'rs.session' : `rs.session.${m}`, JSON.stringify({ v: 1, seed: 31, set: 0, hall: 'even', log }));
           },
-          { m, log: LOG, notice },
+          { m, log: LOG, notice, theme },
         );
         await page.goto(`http://localhost:${port}/?m=${m}&wait=0`);
         await page.waitForFunction(() => !document.getElementById('loading'));
         await page.waitForTimeout(800);
         return page;
       };
-      const first = await fresh(true);
-      await first.screenshot({ path: `${dir}/${m}-${size}-notice.png` });
-      await first.close();
+      if (!only.length || only.includes('notice')) {
+        const first = await fresh(true);
+        await first.screenshot({ path: `${dir}/${m}-${size}-notice.png` });
+        await first.close();
+      }
       let page = legacy ? null : await fresh(false);
-      for (const s of legacy ? LEGACY : CURRENT) {
+      for (const s of (legacy ? LEGACY : CURRENT).filter((x) => !only.length || only.includes(x.id))) {
         if (legacy) page = await fresh(false);
         const p = page!;
         let ok = true;
@@ -104,6 +120,7 @@ try {
           await el.click();
           await p.waitForTimeout(350);
         }
+        await p.waitForTimeout(400); // opening animations
         if (ok) await p.screenshot({ path: `${dir}/${m}-${size}-${s.id}.png` });
         else skipped.push(`${m}-${size}-${s.id}`);
         if (legacy) {
@@ -117,7 +134,8 @@ try {
         }
         for (const sel of ['button[aria-label="データを閉じる"]', '#tune-close', 'nav button[aria-pressed="true"]:has-text("データ")']) {
           const el = p.locator(sel).filter({ visible: true });
-          if (await el.count()) await el.first().click();
+          // a sheet may already be sliding away after Escape
+          if (await el.count()) await el.first().click({ timeout: 2000 }).catch(() => undefined);
         }
         await p.waitForTimeout(300);
       }

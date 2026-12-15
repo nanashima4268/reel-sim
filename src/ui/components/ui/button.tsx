@@ -35,7 +35,7 @@ const buttonVariants = cva(
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
         // reel-sim: the console bar keys (44 px touch target or more)
-        bar: "min-h-11 gap-2 rounded-md px-4 text-[13px] font-semibold [&_svg:not([class*='size-'])]:size-5 max-[730px]:min-h-[52px] max-[730px]:flex-1 max-[730px]:flex-col max-[730px]:gap-1 max-[730px]:px-0 max-[730px]:text-[clamp(10px,2.9vw,12px)]",
+        bar: "min-h-11 gap-2 rounded-md px-4 text-[13px] font-semibold [&_svg:not([class*='size-'])]:size-5 phone:min-h-[52px] phone:flex-1 phone:flex-col phone:gap-1 phone:px-0 phone:text-[clamp(10px,2.9vw,12px)]",
       },
     },
     defaultVariants: {

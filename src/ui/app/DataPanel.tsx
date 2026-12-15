@@ -3,10 +3,9 @@ import { memo, useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/components/ui/button';
 import { Collapsible, CollapsibleContent, CollapsibleTrigger } from '@/ui/components/ui/collapsible';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '@/ui/components/ui/dialog';
-import { Drawer, DrawerContent, DrawerDescription, DrawerTitle } from '@/ui/components/ui/drawer';
 import { Tabs, TabsContent, TabsList, TabsTrigger } from '@/ui/components/ui/tabs';
 import { actions, type AnswerView, data, dataOpen, type DataView, type TableView } from '../bridge.ts';
-import { useMedia, useStore } from '../hooks/use-store.ts';
+import { useStore } from '../hooks/use-store.ts';
 import { cn } from '../lib/utils.ts';
 
 const TAB_KEY = 'rs.ui.dataTab';
@@ -28,29 +27,53 @@ const savedTab = (): Tab => {
 
 /**
  * The data screen (docs/ui/PLAN.md §3.2). Desktop: a panel on the right that leaves the
- * cabinet playable. Phone: a sheet from the bottom, the reels stay visible above it.
+ * cabinet playable. Phone: a sheet above the control bar, the top of the cabinet stays visible.
+ * Not a dialog in either case: the bars and the cabinet stay usable, also for screen readers
+ * (vaul's drawer hides everything behind it from them even with modal={false}).
  */
 export const DataPanel = memo(function DataPanel() {
   const open = useStore(dataOpen);
-  const phone = useMedia('(max-width: 730px)');
-  if (phone) {
-    return (
-      <Drawer open={open} onOpenChange={(o) => dataOpen.set(o)} modal={false}>
-        <DrawerContent className="bottom-(--foot)! h-[min(64dvh,calc(100dvh-var(--head)-var(--foot)-40px))] max-h-none! border-brass/40">
-          <DrawerTitle className="sr-only">データ</DrawerTitle>
-          <DrawerDescription className="sr-only">遊技の記録と設定の推測</DrawerDescription>
-          <Body />
-        </DrawerContent>
-      </Drawer>
-    );
-  }
   if (!open) return null;
   return (
-    <aside aria-label="データ" className="fixed top-[calc(var(--head)+6px)] right-2 bottom-[calc(var(--foot)+6px)] z-[4] flex w-[min(400px,calc(100vw-16px))] flex-col rounded-xl border border-brass/40 bg-popover/95 shadow-[0_18px_64px_#000b] backdrop-blur-sm">
+    <aside
+      aria-label="データ"
+      onKeyDown={(e) => e.key === 'Escape' && !e.defaultPrevented && dataOpen.set(false)}
+      className="fixed top-[calc(var(--head)+6px)] right-2 bottom-[calc(var(--foot)+6px)] z-[4] flex w-[min(400px,calc(100vw-16px))] animate-in flex-col rounded-xl border border-brass/40 bg-popover/95 shadow-[0_18px_64px_#000b] backdrop-blur-sm duration-200 fade-in-0 motion-reduce:animate-none phone:inset-x-0 phone:top-auto phone:bottom-(--foot) phone:h-[min(66dvh,calc(100dvh-var(--head)-var(--foot)-40px))] phone:w-auto phone:rounded-b-none phone:bg-popover phone:slide-in-from-bottom-10"
+    >
+      <Handle />
       <Body />
     </aside>
   );
 });
+
+/** phone: drag the sheet down by its handle to close it (the × does the same) */
+function Handle() {
+  const from = useRef<number | null>(null);
+  const sheet = (e: React.PointerEvent) => (e.currentTarget as HTMLElement).parentElement!;
+  const pulled = (e: React.PointerEvent) => (from.current === null ? 0 : Math.max(0, e.clientY - from.current));
+  return (
+    <div
+      aria-hidden
+      className="hidden h-6 shrink-0 touch-none items-center justify-center phone:flex"
+      onPointerDown={(e) => {
+        from.current = e.clientY;
+        e.currentTarget.setPointerCapture(e.pointerId);
+      }}
+      onPointerMove={(e) => from.current !== null && (sheet(e).style.translate = `0 ${pulled(e)}px`)}
+      onPointerUp={(e) => {
+        if (pulled(e) > 80) dataOpen.set(false);
+        else sheet(e).style.translate = '';
+        from.current = null;
+      }}
+      onPointerCancel={(e) => {
+        sheet(e).style.translate = '';
+        from.current = null;
+      }}
+    >
+      <span className="h-1 w-24 rounded-full bg-muted-foreground/40" />
+    </div>
+  );
+}
 
 function Body() {
   const v = useStore(data);
@@ -65,10 +88,10 @@ function Body() {
   };
   if (!v) return null;
   return (
-    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-2 pb-3">
+    <div className="flex min-h-0 flex-1 flex-col gap-3 px-4 pt-2 pb-3 phone:pt-0 short:overflow-y-auto">
       <div className="flex items-center justify-between">
-        <h2 className="font-display text-base font-bold tracking-wide text-brass">データ</h2>
-        <Button variant="ghost" size="icon-lg" aria-label="データを閉じる" onClick={() => dataOpen.set(false)}>
+        <h2 className="text-base font-bold tracking-wide text-brass">データ</h2>
+        <Button variant="ghost" size="icon-lg" className="phone:size-11" aria-label="データを閉じる" onClick={() => dataOpen.set(false)}>
           <X />
         </Button>
       </div>
@@ -80,18 +103,18 @@ function Body() {
           </div>
         ))}
       </dl>
-      <Tabs value={tab} onValueChange={choose} className="min-h-0 flex-1 gap-3">
-        <TabsList className="h-9! w-full bg-muted">
+      <Tabs value={tab} onValueChange={choose} className="min-h-0 flex-1 gap-3 short:flex-none">
+        <TabsList className="h-9! w-full bg-muted phone:h-[46px]! phone:p-0">
           {TABS.map(([k, name]) => (
             <TabsTrigger key={k} value={k} className="data-active:bg-card data-active:text-foreground data-active:shadow-[inset_0_-2px_var(--highlight)]">
               {name}
             </TabsTrigger>
           ))}
         </TabsList>
-        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1">
+        <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain pr-1 short:flex-none short:overflow-visible">
           <TabsContent value="counter" className="flex flex-col gap-2">
             <CounterMirror />
-            <div role="group" aria-label="カウンター操作" data-counter-controls data-vaul-no-drag
+            <div role="group" aria-label="カウンター操作" data-counter-controls
               className="grid grid-cols-[1fr_1.5fr_1fr_1fr_1fr_1fr] gap-1">
               {([['call', '呼出'], ['menu', 'メニュー'], ['left', '◀'], ['right', '▶'], ['ok', '決定'], ['back', '戻る']] as const).map(([key, label]) => (
                 <button type="button" key={key} onClick={() => actions.counterPress(key)}
@@ -112,7 +135,7 @@ function Body() {
           </TabsContent>
           <TabsContent value="history">
             {v.history.items.length ? (
-              <ol aria-label={v.history.title} className="columns-2 gap-4 pl-5 text-sm tabular-nums marker:text-muted-foreground">
+              <ol aria-label={v.history.title} className={cn('list-decimal gap-4 pl-6 text-sm tabular-nums marker:text-muted-foreground', v.history.items.every((h) => h.length < 14) && 'columns-2')}>
                 {v.history.items.map((h, i) => (
                   <li key={i}>{h}</li>
                 ))}
@@ -242,7 +265,7 @@ function Bars({ p, label, tone = 'bar' }: { p: number[]; label: string; tone?: '
 function Fold({ title, children }: { title: string; children: React.ReactNode }) {
   return (
     <Collapsible className="rounded-md border">
-      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-xs text-muted-foreground hover:text-foreground">
+      <CollapsibleTrigger className="group flex w-full items-center gap-1.5 px-2.5 py-2 text-left text-xs phone:min-h-11 text-muted-foreground hover:text-foreground">
         <ChevronRight className="size-3.5 transition-transform group-data-[state=open]:rotate-90" aria-hidden />
         {title}
       </CollapsibleTrigger>
@@ -284,14 +307,14 @@ function Estimate({ v }: { v: DataView }) {
           {answer === 'confirm' ? (
             <>
               <DialogHeader>
-                <DialogTitle>答え合わせ</DialogTitle>
+                <DialogTitle className="text-lg font-bold text-brass">答え合わせ</DialogTitle>
                 <DialogDescription>この台の設定を表示します。表示した後も打ち続けられますが、この台での推測の練習にはならなくなります。</DialogDescription>
               </DialogHeader>
               <DialogFooter>
-                <Button variant="outline" className="h-10" onClick={() => setAnswer('closed')}>
+                <Button variant="outline" className="h-10 phone:h-11" onClick={() => setAnswer('closed')}>
                   やめる
                 </Button>
-                <Button className="h-10 font-bold" onClick={() => setAnswer(actions.reveal())}>
+                <Button className="h-10 font-bold phone:h-11" onClick={() => setAnswer(actions.reveal())}>
                   設定を見る
                 </Button>
               </DialogFooter>
@@ -299,7 +322,7 @@ function Estimate({ v }: { v: DataView }) {
           ) : answer !== 'closed' ? (
             <>
               <DialogHeader>
-                <DialogTitle>答え合わせ</DialogTitle>
+                <DialogTitle className="text-lg font-bold text-brass">答え合わせ</DialogTitle>
                 <DialogDescription>{answer.note}</DialogDescription>
               </DialogHeader>
               <p className="text-center text-lg">
@@ -307,10 +330,10 @@ function Estimate({ v }: { v: DataView }) {
               </p>
               <Table t={{ head: ['項目', '値'], rows: answer.rows }} />
               <DialogFooter>
-                <Button variant="outline" className="h-10" onClick={() => setAnswer('closed')}>
+                <Button variant="outline" className="h-10 phone:h-11" onClick={() => setAnswer('closed')}>
                   続ける
                 </Button>
-                <Button className="h-10 font-bold" onClick={() => actions.newMachine()}>
+                <Button className="h-10 font-bold phone:h-11" onClick={() => actions.newMachine()}>
                   新しい台で打つ
                 </Button>
               </DialogFooter>

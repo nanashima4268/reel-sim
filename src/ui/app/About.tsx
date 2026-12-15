@@ -20,7 +20,7 @@ export function About() {
     <Dialog open={open} onOpenChange={(o) => !o && screen.set('none')}>
       <DialogContent className={sheetClass + ' leading-relaxed'}>
         <DialogHeader>
-          <DialogTitle className="font-display text-lg text-brass">このサイトについて</DialogTitle>
+          <DialogTitle className="text-lg font-bold text-brass">このサイトについて</DialogTitle>
           <DialogDescription>回胴模擬遊技台</DialogDescription>
         </DialogHeader>
         <p>オリジナル機種だけを収録した、スロットのシミュレーターです。実在の遊技機の名称・図柄・演出・リール配列・スペックは使っていません。抽選・リール制御・出玉は、遊技機の認定及び型式の検定等に関する規則（別表第5）の数値に沿って作っています。</p>

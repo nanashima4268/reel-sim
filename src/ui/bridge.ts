@@ -177,5 +177,23 @@ export const actions: Actions = {
   openLegacy: noop,
 };
 
+/**
+ * The key belongs to the HTML control under the keyboard focus, not to the game. Only for keys
+ * that work controls, and only for focus moved by keyboard: after a mouse click on オート the
+ * button keeps the focus, but Space must still pull the lever.
+ */
+const CONTROL_KEYS = new Set(['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight']);
+/** how the focus got where it is (:focus-visible won't do: browsers turn it on at the next key press) */
+let focusByKeyboard = false;
+if (typeof window !== 'undefined') {
+  window.addEventListener('keydown', (e) => void (e.key === 'Tab' && (focusByKeyboard = true)), true);
+  window.addEventListener('pointerdown', () => void (focusByKeyboard = false), true);
+}
+export const uiOwnsKey = (e: KeyboardEvent) =>
+  CONTROL_KEYS.has(e.key) &&
+  e.target instanceof Element &&
+  e.target !== document.body &&
+  (focusByKeyboard || e.target.matches('input, [data-counter-controls] *, [data-slot="popover-content"] *'));
+
 /** a modal dialog of the UI is open: the game's keys (Space, J, K, L, B …) must not act */
 export const modalOpen = () => document.querySelector('[data-slot="dialog-content"], .modal:not([hidden])') !== null;

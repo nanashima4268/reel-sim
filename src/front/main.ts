@@ -29,7 +29,7 @@ import { drawFace } from './counter-face.ts';
 import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
-import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, safariRate, type Prefs, prefs } from '../ui/bridge.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, safariRate, type Prefs, prefs, uiOwnsKey } from '../ui/bridge.ts';
 import { mountUi } from '../ui/main.tsx';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
@@ -677,9 +677,7 @@ async function main() {
   if ('ontouchstart' in window) canvas.addEventListener('touchstart', onPointer, { passive: false });
   else canvas.addEventListener('pointerdown', onPointer);
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || modalOpen()) return;
-    if (e.target instanceof Element && e.target.closest('[data-counter-controls]') &&
-        ['Enter', ' ', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.key)) return;
+    if (e.repeat || modalOpen() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
     if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);

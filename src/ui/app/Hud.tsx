@@ -20,13 +20,18 @@ const fmtMoney = (yen: boolean, v: number) => (yen ? `${v.toLocaleString()}円` 
  */
 export const Hud = memo(function Hud() {
   const v = useStore(play);
+  const [, series, name] = /^(\S+号機)\s+(.*)$/.exec(v.machineName) ?? ['', '', v.machineName];
   return (
-    <header className="console-bar fixed inset-x-0 top-0 z-[1] flex h-(--head) items-center px-[3vw] pt-[env(safe-area-inset-top)] text-ivory max-[730px]:px-0 [@media(max-height:520px)]:px-2">
-      <h1 className="mr-auto flex items-center gap-3 font-display text-[19px] font-bold tracking-[.055em] max-[730px]:hidden [@media(max-height:520px)]:text-xs">
-        <Emblem className="w-[42px] text-brass [@media(max-height:520px)]:hidden" />
-        {v.machineName}
+    <header className="console-bar fixed inset-x-0 top-0 z-[1] flex h-(--head) items-center px-[3vw] pt-[env(safe-area-inset-top)] text-ivory phone:px-0 short:px-2">
+      <h1 className="mr-auto flex items-center gap-3 font-display text-[20px] font-normal tracking-[.055em] phone:hidden short:font-sans short:text-xs short:font-bold">
+        <Emblem className="w-[42px] text-brass short:hidden" />
+        {/* the display face clogs up on dense kanji at this size: only the name itself uses it */}
+        <span className="flex items-baseline gap-2">
+          <span className="font-sans text-sm font-bold tracking-normal short:text-xs">{series}</span>
+          {name}
+        </span>
       </h1>
-      <dl className="flex h-full items-center max-[730px]:w-full max-[730px]:justify-around [@media(max-height:520px)]:gap-4">
+      <dl className="flex h-full items-center phone:w-full phone:justify-around short:gap-4">
         <Gauge label={v.yen ? '収支' : '差枚'} value={fmtMoney(v.yen, v.money)} />
         <Gauge label="ゲーム" value={String(v.games)} />
         <Gauge
@@ -51,9 +56,9 @@ export const Hud = memo(function Hud() {
 
 function Gauge({ label, value }: { label: string; value: React.ReactNode }) {
   return (
-    <div className={cn('min-w-[88px] border-l border-white/12 px-4 text-center first:border-l-0 max-[730px]:min-w-0 max-[730px]:border-0 max-[730px]:px-0', '[@media(max-height:520px)]:flex [@media(max-height:520px)]:items-baseline [@media(max-height:520px)]:gap-1 [@media(max-height:520px)]:border-0 [@media(max-height:520px)]:px-0')}>
-      <dt className="text-[11px] tracking-[.08em] text-[#c5c9d8] max-[730px]:text-[10px]">{label}</dt>
-      <dd className="font-gauge text-[24px] leading-[1.1] font-bold text-gauge tabular-nums [text-shadow:0_0_10px_#ffa62555] max-[730px]:text-[19px] [@media(max-height:520px)]:text-sm">{value}</dd>
+    <div className={cn('min-w-[88px] border-l border-white/12 px-4 text-center first:border-l-0 phone:min-w-0 phone:border-0 phone:px-0', 'short:flex short:items-baseline short:gap-1 short:border-0 short:px-0')}>
+      <dt className="text-[11px] tracking-[.08em] text-[#c5c9d8] phone:text-[10px]">{label}</dt>
+      <dd className="font-gauge text-[24px] leading-[1.1] font-bold text-gauge tabular-nums [text-shadow:0_0_10px_#ffa62555] phone:text-[19px] short:text-sm">{value}</dd>
     </div>
   );
 }

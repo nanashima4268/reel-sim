@@ -13,7 +13,7 @@ import { useStore } from '../hooks/use-store.ts';
 
 /** full screen on phones, a centred dialog elsewhere */
 export const sheetClass =
-  'border-brass/40 sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto max-[730px]:inset-0 max-[730px]:content-start max-[730px]:h-dvh max-[730px]:max-h-none max-[730px]:max-w-none max-[730px]:translate-0 max-[730px]:rounded-none max-[730px]:pb-[calc(env(safe-area-inset-bottom)+16px)] max-[730px]:pt-[calc(env(safe-area-inset-top)+16px)]';
+  'border-brass/40 sm:max-w-md max-h-[calc(100dvh-2rem)] overflow-y-auto phone:inset-0 phone:content-start phone:h-dvh phone:max-h-none phone:max-w-none phone:translate-0 phone:rounded-none phone:pb-[calc(env(safe-area-inset-bottom)+16px)] phone:pt-[calc(env(safe-area-inset-top)+16px)]';
 
 /**
  * 設定 (docs/ui/PLAN.md §3.4): preferences only, applied and saved as they change.
@@ -29,7 +29,7 @@ export function Settings() {
     <Dialog open={open} onOpenChange={(o) => !o && screen.set('none')}>
       <DialogContent className={sheetClass}>
         <DialogHeader>
-          <DialogTitle className="font-display text-lg text-brass">設定</DialogTitle>
+          <DialogTitle className="text-lg font-bold text-brass">設定</DialogTitle>
           <DialogDescription>変えるとすぐに反映して、この端末に保存します。</DialogDescription>
         </DialogHeader>
         <SafariGuide />
@@ -81,7 +81,7 @@ export function Settings() {
               <NumberField id="set-offset" value={p.offset} step={5} unit="ms" onCommit={(offset) => set({ offset })} />
               <Button
                 variant="outline"
-                className="h-10"
+                className="h-10 phone:h-11"
                 onClick={() => {
                   screen.set('none');
                   actions.openLegacy('calib');
@@ -103,7 +103,7 @@ export function Settings() {
           <CollapsibleContent className="flex flex-col gap-2 pb-1">
             <Row label="ウェイト" id="set-wait">
               <Select value={String(p.waitMs)} onValueChange={(v) => set({ waitMs: Number(v) })}>
-                <SelectTrigger id="set-wait" className="h-10 w-40">
+                <SelectTrigger id="set-wait" className="h-10! phone:h-11! w-40">
                   <SelectValue />
                 </SelectTrigger>
                 <SelectContent>
@@ -121,7 +121,7 @@ export function Settings() {
             </Row>
             <Button
               variant="outline"
-              className="h-10 self-start"
+              className="h-10 self-start phone:h-11"
               onClick={() => {
                 screen.set('none');
                 actions.openLegacy('tune');
@@ -167,7 +167,7 @@ function NumberField({ id, value, step, min, unit, onCommit }: { id: string; val
   };
   return (
     <span className="flex items-center gap-1.5">
-      <Input id={id} type="number" inputMode="decimal" step={step} min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="h-10 w-24 text-right text-base tabular-nums" />
+      <Input id={id} type="number" inputMode="decimal" step={step} min={min} value={text} onChange={(e) => setText(e.target.value)} onBlur={commit} onKeyDown={(e) => e.key === 'Enter' && commit()} className="h-10 phone:h-11 w-24 text-right text-base tabular-nums" />
       <span className="text-sm text-muted-foreground">{unit}</span>
     </span>
   );
