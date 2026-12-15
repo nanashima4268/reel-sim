@@ -1,3 +1,4 @@
+import type { CabinetLights } from './cabinet-lights.ts';
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
@@ -229,14 +230,10 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
   spill.instanceColor = lamps.instanceColor = new T.InstancedBufferAttribute(new Float32Array(cells.length * 3), 3);
   scene.add(spill);
   const color = new T.Color();
-  return (t: number, tint: T.Color) => {
+  return (t: number, lights: CabinetLights, calm: boolean) => {
     const count = cells.length / 2;
     for (let i = 0; i < count; i++) {
-      const wave = Math.max(0, Math.cos(2 * Math.PI * (t / 1650 - i / count))) ** 8;
-      color
-        .copy(tint)
-        .multiplyScalar(0.28 + 1.15 * wave)
-        .addScalar(0.018 + 0.23 * wave);
+      lights.cell(color,t,i/(count-1),calm);
       lamps.setColorAt(i, color);
       lamps.setColorAt(count + i, color);
     }

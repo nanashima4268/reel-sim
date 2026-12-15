@@ -194,6 +194,7 @@ async function main() {
     cab.lcd!.setTexture(lcd.target.texture);
     // the LCD's sound cues (design.md §7) → today's sounds; the sound thread owns what they sound like
     lcd.onCue = (c) => {
+      cab.lights.lcd(c, performance.now());
       if (c.cue === 'lever') sound.fx(c.fx);
       else if (c.cue === 'pick') sound.fx(`pick${c.tier}`);
       else if (c.cue === 'nav') sound.nav();
@@ -433,6 +434,13 @@ async function main() {
       atRun.net += res.pay - res.bet;
     }
     for (const e of evs) {
+      if (!restoring) {
+        const now = performance.now();
+        if (e.type === 'artReveal' || e.type === 'artStart') cab.lights.play('rush', now);
+        else if (e.type === 'setStart') cab.lights.play('cont', now);
+        else if (e.type === 'add') cab.lights.play('add', now);
+        else if (e.type === 'artEnd') cab.lights.play('finish', now);
+      }
       if (e.type === 'artReveal') {
         toast = 'ART当選　ナビに従って準備';
         atRun = { kind: 'art', at: sinceAt, games: 0, net: 0 };
@@ -524,6 +532,7 @@ async function main() {
   /** bet + lever: draws the lottery. Returns false if no medals could be bet. */
   const startGame = () => {
     if (!replayGame && !placeBet()) return false;
+    if (!restoring) cab.lights.spin();
     const r = machine.begin();
     gamesPlayed++;
     lampAfterStop = false;
@@ -646,6 +655,10 @@ async function main() {
     betPlaced = 0;
     replayGame = false;
     const bonusDone = res.completed & cm.bonusMask;
+    if (!restoring && res.stops) {
+      const visible = isAt ? res.completed & ~cm.bonusMask : res.completed;
+      cab.lights.win(cm.reels, res.stops, visible, performance.now());
+    }
     if (res.pay > 0) {
       const overflow = Math.max(0, credit + res.pay - 50);
       credit += res.pay;
@@ -716,7 +729,10 @@ async function main() {
       st.sinceBonus = 0;
       pendingCherry = false;
       if (art) sinceAt = 0;
-      if (!restoring) sound.bonusStart(type);
+      if (!restoring) {
+        cab.lights.play(type === 'BIG' ? 'big' : 'reg', performance.now());
+        sound.bonusStart(type);
+      }
     }
     if (!isAt && res.mode !== 'normal' && machine.mode === 'normal' && !restoring) sound.bonusEnd();
     st.slump.push(diff());
@@ -733,7 +749,10 @@ async function main() {
   };
 
   const setLamp = (on: boolean) => {
-    if (on && !lampOn && !restoring) sound.lamp();
+    if (on && !lampOn && !restoring) {
+      cab.lights.play('notice', performance.now());
+      sound.lamp();
+    }
     lampOn = on;
   };
 
@@ -1158,7 +1177,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     setPlate('REPLAY', replayGame, C_BLUE);
     setPlate('START', ready, C_GREEN);
     setPlate('WAIT', state === 'waiting', C_RED);
-    cab.tick(t);
+
     tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
@@ -1175,6 +1194,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
+    if (!lcd) {
+      cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg'
+        : art?.state === 'prep' || art?.state === 'art' ? 'rush' : 'normal';
+    }
+    cab.tick(t);
     autoTick(t);
     cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;
     const lk = (t - leverKick) / 160;

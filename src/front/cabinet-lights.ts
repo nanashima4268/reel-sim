@@ -1,0 +1,144 @@
+import { Color, type Vector3 } from 'three';
+import type { CompiledReels } from '../engine/reels.ts';
+import type { LcdCue } from './lcd/screen.ts';
+
+// Colour, duration in ms, priority. Only public announcements can override a win.
+const cues = {
+  bell: [0xffae15, 980, 1],
+  cherry: [0xff174a, 1100, 1],
+  melon: [0x17ff88, 1200, 1],
+  plum: [0xbe5cff, 900, 1],
+  replay: [0x29aaff, 780, 1],
+  pay: [0xffdf83, 850, 1],
+  strong: [0xff145e, 1450, 2],
+  chance: [0xe457ff, 1100, 2],
+  notice: [0xffbc32, 1550, 3],
+  cz: [0x38adff, 1550, 3],
+  add: [0xffbd1a, 1800, 4],
+  big: [0xffab16, 2700, 5],
+  reg: [0x3ceaff, 2200, 5],
+  rush: [0xff3320, 2400, 5],
+  cont: [0x56ffd0, 1700, 4],
+  finish: [0x9c94ff, 1250, 2],
+} as const;
+type Cue = keyof typeof cues;
+const roles: Record<string, Cue> = {
+  BL: 'bell',
+  PL: 'plum',
+  SU: 'melon',
+  CH: 'cherry',
+  SCH: 'strong',
+  RP: 'replay',
+  UP: 'replay',
+  DN: 'replay',
+  ONE: 'chance',
+};
+type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
+
+// The input here is the stopped display. A wildcard doesn't light an unrelated symbol.
+export function winningRows(reels: CompiledReels, stops: number[], completed: number) {
+  const rows = [0, 0, 0];
+  let cue: Cue = 'pay';
+  for (const [i, pattern] of reels.pattern.entries()) {
+    if (!(completed & (1 << i))) continue;
+    const role = roles[reels.roles[i].id];
+    if (role && cues[role][2] >= cues[cue][2]) cue = role;
+    for (const line of reels.lines) {
+      if (!pattern.every((want, r) => want === -1 || reels.symbolAt(r, stops[r], line[r]) === want)) continue;
+      pattern.forEach((want, r) => {
+        if (want !== -1) rows[r] |= 1 << line[r];
+      });
+    }
+  }
+  return { rows, cue };
+}
+
+export class CabinetLights {
+  mode: Mode = 'normal';
+  private effect: Cue | null = null;
+  private start = 0;
+  private rows = [0, 0, 0];
+  private winAt = -Infinity;
+  private readonly base = new Color();
+  private readonly accent = new Color();
+  private strength = 0;
+  private progress = 0;
+
+  spin() {
+    this.effect = null;
+    this.winAt = -Infinity;
+  }
+
+  play(cue: Cue, now: number) {
+    if (this.effect && now - this.start < cues[this.effect][1] && cues[this.effect][2] > cues[cue][2]) return;
+    this.effect = cue;
+    this.start = now;
+  }
+
+  win(reels: CompiledReels, stops: number[], completed: number, now: number) {
+    if (!completed) return;
+    const hit = winningRows(reels, stops, completed);
+    this.rows = hit.rows;
+    this.winAt = now;
+    this.play(hit.cue, now);
+  }
+
+  // Use the LCD's timed cue, including its dramatic pause, never its pending outcome.
+  lcd(c: LcdCue, now: number) {
+    if (c.cue === 'stage') {
+      this.mode = c.stage === 'at' || c.stage === 'judge' ? 'rush' : c.stage === 'cz' ? 'cz' : 'normal';
+    } else if (c.cue === 'ore') this.play(c.color === 'red' ? 'strong' : 'replay', now);
+    else if (c.cue === 'flash' || c.cue === 'pick') this.play('chance', now);
+    else if (c.cue === 'result') {
+      if (c.kind === 'preWin' || c.kind === 'czWin') this.play(c.target === 'cz' ? 'cz' : 'rush', now);
+      else if (c.kind === 'add' || c.kind === 'cont') this.play(c.kind, now);
+      else if (c.kind === 'end' || c.kind === 'limit') this.play('finish', now);
+    }
+  }
+
+  frame(t: number, theme: Color, reels: { rowLight: Vector3 }[], calm: boolean) {
+    if (this.mode === 'normal') this.base.copy(theme);
+    else this.base.setHex(cues[this.mode][0]);
+    const age = t - this.winAt;
+    const glow = age >= 0 && age < 1250 ? Math.min(1, age / 100, (1250 - age) / 350) * (calm ? 0.45 : 1) : 0;
+    for (let r = 0; r < 3; r++) {
+      const light = reels[r].rowLight;
+      for (let j = 0; j < 3; j++) light.setComponent(j, 1 + glow * (this.rows[r] & (1 << j) ? 0.3 : -0.82));
+    }
+    this.strength = 0;
+    if (!this.effect) return;
+    const [hex, duration] = cues[this.effect];
+    const u = (t - this.start) / duration;
+    if (u >= 1) {
+      this.effect = null;
+      return;
+    }
+    if (u < 0) return;
+    this.progress = u;
+    this.strength = Math.min(1, u * 10, (1 - u) * 4);
+    this.accent.setHex(hex);
+  }
+
+  // The instance order follows the lower panel, reel window, upper panel and crown.
+  cell(out: Color, t: number, x: number, calm: boolean) {
+    const idle = calm ? 0.22 : Math.max(0, Math.cos(2 * Math.PI * (t / 1650 - x))) ** 8;
+    out
+      .copy(this.base)
+      .multiplyScalar(0.28 + 1.15 * idle)
+      .addScalar(0.018 + 0.23 * idle);
+    if (!this.effect || !this.strength) return;
+    const u = this.progress;
+    const large = cues[this.effect][2] >= 3;
+    const path = this.effect === 'finish' ? 1 - x : this.effect === 'add' ? Math.abs(x - 0.5) * 2 : x;
+    const sweep = calm ? 0.35 : Math.max(0, 1 - Math.abs(path - (u * 1.5 - 0.2)) * 3);
+    const crest = large && !calm ? Math.max(0, Math.cos(2 * Math.PI * (u * 2 - path))) ** 4 : 0;
+    if (!calm && (this.effect === 'big' || this.effect === 'rush')) this.accent.setHSL((x * 0.74 + u * 1.4) % 1, 1, 0.5);
+    const power = calm ? 0.72 : 0.48 + 0.9 * sweep + 0.68 * crest;
+    const f = this.strength;
+    const white = f * (0.25 * sweep + 0.22 * crest);
+    out
+      .lerp(this.accent, f)
+      .multiplyScalar(1 + (power - 1) * f)
+      .addScalar(white);
+  }
+}

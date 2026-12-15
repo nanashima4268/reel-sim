@@ -1,3 +1,4 @@
+import { CabinetLights } from './cabinet-lights.ts';
 import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
@@ -53,6 +54,7 @@ export interface Cabinet {
   setTheme: (i: number) => Promise<void>;
   /** LCD screen (lcd layout only): draw on `canvas`, then call `update()`; or show another texture */
   lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void } | null;
+  lights: CabinetLights;
   tick: (t: number) => void;
 }
 
@@ -587,7 +589,12 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     resize();
   };
 
-  const tick = (t: number) => illuminate(t, gemColor);
+  const lights = new CabinetLights();
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const tick = (t: number) => {
+    lights.frame(t, gemColor, reelUniforms, calm.matches);
+    illuminate(t, lights, calm.matches);
+  };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, lights, tick };
 }
