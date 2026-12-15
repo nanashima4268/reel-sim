@@ -101,6 +101,7 @@ export interface MachineSpec {
   priority: Priority;
   rt?: RtSpec;
   at?: AtSpec;
+  art?: ArtSpec;
 }
 
 /** Chance out of 65536, one per setting. */
@@ -143,6 +144,30 @@ export interface AtSpec {
     /** per entry tag: chance of adding games and the size table [games, weight][] */
     add: Record<string, { chance: PerSetting; table: [number, number][] }>;
   };
+}
+
+/**
+ * ART layer of a 5号機-style machine: real bonuses plus a navigated high-replay RT. There is no
+ * advantage zone. It runs on top of the lottery and never changes it; the RT itself moves only by
+ * what the reels show (RtSpec).
+ */
+export interface ArtSpec {
+  /** RT state in which ART games are counted */
+  highRt: string;
+  /** games per set */
+  setGames: number;
+  /** chance the next set follows when a set ends */
+  continue: PerSetting;
+  /** outside ART: per entry tag, chance of winning ART */
+  normal: Record<string, PerSetting>;
+  /** chance of winning ART during a bonus that came outside ART, decided when it ends */
+  bonus: { BB: PerSetting; RB: PerSetting };
+  /** games added by a bonus that comes during ART */
+  bonusAdd: { BB: number; RB: number };
+  /** during ART: per entry tag, chance of adding games and the size table [games, weight][] */
+  add: Record<string, { chance: PerSetting; table: [number, number][] }>;
+  /** normal games without a bonus or ART, then ART is won */
+  ceiling: number;
 }
 
 export const FIVE_LINES: number[][] = [
