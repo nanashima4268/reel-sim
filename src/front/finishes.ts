@@ -142,11 +142,16 @@ export function stopBank(power: T.Vector3) {
 
 // Intersect the reflected eye ray with the actual display plane. Reuse the
 // display mip chains for a soft image in the lacquer without a second camera.
-export function palmRest(base: T.MeshPhysicalMaterial, displays: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[]) {
+export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[]) {
   const mat = base.clone();
+  // A lightly textured clear coat broadens the reflected ceiling strips.
+  mat.clearcoatRoughness = 0.32;
+  mat.clearcoat = 0.32;
+  mat.roughness = 0.31;
   mat.onBeforeCompile = (shader) => {
-    shader.vertexShader = 'varying vec3 vPalm;\n' + shader.vertexShader.replace(
-      '#include <begin_vertex>', '#include <begin_vertex>\n vPalm = (modelMatrix * vec4(position,1.)).xyz;',
+    shader.uniforms.entry = { value: lcd ? new T.Vector4(129, 0, 30, 16) : new T.Vector4(137, -1, 23.5, 17.5) };
+    shader.vertexShader = 'varying vec2 vShelf; varying vec3 vPalm;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vShelf = position.xy; vPalm = (modelMatrix * vec4(position,1.)).xyz;',
     );
     const samples = displays.map(({material, position, geometry}, i) => {
       const { width, height } = geometry.parameters;
@@ -156,7 +161,12 @@ export function palmRest(base: T.MeshPhysicalMaterial, displays: T.Mesh<T.PlaneG
     });
     shader.uniforms.displayZ = { value: displays[0].position.z };
     shader.fragmentShader = `
+      varying vec2 vShelf;
       varying vec3 vPalm;
+      uniform vec4 entry;
+      float clearance(vec2 p, vec2 halfSize, float radius) {
+        return length(max(abs(p)-halfSize,0.0)) - radius;
+      }
       uniform float displayZ;
       ${displays.map((_, i) => `uniform sampler2D digits${i}; uniform vec4 rect${i};`).join('\n')}
       vec3 digitImage(sampler2D digits, vec4 rect, vec2 hit) {
@@ -165,6 +175,10 @@ export function palmRest(base: T.MeshPhysicalMaterial, displays: T.Mesh<T.PlaneG
         return textureLod(digits, uv + 0.5, 3.4).rgb * (1.0-smoothstep(0.43,0.52,edge));
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float gap = min(length(vShelf-vec2(-92.,-7.))-23.,
+                  min(clearance(vShelf-entry.xy,entry.zw,5.),
+                      clearance(vShelf-vec2(13.,-5.),vec2(43.,2.),21.5)));
+      float contact = 1.0 - 0.86*exp(-max(gap,0.0)*0.27);
       vec3 eye = normalize(cameraPosition - vPalm);
       vec3 up = normal * mat3(viewMatrix);
       vec3 ray = reflect(-eye, up);
@@ -173,6 +187,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, displays: T.Mesh<T.PlaneG
         float fresnel = 0.04 + 0.96 * pow(1.0-saturate(dot(up,eye)),5.0);
         outgoingLight += (0.55*fresnel) * (${samples.join(' + ')});
       }
+      outgoingLight *= contact;
       #include <opaque_fragment>
     `);
   };
@@ -202,4 +217,29 @@ export function grilleFinish(base: T.MeshStandardMaterial, hasOutlet: boolean) {
       `);
   };
   return material;
+}
+
+// The lever and lock sit on the same plate. Use its millimetre coordinates
+// to attenuate the room light near each collar and under the moving ball.
+export function switchPlate(lever: T.Group, arm: number) {
+  const mat = new T.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
+  mat.onBeforeCompile = shader => {
+    shader.uniforms.handle = { value: lever.matrix };
+    shader.uniforms.arm = { value: arm };
+    shader.vertexShader = 'varying vec2 vPlate;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vPlate = position.xy;',
+    );
+    shader.fragmentShader = 'varying vec2 vPlate; uniform mat4 handle; uniform float arm;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        bool left = vPlate.x < 0.0;
+        vec2 delta = vPlate - (left ? handle[3].xy : vec2(143.,0.));
+        float gap = max(0., length(delta) - (left ? 21.5 : 16.));
+        float contact = 1.0 - 0.84 * exp(-gap * 0.32);
+        vec2 toBall = delta - handle[2].xy * arm;
+        float occlusion = left ? 0.21 * exp(-dot(toBall,toBall)/980.) : 0.0;
+        outgoingLight *= contact * (1.0 - occlusion);
+        #include <opaque_fragment>
+      `);
+  };
+  return mat;
 }

@@ -32,7 +32,10 @@ function prism(sides: number) {
     const a = (i * 2 * Math.PI) / sides;
     // Project the outside ring to the edges of a rectangular light guide.
     const scale = r / Math.max(Math.abs(Math.cos(a)), Math.abs(Math.sin(a)));
-    points.push(Math.cos(a) * scale, Math.sin(a) * scale, z);
+    // Corrugate the intermediate ridge so adjacent facets reflect different
+    // parts of the room, even with no LED current.
+    const ridge = r === 0.56 ? (i % 2 ? -0.85 : 0.45) : 0;
+    points.push(Math.cos(a) * scale, Math.sin(a) * scale, z + ridge);
     colors.push(energy, energy, energy);
   };
   for (let i = 0; i < sides; i++) {
@@ -219,9 +222,22 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     vertexColors:true, color:0x505561, roughness:0.25, metalness:0.78, envMapIntensity:0.52,
   });
   reflector.onBeforeCompile = shader => {
-    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+    shader.vertexShader = 'varying vec2 vCell;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vCell = position.xy;',
+    );
+    shader.fragmentShader = 'varying vec2 vCell;\n' + shader.fragmentShader.replace('#include <color_fragment>', `
       vec3 power = vColor.rgb;
-      totalEmissiveRadiance += power * (0.86 / (1.0 + 0.32 * max(power.r,max(power.g,power.b))));
+      float wall = max(abs(vCell.x),abs(vCell.y));
+      float aperture = 1.0 - smoothstep(0.77,1.0,wall);
+      float radius2 = dot(vCell,vCell);
+      float die = exp(-radius2*57.0);
+      float scatter = exp(-radius2*3.7);
+      float peak = max(power.r,max(power.g,power.b));
+      totalEmissiveRadiance += power * (0.32 + 0.38*aperture + 0.72*scatter + 1.6*die)
+                             / (1.0 + 0.34*peak);
+    `).replace('#include <opaque_fragment>', `
+      outgoingLight *= 0.46 + 0.54*aperture;
+      #include <opaque_fragment>
     `);
   };
   const lamps = new T.InstancedMesh(

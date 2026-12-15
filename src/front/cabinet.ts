@@ -3,8 +3,9 @@ import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish } from './finishes.ts';
+import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
 import type { Skin } from './skin.ts';
@@ -78,6 +79,32 @@ function setCanvas(tex: THREE.CanvasTexture, c: HTMLCanvasElement) {
   tex.needsUpdate = true;
 }
 
+// Batch fixed siblings only. Never bake the transforms of switches, hit
+// volumes or optical elements into the cabinet. Keep the parent's culling area.
+function batchFixed(parent: THREE.Object3D, names: string[]) {
+  const groups = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const part of parent.children) {
+    if (!(part instanceof THREE.Mesh) || !names.includes(part.name)) continue;
+    const group = groups.get(part.material) ?? [];
+    group.push(part);
+    groups.set(part.material, group);
+  }
+  for (const [material, parts] of groups) {
+    if (parts.length < 2) continue;
+    const geometries = parts.map(part => {
+      part.updateMatrix();
+      const g = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+      return g.applyMatrix4(part.matrix);
+    });
+    const geometry = mergeGeometries(geometries);
+    if (!geometry) continue;
+    const merged = new THREE.Mesh(geometry, material);
+    merged.name = parts.map(part => part.name).join('+');
+    parent.remove(...parts);
+    parent.add(merged);
+  }
+}
+
 export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable, skin: Skin): Promise<Cabinet> {
   const isLcd = skin.layout === 'lcd';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -93,7 +120,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.add(key);
 
   const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
-  const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
   const black = mouldedABS();
 
@@ -252,6 +278,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
+    bar.name = 'PRINT.separator';
     scene.add(bar);
   }
 
@@ -361,6 +388,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   bank.position.z = 5;
   bank.name = 'DECK.stopBank';
   deck.add(bank);
+  const lever = new THREE.Group();
+  const arm = 59;
+  const deckMat = switchPlate(lever, arm);
   for (const sign of [-1,1]) {
     const wing = new THREE.Shape();
     wing.moveTo(99*sign,-26);
@@ -386,7 +416,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   top.quadraticCurveTo(190,-36,193,-14);
   top.lineTo(193,38);
   top.closePath();
-  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, displays),-1,1.2]] as const) {
+  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, isLcd, displays),-1,1.2]] as const) {
     const plate = casting(top,2,r,mat);
     plate.position.z = z;
     plate.name = 'DECK.palm';
@@ -399,7 +429,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   shelf.add(pad);
   const rubber = new THREE.MeshStandardMaterial({color:0x17181e, roughness:0.82});
   block('DECK.grip',rubber,107,30,4,13,-5,4,2,shelf);
-  const treads = new THREE.InstancedMesh(new RoundedBoxGeometry(1.5, 22, 1.2, 1, 0.55), rubber, 29);
+  const treads = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.7, 22, 6), rubber, 29);
   treads.name = 'DECK.treads';
   for (let i = 0; i < treads.count; i++) {
     treads.setMatrixAt(i, mtx.makeTranslation(13 + (i - 14) * 3.4, -5, 6));
@@ -481,13 +511,12 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
   socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], rubber));
   deck.add(socket);
-  const lever = new THREE.Group();
   lever.position.set(-143, 0, 16);
   deck.add(lever);
   const stick = turned([[4,0],[4,53],[0,53]], chrome);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 40, 28),
     new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, roughness: 0.17 }));
-  knob.position.z = 59;
+  knob.position.z = arm;
   lever.add(stick, knob);
   const leverHit = new THREE.Mesh(new THREE.SphereGeometry(30, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
   leverHit.position.set(0, 0, 55);
@@ -567,6 +596,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   vents.name = 'BASE.grille';
   vents.position.set(0,33,29);
   pan.add(vents);
+
+  batchFixed(scene, ['WINDOW.liner.0', 'WINDOW.liner.1', 'WINDOW.liner.2', 'WINDOW.baffle.-1', 'WINDOW.baffle.1',
+    'DISPLAY.mask', 'STATUS.mask', 'DISPLAY.trim', 'WINDOW.surround', 'PRINT.side', 'PRINT.separator',
+    'PRINT.trim.-211', 'PRINT.trim.-317', 'LCD.foilV.-1', 'LCD.foilV.1', 'LCD.foilH.-1', 'LCD.foilH.1']);
+  batchFixed(deck, ['DECK.wing']);
+  batchFixed(shelf, ['INPUT.slot', 'INPUT.guide.-1', 'INPUT.guide.1']);
+  batchFixed(pan, ['BASE.back', 'BASE.divider', 'BASE.pocket', 'BASE.rim', 'BASE.basin',
+    'BASE.sill', 'BASE.bead', 'BASE.spout', 'BASE.hood', 'BASE.chute']);
 
   // --- theme
   const setTheme = async (i: number) => {
