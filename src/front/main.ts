@@ -45,6 +45,7 @@ import { mountUi } from '../ui/main.tsx';
 import { moveTo, switchAtStart, update, watchUpdates } from '../pwa/update.ts';
 import { IMPORTED_KEY, type Records, replace } from '../ui/records.ts';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
+import { screenKeeper } from '../ui/wake-lock.ts';
 
 /** hall setting distributions (weights for settings 1..6) */
 export const HALLS: Record<string, { name: string; w: number[] }> = {
@@ -1164,9 +1165,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   let auto = false;
   let autoNext = 0;
   let autoReel = 0;
+  const keepScreenOn = screenKeeper(document, navigator.wakeLock);
   const toggleAuto = () => {
     sound.unlock();
     auto = !auto;
+    keepScreenOn(auto);
     play.update({ auto });
   };
   const autoTick = (t: number) => {

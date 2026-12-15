@@ -102,6 +102,29 @@ try {
     check('… and can move to machine #1 from there', (await machine(page)) === first, page.url());
     await context.close();
   }
+  {
+    // the real Screen Wake Lock, counted
+    const { page, context } = await visit('?seed=31&wait=0', {
+      init: () => {
+        const locks: WakeLockSentinel[] = [];
+        Object.assign(window, { held: () => locks.filter((l) => !l.released).length });
+        const request = WakeLock.prototype.request;
+        WakeLock.prototype.request = async function (type) {
+          const lock = await request.call(this, type);
+          locks.push(lock);
+          return lock;
+        };
+      },
+    });
+    const held = (n: number) => page.waitForFunction((n) => (window as unknown as { held(): number }).held() === n, n, { timeout: 5000 }).then(() => true, () => false);
+    const auto = page.getByRole('button', { name: 'オート' });
+    check('the screen may turn off before auto play', await held(0));
+    await auto.click();
+    check('… stays on during it', await held(1));
+    await auto.click();
+    check('… and may turn off again after it', await held(0));
+    await context.close();
+  }
 } finally {
   await browser.close();
 }
