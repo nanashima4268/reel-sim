@@ -25,6 +25,9 @@ async function measure(view: string, secs: number) {
   document.getElementById('notice')?.remove();
   await wait(2500);
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent || '').startsWith(name))!;
+  // the aiming view is remembered from the run before
+  button('目押しの視点から戻る')?.click();
+  await wait(300);
   if (view === 'aim') button('目押しの視点に').click();
   else if (view) {
     button('視点').click();

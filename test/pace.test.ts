@@ -44,3 +44,12 @@ test('time away from the page is not slow drawing', () => {
   p.spin(fast, 3);
   expect(p.spin((i) => (i % 5 ? 8.3 : 5000), 5)).toBe(0);
 });
+test('a phone that is hot from the start is not taken for a 60 Hz screen', () => {
+  const p = player();
+  p.pace.display([8, 9, 8, 17, 8, 8, 9, 8, 8, 17, 8, 9]);
+  p.spin(() => 16.7, 3);
+  expect(p.pace.step).toBe(1);
+  const slow = player();
+  slow.pace.display(Array(12).fill(16.7));
+  expect(slow.spin(() => 16.7, 10)).toBe(0);
+});
