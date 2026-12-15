@@ -133,3 +133,10 @@ C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ�
 - src/front/cabinet-lights.ts、cabinet.ts、door.ts、main.ts に実装。小役の上昇光、BIG・AT・ARTの多色走査、REGの青緑、上乗せの中央から広がる光、終了の下降光。次ゲームで短期光を解除し、動きを減らすOS設定では走査を止める。色・時間・強さは仮値。
 - http://localhost:5198/?m=m1&seed=4&set=6&wait=0 と m2/m3。out/base13・final13 の同視点を比較。1号機プラム8枚（1/8/2）、2号機ベル9枚（5/8/1）、3号機ベル15枚（5/9/0）の停止表示と内部結果が一致。手動時刻に依存する停止位置は比較前と異なる場合があり、各回の内部結果と照合。out/big13.png はBIGの光のみ強制表示。画像はローカルのみ。全イベントの実遊技通し確認と実端末の輝度は未検証。
 - test/cabinet-lights.test.ts で斜めライン・任意図柄の除外、優先度、次ゲームの復帰、液晶告知待ちを検査。npx tsc --noEmit -p .、npx vitest run（13ファイル66件）、npm run build（既存のメダルJS容量警告）、git diff --check 成功。次は実端末の光量と演出タイミングを確認。
+
+### C14 メダルの材質・接触（基準b2fd186）
+- [オクトの仕様](https://octy.co.jp/development/faq.html)で25φの直径25 mm・厚さ1.6 mmを再確認。[ステンレスの山](https://www.a-slot.com/SHOP/option75.html)、[使用済みの接写](https://www.ebay.com/itm/266336092976)、[積層した側面](https://paypayfleamarket.yahoo.co.jp/item/z102440186)を目視。外周の光沢、くぼんだ地、細傷と接触影を参考にし、写真や意匠は転用しない。
+- 従来は平面に描いたSと無地の円柱。金属の成形断面・オリジナルの打刻・摩耗と光沢の分布を生成する。物理は一枚板の床・直線の前壁と水平射出を見直し、下皿リブや内周、投入姿勢を反映。45枚の同一視点で比較し、落下時間、貫通・飛び出し、静止後の振動を検査する。
+- src/front/mint.ts・medals.ts に旋削断面、打刻と傷の凹凸・粗さ、接触影、姿勢補間を実装。外部素材なし。hopper.ts の慣性、衝突壁、接触時の減衰、外周移動と接近速度の判定を更新。[調査・仮値・比較記録](medal-physics.md)参照。抽選変更なし。
+- http://localhost:5198/?m=m1&wait=0&seed=4&set=6 の下皿を同倍率で撮影。45枚の試験払い出し前版 out/coinBefore0.png と変更後 out/tuned140.png、追加後 out/tuned142.png を目視比較。写真はローカルのみ。
+- test/medal-physics.test.ts で外形と60/120Hzの自由落下を確認。node tools/medal-check.ts で45枚は4.74秒で静止。npx tsc --noEmit -p .、npx vitest run（16ファイル79件）、npm run build（メダルの容量警告あり）、git diff --check 成功。実機の初速・反発と実端末負荷は未検証。
