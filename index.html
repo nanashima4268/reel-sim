@@ -11,6 +11,34 @@
 <meta name="theme-color" content="#1c2024">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <meta name="claude:search" content="オリジナルのスロット1号機を3Dで遊べる試作。リールの回転と停止、ランプ告知、レバーと停止ボタンを操作し、データを見ながら設定を推測する。暗い筐体に赤と金の差し色。">
+<script>
+// A file that this page needs is missing or unreachable, mostly because a new version was published
+// meanwhile: load the page again once, then leave it to the player. main.ts calls this too.
+function bootFailed(retry) {
+  try {
+    if (retry && navigator.onLine && !sessionStorage.getItem('rs.reloaded')) {
+      sessionStorage.setItem('rs.reloaded', '1');
+      location.reload();
+      return;
+    }
+  } catch { /* storage is blocked: never reload by itself */ }
+  const box = document.getElementById('loading');
+  if (!box || box.querySelector('button')) return;
+  const again = Object.assign(document.createElement('button'), { type: 'button', textContent: 'もう一度読み込む' });
+  again.addEventListener('click', () => location.reload());
+  const body = document.createElement('div');
+  body.append('読み込めませんでした。', again);
+  box.setAttribute('role', 'alert');
+  box.replaceChildren(body);
+  again.focus();
+}
+addEventListener('error', ({ target: t }) => {
+  if ((t.tagName === 'SCRIPT' && t.type === 'module') || (t.tagName === 'LINK' && t.rel === 'stylesheet')) {
+    if (document.readyState === 'loading') addEventListener('DOMContentLoaded', () => bootFailed(true));
+    else bootFailed(true);
+  }
+}, true);
+</script>
 <style>
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none !important}
@@ -19,6 +47,8 @@
 #nav b.done{opacity:.25;box-shadow:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
 #loading{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
+#loading[role=alert]{z-index:1000;background:#1c2024;color:#e8ecef;text-align:center} /* above the first notice, which cannot be closed without the script */
+#loading button{display:block;min-height:44px;margin:16px auto 0;padding:8px 24px;border:0;border-radius:8px;background:#e8ecef;color:#1c2024;font:inherit;font-weight:700;cursor:pointer}
 </style>
 <link rel="stylesheet" href="/src/front/console.css">
 </head>

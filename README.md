@@ -41,7 +41,9 @@ AI エージェントへの作業指示は [AGENTS.md](AGENTS.md) にありま�
 
 - `main` に入ると、Workers Builds が `npm run build` と `npx wrangler deploy` を実行して公開します。手元からは `npm run deploy`（要 `wrangler login`）。
 - `main` 以外のブランチは、Workers Builds が `wrangler preview` でプレビューを作り、PR に URL を書き込みます。
-- 存在しないパスにも 200 で `index.html` を返すため、公開の確認は状態コードではなく中身で行います。
+- 入口は `/` だけで、存在しないパスには 404 を返します。
+- ハッシュ付きのファイルだけをブラウザに1年保存させ、ほかは毎回確かめさせます（`vite.config.ts` が `_headers` を作ります）。`/assets/*` とまとめて指定しないでください。理由は[調査](docs/research/pwa.md)にあります。
+- 公開の確認は `node tools/delivery-check.ts https://reel-sim.pman.workers.dev`。手元では `npm run build` の後に `npx wrangler dev` を起動し、URL なしで実行します。
 - アクセス集計は Cloudflare Web Analytics（Cookie なし）。公開用の beacon トークンは `.env.production` の `VITE_CF_BEACON_TOKEN`。
 
 ## ライセンス

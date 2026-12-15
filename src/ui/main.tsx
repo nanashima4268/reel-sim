@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { createRoot } from 'react-dom/client';
 import { Dock } from './app/Dock.tsx';
-import { Panel } from './app/Panel.tsx';
+import { Panel, preloadPages } from './app/Panel.tsx';
 import { Readout } from './app/Readout.tsx';
 import { SafariHint } from './app/SafariHint.tsx';
 import './theme.css';
@@ -16,4 +16,5 @@ export function mountUi(el: HTMLElement) {
       <Panel />
     </StrictMode>,
   );
+  setTimeout(preloadPages, 3000);
 }
