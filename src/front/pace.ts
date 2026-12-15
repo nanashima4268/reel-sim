@@ -75,7 +75,8 @@ export class Pace {
     if (spin.length < MIN_FRAMES || this.period === Infinity) return this.step;
     const late = spin.filter((g) => g > this.period * 1.5).length / spin.length;
     this.sinceUp++;
-    this.bad = late > 0.12 ? this.bad + 1 : 0;
+    // mostly late: no need to see it twice
+    this.bad = late > 0.12 ? this.bad + (late > 0.5 ? 2 : 1) : 0;
     this.good = late < 0.03 ? this.good + 1 : 0;
     if (this.bad >= 2 && this.step < STEPS.length - 1) {
       if (this.sinceUp <= 5) this.patience = Math.min(160, this.patience * 2);

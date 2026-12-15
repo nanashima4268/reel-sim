@@ -47,7 +47,7 @@ test('time away from the page is not slow drawing', () => {
 test('a phone that is hot from the start is not taken for a 60 Hz screen', () => {
   const p = player();
   p.pace.display([8, 9, 8, 17, 8, 8, 9, 8, 8, 17, 8, 9]);
-  p.spin(() => 16.7, 3);
+  p.spin(() => 16.7);
   expect(p.pace.step).toBe(1);
   const slow = player();
   slow.pace.display(Array(12).fill(16.7));
