@@ -25,7 +25,7 @@ const Y = {
   tray: [envelope.bottom, -320],
 };
 
-export type View = 'focus' | 'full' | 'counter';
+export type View = 'focus' | 'aim' | 'full' | 'counter';
 
 export interface Cabinet {
   scene: THREE.Scene;
@@ -639,7 +639,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // --- camera
   let view: View = 'focus';
-  const frames: Partial<Record<View, number[]>> = {};
+  // aim view: the three windows across the width, with room above for the navigation and the stops below
+  const frames: Partial<Record<View, number[]>> = { aim: [256, 318, -58] };
   let insets = [0, 0, 0, 0];
   const control = new ViewControl();
   const aim = () => {

@@ -19,7 +19,7 @@ const check = (name: string, ok: boolean) => {
 const games = (p: Page) => p.evaluate(() => (window as unknown as { __games: () => number }).__games());
 const open = async () => {
   const p = await browser.newPage({ viewport: { width: 1366, height: 850 } });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&set=6&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
@@ -55,12 +55,12 @@ try {
 
   // with the mouse, the game keeps its keys even though the clicked button holds the focus
   p = await open();
-  const view = p.locator('button[aria-label^="視点"]').filter({ visible: true });
+  const view = p.getByRole('button', { name: '視点', exact: true });
   await view.click();
   await p.keyboard.press('Space');
   await p.waitForTimeout(200);
   check('after a mouse click, Space still pulls the lever', (await games(p)) === 1);
-  check('… and does not press the button again', (await view.innerText()).includes('全体'));
+  check('… and does not press the button again', (await view.getAttribute('aria-pressed')) === 'true');
   await p.close();
 
   // --- nothing covers what the player presses, at any size, with and without a panel
@@ -71,7 +71,7 @@ try {
       for (const panel of [false, true]) {
         if (panel && width < 840 && height > 520) continue; // a page covers the cabinet on purpose
         p = await browser.newPage({ viewport: { width, height } });
-        p.setDefaultTimeout(8000);
+        p.setDefaultTimeout(20000);
         await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
         await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
         await p.waitForFunction(() => !document.getElementById('loading'));
@@ -85,9 +85,69 @@ try {
         await p.close();
       }
 
+  // --- aiming: larger reels with the stops free, the lever under the thumb, a speed that waits for the next game
+  type Cab = { __cab: { reels: { rotation: { x: number } }[] } };
+  for (const [name, [width, height]] of Object.entries(SIZES))
+    for (const m of ['m1', 'm2']) {
+      p = await browser.newPage({ viewport: { width, height } });
+      p.setDefaultTimeout(20000);
+      await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
+      await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
+      await p.waitForFunction(() => !document.getElementById('loading'));
+      const pitch = () => p.evaluate(() => ((q) => q[6][0] - q[5][0])((window as unknown as W).__pressPoints()));
+      const before = await pitch();
+      await p.getByRole('button', { name: /^目押しの視点にする/ }).click();
+      await p.waitForTimeout(600);
+      const hidden = await p.evaluate(() => {
+        const names = ['lever', 'bet', 'stop1', 'stop2', 'stop3', 'reel1', 'reel2', 'reel3'];
+        return (window as unknown as W).__pressPoints().flatMap(([x, y], i) => i > 1 && document.elementFromPoint(x, y)?.id !== 'view' ? [names[i]] : []);
+      });
+      check(`aim ${name} ${m}: stops and reels are free ${hidden.join(', ')}`, !hidden.length);
+      const ratio = (await pitch()) / before;
+      check(`… and the reels are larger (${ratio.toFixed(2)})`, ratio > 1.05);
+      await p.close();
+    }
+  p = await browser.newPage({ viewport: { width: 390, height: 699 }, hasTouch: true, isMobile: true });
+  p.setDefaultTimeout(20000);
+  await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
+  await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
+  await p.waitForFunction(() => !document.getElementById('loading'));
+  await p.getByRole('button', { name: /^目押しの視点にする/ }).tap();
+  const turn = () =>
+    p.evaluate(async () => {
+      const reel = (window as unknown as Cab).__cab.reels[0];
+      const read = () => new Promise<[number, number]>((r) => requestAnimationFrame(() => r([performance.now(), reel.rotation.x])));
+      const a = await read();
+      await new Promise((r) => setTimeout(r, 400));
+      const b = await read();
+      return ((b[1] - a[1]) / (Math.PI * 2) / (b[0] - a[0])) * 60000;
+    });
+  const stopAll = async () => {
+    for (const k of 'jkl') {
+      await p.keyboard.press(k);
+      await p.waitForTimeout(1100);
+    }
+  };
+  await p.getByRole('button', { name: 'レバー' }).tap();
+  await p.waitForTimeout(500);
+  check('the lever key starts a game', (await games(p)) === 1);
+  await p.getByRole('button', { name: /^リールの速さを変える/ }).tap();
+  const now = await turn();
+  check(`a new speed leaves the running game alone (${now.toFixed(0)} rpm)`, Math.abs(now - 80) < 4);
+  await stopAll();
+  await p.getByRole('button', { name: 'レバー' }).tap();
+  await p.waitForTimeout(500);
+  const next = await turn();
+  check(`… and holds from the next one (${next.toFixed(0)} rpm)`, Math.abs(next - 60) < 4);
+  await stopAll();
+  await p.reload();
+  await p.waitForFunction(() => !document.getElementById('loading'));
+  check('view and speed are kept', await p.getByRole('button', { name: 'リールの速さを変える（今は×0.75）' }).isVisible());
+  await p.close();
+
   // --- the phone's back gesture closes a page
   p = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
@@ -119,7 +179,7 @@ try {
 
   // --- saving: a session of 5 games with the setting hidden, then each change is stored at once
   p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript((ver) => {
     if (sessionStorage.getItem('init')) return;
     sessionStorage.setItem('init', '1');

@@ -1,9 +1,11 @@
 /**
  * How the player's preferences are kept on the device. The keys and formats are the ones the old
- * settings dialog used (rs.yen, rs.lend, rs.exch, rs.offset, rs.wait); rs.ui.fps is new.
+ * settings dialog used (rs.yen, rs.lend, rs.exch, rs.offset, rs.wait); rs.ui.fps and rs.speed are new.
  * Plain functions over get/set so they can be tested without a browser (test/prefs-keys.test.ts).
  */
 export const WAIT_MS = 4100;
+/** reel speeds the player can pick; 1 = the rule's 80 rpm */
+export const SPEEDS = [1, 0.75, 0.5, 0.25];
 
 export interface StoredPrefs {
   yen: boolean;
@@ -12,7 +14,10 @@ export interface StoredPrefs {
   offset: number;
   waitMs: number;
   fps: boolean;
+  speed: number;
 }
+
+const cleanSpeed = (v: number) => (SPEEDS.includes(v) ? v : 1);
 
 /** reads the stored preferences; URL parameters (?wait=秒, ?offset=ms) win, as before */
 export function readPrefs(get: (k: string) => string | null, params: URLSearchParams): StoredPrefs {
@@ -25,6 +30,7 @@ export function readPrefs(get: (k: string) => string | null, params: URLSearchPa
     offset: Number(params.get('offset') ?? get('rs.offset') ?? 0),
     waitMs: Number.isFinite(w) ? Math.min(WAIT_MS, Math.max(0, Math.round(w))) : WAIT_MS,
     fps: get('rs.ui.fps') === '1',
+    speed: cleanSpeed(Number(get('rs.speed'))),
   };
 }
 
@@ -37,6 +43,7 @@ export function writePrefs(set: (k: string, v: string) => void, p: StoredPrefs):
     offset: Number(p.offset) || 0,
     waitMs: p.waitMs,
     fps: p.fps,
+    speed: cleanSpeed(p.speed),
   };
   set('rs.yen', out.yen ? '1' : '0');
   set('rs.lend', String(out.lend));
@@ -44,5 +51,6 @@ export function writePrefs(set: (k: string, v: string) => void, p: StoredPrefs):
   set('rs.offset', String(out.offset));
   set('rs.wait', String(out.waitMs));
   set('rs.ui.fps', out.fps ? '1' : '0');
+  set('rs.speed', String(out.speed));
   return out;
 }

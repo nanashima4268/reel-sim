@@ -1,8 +1,8 @@
 /**
  * Frame pacing on a real iPhone, driven over USB by Safari's own WebDriver (docs/research/rendering.md).
  *   safaridriver -p 4790 &      (iPhone: 設定 → アプリ → Safari → 詳細 → リモートオートメーション)
- *   node tools/phone.ts <https origin> <label> <m1,m2:1,…> [seconds]
- * A case is a machine and how many times the view key is pressed. Keep the phone awake and untouched.
+ *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
+ * A case is a machine and a view: aim, full or counter (the close-up without one). Keep the phone awake and untouched.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
@@ -18,17 +18,23 @@ const call = async (method: string, path: string, body?: unknown) => {
 };
 
 /** runs in the page */
-async function measure(views: number, secs: number) {
+async function measure(view: string, secs: number) {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const page = window as unknown as { __games?: () => number; __pace?: { step: number } };
   for (let i = 0; i < 300 && !page.__games; i++) await wait(100);
   document.getElementById('notice')?.remove();
   await wait(2500);
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent || '').startsWith(name))!;
-  for (let i = 0; i < views; i++) {
+  // the aiming view is remembered from the run before
+  button('目押しの視点から戻る')?.click();
+  await wait(300);
+  if (view === 'aim') button('目押しの視点に').click();
+  else if (view) {
     button('視点').click();
-    await wait(500);
+    await wait(300);
+    [...document.querySelectorAll<HTMLElement>('[role=radio]')].find((b) => b.textContent === (view === 'full' ? '全体' : '台上'))!.click();
   }
+  await wait(500);
   const raf = window.requestAnimationFrame.bind(window);
   const gaps: number[] = [];
   const work: number[] = [];
@@ -42,9 +48,13 @@ async function measure(views: number, secs: number) {
       work.push(performance.now() - t0);
     });
   const before = page.__games!();
-  button('オート').click();
-  await wait(secs * 1000);
-  button('オート').click();
+  // keys rather than オート, which the aiming view turns off
+  const end = performance.now() + secs * 1000;
+  while (performance.now() < end)
+    for (const [key, ms] of [[' ', 500], ['j', 250], ['k', 250], ['l', 450]] as const) {
+      window.dispatchEvent(new KeyboardEvent('keydown', { key }));
+      await wait(ms);
+    }
   window.requestAnimationFrame = raf;
   const stat = (a: number[]) => {
     const s = [...a].sort((x, y) => x - y);
@@ -63,11 +73,11 @@ try {
   await call('POST', `${at}/timeouts`, { script: 600000, pageLoad: 120000 });
   mkdirSync('out', { recursive: true });
   for (const one of cases.split(',')) {
-    const [machine, views = '0'] = one.split(':');
+    const [machine, view = ''] = one.split(':');
     await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
     const result = await call('POST', `${at}/execute/async`, {
       script: `const done = arguments[2]; (${measure})(arguments[0], arguments[1]).then(done, (e) => done(String(e)));`,
-      args: [Number(views), Number(seconds)],
+      args: [view, Number(seconds)],
     });
     const line = JSON.stringify({ label, case: one, result });
     console.log(line);

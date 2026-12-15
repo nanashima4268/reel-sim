@@ -36,7 +36,8 @@ export function applyThemeAttributes(skin: string, themeId: string) {
   el.dataset.theme = themeId;
 }
 
-export type ViewMode = 'focus' | 'full' | 'counter';
+/** aim: the reels as large as they fit, for timing the stops */
+export type ViewMode = 'focus' | 'aim' | 'full' | 'counter';
 
 /** what the floating readout and the dock show (published by main.ts after every game) */
 export interface PlayView {
@@ -59,6 +60,8 @@ export interface PlayView {
   status: { label: string; value: string; unit?: string; gain?: string } | null;
   auto: boolean;
   view: ViewMode;
+  /** no game is running: the lever works */
+  idle: boolean;
   muted: boolean;
   level: number;
   music: number;
@@ -116,8 +119,8 @@ export interface Prefs {
   exch: number;
   /** input latency correction, ms */
   offset: number;
-  /** half-speed reels (this session only, as before) */
-  slow: boolean;
+  /** reel speed, 1 = the rule's; a change during a game starts with the next one */
+  speed: number;
   /** game interval, ms (4100 = the rule) */
   waitMs: number;
   themeIndex: number;
@@ -163,7 +166,9 @@ export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' |
 export interface Actions {
   counterPress(key: import('../front/counter-ui.ts').CounterKey): void;
   toggleAuto(): void;
-  cycleView(): void;
+  setView(v: ViewMode): void;
+  /** pull the lever; `at` is the event's time stamp */
+  lever(at: number): void;
   setLevel(level: number): void;
   setMusic(music: number): void;
   setMuted(muted: boolean): void;
@@ -183,9 +188,9 @@ export interface Actions {
 }
 
 const noop = () => undefined;
-export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, status: null, auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
+export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, status: null, auto: false, view: 'focus', idle: true, muted: false, level: 6, music: 7, seed: 0 });
 export const data = new Store<DataView | null>(null);
-export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, slow: false, waitMs: 4100, themeIndex: 0, fps: false });
+export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, speed: 1, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
 export const screen = new Store<Screen>('none');
 /** the camera's keys are out (src/ui/app/Camera.tsx) */
@@ -195,7 +200,8 @@ export const tune = new Store<TuneView>({ knobs: [], worstMs: 0, mmPerStep: 0 })
 export const actions: Actions = {
   counterPress: noop,
   toggleAuto: noop,
-  cycleView: noop,
+  setView: noop,
+  lever: noop,
   setLevel: noop,
   setMusic: noop,
   setMuted: noop,

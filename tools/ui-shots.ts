@@ -80,13 +80,15 @@ const CURRENT: Shot[] = [
   { id: 'about', open: ['text:設定', 'text:このサイトについて'] },
   { id: 'calib', open: ['text:設定', 'text:ずれを測って決める'] },
   { id: 'tune', open: ['text:設定', 'text:開発者向け', 'text:リールの動きを調整する'] },
-  { id: 'full', open: ['button[aria-label^="視点"]'] },
-  { id: 'counter', open: ['button[aria-label^="視点"]'] },
+  { id: 'full', open: ['text:視点', 'role=radio:全体'] },
+  { id: 'counter', open: ['role=radio:台上'] },
+  { id: 'aim', open: ['button[aria-label^="目押しの視点にする"]'] },
 ];
 
 const locate = (page: Page, step: Step) => {
   if (step.startsWith('text:')) return page.getByRole('button', { name: step.slice(5), exact: true }).filter({ visible: true }).last();
   if (step.startsWith('role=tab:')) return page.getByRole('tab', { name: step.slice(9), exact: true });
+  if (step.startsWith('role=radio:')) return page.getByRole('radio', { name: step.slice(11), exact: true });
   return page.locator(step).filter({ visible: true }).first();
 };
 
