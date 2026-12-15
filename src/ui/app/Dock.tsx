@@ -1,8 +1,9 @@
-import { ChartColumn, Maximize, RectangleVertical, RefreshCw, SlidersHorizontal, Store as Hall, Volume2, VolumeX } from 'lucide-react';
+import { Camera, ChartColumn, Maximize, RectangleVertical, RefreshCw, SlidersHorizontal, Store as Hall, Volume2, VolumeX } from 'lucide-react';
 import { memo, useLayoutEffect } from 'react';
-import { actions, play, screen, type Screen, type ViewMode } from '../bridge.ts';
+import { actions, cameraOpen, play, screen, type Screen, type ViewMode } from '../bridge.ts';
 import { PHONE, SHORT, useMedia, useStore } from '../hooks/use-store.ts';
 import { cn } from '../lib/utils.ts';
+import { CameraPad } from './Camera.tsx';
 
 const VIEW_NAME: Record<ViewMode, string> = { focus: '拡大', full: '全体', counter: '台上' };
 const PLACES: { to: Screen; name: string; icon: typeof Hall; with?: Screen[] }[] = [
@@ -20,15 +21,17 @@ export const Dock = memo(function Dock() {
   const phone = useMedia(PHONE);
   const low = useMedia(SHORT);
   const at = useStore(screen);
-  useLayoutEffect(() => actions.refit(), [phone, low]);
+  const camera = useStore(cameraOpen);
+  useLayoutEffect(() => actions.refit(), [phone, low, camera]);
   if (phone)
     return (
       <>
         {(at === 'none' || at === 'tune') && (
-          <div role="group" aria-label="台の操作" data-edge={at === 'none' ? 'bottom' : undefined} className={cn('fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+72px)] z-[5] grid grid-cols-3 gap-2', at === 'tune' && 'hidden')}>
-            <Acts className="float h-11 flex-row gap-2 rounded-lg text-sm" />
+          <div role="group" aria-label="台の操作" data-edge={at === 'none' ? 'bottom' : undefined} className={cn('fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+72px)] z-[5] grid grid-cols-4 gap-2', at === 'tune' && 'hidden')}>
+            <Acts className="float h-11 flex-row gap-1.5 rounded-lg" />
           </div>
         )}
+        {camera && at === 'none' && <CameraPad phone />}
         <nav aria-label="画面" className="fixed inset-x-0 bottom-0 z-[6] flex border-t bg-background px-2 pb-[env(safe-area-inset-bottom)]">
           <Key name="遊技" icon={RectangleVertical} on={at === 'none'} onClick={() => screen.set('none')} className="h-[60px]" current />
           <Places className="h-[60px]" current />
@@ -37,14 +40,21 @@ export const Dock = memo(function Dock() {
     );
   if (low)
     return (
-      <div data-edge="right" className="float fixed top-1/2 right-[calc(env(safe-area-inset-right)+8px)] z-[6] flex -translate-y-1/2 flex-col gap-0.5 rounded-xl p-1">
-        <DockKeys className="h-[52px] w-[60px] flex-none" />
-      </div>
+      <>
+        {camera && <CameraPad phone={false} />}
+        <div data-edge="right" className="float fixed top-1/2 right-[calc(env(safe-area-inset-right)+8px)] z-[6] flex -translate-y-1/2 flex-col gap-0.5 rounded-xl p-1">
+          {/* seven keys have to fit a screen 360 px high */}
+          <DockKeys className="h-[46px] w-[60px] flex-none gap-0.5" />
+        </div>
+      </>
     );
   return (
-    <div data-edge="bottom" className="float fixed bottom-4 z-[6] flex -translate-x-1/2 items-center gap-1 rounded-xl p-1.5 transition-[left] duration-200 motion-reduce:transition-none" style={{ left: 'calc((100vw - var(--panel, 0px)) / 2)' }}>
-      <DockKeys className="h-14 w-[72px] flex-none" />
-    </div>
+    <>
+      {camera && <CameraPad phone={false} />}
+      <div data-edge="bottom" className="float fixed bottom-4 z-[6] flex -translate-x-1/2 items-center gap-1 rounded-xl p-1.5 transition-[left] duration-200 motion-reduce:transition-none" style={{ left: 'calc((100vw - var(--panel, 0px)) / 2)' }}>
+        <DockKeys className="h-14 w-[72px] flex-none" />
+      </div>
+    </>
   );
 });
 
@@ -62,10 +72,12 @@ const DockKeys = ({ className }: { className: string }) => (
 
 function Acts({ className }: { className: string }) {
   const v = useStore(play);
+  const camera = useStore(cameraOpen);
   return (
     <>
       <Key name={v.auto ? 'オート中' : 'オート'} icon={RefreshCw} on={v.auto} pressed onClick={() => actions.toggleAuto()} className={className} />
       <Key name={VIEW_NAME[v.view]} label={`視点を切り替える（今は${VIEW_NAME[v.view]}）`} icon={Maximize} onClick={() => actions.cycleView()} className={className} />
+      <Key name="カメラ" icon={Camera} on={camera} pressed onClick={() => cameraOpen.set(!camera)} className={className} />
       <Key name={v.muted ? '消音中' : '音'} label={v.muted ? '音を出す' : '音を消す'} icon={v.muted ? VolumeX : Volume2} on={v.muted} onClick={() => actions.setMuted(!v.muted)} className={className} />
     </>
   );

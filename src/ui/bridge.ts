@@ -185,6 +185,8 @@ export const data = new Store<DataView | null>(null);
 export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, slow: false, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
 export const screen = new Store<Screen>('none');
+/** the camera's keys are out (src/ui/app/Camera.tsx) */
+export const cameraOpen = new Store(false);
 export const safariRate = new Store<{ platform: import('./safari-fps.ts').SafariPlatform; fps: number; low: boolean } | null>(null);
 export const tune = new Store<TuneView>({ knobs: [], worstMs: 0, mmPerStep: 0 });
 export const actions: Actions = {
