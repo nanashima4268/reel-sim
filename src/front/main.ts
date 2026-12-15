@@ -1,3 +1,4 @@
+import { bindView, type CameraCommand } from './view-control.ts';
 import { safariPlatform, slowSamples } from '../ui/safari-fps.ts';
 import { loadIllustrations } from './lcd/end-art.ts';
 import * as THREE from 'three';
@@ -24,7 +25,7 @@ import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
-import { Sound } from './audio.ts';
+import { Sound, PAY_MS } from './audio.ts';
 import type { Scene } from './sound-bank.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
@@ -182,6 +183,7 @@ async function main() {
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
   const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
+  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene) : null;
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
@@ -286,7 +288,7 @@ async function main() {
       ctrFaceAt = t;
     }
     const mirror = screen.get() === 'data' ? counterCopy : null;
-    if ((viewMode !== 'focus' || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
+    if ((viewMode !== 'focus' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
       drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
       ctr.updateLcd();
       if (mirror) mirror.getContext('2d')!.drawImage(ctr.lcdCanvas, 0, 0);
@@ -489,6 +491,7 @@ async function main() {
     const take = Math.min(50 - credit, medals);
     credit += take;
     medals -= take;
+    if (!restoring) tray?.sync(medals);
   };
 
   const placeBet = () => {
@@ -647,6 +650,7 @@ async function main() {
       if (!restoring) {
         cab.payout.set(String(res.pay));
         sound.pay(res.pay, overflow);
+        if (overflow) tray?.sync(medals, overflow, PAY_MS.medal, (res.pay - overflow) * PAY_MS.medal);
       }
     } else if (!restoring) cab.payout.set('');
     if (res.completed & cm.replayMask) {
@@ -738,24 +742,28 @@ async function main() {
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), press(cab.betButton, performance.now())) },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
-  const onPointer = (e: PointerEvent | TouchEvent) => {
-    const t = e.timeStamp - offset;
-    const pts = 'touches' in e ? Array.from(e.changedTouches) : [e];
-    for (const p of pts) {
-      const rect = canvas.getBoundingClientRect();
-      ndc.set(((p.clientX - rect.left) / rect.width) * 2 - 1, -((p.clientY - rect.top) / rect.height) * 2 + 1);
-      ray.setFromCamera(ndc, cab.camera);
-      for (const tg of targets) {
-        if (ray.intersectObject(tg.obj, true).length) {
-          tg.act(t);
-          break;
-        }
-      }
-    }
-    e.preventDefault();
+  const refreshCamera = () => {
+    cab.aim();
+    showNav();
+    ctrDirty = true;
   };
-  if ('ontouchstart' in window) canvas.addEventListener('touchstart', onPointer, { passive: false });
-  else canvas.addEventListener('pointerdown', onPointer);
+  window.addEventListener('rs-camera', (e) => {
+    const key = (e as CustomEvent<CameraCommand>).detail;
+    if (key === 'tray' && !tray) return;
+    cab.control.command(key);
+    refreshCamera();
+  });
+  bindView(canvas, cab.control, refreshCamera, (e) => {
+    const t = e.timeStamp - offset;
+    const rect = canvas.getBoundingClientRect();
+    ndc.set(((e.clientX - rect.left) / rect.width) * 2 - 1, -((e.clientY - rect.top) / rect.height) * 2 + 1);
+    ray.setFromCamera(ndc, cab.camera);
+    const target = targets.find(({obj}) => {
+      if (state !== 'spinning' && cab.reels.some(r => r === obj)) return false;
+      return ray.intersectObject(obj,true).length > 0;
+    });
+    return target ? () => target.act(t) : undefined;
+  }, () => state === 'spinning');
   window.addEventListener('keydown', (e) => {
     if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
@@ -1145,6 +1153,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     setPlate('START', ready, C_GREEN);
     setPlate('WAIT', state === 'waiting', C_RED);
     cab.tick(t);
+    tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
       lcdView.set = at.set;
@@ -1192,6 +1201,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       last = res.stops;
     }
     restoring = false;
+    tray?.sync(medals);
     sound.scene(musicScene());
     if (last) motions.forEach((m, i) => m.setRestSlot(indexToSlot(last![i], n)));
     lampOn = !isAt && machine.held !== 0;

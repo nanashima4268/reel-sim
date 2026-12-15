@@ -1,3 +1,4 @@
+import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
@@ -41,6 +42,8 @@ export interface Cabinet {
   payout: SegmentDisplay;
   games: SegmentDisplay;
   lamps: Record<string, THREE.MeshBasicMaterial>;
+  control: ViewControl;
+  aim: () => void;
   resize: () => void;
   setView: (v: View) => void;
   /** override a view's framing: [width, height, centre y] in mm (used by the data counter) */
@@ -554,13 +557,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   let view: View = 'focus';
   const frames: Partial<Record<View, number[]>> = {};
   let insets = [0, 0, 0, 0];
+  const control = new ViewControl();
   const aim = () => {
     const w = canvas.clientWidth;
     const h = canvas.clientHeight;
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
     const focus = isLcd ? [414, 662, 68] : [438, 407, -50];
-    const [targetW, targetH, cy] = frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
+    const [targetW, targetH, cy] = control.tray ? [450, 250, -338] : frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
     const vfov = (camera.fov * Math.PI) / 180;
     const [top, right, bottom, left] = insets;
     // fit the frame into the clear area, then slide the picture so that area is its centre
@@ -569,9 +573,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const d = Math.max(fitW / 2 / (Math.tan(vfov / 2) * camera.aspect), fitH / 2 / Math.tan(vfov / 2));
     if (insets.some(Boolean)) camera.setViewOffset(w, h, (right - left) / 2, (bottom - top) / 2, w, h);
     else camera.clearViewOffset();
-    camera.position.set(0, cy + d * 0.12, d);
-    camera.lookAt(0, cy, 0);
-    camera.updateProjectionMatrix();
+    control.aim(camera,cy,d,h);
   };
   const resize = () => {
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
@@ -580,11 +582,12 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const setInsets = (...px: [number, number, number, number]) => ((insets = px), aim());
   resize();
   const setView = (v: View) => {
+    control.reset();
     view = v;
     resize();
   };
 
   const tick = (t: number) => illuminate(t, gemColor);
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setFrame, setInsets, setTheme, lcd, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, tick };
 }
