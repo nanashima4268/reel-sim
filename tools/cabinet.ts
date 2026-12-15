@@ -175,6 +175,8 @@ try {
         take('above', 330, 940, 820, -65);
         take('panel', -112, -140, 652, -265);
         take('deck', 139, 40, 501, -159, 61);
+        take('entry', 193, 62, 204, -125, 39, 127);
+        take('reflection', 32, 128, 291, -128, 39, 32);
         take('window', -43, 41, 356, 0);
         take('lit', 321, 116, 237, 21, 40, 206);
         const attr = (s.getObjectByName('DOOR.prisms') as import('three').InstancedMesh).instanceColor!;
@@ -235,7 +237,8 @@ try {
           }
           medals.push((s.getObjectByName('BASE.medals') as import('three').InstancedMesh | undefined)?.count ?? 0);
           take('effect' + dt, 0, 40, 1070, -62);
-          if (!cab.lcd) take('tray' + dt, 60, -79, 543, -329, 70);
+          if (dt === 430) take('reflectedPay', 32, 128, 291, -128, 39, 32);
+          take('tray' + dt, 60, -79, 543, -329, 70);
         }
         const log = JSON.parse(localStorage.getItem(machine === 'm1' ? 'rs.session' : 'rs.session.' + machine) ?? '{}').log;
         if (!log) throw Error('No saved presses');

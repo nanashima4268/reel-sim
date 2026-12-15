@@ -139,3 +139,67 @@ export function stopBank(power: T.Vector3) {
   };
   return mat;
 }
+
+// Intersect the reflected eye ray with the actual display plane. Reuse the
+// display mip chains for a soft image in the lacquer without a second camera.
+export function palmRest(base: T.MeshPhysicalMaterial, displays: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[]) {
+  const mat = base.clone();
+  mat.onBeforeCompile = (shader) => {
+    shader.vertexShader = 'varying vec3 vPalm;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vPalm = (modelMatrix * vec4(position,1.)).xyz;',
+    );
+    const samples = displays.map(({material, position, geometry}, i) => {
+      const { width, height } = geometry.parameters;
+      shader.uniforms['digits' + i] = { value: material.map };
+      shader.uniforms['rect' + i] = { value: new T.Vector4(position.x, position.y, width, height) };
+      return `digitImage(digits${i}, rect${i}, hit)`;
+    });
+    shader.uniforms.displayZ = { value: displays[0].position.z };
+    shader.fragmentShader = `
+      varying vec3 vPalm;
+      uniform float displayZ;
+      ${displays.map((_, i) => `uniform sampler2D digits${i}; uniform vec4 rect${i};`).join('\n')}
+      vec3 digitImage(sampler2D digits, vec4 rect, vec2 hit) {
+        vec2 uv = (hit - rect.xy) / rect.zw;
+        float edge = max(abs(uv.x), abs(uv.y));
+        return textureLod(digits, uv + 0.5, 3.4).rgb * (1.0-smoothstep(0.43,0.52,edge));
+      }
+    ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
+      vec3 eye = normalize(cameraPosition - vPalm);
+      vec3 up = normal * mat3(viewMatrix);
+      vec3 ray = reflect(-eye, up);
+      if (ray.z < -0.1 && up.y > 0.95 && vPalm.z > displayZ) {
+        vec2 hit = vPalm.xy + ray.xy * ((displayZ-vPalm.z)/ray.z);
+        float fresnel = 0.04 + 0.96 * pow(1.0-saturate(dot(up,eye)),5.0);
+        outgoingLight += (0.55*fresnel) * (${samples.join(' + ')});
+      }
+      #include <opaque_fragment>
+    `);
+  };
+  return mat;
+}
+
+// Both the mouth and the bottom return block light from the room.
+// Work in the punched sheet's local coordinates, including its cut edges.
+export function grilleFinish(base: T.MeshStandardMaterial, hasOutlet: boolean) {
+  const material = base.clone();
+  material.onBeforeCompile = (shader) => {
+    shader.uniforms.hasOutlet = { value: hasOutlet };
+    shader.vertexShader = 'varying vec3 vSheet;\n' + shader.vertexShader.replace(
+      '#include <begin_vertex>', '#include <begin_vertex>\n vSheet = position;',
+    );
+    shader.fragmentShader = 'varying vec3 vSheet; uniform bool hasOutlet;\n' +
+      shader.fragmentShader.replace('#include <opaque_fragment>', `
+        float depth = smoothstep(-0.3,3.35,vSheet.z);
+        float floorLight = smoothstep(-22.,9.,vSheet.y);
+        outgoingLight *= mix(0.18,1.0,depth) * mix(0.36,1.0,floorLight);
+        if (hasOutlet) {
+          vec2 q = abs(vSheet.xy-vec2(0.,13.))-vec2(45.,11.);
+          float distanceToFlange = length(max(q,0.))-5.;
+          outgoingLight *= 1.0 - 0.74*exp(-max(0.,distanceToFlange)*0.27);
+        }
+        #include <opaque_fragment>
+      `);
+  };
+  return material;
+}

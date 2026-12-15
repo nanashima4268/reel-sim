@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { hall, glazing, mouldedABS, laminate, stopBank } from './finishes.ts';
+import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
 import type { Skin } from './skin.ts';
@@ -299,10 +299,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const name = legend(label, w, 6);
     name.position.set(x, -90, 8.3);
     scene.add(m, name);
+    return m;
   };
-  disp(credit, -23, 30, 'CREDIT');
-  disp(payout, 19, 30, 'PAYOUT');
-  disp(games, 75, 50, 'GAME');
+  const displays = [
+    disp(credit, -23, 30, 'CREDIT'),
+    disp(payout, 19, 30, 'PAYOUT'),
+    disp(games, 75, 50, 'GAME'),
+  ];
   const smoke = lens.clone();
   smoke.opacity = 0.09;
   smoke.color.set('#211b23');
@@ -383,7 +386,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   top.quadraticCurveTo(190,-36,193,-14);
   top.lineTo(193,38);
   top.closePath();
-  for (const [mat,z,r] of [[chrome,-4,3],[lacquer,-1,1.2]] as const) {
+  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, displays),-1,1.2]] as const) {
     const plate = casting(top,2,r,mat);
     plate.position.z = z;
     plate.name = 'DECK.palm';
@@ -396,6 +399,12 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   shelf.add(pad);
   const rubber = new THREE.MeshStandardMaterial({color:0x17181e, roughness:0.82});
   block('DECK.grip',rubber,107,30,4,13,-5,4,2,shelf);
+  const treads = new THREE.InstancedMesh(new RoundedBoxGeometry(1.5, 22, 1.2, 1, 0.55), rubber, 29);
+  treads.name = 'DECK.treads';
+  for (let i = 0; i < treads.count; i++) {
+    treads.setMatrixAt(i, mtx.makeTranslation(13 + (i - 14) * 3.4, -5, 6));
+  }
+  shelf.add(treads);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
@@ -438,8 +447,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   max.position.z = 3.2;
   bet.cap.add(max);
   if (!isLcd) {
-    block('INPUT.slot', chrome, 57, 45, 12, 137, -1, 5, 5, shelf);
-    block('INPUT.slit', black, 7, 36, 3, 137, -1, 11, 1, shelf);
+    const bezel = new THREE.Shape();
+    roundedRect(bezel, -27.5, -21.5, 55, 43, 4);
+    const slit = new THREE.Path();
+    roundedRect(slit, -3.5, -18, 7, 36, 2);
+    bezel.holes.push(slit);
+    const entry = casting(bezel, 7, 1, chrome, 5);
+    entry.name = 'INPUT.slot';
+    entry.position.set(137, -1, 3);
+    shelf.add(entry);
+    block('INPUT.slit', black, 10, 39, 1, 137, -1, 3, 0.4, shelf);
     for (const sx of [-1, 1]) {
       const guide = block('INPUT.guide.' + sx, chrome, 10, 38, 16 + sx * 6, 137 + sx * 10, -1, 14 + sx * 3, 4, shelf);
       guide.rotation.y = sx * 0.28;
@@ -482,7 +499,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   pan.position.y = envelope.bottom;
   scene.add(pan);
   const reach = isLcd ? 91 : 121;
-  block('BASE.back',graphite,380,66,34,0,33,15,5,pan);
+  block('BASE.back',black,380,66,30,0,33,13,5,pan);
   block('BASE.sill',chrome,355,4,32,0,65,18,2,pan);
   const contour = (p: THREE.Shape, inset: number, reverse: boolean) => {
     const half = 201-inset, lip = reach-inset, sign = reverse ? -1 : 1;
@@ -530,12 +547,26 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     block('BASE.chute',graphite,85,2,17,0,36,41,0.8,pan).rotation.x = 0.16;
     block('BASE.hood',graphite,100,6,25,0,60,44,3,pan);
   }
-  const slots = new THREE.InstancedMesh(new RoundedBoxGeometry(4,23,3,1,1),black,36);
-  for (let i=0;i<slots.count;i++) {
-    const x = (i<18?-1:1)*(66+(i%18)*5.5);
-    slots.setMatrixAt(i,mtx.makeRotationZ(x<0?-0.3:0.3).setPosition(x,48,32));
+  // Punch each vent through the face sheet. A common dark backing sits
+  // behind both banks, so the reveal is visible even at oblique angles.
+  const grille = new THREE.Shape();
+  roundedRect(grille, -187, -30, 374, 60, 4);
+  for (const side of [-1, 1]) {
+    const angle = side * 0.3;
+    for (let i = 0; i < 18; i++) {
+      const slot = new THREE.Path();
+      const x = side * (66 + i * 5.5);
+      const points = [[-1.65,-11],[1.65,-11],[1.65,11],[-1.65,11]];
+      slot.setFromPoints(points.map(([u,v]) => new THREE.Vector2(
+        x + u*Math.cos(angle) - v*Math.sin(angle), 15 + u*Math.sin(angle) + v*Math.cos(angle),
+      )));
+      grille.holes.push(slot);
+    }
   }
-  pan.add(slots);
+  const vents = casting(grille, 3, 0.35, grilleFinish(graphite, !isLcd), 3);
+  vents.name = 'BASE.grille';
+  vents.position.set(0,33,29);
+  pan.add(vents);
 
   // --- theme
   const setTheme = async (i: number) => {
