@@ -1,8 +1,10 @@
 import R from '@dimforge/rapier3d-compat';
 
+import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
+
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
 // 1.6 mm edge. Coordinates are local to BASE.pan with +Z toward the player.
-export const TRAY_LIMIT = 60;
+export { TRAY_LIMIT } from './medal-balance.ts';
 export const STEP = 1 / 240;
 export const ready = R.init();
 const mass = 0.006;
@@ -13,6 +15,31 @@ const radius = 1.25,
 const transverse = (mass * (3 * radius ** 2 + thickness ** 2)) / 12;
 const inertia = { x: transverse, y: (mass * radius ** 2) / 2, z: transverse };
 const zero = { x: 0, y: 0, z: 0 };
+
+// Scatter discs within the inner rails, starting a new layer when the
+// current one fills. A local seed keeps this independent of game RNG.
+function scatter() {
+  let seed = 147;
+  const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
+  const slots: R.Vector[] = [];
+  let layer = 0, start = 0;
+  while (slots.length < TRAY_LIMIT) {
+    const before = slots.length;
+    for (let trial = 0; trial < 80; trial++) {
+      const x = -11.25 + random() * 26.5;
+      const z = 4.6 + random() * (Math.abs(x) > 12 ? 4.35 : 4.6);
+      if (slots.slice(start).some((p) => (p.x - x) ** 2 + (p.z - z) ** 2 < 2.52 ** 2)) continue;
+      slots.push({ x, y: 1.55 + layer * 0.18, z });
+      break;
+    }
+    if (slots.length - start >= 16 || slots.length === before) {
+      layer++;
+      start = slots.length;
+    }
+  }
+  return slots;
+}
+const restoreSlots = scatter();
 
 export class Hopper {
   readonly world = new R.World({ x: 0, y: -980.665, z: 0 });
@@ -26,6 +53,12 @@ export class Hopper {
   private checkSupport = false;
   private readonly still = new WeakMap<R.RigidBody, { ticks: number; p: R.Vector; q: R.Rotation }>();
   private readonly samples = new Map<R.RigidBody, { x: number; y: number; z: number; q: R.Rotation }>();
+  private readonly live = new WeakSet<R.RigidBody>();
+  private readonly velocity = new WeakMap<R.RigidBody, R.Vector>();
+  private lastHit = -Infinity;
+  onHit?: (metal: boolean, impulse: number) => void;
+  onCollect?: (removed: R.RigidBody[]) => void;
+
   constructor() {
     this.world.timestep = STEP;
     this.world.numSolverIterations = 6;
@@ -78,21 +111,19 @@ export class Hopper {
     wall(0, 60, 44, 100, 6, 25);
   }
 
-  private remove() {
-    // Take from the surface. Removing the oldest disc pulls the bottom
-    // out of the stack on every subsequent payout once the tray is full.
-    let top = 0;
-    for (let i = 1; i < this.coins.length; i++) {
-      const c = this.coins[i];
-      if (
-        c.translation().y < 3.5 &&
-        (this.coins[top].translation().y >= 3.5 || c.translation().y > this.coins[top].translation().y)
-      )
-        top = i;
+  private remove(count: number) {
+    // Lift the surface in one pass, leaving the foundation supported.
+    const ranked = this.coins.map((coin) => ({ coin, y: coin.translation().y }));
+    ranked.sort((a, b) => b.y - a.y);
+    const removed = new Set(ranked.slice(0, count).map(({ coin }) => coin));
+    this.onCollect?.([...removed]);
+    for (let i = this.coins.length - 1; i >= 0; i--) {
+      const coin = this.coins[i];
+      if (!removed.has(coin)) continue;
+      this.coins.splice(i, 1);
+      this.samples.delete(coin);
+      this.world.removeRigidBody(coin);
     }
-    const [coin] = this.coins.splice(top, 1);
-    this.samples.delete(coin);
-    this.world.removeRigidBody(coin);
     this.checkSupport = true;
   }
 
@@ -117,6 +148,7 @@ export class Hopper {
   // unpin it if it no longer touches the floor or another supporting disc.
   private releaseUnsupported() {
     this.checkSupport = false;
+    const centers = this.coins.map((c) => c.translation());
     for (const coin of this.coins) {
       if (!coin.isFixed()) continue;
       const p = coin.translation();
@@ -124,10 +156,10 @@ export class Hopper {
       const cos = Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)));
       const bottom = p.y - 1.23 * Math.sqrt(1 - cos * cos) - 0.06 * cos - 0.02;
       if (bottom <= 1.48) continue;
-      const supported = this.coins.some((other) => {
+      const supported = this.coins.some((other, i) => {
         if (other === coin) return false;
-        const below = other.translation();
-        if (below.y >= p.y || Math.hypot(below.x - p.x, below.z - p.z) > 2.54) return false;
+        const below = centers[i];
+        if (below.y >= p.y || (below.x - p.x) ** 2 + (below.z - p.z) ** 2 > 2.54 ** 2) return false;
         return !!coin.collider(0).contactCollider(other.collider(0), 0.03);
       });
       if (!supported) this.release(coin);
@@ -135,19 +167,21 @@ export class Hopper {
   }
 
   private impacts() {
+    // Snapshot once per step instead of crossing the WASM boundary for
+    // every moving/resting pair. A released body is no longer a target.
+    const fixed = this.coins.filter((c) => c.isFixed()).map((coin) => ({ coin, p: coin.translation() }));
     for (const moving of this.coins) {
       if (!moving.isDynamic() || moving.isSleeping()) continue;
       const v = moving.linvel();
+      if (this.onHit && this.live.has(moving)) this.velocity.set(moving, v);
       const speed = Math.hypot(v.x, v.y, v.z);
 
       const p = moving.translation();
       const omega = moving.angvel();
       const reach = (speed + radius * Math.hypot(omega.x, omega.y, omega.z)) * STEP;
       if (reach < wakeSpeed * STEP) continue;
-      for (const rest of this.coins) {
-        if (!rest.isFixed()) continue;
-        const q = rest.translation();
-        if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 2.52 + reach) continue;
+      for (const { coin: rest, p: q } of fixed) {
+        if ((p.x - q.x) ** 2 + (p.y - q.y) ** 2 + (p.z - q.z) ** 2 > (2.52 + reach) ** 2 || !rest.isFixed()) continue;
         const hit = moving.collider(0).contactCollider(rest.collider(0), reach);
         if (!hit) continue;
         const n = hit.normal1;
@@ -165,20 +199,16 @@ export class Hopper {
   }
 
   private emit(id: number, restoring = false) {
-    if (this.coins.length === TRAY_LIMIT) this.remove();
+    if (!restoring && this.coins.length >= TRAY_LIMIT - 1) this.remove(SCOOP);
     const i = this.coins.length;
     const angle = id * 2.399963;
     const body = R.RigidBodyDesc.dynamic().setCcdEnabled(true).setAngularDamping(0.08);
     if (restoring) {
       // Restore only the count. Give the solver a non-intersecting initial
       // arrangement so a reload never replays hours of previous drops.
-      const col = (i * 7) % 10;
-      const row = i % 20 >= 10 ? 1 : 0;
-      body.setTranslation(
-        -10.2 + ((col + 4) % 10) * 2.76,
-        1.55 + Math.floor(i / 20) * 0.21,
-        5.7 + row * 3 + Math.sin(angle) * 0.19,
-      );
+      const { x, y, z } = restoreSlots[i];
+      body.setRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
+      body.setTranslation(x, y, z);
     } else {
       const tilt = 0.12 * Math.sin(angle + 0.25);
       body
@@ -195,6 +225,7 @@ export class Hopper {
         .setRestitution(0.24),
       coin,
     );
+    if (!restoring) this.live.add(coin);
     this.coins.push(coin);
   }
 
@@ -207,7 +238,7 @@ export class Hopper {
     if (!paid) {
       this.queue.length = 0;
       const count = Math.min(total, TRAY_LIMIT);
-      while (this.coins.length > count) this.remove();
+      if (this.coins.length > count) this.remove(this.coins.length - count);
       while (this.coins.length < count) this.emit(this.coins.length, true);
     } else {
       let at = Math.max(this.time + delay, (this.queue.at(-1)?.at ?? -Infinity) + interval);
@@ -218,13 +249,16 @@ export class Hopper {
   }
 
   get fraction() {
-    return this.remainder / STEP;
+    return Math.min(1, this.remainder / STEP);
   }
 
-  advance(now: number, beforeLastStep?: () => void) {
+  advance(now: number, beforeLastStep?: () => void, budgetMs = Infinity) {
     if (!this.active) return false;
     this.remainder += Math.min(0.1, Math.max(0, now - this.last) / 1000);
     this.last = now;
+    const limited = Number.isFinite(budgetMs);
+    const start = limited ? performance.now() : 0;
+    this.remainder = Math.min(this.remainder, 0.1);
     while (this.remainder >= STEP) {
       while (this.queue.length && this.queue[0].at <= this.time) this.emit(this.queue.shift()!.id);
       if (this.checkSupport) this.releaseUnsupported();
@@ -235,17 +269,37 @@ export class Hopper {
         if (!coin.isDynamic() || coin.isSleeping()) continue;
         // Resist rotation only while touching another surface.
         let touching = false;
+        let impulse = 0;
+        let metal = false;
         const shape = coin.collider(0);
         this.world.contactPairsWith(shape, (other) => {
           this.world.contactPair(shape, other, (m) => {
             if (m.numSolverContacts()) touching = true;
+            if (!this.onHit || !this.live.has(coin) || this.time - this.lastHit < 32) return;
+            let sum = 0;
+            for (let i = 0; i < m.numContacts(); i++) sum += m.contactImpulse(i);
+            if (sum > impulse || (!impulse && m.numSolverContacts())) {
+              impulse = sum;
+              metal = other.parent() !== null;
+            }
           });
         });
+        // CCD can resolve the first strike before the final manifold is
+        // sampled. Estimate its net impulse from the change in momentum.
+        const before = this.velocity.get(coin);
+        const v = coin.linvel();
+        if (before && touching && this.time - this.lastHit >= 32) {
+          impulse = Math.max(impulse, mass * Math.hypot(v.x - before.x, v.y - before.y + 980.665 * STEP, v.z - before.z));
+        }
+        // kg·(10 mm)/s to N·s. Ignore resting loads and solver chatter.
+        if (impulse > 0.09) {
+          this.lastHit = this.time;
+          this.onHit?.(metal, impulse / 100);
+        }
         coin.setAngularDamping(touching ? 8 : 0.08);
         // Suppress solver chatter only after sustained low-speed contact.
         // Allow small vertical corrections but bound net slide and rim travel.
-        const v = coin.linvel(),
-          w = coin.angvel();
+        const w = coin.angvel();
         const slow = touching && Math.abs(v.y) < 5 && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < 12;
         if (!slow) {
           this.still.delete(coin);
@@ -294,6 +348,7 @@ export class Hopper {
       }
       this.time += STEP * 1000;
       this.remainder -= STEP;
+      if (limited && performance.now() - start >= budgetMs) break;
     }
     if (!this.queue.length && this.coins.every((c) => c.isFixed())) this.active = false;
     return true;

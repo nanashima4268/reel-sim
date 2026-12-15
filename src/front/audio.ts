@@ -36,7 +36,7 @@ const db = (d: number) => 10 ** (d / 20);
 /** bus levels (dB, 仮値) and the hall cap */
 const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music: -8 };
 const HALL_CAP_DB = -3;
-/** ms between payout ticks (仮値: no documented hopper rate) */
+/** ms between payout ticks (approximate, see docs/cabinet/medal-rebuild.md) */
 export const PAY_MS = { medal: 90, credit: 55 };
 
 /** a lever-time show from the presentation (structural, so this file does not depend on its types) */
@@ -436,6 +436,17 @@ export class Sound {
   }
 
   // ------------------------------------------------------------ wins
+  private lastImpact = -Infinity;
+  impact(metal: boolean, impulse: number) {
+    if (!this.ctx || this.medalless || this.ctx.currentTime - this.lastImpact < 0.032) return;
+    this.lastImpact = this.ctx.currentTime;
+    const gain = Math.min(1, impulse / 0.005);
+    // A short polymer knock vs two inharmonic modes of steel.
+    this.noise(0.023, metal ? 5400 : 1700, 1.6, gain * 0.32, 'pay');
+    this.tone(metal ? 3860 : 780, metal ? 0.085 : 0.035, gain * 0.065, 'pay');
+    if (metal) this.tone(6370, 0.046, gain * 0.026, 'pay');
+  }
+
   /**
    * payout of `count` medals; `overflow` of them go past the credit limit (to the tray / to the counted medals).
    * Returns how long the payout sound lasts (ms).
@@ -452,8 +463,7 @@ export class Sound {
     if (overflow > 0) {
       const when = (credit * ms) / 1000;
       if (this.medalless) this.play('count', { when });
-      else if (overflow >= 5) this.play('hopper', { when });
-      else this.play('tray', { when });
+      else if (overflow >= 5) this.play('hopper', { when, take: 0, db: -6 });
     }
     return count * ms;
   }

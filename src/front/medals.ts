@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { envelope } from './door.ts';
 import { Hopper, ready, TRAY_LIMIT } from './hopper.ts';
+import { MedalBalance, SCOOP } from './medal-balance.ts';
 import { blank, struckSteel } from './mint.ts';
 
 // Local contact occlusion just beneath each disc. Depth testing hides the
@@ -32,10 +33,31 @@ function contactShadows() {
   return shadow;
 }
 
-export async function createTray(scene: T.Scene) {
+export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onHit']>) {
   await ready;
   const hopper = new Hopper();
-  const mesh = new T.InstancedMesh(blank(), struckSteel(), TRAY_LIMIT);
+  hopper.onHit = impact;
+  const fine = blank(), coarse = blank(24);
+  const steel = struckSteel();
+  const light = steel.clone();
+  light.normalMap = null;
+  light.roughnessMap = null;
+  light.roughness = 0.34;
+  const mesh = new T.InstancedMesh(fine, steel, TRAY_LIMIT + SCOOP);
+  const tint = new T.Color();
+  const lifted: { position: T.Vector3; rotation: T.Quaternion }[] = [];
+  let liftStart = 0;
+  hopper.onCollect = (removed) => {
+    liftStart = performance.now();
+    lifted.length = 0;
+    for (const coin of removed.slice(0, SCOOP)) {
+      const p = coin.translation(), q = coin.rotation();
+      lifted.push({
+        position: new T.Vector3(p.x * 10, p.y * 10 + envelope.bottom, p.z * 10),
+        rotation: new T.Quaternion(q.x, q.y, q.z, q.w),
+      });
+    }
+  };
   const shadow = contactShadows();
   mesh.name = 'BASE.medals';
   mesh.count = shadow.count = 0;
@@ -59,8 +81,22 @@ export async function createTray(scene: T.Scene) {
       saved.q.set(q.x, q.y, q.z, q.w);
     }
   }
+  let last = 0, pressure = 0, level = 0;
   function tick(now: number) {
-    if (!hopper.advance(now, snapshot)) return;
+    const dt = now - last;
+    last = now;
+    if (dt > 0 && dt < 250) pressure = T.MathUtils.clamp(pressure + (dt > 25 ? 2 : -1), 0, 90);
+    let next = level;
+    if (pressure >= 75) next = 2;
+    else if (pressure < 15) next = 0;
+    else if (level === 0 && pressure >= 35 || level === 2 && pressure < 55) next = 1;
+    const changed = next !== level;
+    level = next;
+    if (!hopper.advance(now, snapshot, 6) && !lifted.length && !changed) return;
+    mesh.geometry = level ? coarse : fine;
+    mesh.material = level === 2 ? light : steel;
+    shadow.visible = level < 2;
+    pose.scale.setScalar(1);
     mesh.count = hopper.coins.length;
     shadow.count = 0;
     hopper.coins.forEach((coin, i) => {
@@ -78,7 +114,8 @@ export async function createTray(scene: T.Scene) {
       pose.quaternion.copy(rotation);
       pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);
-      if (location.y < 3.1) {
+      mesh.setColorAt(i, tint.setScalar(0.88 + 0.12 * ((i * 0.381966) % 1)));
+      if (shadow.visible && location.y < 3.9 && (!level || coin.isFixed())) {
         pose.position.y -= 0.49;
         pose.position.x += 0.45;
         pose.position.z -= 0.35;
@@ -86,9 +123,25 @@ export async function createTray(scene: T.Scene) {
         shadow.setMatrixAt(shadow.count++, pose.matrix);
       }
     });
+    const t = T.MathUtils.clamp((now - liftStart) / 350, 0, 1);
+    if (t === 1) lifted.length = 0;
+    for (const [i, disc] of lifted.entries()) {
+      pose.position.copy(disc.position);
+      pose.position.y += Math.sin(t * Math.PI) * 58;
+      pose.position.z += 145 * t * t;
+      pose.position.x += (245 - disc.position.x) * t * t;
+      pose.quaternion.copy(disc.rotation);
+      pose.rotateX(t * (i % 5 - 2));
+      pose.scale.setScalar(1 - t ** 5);
+      pose.updateMatrix();
+      mesh.setColorAt(mesh.count, tint.setScalar(0.95));
+      mesh.setMatrixAt(mesh.count++, pose.matrix);
+    }
+    if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = shadow.instanceMatrix.needsUpdate = true;
   }
   return {
+    balance: new MedalBalance(),
     sync: (total: number, paid = 0, interval = 90, delay = 0) =>
       hopper.sync(total, paid, performance.now(), interval, delay),
     tick,

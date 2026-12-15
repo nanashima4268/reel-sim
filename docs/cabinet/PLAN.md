@@ -145,3 +145,8 @@ C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ�
 - [中古ステンレスの山](https://www.a-slot.com/SHOP/option75.html)を再確認。厚さ1.6 mmを維持し、側面UVの表裏横断を解消。縁と胴と地の研磨差をつける。接触中の中心と外周の上下反転を同条件で比較し、静止判定を改善する。
 - src/front/mint.ts の胴を独立した研磨面にし、縁の曲率と地の粒状感を変更。src/front/hopper.ts で低速接触の継続と外周変位を判定。[測定結果と限界](medal-physics.md)参照。新しい素材の取込なし。
 - http://localhost:5198/?m=m1&wait=0&seed=4&set=6 の試験払い出し45枚を同視点で比較（out/tuned140.png、out/steel150.png）。斜めの out/angle150.png も目視確認。写真はローカルのみ。npx tsc --noEmit -p .、npx vitest run（16ファイル80件）、npm run build（容量警告あり）、git diff --check 成功。次は現物の表面粗さ・揺れとの実測照合。
+
+### C16　メダルの回収・復元・衝突音（2026-12-15）
+- [再構築の計画・資料・検証記録](medal-rebuild.md)。1・3号機で140枚到達時に96枚を箱へ移し、持ち枚数に合算。2号機と抽選は変更なし。src/front の medal-balance.ts、main.ts、hopper.ts、medals.ts、mint.ts、audio.ts を更新。
+- test/medal-balance.test.ts、test/medal-physics.test.ts と tools/medal-check.ts で確認。npx tsc --noEmit -p .、npx vitest run（17ファイル83件）、node tools/medal-check.ts --capacity、npm run build、git diff --check 成功。メダルJSはgzip 767.54 kBで既存の容量警告あり。
+- Chromeで変更前後の45枚と回収後の写真を目視し、保存前後の内訳を照合。次はスマホ実機の操作応答と聴感、実測資料を入手できた場合の較正。現物との一致は未検証。

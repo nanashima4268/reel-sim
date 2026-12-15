@@ -68,3 +68,45 @@ test('contact chatter remains below the previous 96/73 mm baseline', async () =>
     h.world.free();
   }
 });
+
+test('single payout rings on actual tray impact, never in free flight', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    const hits: boolean[] = [];
+    h.onHit = (metal) => hits.push(metal);
+    h.sync(1, 1, 0, 90, 0);
+    h.advance(50);
+    expect(hits).toEqual([]);
+    h.advance(110);
+    expect(hits).toEqual([false]);
+  } finally {
+    h.world.free();
+  }
+});
+
+test('restored pile is silent, yields a scoop at capacity and rings on metal', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    const hits: boolean[] = [], scoops: number[] = [];
+    h.onHit = (metal) => hits.push(metal);
+    h.onCollect = (coins) => scoops.push(coins.length);
+    h.sync(139, 0, 0, 90, 0);
+    for (let t = 10; t <= 3000; t += 10) h.advance(t);
+    expect(hits).toEqual([]);
+    expect(h.coins.every((c) => c.isFixed())).toBe(true);
+    h.sync(140, 1, 3000, 90, 0);
+    for (let t = 3010; t <= 6000; t += 10) h.advance(t);
+    expect(scoops).toEqual([96]);
+    expect(hits).toContain(true);
+    expect(h.coins).toHaveLength(44);
+    expect(h.coins.every((c) => c.isFixed())).toBe(true);
+    h.sync(150, 10, 6000, 90, 900);
+    h.sync(0, 0, 6010, 90, 0);
+    for (let t = 6020; t <= 8100; t += 10) h.advance(t);
+    expect(h.coins).toHaveLength(0);
+  } finally {
+    h.world.free();
+  }
+});

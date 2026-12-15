@@ -36,3 +36,27 @@ for (const count of [18, 45, 60]) {
     h.world.free();
   }
 }
+
+// Longer, opt-in stress test. This bounds gross escapes, not sub-mm overlap.
+if (process.argv.includes('--capacity')) {
+  const h = new Hopper();
+  try {
+    let boxed = 0, outside = 0;
+    const hits = { tray: 0, metal: 0 };
+    h.onCollect = (coins) => { boxed += coins.length; };
+    h.onHit = (metal) => { hits[metal ? 'metal' : 'tray']++; };
+    h.sync(240, 240, 0, 90, 0);
+    for (let now = 10; now <= 25000; now += 10) {
+      h.advance(now);
+      for (const coin of h.coins) {
+        const p = coin.translation();
+        if (p.y < 1 || p.z > 11.3 || p.z < 3.2 || Math.abs(p.x) > 19) outside++;
+      }
+    }
+    const active = h.coins.filter((coin) => !coin.isFixed()).length;
+    console.log({ boxed, remaining: h.coins.length, outside, active, hits });
+    if (boxed !== 192 || h.coins.length !== 48 || outside || active || !hits.tray || !hits.metal) process.exitCode = 1;
+  } finally {
+    h.world.free();
+  }
+}

@@ -2,7 +2,7 @@ import * as T from 'three';
 
 // Cross-section of the die, from the recessed field to the burnished rim.
 // Keep both faces inside the nominal 25 x 1.6 mm collision envelope.
-export function blank() {
+export function blank(segments = 64) {
   const face = [
     [0, 0.64],
     [7.35, 0.64],
@@ -19,7 +19,7 @@ export function blank() {
     [12.5, 0.6],
   ];
   const profile = [...face.map(([r, y]) => new T.Vector2(r, -y)), ...face.reverse().map(([r, y]) => new T.Vector2(r, y))];
-  const g = new T.LatheGeometry(profile, 64);
+  const g = new T.LatheGeometry(profile, segments);
   const p = g.getAttribute('position'),
     uv = g.getAttribute('uv');
   // Reserve the upper left corner outside the circular die for the
@@ -95,7 +95,7 @@ export function struckSteel() {
       const grit = r > 223 ? 0.35 : 1;
       const v = height.data[i] + grit * (wear * 13 + Math.sin(r * 2.5) * 2);
       height.data[i] = height.data[i + 1] = height.data[i + 2] = v;
-      rough.data[i] = rough.data[i + 1] = rough.data[i + 2] = (r > 223 ? 34 : v > 120 ? 47 : 102) + wear * 48;
+      rough.data[i] = rough.data[i + 1] = rough.data[i + 2] = (r > 223 ? 49 : v > 120 ? 67 : 99) + wear * 48;
       rough.data[i + 3] = 255;
     }
   die.putImageData(height, 0, 0);
@@ -140,16 +140,29 @@ export function struckSteel() {
     }
   soft.putImageData(relief, 0, 0);
   finish.putImageData(polish, 0, 0);
-  const bumpMap = new T.CanvasTexture(soft.canvas);
+  // Bake a tangent-space normal map once. Canvas Y runs opposite to UV V.
+  const normals = surface();
+  const pixels = normals.createImageData(size, size);
+  const sample = (x: number, y: number) => relief.data[4 * (((y + size) % size) * size + ((x + size) % size))];
+  for (let y = 0; y < size; y++) {
+    for (let x = 0; x < size; x++) {
+      const dx = (sample(x - 1, y) - sample(x + 1, y)) / 128;
+      const dy = (sample(x, y + 1) - sample(x, y - 1)) / 128;
+      const k = 127 / Math.hypot(dx, dy, 1);
+      pixels.data.set([128 + dx * k, 128 + dy * k, 128 + k, 255], (y * size + x) * 4);
+    }
+  }
+  normals.putImageData(pixels, 0, 0);
+  const normalMap = new T.CanvasTexture(normals.canvas);
   const roughnessMap = new T.CanvasTexture(finish.canvas);
-  bumpMap.anisotropy = roughnessMap.anisotropy = 4;
+  normalMap.anisotropy = roughnessMap.anisotropy = 4;
   return new T.MeshStandardMaterial({
-    color: '#e1e2e3',
+    color: '#d4d7d9',
     metalness: 0.98,
     roughness: 1,
     roughnessMap,
-    bumpMap,
-    bumpScale: 0.31,
+    normalMap,
+    normalScale: new T.Vector2(0.82, 0.82),
     envMapIntensity: 0.94,
   });
 }
