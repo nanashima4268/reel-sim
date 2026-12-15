@@ -110,7 +110,7 @@ export class CompiledMachine {
       return bonus ? 100 : 10000 + r.pay;
     });
     const bonusIds = spec.roles.filter((r) => r.kind === 'BB' || r.kind === 'RB').map((r) => r.id);
-    this.control = new ReelControl(this.reels, scores, this.reels.mask(bonusIds), (spec.reach ?? []).map((f) => f.map((id) => (id === null ? -1 : spec.symbols.findIndex((y) => y.id === id)))));
+    this.control = new ReelControl(this.reels, scores, this.reels.mask(bonusIds), (spec.reach ?? []).map((f) => f.map((id) => (id === null ? -1 : spec.symbols.findIndex((y) => y.id === id)))), spec.avoidFakeLines);
     this.normal = compileLottery(this.reels, spec.lottery, spec.settings, spec.rt?.initial);
     if (spec.rt) {
       const replayIds = new Set(spec.roles.filter((r) => r.kind === 'replay').map((r) => r.id));

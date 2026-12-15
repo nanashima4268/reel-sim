@@ -83,7 +83,7 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
 function m2Pays(s: MachineSpec): PayTable {
   const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
   return {
-    rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', 'CH'], p('SCH')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY']],
+    rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', 'CH'], p('SCH')], [['CH', '', ''], p('CH')], [s.roles.find((r) => r.id === 'ONE')!.pattern.map((x) => x ?? ''), p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY']],
     note: s.at?.leftFirst ? '3枚掛け・中段1ライン・ナビに従う・ナビなしは左から' : '3枚掛け・中段1ライン・押し順ベルはナビに従う',
   };
 }

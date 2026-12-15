@@ -1,4 +1,5 @@
 import { CompiledReels } from './reels.ts';
+import { FIVE_LINES } from './types.ts';
 
 export const MAX_SLIDE = 4;
 const POS_STATES = 22 * 22 * 22; // each reel: position 0..20, or 21 = not stopped (supports up to 21 symbols)
@@ -77,9 +78,12 @@ export class ReelControl {
   private readonly bonusMask: number;
   /** リーチ目 as symbol ids per reel (-1 = any) on one active line */
   private readonly reach: number[][];
+  /** inactive lines on which three alike should not stop (MachineSpec.avoidFakeLines) */
+  private readonly fakeLines: number[][];
 
-  constructor(reels: CompiledReels, roleScore: number[], bonusMask = 0, reach: number[][] = []) {
+  constructor(reels: CompiledReels, roleScore: number[], bonusMask = 0, reach: number[][] = [], avoidFakeLines = false) {
     this.reach = reach;
+    this.fakeLines = avoidFakeLines ? FIVE_LINES.filter((l) => !reels.lines.some((x) => x.join() === l.join())) : [];
     this.reels = reels;
     this.roleScore = roleScore;
     this.bonusMask = bonusMask;
@@ -106,6 +110,16 @@ export class ReelControl {
     for (const f of this.reach)
       for (const line of this.reels.lines) if (f.every((id, r) => id < 0 || this.reels.symbolAt(r, p[r], line[r]) === id)) return true;
     return false;
+  }
+
+  /** inactive lines showing three alike */
+  fakes(p: ArrayLike<number>): number {
+    let n = 0;
+    for (const l of this.fakeLines) {
+      const a = this.reels.symbolAt(0, p[0], l[0]);
+      if (a === this.reels.symbolAt(1, p[1], l[1]) && a === this.reels.symbolAt(2, p[2], l[2])) n++;
+    }
+    return n;
   }
 
   private slot(c: ControlCase, f: number, s: number): number {
@@ -165,6 +179,7 @@ export class ReelControl {
         v = 0;
         const got = done & c.target[slot];
         for (let i = 0; i < this.roleScore.length; i++) if (got & (1 << i)) v += this.roleScore[i];
+        v -= this.fakes(p); // role scores are 100 and up, so this only chooses between equal stops
       }
     } else {
       const n = this.reels.n;

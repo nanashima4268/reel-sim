@@ -8,6 +8,7 @@ import { controlCheck, staticChecks } from '../src/engine/validate.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { makeM2 } from '../src/machines/m2.ts';
+import { M2 } from '../src/machines/m2-final.ts';
 import { M1_REVIEW, M2_REVIEW } from '../src/machines/review-options.ts';
 
 describe('gameplay review', () => {
@@ -62,4 +63,32 @@ describe('gameplay review', () => {
     for (let g = 0; g < 2000; g++) at.after({ mode: 'normal', bet: 3, pay: 0, flag: 0, drawn: 0, completed: 0, entry: -1, order: 2 });
     expect([at.state, at.ceilingCount]).toEqual(['normal', 0]);
   });
+
+  test('machine #2 never stops three alike on an inactive line without a win, and gives up no win for it', () => {
+    const spec = makeM2(M2);
+    const cm = new CompiledMachine(spec);
+    const plain = new CompiledMachine({ ...spec, avoidFakeLines: false });
+    const n = cm.reels.n;
+    const count = (m: CompiledMachine, e: number) => {
+      const c = m.caseFor(m.normal, e, m.bbMask, m.bonusMask);
+      let wins = 0;
+      let fakes = 0;
+      for (let i = 0; i < n ** 3; i++) {
+        const press = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
+        const st = newStopState();
+        for (const r of ORDERS[0]) pushStop(st, r, m.control.decide(c, st, r, press[r]));
+        if (cm.reels.completed(st.pos)) wins++;
+        else if (cm.control.fakes(st.pos)) fakes++;
+      }
+      return { wins, fakes };
+    };
+    let before = 0;
+    for (const e of [-1, ...spec.lottery.keys()]) {
+      const [a, b] = [count(cm, e), count(plain, e)];
+      expect(a.wins, String(e)).toBe(b.wins);
+      expect(a.fakes, String(e)).toBe(0);
+      before += b.fakes;
+    }
+    expect(before).toBeGreaterThan(0);
+  }, 60_000);
 });

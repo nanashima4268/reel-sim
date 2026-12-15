@@ -36,6 +36,9 @@ export interface M2Params {
   missPays: boolean;
   /** no bell is correct with the left reel first (the same total odds go to the other four orders) */
   leftMiss?: boolean;
+  /** symbols of the 1-medal role (default SU-BL-SU) */
+  one?: [string, string, string];
+  avoidFakeLines?: boolean;
   cherry: number[];
   strongCherry: number[];
   suika: number[];
@@ -74,7 +77,7 @@ export function makeM2(p: M2Params): MachineSpec {
       { id: 'ZB', name: 'ゼロボーナス', kind: 'BB', pattern: ['BR', 'BR', 'BR'], pay: 0, avoid: true },
       { id: 'RP', name: 'リプレイ', kind: 'replay', pattern: ['RP', 'RP', 'RP'], pay: 0 },
       { id: 'BL', name: 'ベル', kind: 'small', pattern: ['BL', 'BL', 'BL'], pay: p.pays.BL },
-      { id: 'ONE', name: '1枚役', kind: 'small', pattern: ['SU', 'BL', 'SU'], pay: p.pays.ONE },
+      { id: 'ONE', name: '1枚役', kind: 'small', pattern: p.one ?? ['SU', 'BL', 'SU'], pay: p.pays.ONE },
       { id: 'CH', name: 'チェリー', kind: 'small', pattern: ['CH', null, null], pay: p.pays.CH },
       { id: 'SCH', name: '強チェリー', kind: 'small', pattern: ['CH', null, 'CH'], pay: p.pays.SCH },
       { id: 'SU', name: 'スイカ', kind: 'small', pattern: ['SU', 'SU', 'SU'], pay: p.pays.SU },
@@ -91,6 +94,7 @@ export function makeM2(p: M2Params): MachineSpec {
     ],
     bb: { bet: p.zb.bet, lottery: [{ roles: ['ONE'], weights: all(p.zb.one) }], endWhenPaidOver: p.zb.endWhenPaidOver },
     priority: 'small-first',
+    ...(p.avoidFakeLines && { avoidFakeLines: true }),
     at: p.at,
   };
 }

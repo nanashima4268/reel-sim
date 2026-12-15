@@ -13,6 +13,11 @@ export const M2: M2Params = {
   id: 'm2',
   name: '紅玉坑道',
   leftMiss: true,
+  // three alike on an inactive line looked like a win that did nothing (docs/gameplay/PLAN.md G12); the 1-medal
+  // role lines up a little more often in this shape, which the order-free bell makes up for
+  avoidFakeLines: true,
+  one: ['BL', 'SU', 'SU'],
+  commonBell: 16.6,
   at: {
     zone: {netLimit: 2400, measure: 'low'},
     ceiling: 900,

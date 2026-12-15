@@ -104,6 +104,11 @@ export interface MachineSpec {
    * bonus is won. The control avoids them in every other game.
    */
   reach?: (string | null)[][];
+  /**
+   * The control prefers stops without three alike on an inactive line (nothing is paid there, so it looks
+   * like a win that does nothing). Wins are never given up for it.
+   */
+  avoidFakeLines?: boolean;
   rt?: RtSpec;
   at?: AtSpec;
   art?: ArtSpec;
