@@ -84,6 +84,13 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 - `public/manifest.webmanifest` の `id` と `start_url` は変えない。`id` を変えると別のアプリとして扱われる。
 - アイコンは `public/favicon.svg` の燕から作る。丸抜き用は、幅の0.4倍の円に絵を収める。作り直しは `node tools/app-assets.ts`。
 
+## 共有と検索
+
+- `index.html` の説明文と共有用の画像（`public/app/share.jpg`、1200×630）は、収録機種を全部見せる。機種を足すか見た目を変えたら、説明文を直し、`node tools/app-assets.ts --share` で撮り直してユーザーに見せる。
+- 正規 URL は `https://reel-sim.pman.workers.dev/` の1つ。引数で中身の HTML は変わらない。`og:url` は置かない（機種を指す URL を共有しても入口に置き換わるおそれがあるため）。
+- `public/robots.txt` は全部を許す。プレビューの URL は、Cloudflare が `X-Robots-Tag: noindex` を付けるので検索に載らない。`robots.txt` で閉じると、この指示が読まれなくなる。
+- 確認は `tools/delivery-check.ts`（[README](../../README.md)）。
+
 ## 記録の保存と移動
 
 設定画面から開く（`src/ui/app/Records.tsx`、`src/ui/records.ts`）。iPhone と Mac では、Safari と追加したアプリの保存領域が別なので、移すのにも使う。
