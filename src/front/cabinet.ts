@@ -391,14 +391,20 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
-    g.add(turned([[r+4,0],[r+4,2],[r+3,4],[0,4]], lacquer));
+    g.add(turned([[r+4,0],[r+4,2],[r+3,4],[r+0.4,4],[r+0.4,0],[0,0]], lacquer));
     g.add(turned([[r+3,3],[r+2.5,4],[r+1,5],[r+0.5,4]],chrome));
     const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
-      roughness: 0.36, clearcoat: 0.24, clearcoatRoughness: 0.24, envMapIntensity: 0.12 });
+      roughness: 0.29, clearcoat: 0.82, clearcoatRoughness: 0.15, envMapIntensity: 0.31 });
+    ledMat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        float facing = saturate(dot(normal,normalize(vViewPosition)));
+        totalEmissiveRadiance *= 0.34 + 0.43 * facing * facing;
+      `);
+    };
     const cap = new THREE.Group();
     cap.name = 'cap';
     cap.position.z = 5;
-    cap.add(turned([[r,-1],[r,1],[r-1,2],[r-3,2.6],[0,3]], ledMat));
+    cap.add(turned([[r,-4],[r,0.6],[r-0.35,1.35],[r-1,2],[r-3,2.6],[r-7,2.9],[0,3]], ledMat));
     // Retain a generous touch target even on the slim bezels.
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(25,25,7,24),new THREE.MeshBasicMaterial({visible:false}));
     hit.rotation.x = Math.PI/2;
@@ -503,8 +509,17 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     block('BASE.pocket',black,49,6,66,-157,14,68,3,pan);
   }
   if (!isLcd) {
-    block('BASE.spout',chrome,98,30,11,0,47,36,5,pan);
-    block('BASE.outlet',black,88,23,8,0,46,39,3,pan);
+    const flange = new THREE.Shape();
+    roundedRect(flange,-49,-15,98,30,5);
+    const mouth = new THREE.Path();
+    roundedRect(mouth,-44,-11,88,22,3);
+    flange.holes.push(mouth);
+    const outlet = casting(flange,11,0.85,chrome);
+    outlet.name = 'BASE.spout';
+    outlet.position.set(0,46,32);
+    pan.add(outlet);
+    block('BASE.outlet',new THREE.MeshBasicMaterial({color:0x050508}),90,24,1,0,46,32.6,0.4,pan);
+    block('BASE.chute',graphite,85,2,17,0,36,41,0.8,pan).rotation.x = 0.16;
     block('BASE.hood',graphite,100,6,25,0,60,44,3,pan);
   }
   const slots = new THREE.InstancedMesh(new RoundedBoxGeometry(4,23,3,1,1),black,36);

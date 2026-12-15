@@ -50,6 +50,7 @@ function prism(sides: number) {
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(points, 3));
   g.setAttribute('color', new T.Float32BufferAttribute(colors, 3));
+  g.computeVertexNormals();
   return g;
 }
 
@@ -86,6 +87,18 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     box(graphite, 426, 16, front - back, 0, mid + sign * (h / 2 - 8), (front + back) / 2);
     box(black, 22, h - 4, 7, sign * 219, mid, front + 3);
     box(frame, 19, h - 10, 36, sign * 222, mid, -22, 4);
+    // Rolled edge around the recessed carry cup.
+    const lip = new T.Shape();
+    roundedRect(lip,-54,-19,108,38,13);
+    const throat = new T.Path();
+    roundedRect(throat,-49,-14.5,98,29,10);
+    lip.holes.push(throat);
+    const bezel = casting(lip,1,0.6,black).geometry;
+    bezel.rotateY(sign*Math.PI/2);
+    add(bezel,black,sign*229,mid+74.5,(front+back)/2);
+    // Recessed joint and folded edge of the rear cover.
+    box(black,3,h-8,4,sign*229,mid,back,1);
+    box(graphite,3,h-12,6,sign*230,mid,front-6,1);
     // A folded door return, hinge barrels on the left stile only.
     if (sign < 0)
       for (const y of [-278, 44, 315]) {
@@ -176,6 +189,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
       box(lens, w + 4, height - 5, 12, x, y, z + 4, 5);
       for (let i = 0; i < n; i++) {
         const cy = y + (i - (n - 1) / 2) * pitch;
+        if (i) add(new T.BoxGeometry(w,0.8,5),black,x,cy-pitch/2,z+4);
         cell(x, cy, z + 2, w / 2, pitch / 2);
         for (const edge of [-1, 1]) {
           const rib = new RoundedBoxGeometry(w * 0.59, 1.25, 2, 1, 0.55);
@@ -193,9 +207,20 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     scene.add(mesh);
     parts.forEach((g) => g.dispose());
   }
+  // Instance and vertex colours carry LED power and extraction efficiency.
+  // Keep the silver reflector visible even at zero current.
+  const reflector = new T.MeshStandardMaterial({
+    vertexColors:true, color:0x505561, roughness:0.25, metalness:0.78, envMapIntensity:0.52,
+  });
+  reflector.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <color_fragment>', `
+      vec3 power = vColor.rgb;
+      totalEmissiveRadiance += power * (0.86 / (1.0 + 0.32 * max(power.r,max(power.g,power.b))));
+    `);
+  };
   const lamps = new T.InstancedMesh(
     prism(lcd ? 8 : 16),
-    new T.MeshBasicMaterial({ vertexColors: true, toneMapped: false }),
+    reflector,
     cells.length,
   );
   lamps.name = 'DOOR.prisms';
@@ -218,7 +243,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
       map: new T.CanvasTexture(spot),
       transparent: true,
       blending: T.AdditiveBlending,
-      opacity: 0.36,
+      opacity: 0.24,
       depthWrite: false,
       toneMapped: false,
     }),
