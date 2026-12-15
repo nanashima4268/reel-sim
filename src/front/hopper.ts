@@ -15,6 +15,7 @@ export class Hopper {
   private remainder = 0;
   private active = false;
   private nextSample = 0;
+  private checkSupport = false;
   private readonly samples = new Map<R.RigidBody, { x: number; y: number; z: number; q: R.Rotation }>();
   constructor() {
     this.world.timestep = STEP;
@@ -38,9 +39,79 @@ export class Hopper {
   }
 
   private remove() {
-    const coin = this.coins.shift()!;
+    // Take from the surface. Removing the oldest disc pulls the bottom
+    // out of the stack on every subsequent payout once the tray is full.
+    let top = 0;
+    for (let i = 1; i < this.coins.length; i++) {
+      const c = this.coins[i];
+      if (
+        c.translation().y < 3.5 &&
+        (this.coins[top].translation().y >= 3.5 || c.translation().y > this.coins[top].translation().y)
+      )
+        top = i;
+    }
+    const [coin] = this.coins.splice(top, 1);
     this.samples.delete(coin);
     this.world.removeRigidBody(coin);
+    this.checkSupport = true;
+  }
+
+  // Sleeping bodies in a touching pile form one island in Rapier. Make
+  // settled discs static so tiny solver corrections cannot wake the island.
+  private lock(coin: R.RigidBody) {
+    if (!coin.isDynamic()) return;
+    coin.sleep();
+    coin.setBodyType(R.RigidBodyType.Fixed, false);
+    this.samples.delete(coin);
+  }
+
+  private release(coin: R.RigidBody) {
+    coin.setBodyType(R.RigidBodyType.Dynamic, true);
+    coin.wakeUp();
+    this.checkSupport = true;
+    this.samples.delete(coin);
+  }
+
+  // A neighbour may slide away from underneath a resting disc. Only
+  // unpin it if it no longer touches the floor or another supporting disc.
+  private releaseUnsupported() {
+    this.checkSupport = false;
+    for (const coin of this.coins) {
+      if (!coin.isFixed()) continue;
+      const p = coin.translation();
+      const q = coin.rotation();
+      const cos = Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)));
+      const bottom = p.y - 1.23 * Math.sqrt(1 - cos * cos) - 0.06 * cos - 0.02;
+      if (bottom <= 1.43) continue;
+      const supported = this.coins.some((other) => {
+        if (other === coin) return false;
+        const below = other.translation();
+        if (below.y >= p.y || Math.hypot(below.x - p.x, below.z - p.z) > 2.54) return false;
+        return !!coin.collider(0).contactCollider(other.collider(0), 0.03);
+      });
+      if (!supported) this.release(coin);
+    }
+  }
+
+  private impacts() {
+    for (const moving of this.coins) {
+      if (!moving.isDynamic() || moving.isSleeping()) continue;
+      const v = moving.linvel();
+      const speed = Math.hypot(v.x, v.y, v.z);
+      if (speed < 5) continue;
+      const p = moving.translation();
+      const reach = speed * STEP;
+      for (const rest of this.coins) {
+        if (!rest.isFixed()) continue;
+        const q = rest.translation();
+        if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 2.52 + reach) continue;
+        const hit = moving.collider(0).contactCollider(rest.collider(0), reach);
+        if (!hit) continue;
+        const n = hit.normal1;
+        const approach = n.x * v.x + n.y * v.y + n.z * v.z;
+        if (approach > 5 && hit.distance <= approach * STEP) this.release(rest);
+      }
+    }
   }
 
   private emit(id: number, restoring = false) {
@@ -83,7 +154,7 @@ export class Hopper {
       let at = Math.max(this.time + delay, (this.queue.at(-1)?.at ?? -Infinity) + interval);
       for (let i = total - paid; i < total; i++, at += interval) this.queue.push({ at, id: i });
     }
-    this.samples.clear();
+
     this.active = true;
   }
 
@@ -93,6 +164,8 @@ export class Hopper {
     this.last = now;
     while (this.remainder >= STEP) {
       while (this.queue.length && this.queue[0].at <= this.time) this.emit(this.queue.shift()!.id);
+      if (this.checkSupport) this.releaseUnsupported();
+      this.impacts();
       this.world.step();
       // Resting stacks can keep waking each other through tiny contact
       // corrections. Sample displacement and rotation over a quarter second.
@@ -100,6 +173,7 @@ export class Hopper {
         this.nextSample = this.time + 250;
         let quiet = this.queue.length === 0;
         for (const coin of this.coins) {
+          if (coin.isFixed()) continue;
           const p = coin.translation(),
             q = coin.rotation();
           const old = this.samples.get(coin);
@@ -107,8 +181,10 @@ export class Hopper {
             old &&
             Math.hypot(p.x - old.x, p.y - old.y, p.z - old.z) < 0.06 &&
             Math.abs(q.x * old.q.x + q.y * old.q.y + q.z * old.q.z + q.w * old.q.w) > 0.999
-          )
-            coin.sleep();
+          ) {
+            this.lock(coin);
+            continue;
+          }
           if (
             !old ||
             Math.hypot(p.x - old.x, p.y - old.y, p.z - old.z) > 0.23 ||
@@ -117,12 +193,13 @@ export class Hopper {
             quiet = false;
           this.samples.set(coin, { x: p.x, y: p.y, z: p.z, q });
         }
-        if (quiet) this.coins.forEach((c) => c.sleep());
+        if (quiet) this.coins.forEach((c) => this.lock(c));
+        this.releaseUnsupported();
       }
       this.time += STEP * 1000;
       this.remainder -= STEP;
     }
-    if (!this.queue.length && this.coins.every((c) => c.isSleeping())) this.active = false;
+    if (!this.queue.length && this.coins.every((c) => c.isFixed())) this.active = false;
     return true;
   }
 }

@@ -55,3 +55,27 @@ test('view controls clamp travel and return to the exact original projection', (
   expect(camera.zoom).toBe(1);
   expect(view.tray).toBe(false);
 });
+
+test('an extra payout moves the impact area but leaves the rest of a settled pile still', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    h.sync(45, 45, 0, 90, 0);
+    for (let t = 0; t <= 10000; t += 10) h.advance(t);
+    const start = h.coins.map((c) => c.translation());
+    const moved = new Set<number>();
+    h.sync(46, 1, 10000, 90, 0);
+    for (let t = 10010; t <= 11000; t += 10) {
+      h.advance(t);
+      start.forEach((p, i) => {
+        const q = h.coins[i].translation();
+        if (Math.hypot(p.x - q.x, p.y - q.y, p.z - q.z) > 0.005) moved.add(i);
+      });
+    }
+    expect(h.coins).toHaveLength(46);
+    expect(moved.size).toBeGreaterThan(0);
+    expect(moved.size).toBeLessThan(20);
+  } finally {
+    h.world.free();
+  }
+});
