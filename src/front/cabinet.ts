@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { moulding, turned, legend } from './fittings.ts';
+import { casting, makeDoor, envelope } from './door.ts';
+import { turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 import { type PayTable, plate, swallowPath } from './art.ts';
@@ -17,8 +18,8 @@ const Y = {
   top: [240, 400],
   pay: [112, 234],
   reel: [-125, 105],
-  lower: [-338, -226],
-  tray: [-410, -342],
+  lower: [-315, -223],
+  tray: [envelope.bottom, -320],
 };
 
 export type View = 'focus' | 'full' | 'counter';
@@ -99,7 +100,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
   const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.14 });
-  const black = new THREE.MeshStandardMaterial({ color: '#101116', metalness: 0, roughness: 0.35 });
+  const black = new THREE.MeshStandardMaterial({ color: '#101116', metalness: 0, roughness: 0.38, envMapIntensity: 0.28 });
 
   // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
   const graphite = new THREE.MeshStandardMaterial({ color: '#363941', metalness: 0.45, roughness: 0.38 });
@@ -111,15 +112,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     parent.add(mesh);
     return mesh;
   };
-  block('BODY.back', graphite, 448, 826, 18, 0, 6, -276, 6);
-  for (const side of [-1, 1]) {
-    block(`BODY.wall.${side}`, graphite, 16, 826, 258, side * 216, 6, -146, 5);
-    block(`BODY.seam.${side}`, black, 22, 820, 12, side * 209, 6, -22);
-    block(`BODY.hinge.${side}`, black, 3, 806, 8, side * 218, 6, -44);
-  }
-  for (const y of [410, -398]) block(`BODY.end.${y}`, graphite, 416, 18, 260, 0, y, -146);
-  block('BODY.lower', black, 354, 160, 26, 0, -265, -9);
-
   const brass = new THREE.MeshStandardMaterial({
     color: '#fac575', metalness: 0.88, roughness: 0.22, emissive: '#48260c',
   });
@@ -207,7 +199,11 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const screenMat = screen.material;
     lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)) };
   }
-  plane(Y.lower, panels.lower.mat, 8);
+  block('PRINT.lowerBack', black, 352, 107, 19, 0, -265, 11, 4);
+  plane(Y.lower, panels.lower.mat, 21);
+  for (const side of [-1,1]) {
+    block('PRINT.side', chrome, 6, 97, 10, side * 171, -268, 21);
+  }
   // reel panel with window holes; ExtrudeGeometry UVs are in mm, so remap the texture
   {
     const [y0, y1] = Y.reel;
@@ -252,113 +248,15 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   glass.position.set(0, 0, 9);
   scene.add(glass);
 
-  // --- frame: columns, top cap, mouldings between panels
-  const frame = new THREE.Group();
-  scene.add(frame);
-  const lens = new THREE.MeshPhysicalMaterial({ roughness: 0.16, clearcoat: 1, transparent: true,
-    opacity: 0.19, color: '#808b9d', depthWrite: false });
-  for (const sx of [-1, 1]) {
-    const rail = (name: string, material: THREE.Material, profile: number[][]) => {
-      const mesh = new THREE.Mesh(moulding(sx, profile), material);
-      mesh.name = 'DOOR.' + name + '.' + sx;
-      frame.add(mesh);
-    };
-    rail('shell', frameMat, [[0,-20],[0.06,-12],[0.16,-8],[0.28,-7],[0.35,-11],[0.8,-11],
-      [0.85,-4],[0.93,-6],[1,-15],[1,-98],[0,-98]]);
-    rail('reveal', black, [[0,-75],[0,-21],[0.08,-15],[0.12,-22],[0.12,-75]]);
-    rail('chrome', chrome, [[0.08,-12],[0.13,-6],[0.17,-4],[0.21,-5],[0.26,-9],[0.2,-14]]);
-    rail('gasket', black, [[0.28,-10],[0.32,-6],[0.82,-6],[0.85,-10]]);
-    rail('glass', lens, [[0.33,-5],[0.39,0],[0.54,2],[0.7,1],[0.79,-5]]);
-    rail('outer', chrome, [[0.81,-9],[0.85,-2],[0.88,-1],[0.93,-4],[0.98,-12]]);
-  }
-  block('BODY.crown', frameMat, 444, 30, 73, 0, 409, 9, 12);
-  block('BODY.lip', black, 390, 19, 10, 0, 409, 45, 5);
-  block('BODY.trim', chrome, 390, 3, 5, 0, 398, 46);
-  for (const sx of [-1, 1]) {
-    for (const [y, z, height, x] of [[241, 38, 190, 205], [-3, 29, 180, 200], [-287, 24, 58, 200]]) {
-      block('RAIL.reflector.' + sx + '.' + y, black, 30, height, 6, x * sx, y, z, 3);
-    }
-    block('HEADER.diffuser.' + sx, lens, 160, 14, 9, sx * 100, 409, 52, 4);
-  }
+  const lens = new THREE.MeshPhysicalMaterial({ roughness: 0.13, clearcoat: 1, transparent: true,
+    opacity: 0.16, color: '#8593b0', depthWrite: false });
+  const illuminate = makeDoor(scene, { chrome, graphite, black, brass, frame: frameMat, lens }, isLcd);
+  let gemColor = new THREE.Color();
+  const mtx = new THREE.Matrix4();
   for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
-    frame.add(bar);
-  }
-
-  // LED lens strips on the columns
-  const gemGeo = new THREE.BoxGeometry(1, 1, 1);
-  // Two LED dies per cell behind a ribbed diffuser. Keep the chase instanced.
-  const cell = document.createElement('canvas');
-  cell.width = 128;
-  cell.height = 64;
-  const light = cell.getContext('2d')!;
-  light.fillStyle = '#624a50';
-  light.fillRect(0, 0, 128, 64);
-  light.globalCompositeOperation = 'lighter';
-  for (const x of [32, 96]) {
-    const glow = light.createRadialGradient(x, 32, 0, x, 32, 44);
-    glow.addColorStop(0, '#ffffff');
-    glow.addColorStop(0.32, '#d8d8d8');
-    glow.addColorStop(1, '#000000');
-    light.fillStyle = glow;
-    light.fillRect(0, 0, 128, 64);
-  }
-  light.fillStyle = '#ffffff33';
-  for (let x = 0; x < 128; x += 8) light.fillRect(x, 0, 2, 64);
-  const diffuser = new THREE.CanvasTexture(cell);
-  diffuser.colorSpace = THREE.SRGBColorSpace;
-  const gemMat = new THREE.MeshBasicMaterial({ map: diffuser, toneMapped: false });
-  const gemYs: number[] = [];
-  for (let y = -311; y <= 329; y += 8) {
-    if (y < -263 || (y >= -87 && y <= 81) || y >= 153) gemYs.push(y);
-  }
-  const gems = new THREE.InstancedMesh(gemGeo, gemMat, (gemYs.length + 18) * 2);
-  const mtx = new THREE.Matrix4();
-  for (let i = 0; i < gemYs.length + 18; i++) {
-    const y = gemYs[i];
-    for (const [k, sx] of [-1, 1].entries()) {
-      if (y === undefined) {
-        mtx.makeScale(7.6, 10, 3).setPosition(sx * (28 + 8.5 * (i - gemYs.length)), 409, 51);
-      } else {
-        const top = y > 120;
-        mtx.makeScale(top ? 23 : 18, i % 4 === 0 ? 4 : 7, 4)
-          .setPosition(sx * (top ? 205 : 200), y, top ? 42 : y < -250 ? 28 : 33);
-      }
-      gems.setMatrixAt(i * 2 + k, mtx);
-    }
-  }
-  gems.name = 'RAIL.emitters';
-  scene.add(gems);
-  let gemColor = new THREE.Color('#ffffff');
-
-  // Engraved facets on a separate clear layer above the LED banks.
-  const guide = document.createElement('canvas');
-  guide.width = 128;
-  guide.height = 512;
-  const ctx = guide.getContext('2d')!;
-  ctx.strokeStyle = '#fff0c7';
-  ctx.lineWidth = 3;
-  for (let y = -64; y < 560; y += 64) {
-    ctx.beginPath();
-    ctx.moveTo(0, y);
-    ctx.lineTo(64, y + (isLcd ? 48 : 26));
-    ctx.lineTo(128, y);
-    ctx.stroke();
-    ctx.fillStyle = '#ffffff50';
-    ctx.fill(new Path2D(`M0 ${y} l64 40 64 -40 -64 62Z`));
-  }
-  const engraving = new THREE.CanvasTexture(guide);
-  engraving.colorSpace = THREE.SRGBColorSpace;
-  const etch = new THREE.MeshBasicMaterial({ map: engraving, transparent: true, opacity: 0.6, depthWrite: false });
-  for (const side of [-1, 1]) {
-    for (const [x, y, z, w, h] of [[205,241,47,23,182],[200,-3,39,18,172]]) {
-      const strip = new THREE.Mesh(new THREE.PlaneGeometry(w, h), etch);
-      strip.position.set(side * x, y, z);
-      strip.name = 'RAIL.etch.' + side + '.' + y;
-      scene.add(strip);
-    }
-
+    scene.add(bar);
   }
 
   // --- lamp: swallow
@@ -412,42 +310,66 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   smoke.opacity = 0.09;
   smoke.color.set('#211b23');
   block('DISPLAY.lens', smoke, 160, 39, 1, 35, -101, 9);
-  for (const y of [-220, -340]) {
-    block('PRINT.trim.' + y, frameMat, 355, 9, 18, 0, y, 4, 4);
+  for (const y of [-211, -317]) {
+    block('PRINT.trim.' + y, frameMat, 355, 7, 22, 0, y, 13, 3);
   }
   block('STATUS.mask', black, 40, 102, 3, -145, 8, 4);
   for (const sx of [-1, 1]) {
     block('WINDOW.baffle.' + sx, black, 7, 131, 60, sx * 40, 0, -31);
   }
-  // Two distinct working surfaces: a shelf for the stake and a near-vertical
-  // fascia for palm strikes. The lever pivots independently of its socket.
+  // Cast console section in the YZ plane. The top rises to the back glass,
+  // the front lip supports the switch plate along its entire width.
+  const section = new THREE.Shape();
+  section.moveTo(0,-128.5);
+  section.lineTo(-78,-142.5);
+  section.quadraticCurveTo(-85,-144,-86,-148);
+  section.lineTo(-93,-195);
+  section.quadraticCurveTo(-94,-205,-80,-207);
+  section.lineTo(0,-211);
+  section.closePath();
+  const consoleBody = casting(section,383,2,graphite);
+  consoleBody.name = 'DECK.cast';
+  consoleBody.rotation.y = Math.PI/2;
+  consoleBody.position.x = -191.5;
+  scene.add(consoleBody);
   const deck = new THREE.Group();
-  deck.position.set(0, -172, 76);
-  deck.rotation.x = -0.16;
+  deck.position.set(0,-173,90);
+  deck.rotation.x = -0.145;
   scene.add(deck);
-  block('DECK.housing', graphite, 390, 75, 72, 0, -171, 24, 10);
-  block('DECK.edge', chrome, 393, 73, 18, 0, 0, -10, 8, deck);
-  block('DECK.surface', deckMat, 386, 65, 11, 0, 0, -5, 5, deck);
-  for (const side of [-1, 1]) block('DECK.fillet.' + side, brass, 2, 54, 2, side * 166, 0, 1, 1, deck);
-  block('DECK.inset', black, 202, 56, 7, 15, 0, 0.5, 3, deck);
-  for (const sign of [-1, 1]) {
-    block('DECK.bead.' + sign, chrome, 195, 1.5, 2, 15, sign * 27, 3, 0.7, deck);
+  const fascia = (id:string, mat:THREE.Material, width:number, height:number, z:number, r:number) => {
+    const shape = new THREE.Shape();
+    roundedRect(shape,-width/2,-height/2,width,height,r);
+    const piece = casting(shape,2,1.4,mat);
+    piece.name = 'DECK.' + id;
+    piece.position.z = z;
+    deck.add(piece);
+    return piece;
+  };
+  fascia('rim',chrome,398,65,0,13);
+  fascia('face',deckMat,391,59,2,12);
+  fascia('bank',chrome,207,54,4,26);
+  fascia('well',black,202,50,6,24);
+  for (const x of [-35,35]) {
+    for (const side of [-1,1]) {
+      const pin = block('DECK.separator',chrome,1.6,19,2,x+side*2,0,9,0.7,deck);
+      pin.rotation.z = -0.25;
+    }
   }
-  block('DECK.foot', black, 370, 14, 66, 0, -206, 27, 6);
+  for (const side of [-1,1]) {
+    const wing = fascia('cheek',black,69,51,4,24);
+    wing.position.x = side*143;
+    block('DECK.inlay',brass,2,35,2,side*186,0,6,1,deck);
+  }
   const shelf = new THREE.Group();
-  shelf.rotation.x = -1.35;
-  shelf.position.set(0, -134, 34);
+  shelf.rotation.x = -Math.PI/2 + Math.atan(14/78);
+  shelf.position.set(0,-133,39);
   scene.add(shelf);
-  block('DECK.shelf', graphite, 382, 76, 12, 0, 0, -6, 5, shelf);
-  block('DECK.rail', chrome, 374, 5, 6, 0, -36, -2, 2, shelf);
-  // Recessed, ribbed palm rest between the stake and insertion unit.
-  block('DECK.pad', black, 132, 43, 3, 23, -5, 0, 1.5, shelf);
-  const grooves = new THREE.InstancedMesh(new RoundedBoxGeometry(125, 2, 1.6, 1, 0.8), graphite, 7);
-  grooves.name = 'DECK.grip';
-  for (let i = 0; i < grooves.count; i++) {
-    grooves.setMatrixAt(i, mtx.makeTranslation(23, -20 + i * 5, 1.5));
-  }
-  shelf.add(grooves);
+  block('DECK.top',graphite,387,78,4,0,0,-1,2,shelf);
+  block('DECK.nose',chrome,382,6,6,0,-38,0,3,shelf);
+  block('DECK.pad',black,134,46,4,15,-3,1,2,shelf);
+  const grip = new THREE.InstancedMesh(new RoundedBoxGeometry(124,2,2,1,1),graphite,8);
+  for(let i=0;i<grip.count;i++) grip.setMatrixAt(i,mtx.makeTranslation(15,i*5-20,3));
+  shelf.add(grip);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
@@ -465,16 +387,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   };
   const stopButtons: THREE.Group[] = [];
   const stopLeds: THREE.MeshStandardMaterial[] = [];
-  [-48, 15, 78].forEach((x, i) => {
+  [-70, 0, 70].forEach((x, i) => {
     const { g, ledMat } = makeButton(17, '#840016', '#ff1e2e');
     g.name = 'INPUT.stop.' + i;
-    g.position.set(x, 0, 4);
+    g.position.set(x, 0, 9);
     deck.add(g);
     stopButtons.push(g);
     stopLeds.push(ledMat);
   });
   const bet = makeButton(16, '#ce4408', '#ff8a00');
-  bet.g.position.set(-73, -3, 0);
+  bet.g.position.set(-92, -7, 1);
   shelf.add(bet.g);
   const max = legend('MAX BET', 26, 8, '#311003');
   max.position.z = 7.5;
@@ -495,18 +417,18 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     shelf.add(count, label);
   }
   const lock = new THREE.Group();
-  lock.position.set(147, 0, 1);
+  lock.position.set(143, 0, 8);
   lock.add(turned([[16,0],[16,3],[14,5],[0,5]], chrome),
     turned([[12,5],[11,6],[0,6]], black), turned([[10,6],[9,7],[0,7]], graphite));
   block('LOCK.keyway', black, 3, 14, 1, 0, 0, 7.5, 0.4, lock);
   deck.add(lock);
   const socket = new THREE.Group();
-  socket.position.set(-130, 0, 0);
+  socket.position.set(-143, 0, 8);
   socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
   socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], black));
   deck.add(socket);
   const lever = new THREE.Group();
-  lever.position.set(-130, 0, 8);
+  lever.position.set(-143, 0, 16);
   deck.add(lever);
   const stick = turned([[4,0],[4,53],[0,53]], chrome);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 40, 28),
@@ -517,54 +439,57 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   leverHit.position.set(0, 0, 55);
   lever.add(leverHit);
 
-  // --- tray with speaker grilles
-  const baseY = (Y.tray[0] + Y.tray[1]) / 2;
-  block('BASE.plinth', graphite, 386, 68, 48, 0, baseY, 10, 8);
-  const depth = isLcd ? 84 : 115;
-  block('BASE.floor', black, 374, 15, depth - 12, 0, -401, (depth + 12) / 2, 7);
-  // A continuous moulded U-shaped wall, open at the rear against the door.
-  const wall = new THREE.Shape();
-  wall.moveTo(-192, -22);
-  wall.lineTo(-192, -depth + 33);
-  wall.quadraticCurveTo(-192, -depth, -156, -depth);
-  wall.lineTo(156, -depth);
-  wall.quadraticCurveTo(192, -depth, 192, -depth + 33);
-  wall.lineTo(192, -22);
-  wall.lineTo(177, -22);
-  wall.lineTo(177, -depth + 32);
-  wall.quadraticCurveTo(177, -depth + 14, 155, -depth + 14);
-  wall.lineTo(-155, -depth + 14);
-  wall.quadraticCurveTo(-177, -depth + 14, -177, -depth + 32);
-  wall.lineTo(-177, -22);
-  wall.closePath();
-  const tray = new THREE.Mesh(new THREE.ExtrudeGeometry(wall, {
-    depth: isLcd ? 33 : 44, bevelSize: 3, bevelThickness: 3, bevelSegments: 4,
-  }), black);
-  tray.name = 'BASE.tray';
-  tray.rotation.x = -Math.PI / 2;
-  tray.position.y = -405;
-  scene.add(tray);
-  block('BASE.trim', chrome, 311, 3, 4, 0, isLcd ? -377 : -366, depth + 3, 1);
+  // Lower pan, drainage grooves and return apron. Local Y=0 is the underside.
+  const pan = new THREE.Group();
+  pan.name = 'BASE.pan';
+  pan.position.y = envelope.bottom;
+  scene.add(pan);
+  const reach = isLcd ? 91 : 121;
+  block('BASE.back',graphite,380,66,34,0,33,15,5,pan);
+  block('BASE.sill',chrome,355,4,32,0,65,18,2,pan);
+  const contour = (p: THREE.Shape, inset: number, reverse: boolean) => {
+    const half = 201-inset, lip = reach-inset, sign = reverse ? -1 : 1;
+    p.lineTo(-sign*half,-22);
+    p.lineTo(-sign*half,-lip+33);
+    p.quadraticCurveTo(-sign*half,-lip,-sign*146,-lip);
+    p.quadraticCurveTo(0,-lip-10,sign*146,-lip);
+    p.quadraticCurveTo(sign*half,-lip,sign*half,-lip+33);
+    p.lineTo(sign*half,-22);
+  };
+  const height = isLcd ? 31 : 39;
+  for (const [id,mat,y,d,inset] of [
+    ['basin',black,2,9,0],['apron',frameMat,10,height-11,15],
+    ['bead',chrome,height,2,15],['rim',black,height+3,4,15],
+  ] as const) {
+    const path = new THREE.Shape();
+    path.moveTo(-201,-22);
+    contour(path,0,false);
+    if(inset) contour(path,inset,true);
+    path.closePath();
+    const part = casting(path,d,1.5,mat);
+    part.name = 'BASE.' + id;
+    part.rotation.x = -Math.PI/2;
+    part.position.y = y;
+    pan.add(part);
+  }
+  const ribs = new THREE.InstancedMesh(new RoundedBoxGeometry(3,3,reach-56,1,1),graphite,39);
+  for(let i=0;i<ribs.count;i++) ribs.setMatrixAt(i,mtx.makeTranslation((i-19)*8,13,(reach+18)/2));
+  pan.add(ribs);
   if (!isLcd) {
-    block('BASE.outlet', black, 87, 32, 9, 0, -361, 36, 4);
-    block('BASE.hood', chrome, 94, 6, 20, 0, -348, 42, 3);
+    block('BASE.spout',chrome,98,30,11,0,47,36,5,pan);
+    block('BASE.outlet',black,88,23,8,0,46,39,3,pan);
+    block('BASE.hood',graphite,100,6,25,0,60,44,3,pan);
   }
-  // Recessed returns under the lower print and a raised anti-slip tray liner.
-  block('BASE.reveal', black, 352, 8, 34, 0, -342, 19, 3);
-  block('BASE.sill', chrome, 348, 2, 6, 0, -340, 35, 1);
-  const ribs = new THREE.InstancedMesh(new RoundedBoxGeometry(3, 3, depth - 56, 1, 1), graphite, 39);
-  ribs.name = 'BASE.liner';
-  for (let i = 0; i < ribs.count; i++) {
-    ribs.setMatrixAt(i, mtx.makeTranslation((i - 19) * 8, -393, (depth + 20) / 2));
+  block('BASE.kick',black,292,17,5,0,height/2+4,reach+5,2,pan);
+  const grille = new THREE.InstancedMesh(new RoundedBoxGeometry(2,13,2,1,0.8),graphite,64);
+  for (let i=0;i<grille.count;i++) grille.setMatrixAt(i,mtx.makeRotationZ(-0.32).setPosition((i-31.5)*4.4,height/2+4,reach+8));
+  pan.add(grille);
+  const slots = new THREE.InstancedMesh(new RoundedBoxGeometry(4,23,3,1,1),black,36);
+  for (let i=0;i<slots.count;i++) {
+    const x = (i<18?-1:1)*(66+(i%18)*5.5);
+    slots.setMatrixAt(i,mtx.makeRotationZ(x<0?-0.3:0.3).setPosition(x,48,32));
   }
-  scene.add(ribs);
-  const vents = new THREE.InstancedMesh(new RoundedBoxGeometry(4, 21, 4, 2, 2), graphite, 56);
-  vents.name = 'BASE.grilles';
-  for (let i = 0; i < vents.count; i++) {
-    mtx.makeRotationZ(-0.25).setPosition((i < 28 ? -1 : 1) * (36 + (i % 28) * 4.3), -390, depth + 3);
-    vents.setMatrixAt(i, mtx);
-  }
-  scene.add(vents);
+  pan.add(slots);
 
   // --- theme
   const setTheme = async (i: number) => {
@@ -599,7 +524,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     renderer.setSize(w, h, false);
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
-    const focus = isLcd ? [370, 626, 64] : [392, 383, -50];
+    const focus = isLcd ? [414, 662, 68] : [438, 407, -50];
     const [targetW, targetH, cy] = frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
     const vfov = (camera.fov * Math.PI) / 180;
     const d = Math.max(targetW / 2 / (Math.tan(vfov / 2) * camera.aspect), targetH / 2 / Math.tan(vfov / 2));
@@ -613,20 +538,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     resize();
   };
 
-  const c = new THREE.Color();
-  const tick = (t: number) => {
-    // slow chase up the lens strips
-    const n = gems.count / 2;
-    for (let i = 0; i < n; i++) {
-      const phase = (t / 900 - i / n) % 1;
-      const b = 0.36 + 1.25 * Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
-      c.copy(gemColor).multiplyScalar(b).addScalar(0.13 * b * b);
-      gems.setColorAt(i * 2, c);
-      gems.setColorAt(i * 2 + 1, c);
-    }
-    if (gems.instanceColor) gems.instanceColor.needsUpdate = true;
-  };
-
-    const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
+  const tick = (t: number) => illuminate(t, gemColor);
+  const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
   return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, resize, setView, setFrame, setTheme, lcd, tick };
 }

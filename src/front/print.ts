@@ -197,9 +197,11 @@ export async function printPanels(s: PanelSizes, pays: PayTable, symbols: Record
   const lower = panel(s.lower, g => {
     backdrop(g,0,s.lower[1],0.5);
     if (ruby) {
+      g.save();
+      g.scale(1, s.lower[1] / 93);
       table(g,pays,icons,f);
-      label(g,'R U B Y   S H A F T',170,98,11,135);
-    } else nameplate(g,false,223,56,31,194);
+      g.restore();
+    } else nameplate(g,false,223,s.lower[1]/2,31,194);
   });
   const pay = ruby ? undefined : panel(s.pay, g => {
     backdrop(g,0,s.pay[1],0.4);

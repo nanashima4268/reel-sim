@@ -53,6 +53,45 @@ try {
       await page.close();
       continue;
     }
+    // Measure the assembled solid parts in world space, excluding the separate
+    // counter, invisible picking volumes and optical spill.
+    const extents = await page.evaluate(() => {
+      const { cab } = window as unknown as { cab: import('../src/front/cabinet.ts').Cabinet };
+      cab.scene.updateMatrixWorld(true);
+      const min = [Infinity, Infinity, Infinity], max = [-Infinity, -Infinity, -Infinity];
+      for (const part of cab.scene.children) {
+        if (part.name === 'CTR' || part.name === 'DOOR.spill') continue;
+        part.traverseVisible(obj => {
+          if (obj === cab.leverHit || !('geometry' in obj)) return;
+          const mesh = obj as import('three').Mesh;
+          // Rotating a local bounding box overstates the drum depth. Transform
+          // each vertex instead, including the per-instance matrix for lenses.
+          const point = obj.position.clone();
+          const matrix = obj.matrixWorld.clone();
+          const instances = 'isInstancedMesh' in mesh ? mesh as import('three').InstancedMesh : null;
+          const positions = mesh.geometry.getAttribute('position');
+          for (let j = 0; j < (instances?.count ?? 1); j++) {
+            if (instances) {
+              instances.getMatrixAt(j, matrix);
+              matrix.premultiply(obj.matrixWorld);
+            }
+            for (let v = 0; v < positions.count; v++) {
+              point.fromBufferAttribute(positions, v).applyMatrix4(matrix);
+              for (let i = 0; i < 3; i++) {
+                min[i] = Math.min(min[i], point.getComponent(i));
+                max[i] = Math.max(max[i], point.getComponent(i));
+              }
+            }
+          }
+        });
+      }
+      return { min, max };
+    });
+    console.log(m, extents);
+    if (extents.min.some((v, i) => Math.abs(v - [-237.5, -386, -285][i]) > 0.01) ||
+        Math.abs(extents.max[0] - 237.5) > 0.01 || Math.abs(extents.max[1] - 424) > 0.01) {
+      throw new Error('Cabinet exceeds or falls short of the design envelope');
+    }
     const firstBuild = process.argv.includes('--v1-camera');
     const originalCamera = process.argv.includes('--original-camera');
     for (const view of ['focus', 'full', 'side'] as const) {
