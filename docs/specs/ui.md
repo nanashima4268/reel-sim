@@ -61,11 +61,21 @@
 |`rs.history`|過去の台の記録|
 |`rs.counter.<機種>`|データカウンターの7日分|
 |`rs.sound`|音量（[sound](sound.md)）|
+|`rs.last`|最後に1ゲーム終えた機種。アプリの起動に使う|
 |`rs.ui.dataTab`・`rs.ui.fps`・`rs.ui.safariHintClosed`|最後に開いたデータ、fps 表示、Safari の案内を閉じた|
 
 低速練習は保存せず、読み込むと1倍に戻る。
 
 Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5回続けて110fps未満なら、120fps にする設定の案内を1回だけ出す（`src/ui/safari-fps.ts`。110は揺れを許す仮値）。
+
+## アプリとしての追加
+
+ホーム画面や Dock に「回胴遊技」として置ける（決定 [0010](../decisions/0010-offline-app.md)、環境ごとの違いは [research/pwa](../research/pwa.md)）。
+
+- 案内は設定画面の「アプリとして使う」だけに置く。Chrome が追加を申し出たらボタン、iPhone・iPad と Mac の Safari では手順、ほかは一般的な案内を出す。アプリとして開いているときは出さない（`src/ui/install.ts`、`src/ui/app/Install.tsx`）。
+- アプリは `/?app=1` で始まる。`app` があり `m` がないときだけ、最後に1ゲーム終えた台を開く。ブラウザの URL の意味は変えない。
+- `public/manifest.webmanifest` の `id` と `start_url` は変えない。`id` を変えると別のアプリとして扱われる。
+- アイコンは `public/favicon.svg` の燕から作る。丸抜き用は、幅の0.4倍の円に絵を収める。作り直しは `node tools/app-assets.ts`。
 
 ## 読み込みの失敗
 
@@ -80,6 +90,7 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 - `CHROME=<パス> node tools/ui-check.ts --port <番号>`：キーの行き先、画面サイズごとの重なり、戻る操作、6配色、既存設定の引き継ぎ、新しい台への移行、44 px、設定が出ないこと。撮影と同時に動かすと時間切れになることがあるので単独で動かす。
 - `node tools/ui-shots.ts <名前> --port <番号>`：種31・固定押し300Gの保存を復元し、各画面を `out/ui/<名前>/` に撮る。部品の位置と大きさの記録を変更前後で比べる。
 - `CHROME=<パス> node tools/load-check.ts [URL]`：ファイルが欠けたときの動き。ビルドを `npx wrangler dev` で配って動かす。
+- `CHROME=<パス> node tools/install-check.ts [URL]`：Chrome がインストールできると判定するか、環境ごとの案内、最後の台での起動。動かし方は `load-check` と同じ。
 - 描画の目安：データを開いてオート中に60 fps（2026-12-15、Metal の GPU、1366×850）。最初に読む JS は gzip 約333 kB（2026-12-15のビルド）。
 
 ## 未検証

@@ -56,8 +56,8 @@
 |環境|追加のしかた|注意|
 |---|---|---|
 |Android・PC の Chrome|`beforeinstallprompt` を受け取り、自前のボタンから出せる|192・512 px のアイコン、`name`、`start_url`、`display` が要る（[条件](https://web.dev/articles/install-criteria)）。案内はクリック1回と30秒の閲覧の後|
-|iPhone・iPad|共有メニューから。ボタンは作れない|iOS 26 からは、どのサイトも標準でアプリとして開く（[WebKit](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)）|
-|Mac の Safari|「Dock に追加」|マニフェストがなくてもアプリになる（同上）|
+|iPhone・iPad|共有メニューから（[手順](https://support.apple.com/ja-jp/guide/iphone/iphea86e5236/ios)）。ボタンは作れない|iOS 26 からは、どのサイトも標準でアプリとして開く（[WebKit](https://webkit.org/blog/17333/webkit-features-in-safari-26-0/)）|
+|Mac の Safari|「ファイル」→「Dock に追加」|マニフェストがなくてもアプリになる（同上）。サイトのデータは Safari と共有しない（[Apple](https://support.apple.com/ja-jp/104996)）|
 
 - iPhone には画面全体の Fullscreen API がない（MDN の互換データ）。ブラウザの枠を消すには、アプリとして追加する。
 - マニフェストの `orientation` は Safari が対応しない（同上）。画面は縦横の両方に対応済みなので、固定しない。
@@ -76,6 +76,5 @@ Screen Wake Lock は Safari 16.4 以降。ホーム画面のアプリでは iOS 
 
 ## 未確認
 
-- Mac の Safari で「Dock に追加」したとき、記録が移るか。
 - iPhone のアプリの中での、ファイルの書き出しと読み込み。
 - プレビューの URL が検索に載るか。
