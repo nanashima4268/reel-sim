@@ -1,5 +1,5 @@
 /**
- * Cuts and converts the downloaded CC0 sources into public/sounds/*.mp3 and writes docs/sound/assets.md.
+ * Cuts and converts the downloaded CC0 sources into public/sounds/*.mp3 and writes docs/research/sound-assets.md.
  *   node tools/sound-assets.ts <download dir>
  * The download dir holds kenney/<pack>/Audio/... (unzipped packs) and freesound/<id>.mp3 (HQ previews).
  * Sources are not committed; this list is the record of every edit.
@@ -168,5 +168,5 @@ ${rows.join('\n')}
 |---|---|---|---|---|---|---|---|
 ${musicRows.join('\n')}
 `;
-writeFileSync('docs/sound/assets.md', md);
+writeFileSync('docs/research/sound-assets.md', md);
 console.log(`${CUTS.length} files, ${(total / 1024).toFixed(0)} KB`);

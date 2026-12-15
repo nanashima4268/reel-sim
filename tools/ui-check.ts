@@ -1,5 +1,5 @@
 /**
- * Drives the HTML UI in a browser (docs/ui/PLAN.md §9 U4, U6): who gets the keys (the game, or
+ * Drives the HTML UI in a browser (docs/specs/ui.md): who gets the keys (the game, or
  * the control under the keyboard focus), what is saved on the device, and touch target sizes. Needs a server like tools/ui-shots.ts; prints one line per check.
  *   CHROME=<chromium headless shell> node tools/ui-check.ts [--port 5197]
  */

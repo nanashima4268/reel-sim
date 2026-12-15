@@ -1,4 +1,4 @@
-"""Rebuild the four local WOFF2 subsets. See docs/cabinet/assets.md."""
+"""Rebuild the four local WOFF2 subsets. See docs/research/print-assets.md."""
 from pathlib import Path
 from subprocess import run
 import sys

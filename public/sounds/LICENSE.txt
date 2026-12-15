@@ -1,4 +1,4 @@
-Sound effects in this folder (all CC0 1.0 / public domain) — sources and every edit: docs/sound/assets.md
+Sound effects in this folder (all CC0 1.0 / public domain) — sources and every edit: docs/research/sound-assets.md
 They are cut, filtered, peak-normalized and converted to mono mp3 from the originals below.
 
 Kenney Vleugels (https://kenney.nl), CC0 1.0 — credit not required but appreciated:

@@ -1,5 +1,5 @@
 /**
- * Expectation report for the machine #2 presentation (design: docs/presentation/design.md §4).
+ * Expectation report for the machine #2 presentation (design: docs/specs/presentation.md).
  *   node tools/show-report.ts [games per setting=2000000] [--json out.json]
  * For every effect: how often it appears (per 8,000 games) and how often the player has won
  * when it appears ("expectation"), by simulation with the navigation followed. Lever effects in the
@@ -22,7 +22,7 @@ const spec = cm.spec;
 const tagOf = spec.lottery.map((e) => e.tag);
 const DAY = 8000; // `scene:` rows below give the chance of 高確 while that scene shows
 
-/** targets from design.md §4: [min, max] expectation, by key */
+/** targets from docs/specs/presentation.md: [min, max] expectation, by key */
 const TARGET: Record<string, [number, number]> = {
   'normal:pick0': [0.05, 0.1], 'normal:pick1': [0.1, 0.2], 'normal:pick2': [0.2, 0.35], 'normal:pick3': [0.4, 0.6], 'normal:pick4': [0.7, 0.9], 'normal:pick5': [1, 1],
   'title:0': [0.15, 0.25], 'title:1': [0.3, 0.4], 'title:2': [0.45, 0.6], 'title:3': [0.65, 0.8], 'title:4': [0.85, 0.95], 'title:5': [1, 1],

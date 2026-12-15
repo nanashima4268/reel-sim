@@ -1,5 +1,5 @@
 /*
- * Theme tokens for the HTML UI (docs/ui/PLAN.md R4). Names follow shadcn/ui.
+ * Theme tokens for the HTML UI (docs/specs/ui.md). Names follow shadcn/ui.
  * The UI is neutral graphite and flat; the only colour is the cabinet's own, passed on through
  * --primary (buttons that commit) and --highlight (what is selected, what stands out).
  * <html data-skin="m1|m2" data-theme="A|B|C"> picks those two.

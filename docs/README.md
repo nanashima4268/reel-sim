@@ -1,0 +1,77 @@
+# 文書の索引と決まり
+
+今の姿を知るには `specs/`、理由を知るには `decisions/`、根拠を知るには `research/`、進行中の作業を知るには `plans/` と [GitHub Issues](https://github.com/nanashima4268/reel-sim/issues) を見る。
+内容が食い違うときは、コードと検査 → `specs/` → `decisions/` → `research/` の順に正しいとみなし、食い違いを直す。
+
+## 仕様（今どうなっているか）
+
+|文書|範囲|
+|---|---|
+|[engine](specs/engine.md)|抽選、リール制御、AT・ART、設定推測、型式試験の模擬、保存の版|
+|[machines](specs/machines.md)|1〜3号機の数値、遊び、仮のまま残るもの|
+|[presentation](specs/presentation.md)|2号機の液晶と演出抽選|
+|[sound](specs/sound.md)|効果音、曲、音量|
+|[cabinet](specs/cabinet.md)|3D筐体、図柄・パネル、発光、視点|
+|[medals](specs/medals.md)|下皿のメダルの物理と描画|
+|[counter](specs/counter.md)|台上のデータカウンター|
+|[ui](specs/ui.md)|台の外側の画面（React）|
+
+## 進行中の計画
+
+|文書|内容|
+|---|---|
+|[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
+
+## 決定
+
+一覧と書き方は [decisions](decisions/README.md)。
+
+## 調査と台帳（根拠）
+
+|文書|内容|
+|---|---|
+|[regulation](research/regulation.md)|規則・解釈基準・業界の内規|
+|[machines](research/machines.md)|実機の数値の幅、当時の構成|
+|[presentation](research/presentation.md)、[書体](research/presentation-fonts.md)|液晶・演出の型、書体の候補と権利|
+|[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
+|[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|
+|[counter](research/counter.md)|データカウンターの調査と実測|
+|[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)|音の型、素材の出典と加工、時点の計測|
+|[ui](research/ui.md)|画面UIの資料|
+
+## 種類ごとの決まり
+
+|置き場所|書くこと|更新のしかた|
+|---|---|---|
+|`specs/`|守ること、今の仕様、確かめ方、未検証の項目|コードと同じ変更の中で**上書き**する。日付つきの追記や経緯は書かない|
+|`plans/`|目的、対象外、段階と完了条件、進み具合、途中で分かったこと、途中の決定|進めながら更新する。終わったら要点を `specs/` と `decisions/` に移して**削除**する|
+|`decisions/`|覆すと影響の大きい決定1件と、その理由・却下した案|確定後は書き換えない。変えるときは新しい決定で置き換える|
+|`research/`|出典、取得日、確度、権利、測定の方法と結果|新しい資料や測定を足す。古い値は、条件と日付が分かる形でだけ残す|
+
+- 同じ事実は1か所にだけ書き、ほかからはリンクする。コードを読めば分かる値（寸法や確率の全表など）は、写さずにファイル名を示す。
+- 作業の経過とテスト結果は PR かコミットに書く。終わった文書は消す（Git の履歴から取り出せる）。
+- コードのコメントから参照するときは、節番号ではなく文書名と見出しで示す。
+- ファイル名は英小文字とハイフンにする。新しい文書は、この索引（決定は [decisions](decisions/README.md)）からたどれるようにする。
+- 値の確度は、**一次**（規則・公的資料・メーカー）、**二次**（記事・解析サイト）、**測定**（条件を併記）、**推定**（根拠を併記）、**設計**（本作で決めた値）、**仮値**（後で調整）、**未確認** で示す。
+
+`test/docs.test.ts` が、切れたリンク、実在しないファイルへの言及、索引の漏れ、指示ファイルの長さ、決定の書式、手元の絶対パスの混入を調べる。文章の正しさは調べないので、仕様を変えたら読み直す。
+
+## 計画の型
+
+複数の段階や担当にまたがる作業だけに作る。ファイル名は作業の内容（例：`m3-production.md`）。ほかの会話に引き継いでも、その文書だけで再開できるように書く。
+
+```markdown
+# 題名
+
+Issue：#番号　状態：計画中／進行中／保留
+
+## 目的と対象外
+## 前提（読む仕様、守る条件）
+## 段階と完了条件
+## 進み具合（済み・次・止まっている理由）
+## 分かったことと途中の決定
+```
+
+## Issue の型
+
+題名は結果で書く（例：「実端末で下皿の描画速度を測る」）。本文は、目的、今の状態、完了条件、関係する仕様へのリンクだけにし、詳しい手順は計画に置く。種別は既存のラベル（`bug`・`enhancement`・`documentation`・`question`）を使う。

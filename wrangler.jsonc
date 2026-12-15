@@ -9,5 +9,7 @@
   },
   "send_metrics": false,
   "workers_dev": true,
-  "preview_urls": true
+  "preview_urls": true,
+  // `wrangler preview`, which Workers Builds runs for branches other than main, needs this block
+  "previews": {}
 }

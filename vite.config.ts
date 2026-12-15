@@ -2,7 +2,7 @@ import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig } from 'vite';
-// The React + Tailwind plugins serve only the HTML UI around the cabinet (src/ui, docs/ui/PLAN.md).
+// The React + Tailwind plugins serve only the HTML UI around the cabinet (src/ui, docs/specs/ui.md).
 export default defineConfig({
   base: './',
   plugins: [react(), tailwindcss()],

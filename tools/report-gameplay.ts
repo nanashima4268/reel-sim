@@ -1,4 +1,4 @@
-// Build the review option page from out/gameplay-{m1,m2}.json -> docs/gameplay/options.html
+// Build the review option page from out/gameplay-{m1,m2}.json -> out/gameplay-options.html
 import { readFileSync, writeFileSync } from 'node:fs';
 
 const CSS = readFileSync(new URL('./report-m2.css', import.meta.url), 'utf8');
@@ -94,5 +94,5 @@ const html = `<!DOCTYPE html>
 <section><h2>設定ごとの数値</h2><p>合格率は左が全役表示、右が適当打ちで、1号機は各1,000回、2号機は各300回の模擬です。80%以上を条件にしています。</p>${M2_NAMES.map((n, i) => table2(m2.options[i], `2号機 ${n}`)).join('')}${M1_NAMES.map((n, i) => table1(m1.options[i], `1号機 ${n}`)).join('')}
 <p class="note">1号機の試験の上限に余裕がないため、設定6の機械割は実機の例（109〜110%）までは上げられません。2号機の演出の期待度、設定推測、データ画面は、案が決まってから合わせます。</p></section>
 </main></body></html>`;
-writeFileSync('docs/gameplay/options.html', html);
-console.log('wrote docs/gameplay/options.html', html.length, 'min pass', [...m1.options, ...m2.options].map((o) => `${o.id} ${pct(minPass(o))}`).join(' / '));
+writeFileSync('out/gameplay-options.html', html);
+console.log('wrote out/gameplay-options.html', html.length, 'min pass', [...m1.options, ...m2.options].map((o) => `${o.id} ${pct(minPass(o))}`).join(' / '));

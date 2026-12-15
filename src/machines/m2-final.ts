@@ -4,7 +4,7 @@ import type { ShowSpec } from '../engine/show.ts';
 
 /**
  * Machine #2 「紅玉坑道」 (RUBY SHAFT): option 2 (継続で伸ばす) of the gameplay review, chosen by the user on
- * 2026-12-15 (docs/gameplay/PLAN.md; solved by tools/gameplay-solve.ts). Chances are out of 65536 for
+ * 2026-12-15 (docs/decisions/0003-m2-numbers.md; solved by tools/gameplay-solve.ts). Chances are out of 65536 for
  * settings 1..6. Reels, pays and role odds are those of M2_A; bells are never correct with the left
  * reel first, so normal play loses about 50 medals in 31 games.
  */
@@ -13,7 +13,7 @@ export const M2: M2Params = {
   id: 'm2',
   name: '紅玉坑道',
   leftMiss: true,
-  // three alike on an inactive line looked like a win that did nothing (docs/gameplay/PLAN.md G12); the 1-medal
+  // three alike on an inactive line looked like a win that did nothing (docs/specs/engine.md); the 1-medal
   // role lines up a little more often in this shape, which the order-free bell makes up for
   avoidFakeLines: true,
   one: ['BL', 'SU', 'SU'],
@@ -74,7 +74,7 @@ export const M2: M2Params = {
 };
 
 /**
- * Presentation-only tables (design: docs/presentation/design.md). They never change the lottery
+ * Presentation-only tables (design: docs/specs/presentation.md). They never change the lottery
  * or the AT; they drive the LCD and are the source for the setting estimate (end screens).
  * Lever rows are weights over LEVER_FX: none, lantern, rock, quake, pick white/blue/yellow/red/gold/rainbow.
  */

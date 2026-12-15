@@ -1,5 +1,5 @@
 /**
- * Saved sessions of another version in the browser (docs/gameplay/PLAN.md §6). Needs a dev server:
+ * Saved sessions of another version in the browser (docs/specs/engine.md). Needs a dev server:
  *   CHROME=<chromium headless shell> node tools/save-check.ts [--port 5199]
  * Shots: out/save/*.png
  */

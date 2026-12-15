@@ -2,7 +2,7 @@ import { Shards } from './shards.ts';
 /**
  * The machine #2 LCD, drawn with WebGL into a render target that the cabinet shows on its screen.
  * It only shows what main.ts tells it (the Director's decisions and the AT numbers); it decides
- * nothing about the game. Timings are in TIMING (仮値, design.md §3).
+ * nothing about the game. Timings are in TIMING (仮値, docs/specs/presentation.md).
  */
 import { corona, fascia, medallion } from './metal.ts';
 import * as THREE from 'three';
@@ -32,7 +32,7 @@ export const TIMING = {
 };
 
 /**
- * Sound cues: what the screen starts showing, at the moment it starts (design.md §7). The sound
+ * Sound cues: what the screen starts showing, at the moment it starts (docs/specs/presentation.md). The sound
  * thread turns them into sounds; the screen never plays audio itself.
  */
 export type LcdCue =

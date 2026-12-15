@@ -9,4 +9,4 @@ ctr-round-black.woff2     M PLUS Rounded 1c Black          ofl/mplusrounded1c/MP
                           original sha256 eedef669badebcf3b736253ea3d563e2a0ed97b82d39f0bded428d31f40dbf94
 ctr-gothic-bold.woff2     BIZ UDPGothic Bold               ofl/bizudpgothic/BIZUDPGothic-Bold.ttf
 BIZ UDPGothic licence: ../type/bizudpgothic.txt
-Shared regular, display and numeral fonts: ../type/ (see docs/cabinet/assets.md).
+Shared regular, display and numeral fonts: ../type/ (see docs/research/print-assets.md).

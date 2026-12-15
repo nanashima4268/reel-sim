@@ -64,7 +64,7 @@ export const REG_6: RegulationProfile = {
 
 /**
  * 5号機: 別表第5 as in force before 2018-02-01 (e-Gov, version of 2016-06-23, checked 2026-12-15).
- * Comparison with REG_6 and the industry rules of each period: docs/m3/PLAN.md.
+ * Comparison with REG_6 and the industry rules of each period: docs/research/regulation.md.
  */
 export const REG_5: RegulationProfile = {
   ...REG_6,

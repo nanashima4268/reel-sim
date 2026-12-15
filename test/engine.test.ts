@@ -40,8 +40,8 @@ describe('machine #1', () => {
     const games = run();
     expect(games).toEqual(run());
     // Payout and all three stop positions. Updated 2026-12-15 (was 7a72c5de…, baseline b2549a3): a held bonus
-    // and a replay no longer line up together (docs/gameplay/PLAN.md G1): 59b39cd5…; then the odds and リーチ目 of
-    // option B, chosen by the user (docs/gameplay/PLAN.md §7).
+    // and a replay no longer line up together (docs/specs/engine.md): 59b39cd5…; then the odds and リーチ目 of
+    // option B, chosen by the user (docs/decisions/0002-m1-numbers.md).
     expect(createHash('sha256').update(JSON.stringify(games)).digest('hex')).toBe(
       'b14e9edd5bcae4d69769e5a160feac98c6234c58c8f307c55724aff64d451a0f',
     );

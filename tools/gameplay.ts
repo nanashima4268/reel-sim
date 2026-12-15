@@ -1,5 +1,5 @@
 /**
- * Gameplay review measurements for machines #1 and #2 (docs/gameplay/PLAN.md §4). Changes nothing.
+ * Gameplay review measurements for machines #1 and #2 (docs/specs/machines.md). Changes nothing.
  *   node tools/gameplay.ts [games per setting, default 1000000]
  */
 import { AtController, playAt } from '../src/engine/at.ts';

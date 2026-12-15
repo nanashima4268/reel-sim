@@ -1,6 +1,6 @@
 /**
  * Data counter bookkeeping. A real hall counter only sees the machine's external signals
- * (game start, IN, OUT, bonus / AT active — docs/counter/RESEARCH.md R2), so this module
+ * (game start, IN, OUT, bonus / AT active — docs/research/counter.md R2), so this module
  * takes exactly those and nothing else: no setting, no internal flags, no pre-AT state.
  * Pure TypeScript, no DOM.
  */

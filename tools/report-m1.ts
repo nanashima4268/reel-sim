@@ -1,5 +1,5 @@
-// Build the M0 comparison page from out/m1-options.json -> docs/m0/m1-options.html
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Build the M0 comparison page from out/m1-options.json -> out/m1-options.html
+import { readFileSync, writeFileSync } from 'node:fs';
 import { makeM1 } from '../src/machines/m1.ts';
 
 const data = JSON.parse(readFileSync('out/m1-options.json', 'utf8'));
@@ -152,6 +152,5 @@ ${data.results.map(table).join('')}
 <p class="note">リプレイ・プラム・ボーナス中の小役はどこで押しても必ず揃い、チェリー・スイカ・ベル・ボーナス図柄は狙う必要があります。</p>
 </section>
 </main></body></html>`;
-mkdirSync('docs/m0', { recursive: true });
-writeFileSync('docs/m0/m1-options.html', html);
-console.log('wrote docs/m0/m1-options.html');
+writeFileSync('out/m1-options.html', html);
+console.log('wrote out/m1-options.html');

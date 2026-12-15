@@ -1,5 +1,5 @@
 /**
- * Screenshots of the HTML UI around the cabinet, for before/after comparison (docs/ui/PLAN.md).
+ * Screenshots of the HTML UI around the cabinet, for before/after comparison (docs/specs/ui.md).
  * The play state is fixed: a saved session (seed 31, hidden setting, even hall) with 300 games of
  * fixed presses is put into localStorage, so the page restores the same state by replaying it.
  *
