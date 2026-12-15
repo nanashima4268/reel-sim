@@ -3,8 +3,9 @@ import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
+import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
 import type { Skin } from './skin.ts';
@@ -31,7 +32,7 @@ export interface Cabinet {
   camera: THREE.PerspectiveCamera;
   renderer: THREE.WebGLRenderer;
   reels: THREE.Mesh[];
-  reelUniforms: { rowLight: THREE.Vector3; backlight: { value: number } }[];
+  reelUniforms: { rowLight: THREE.Vector3; exposure: { value: number }; backlight: { value: number } }[];
   lamp: THREE.MeshStandardMaterial;
   stopButtons: THREE.Group[];
   stopLeds: THREE.MeshStandardMaterial[];
@@ -58,17 +59,50 @@ export interface Cabinet {
   tick: (t: number) => void;
 }
 
-function panelMat() {
+function panelMat(foil: boolean, table = false) {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xbababa, envMapIntensity: 0.19, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
+  const mat = laminate(tex, foil);
+  if (table) {
+    mat.roughness = 0.52;
+    mat.specularIntensity = 0.2;
+    mat.clearcoat = 0.065;
+    mat.clearcoatRoughness = 0.48;
+    mat.envMapIntensity = 0.12;
+  }
   return { tex, mat };
 }
 
 function setCanvas(tex: THREE.CanvasTexture, c: HTMLCanvasElement) {
   tex.image = c;
   tex.needsUpdate = true;
+}
+
+// Batch fixed siblings only. Never bake the transforms of switches, hit
+// volumes or optical elements into the cabinet. Keep the parent's culling area.
+function batchFixed(parent: THREE.Object3D, names: string[]) {
+  const groups = new Map<THREE.Material, THREE.Mesh[]>();
+  for (const part of parent.children) {
+    if (!(part instanceof THREE.Mesh) || !names.includes(part.name)) continue;
+    const group = groups.get(part.material) ?? [];
+    group.push(part);
+    groups.set(part.material, group);
+  }
+  for (const [material, parts] of groups) {
+    if (parts.length < 2) continue;
+    const geometries = parts.map(part => {
+      part.updateMatrix();
+      const g = part.geometry.index ? part.geometry.toNonIndexed() : part.geometry.clone();
+      return g.applyMatrix4(part.matrix);
+    });
+    const geometry = mergeGeometries(geometries);
+    if (!geometry) continue;
+    const merged = new THREE.Mesh(geometry, material);
+    merged.name = parts.map(part => part.name).join('+');
+    parent.remove(...parts);
+    parent.add(merged);
+  }
 }
 
 export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable, skin: Skin): Promise<Cabinet> {
@@ -78,26 +112,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  // Dark surroundings with narrow ceiling strips reflected in the plating.
-  const room = new RoomEnvironment();
-  room.traverse(obj => {
-    if (obj instanceof THREE.Mesh && obj.material.isMeshBasicMaterial && obj.position.z > 12) {
-      obj.scale.set(1.4, 4.6, 0.1);
-      obj.position.x = -8;
-    }
-    if (obj instanceof THREE.PointLight) obj.intensity *= 0.08;
-    if (obj instanceof THREE.Mesh && obj.material.isMeshStandardMaterial) obj.material.color.set('#272934');
-  });
-  for (const y of [10, 11, 16]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(24, 0.36, 0.2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4.5, 5) }));
-    strip.position.set(0, y, 11);
-    room.add(strip);
-  }
-  scene.environment = pmrem.fromScene(room, 0.01).texture;
-  room.dispose();
-  pmrem.dispose();
+  scene.environment = hall(renderer);
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
   const key = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -105,12 +120,11 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.add(key);
 
   const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
-  const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.14 });
-  const black = new THREE.MeshStandardMaterial({ color: '#101116', metalness: 0, roughness: 0.38, envMapIntensity: 0.28 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
+  const black = mouldedABS();
 
   // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
-  const graphite = new THREE.MeshStandardMaterial({ color: '#363941', metalness: 0.45, roughness: 0.38 });
+  const graphite = new THREE.MeshStandardMaterial({ color: '#40424a', metalness: 0.26, roughness: 0.34 });
   const block = (id: string, mat: THREE.Material, w: number, h: number, d: number,
     x: number, y: number, z: number, radius = 2, parent: THREE.Object3D = scene) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
@@ -134,24 +148,26 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     tex.flipY = false;
     tex.anisotropy = renderer.capabilities.getMaxAnisotropy();
     const rowLight = new THREE.Vector3(1, 1, 1);
+    const exposure = { value: 0 };
     const backlight = { value: 0.8 };
     const mat = new THREE.ShaderMaterial({
       vertexShader: REEL_VERT,
       fragmentShader: REEL_FRAG,
-      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / DIM.symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
+      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / DIM.symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
     });
     const mesh = new THREE.Mesh(reelGeometry(R, DIM.tapeWidth), mat);
     mesh.position.set((i - 1) * DIM.reelPitchX, 0, axisZ);
     scene.add(mesh);
     reels.push(mesh);
-    reelUniforms.push({ rowLight, backlight });
+    reelUniforms.push({ rowLight, exposure, backlight });
   });
   const box = new THREE.Mesh(new THREE.BoxGeometry(300, 240, 10), new THREE.MeshBasicMaterial({ color: 0x050505 }));
   box.position.set(0, 0, axisZ - R - 20);
   scene.add(box);
 
   // --- printed panels
-  const panels = { top: panelMat(), pay: panelMat(), reel: panelMat(), lower: panelMat() };
+  const foil = skin.id === 'm1' || skin.id === 'm2';
+  const panels = { top: panelMat(foil), pay: panelMat(foil, true), reel: panelMat(foil), lower: panelMat(foil, isLcd) };
   const plane = (y: number[], m: THREE.Material, z = 0) => {
     const h = y[1] - y[0];
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, h), m);
@@ -197,7 +213,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     screen.name = 'LCD.screen';
     const lcdGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.05, roughness: 0.05, envMapIntensity: 1.2 }),
+      glazing(1.49, 0.085),
     );
     lcdGlass.position.copy(screen.position).setZ(7);
     lcdGlass.name = 'LCD.glass';
@@ -248,20 +264,21 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(244, 134),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.045, roughness: 0.09, envMapIntensity: 0.85 }),
+    glazing(1.52, 0.065),
   );
   glass.material.depthWrite = false;
   glass.position.set(0, 0, 9);
   scene.add(glass);
 
-  const lens = new THREE.MeshPhysicalMaterial({ roughness: 0.13, clearcoat: 1, transparent: true,
-    opacity: 0.16, color: '#8593b0', depthWrite: false });
+  const lens = new THREE.MeshPhysicalMaterial({ ior: 1.58, roughness: 0.09, clearcoat: 0.65, transparent: true,
+    opacity: 0.21, color: '#8593b0', depthWrite: false });
   const illuminate = makeDoor(scene, { chrome, graphite, black, brass, frame: frameMat, lens }, isLcd);
   let gemColor = new THREE.Color();
   const mtx = new THREE.Matrix4();
   for (const y of isLcd ? [Y.pay[0] - 3, Y.reel[0] - 4] : [Y.top[0] - 3, Y.pay[0] - 3, Y.reel[0] - 4]) {
     const bar = new THREE.Mesh(new THREE.BoxGeometry(PANEL_W + 20, 8, 14), frameMat);
     bar.position.set(0, y, 2);
+    bar.name = 'PRINT.separator';
     scene.add(bar);
   }
 
@@ -309,10 +326,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const name = legend(label, w, 6);
     name.position.set(x, -90, 8.3);
     scene.add(m, name);
+    return m;
   };
-  disp(credit, -23, 30, 'CREDIT');
-  disp(payout, 19, 30, 'PAYOUT');
-  disp(games, 75, 50, 'GAME');
+  const displays = [
+    disp(credit, -23, 30, 'CREDIT'),
+    disp(payout, 19, 30, 'PAYOUT'),
+    disp(games, 75, 50, 'GAME'),
+  ];
   const smoke = lens.clone();
   smoke.opacity = 0.09;
   smoke.color.set('#211b23');
@@ -363,11 +383,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   outline.bezierCurveTo(110,-3,98,-20,76,-23);
   outline.quadraticCurveTo(0,-31,-76,-23);
   outline.bezierCurveTo(-98,-20,-110,-3,-109,19);
-  const smoked = new THREE.MeshStandardMaterial({color:'#080911',roughness:0.28,metalness:0.65,envMapIntensity:0.055});
-  const bank = casting(outline,3,1.4,smoked);
+  const stopPower = new THREE.Vector3();
+  const bank = casting(outline,3,1.4,stopBank(stopPower));
   bank.position.z = 5;
   bank.name = 'DECK.stopBank';
   deck.add(bank);
+  const lever = new THREE.Group();
+  const arm = 59;
+  const deckMat = switchPlate(lever, arm);
   for (const sign of [-1,1]) {
     const wing = new THREE.Shape();
     wing.moveTo(99*sign,-26);
@@ -393,7 +416,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   top.quadraticCurveTo(190,-36,193,-14);
   top.lineTo(193,38);
   top.closePath();
-  for (const [mat,z,r] of [[chrome,-4,3],[lacquer,-1,1.2]] as const) {
+  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, isLcd, displays),-1,1.2]] as const) {
     const plate = casting(top,2,r,mat);
     plate.position.z = z;
     plate.name = 'DECK.palm';
@@ -404,18 +427,31 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const pad = casting(recess,2,1.5,graphite);
   pad.position.set(13,-5,2);
   shelf.add(pad);
-  block('DECK.grip',smoked,107,30,4,13,-5,4,2,shelf);
+  const rubber = new THREE.MeshStandardMaterial({color:0x17181e, roughness:0.82});
+  block('DECK.grip',rubber,107,30,4,13,-5,4,2,shelf);
+  const treads = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.7, 22, 6), rubber, 29);
+  treads.name = 'DECK.treads';
+  for (let i = 0; i < treads.count; i++) {
+    treads.setMatrixAt(i, mtx.makeTranslation(13 + (i - 14) * 3.4, -5, 6));
+  }
+  shelf.add(treads);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
-    g.add(turned([[r+4,0],[r+4,2],[r+3,4],[0,4]], lacquer));
+    g.add(turned([[r+4,0],[r+4,2],[r+3,4],[r+0.4,4],[r+0.4,0],[0,0]], lacquer));
     g.add(turned([[r+3,3],[r+2.5,4],[r+1,5],[r+0.5,4]],chrome));
     const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
-      roughness: 0.36, clearcoat: 0.24, clearcoatRoughness: 0.24, envMapIntensity: 0.12 });
+      roughness: 0.29, clearcoat: 0.82, clearcoatRoughness: 0.15, envMapIntensity: 0.31 });
+    ledMat.onBeforeCompile = shader => {
+      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+        float facing = saturate(dot(normal,normalize(vViewPosition)));
+        totalEmissiveRadiance *= 0.34 + 0.43 * facing * facing;
+      `);
+    };
     const cap = new THREE.Group();
     cap.name = 'cap';
     cap.position.z = 5;
-    cap.add(turned([[r,-1],[r,1],[r-1,2],[r-3,2.6],[0,3]], ledMat));
+    cap.add(turned([[r,-4],[r,0.6],[r-0.35,1.35],[r-1,2],[r-3,2.6],[r-7,2.9],[0,3]], ledMat));
     // Retain a generous touch target even on the slim bezels.
     const hit = new THREE.Mesh(new THREE.CylinderGeometry(25,25,7,24),new THREE.MeshBasicMaterial({visible:false}));
     hit.rotation.x = Math.PI/2;
@@ -441,8 +477,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   max.position.z = 3.2;
   bet.cap.add(max);
   if (!isLcd) {
-    block('INPUT.slot', chrome, 57, 45, 12, 137, -1, 5, 5, shelf);
-    block('INPUT.slit', black, 7, 36, 3, 137, -1, 11, 1, shelf);
+    const bezel = new THREE.Shape();
+    roundedRect(bezel, -27.5, -21.5, 55, 43, 4);
+    const slit = new THREE.Path();
+    roundedRect(slit, -3.5, -18, 7, 36, 2);
+    bezel.holes.push(slit);
+    const entry = casting(bezel, 7, 1, chrome, 5);
+    entry.name = 'INPUT.slot';
+    entry.position.set(137, -1, 3);
+    shelf.add(entry);
+    block('INPUT.slit', black, 10, 39, 1, 137, -1, 3, 0.4, shelf);
     for (const sx of [-1, 1]) {
       const guide = block('INPUT.guide.' + sx, chrome, 10, 38, 16 + sx * 6, 137 + sx * 10, -1, 14 + sx * 3, 4, shelf);
       guide.rotation.y = sx * 0.28;
@@ -465,15 +509,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   socket.position.set(-143, 0, 8);
   socket.scale.set(0.81,0.81,0.86);
   socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
-  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], black));
+  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], rubber));
   deck.add(socket);
-  const lever = new THREE.Group();
   lever.position.set(-143, 0, 16);
   deck.add(lever);
   const stick = turned([[4,0],[4,53],[0,53]], chrome);
   const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 40, 28),
     new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, roughness: 0.17 }));
-  knob.position.z = 59;
+  knob.position.z = arm;
   lever.add(stick, knob);
   const leverHit = new THREE.Mesh(new THREE.SphereGeometry(30, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
   leverHit.position.set(0, 0, 55);
@@ -485,7 +528,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   pan.position.y = envelope.bottom;
   scene.add(pan);
   const reach = isLcd ? 91 : 121;
-  block('BASE.back',graphite,380,66,34,0,33,15,5,pan);
+  block('BASE.back',black,380,66,30,0,33,13,5,pan);
   block('BASE.sill',chrome,355,4,32,0,65,18,2,pan);
   const contour = (p: THREE.Shape, inset: number, reverse: boolean) => {
     const half = 201-inset, lip = reach-inset, sign = reverse ? -1 : 1;
@@ -520,16 +563,47 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     block('BASE.pocket',black,49,6,66,-157,14,68,3,pan);
   }
   if (!isLcd) {
-    block('BASE.spout',chrome,98,30,11,0,47,36,5,pan);
-    block('BASE.outlet',black,88,23,8,0,46,39,3,pan);
+    const flange = new THREE.Shape();
+    roundedRect(flange,-49,-15,98,30,5);
+    const mouth = new THREE.Path();
+    roundedRect(mouth,-44,-11,88,22,3);
+    flange.holes.push(mouth);
+    const outlet = casting(flange,11,0.85,chrome,4);
+    outlet.name = 'BASE.spout';
+    outlet.position.set(0,46,32);
+    pan.add(outlet);
+    block('BASE.outlet',new THREE.MeshBasicMaterial({color:0x050508}),90,24,1,0,46,32.6,0.4,pan);
+    block('BASE.chute',graphite,85,2,17,0,36,41,0.8,pan).rotation.x = 0.16;
     block('BASE.hood',graphite,100,6,25,0,60,44,3,pan);
   }
-  const slots = new THREE.InstancedMesh(new RoundedBoxGeometry(4,23,3,1,1),black,36);
-  for (let i=0;i<slots.count;i++) {
-    const x = (i<18?-1:1)*(66+(i%18)*5.5);
-    slots.setMatrixAt(i,mtx.makeRotationZ(x<0?-0.3:0.3).setPosition(x,48,32));
+  // Punch each vent through the face sheet. A common dark backing sits
+  // behind both banks, so the reveal is visible even at oblique angles.
+  const grille = new THREE.Shape();
+  roundedRect(grille, -187, -30, 374, 60, 4);
+  for (const side of [-1, 1]) {
+    const angle = side * 0.3;
+    for (let i = 0; i < 18; i++) {
+      const slot = new THREE.Path();
+      const x = side * (66 + i * 5.5);
+      const points = [[-1.65,-11],[1.65,-11],[1.65,11],[-1.65,11]];
+      slot.setFromPoints(points.map(([u,v]) => new THREE.Vector2(
+        x + u*Math.cos(angle) - v*Math.sin(angle), 15 + u*Math.sin(angle) + v*Math.cos(angle),
+      )));
+      grille.holes.push(slot);
+    }
   }
-  pan.add(slots);
+  const vents = casting(grille, 3, 0.35, grilleFinish(graphite, !isLcd), 3);
+  vents.name = 'BASE.grille';
+  vents.position.set(0,33,29);
+  pan.add(vents);
+
+  batchFixed(scene, ['WINDOW.liner.0', 'WINDOW.liner.1', 'WINDOW.liner.2', 'WINDOW.baffle.-1', 'WINDOW.baffle.1',
+    'DISPLAY.mask', 'STATUS.mask', 'DISPLAY.trim', 'WINDOW.surround', 'PRINT.side', 'PRINT.separator',
+    'PRINT.trim.-211', 'PRINT.trim.-317', 'LCD.foilV.-1', 'LCD.foilV.1', 'LCD.foilH.-1', 'LCD.foilH.1']);
+  batchFixed(deck, ['DECK.wing']);
+  batchFixed(shelf, ['INPUT.slot', 'INPUT.guide.-1', 'INPUT.guide.1']);
+  batchFixed(pan, ['BASE.back', 'BASE.divider', 'BASE.pocket', 'BASE.rim', 'BASE.basin',
+    'BASE.sill', 'BASE.bead', 'BASE.spout', 'BASE.hood', 'BASE.chute']);
 
   // --- theme
   const setTheme = async (i: number) => {
@@ -592,6 +666,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const lights = new CabinetLights();
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
+    for (let i = 0; i < 3; i++) stopPower.setComponent(i, stopLeds[i].emissiveIntensity);
     lights.frame(t, gemColor, reelUniforms, calm.matches);
     illuminate(t, lights, calm.matches);
   };

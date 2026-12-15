@@ -1,5 +1,4 @@
 import * as THREE from 'three';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
 
 /** Cabinet geometry in millimetres. Generic layout, not modelled on any real cabinet. */
 export const DIM = {
@@ -30,10 +29,12 @@ export const REEL_VERT = /* glsl */ `
 `;
 
 export const REEL_FRAG = /* glsl */ `
+  float square(float x) { return x*x; }
   uniform sampler2D map;
   uniform vec3 rowLight;   // top, middle, bottom LED intensity
+  uniform float exposure;
   uniform float backlight; // overall
-  uniform vec3 keyDir;     // view space
+  uniform vec3 keyDir;     // world space
   uniform float ambient;
   uniform float rowAngle;
   varying vec2 vUv;
@@ -42,23 +43,34 @@ export const REEL_FRAG = /* glsl */ `
   varying float vPsi;
   void main() {
     vec4 tex = texture2D(map, vUv);
+    if (exposure > 0.0) {
+      vec2 delta = vec2(0.0, exposure);
+      tex = tex * 0.6 + (texture2D(map,vUv-delta) + texture2D(map,vUv+delta)) * 0.2;
+    }
     vec3 n = normalize(vN);
-    float diff = max(dot(n, normalize(keyDir)), 0.0);
+    float diff = max(dot(n, normalize(mat3(viewMatrix) * keyDir)), 0.0);
     // LEDs behind the tape: one per row, light spreads a little across the film
-    float s = 0.16;
-    float led = rowLight.x * exp(-pow((vPsi - rowAngle) / s, 2.0))
-              + rowLight.y * exp(-pow(vPsi / s, 2.0))
-              + rowLight.z * exp(-pow((vPsi + rowAngle) / s, 2.0));
+    // Avoid undefined pow(negative, 2) on mobile drivers.
+    float s = 0.175;
+    float led = rowLight.x * exp(-square((vPsi - rowAngle) / s))
+              + rowLight.y * exp(-square(vPsi / s))
+              + rowLight.z * exp(-square((vPsi + rowAngle) / s));
     float curve = pow(max(cos(vPsi), 0.0), 3.0);
-    vec3 lit = tex.rgb * (ambient + 0.55 * diff) * curve + tex.rgb * led * backlight;
+    float ink = dot(tex.rgb,vec3(0.2126,0.7152,0.0722));
+    vec3 lit = tex.rgb * (ambient + 0.55 * diff) * curve
+             + tex.rgb * led * backlight * mix(0.72,1.0,ink);
     // The drum dividers and the upper/lower return of the bezel shade the film.
     // U spans the tape width, while vPsi stays fixed to the housing as it turns.
     float side = smoothstep(0.0, 0.115, min(vUv.x, 1.0 - vUv.x));
     float rim = smoothstep(0.33, 0.51, abs(vPsi));
     lit *= mix(0.46, 1.0, side) * (1.0 - 0.69 * rim);
     // faint gloss of the film
-    vec3 h = normalize(normalize(keyDir) + vV);
+    vec3 h = normalize(normalize(mat3(viewMatrix) * keyDir) + vV);
     lit += vec3(0.08) * pow(max(dot(n, h), 0.0), 60.0) * curve;
+    vec3 reflected = reflect(-normalize(vV),n);
+    float elevation = (reflected * mat3(viewMatrix)).y;
+    float strip = exp(-square((elevation-0.39)/0.038)) + 0.65*exp(-square((elevation-0.45)/0.02));
+    lit += vec3(0.043,0.048,0.052) * strip * side * (1.0-rim);
     gl_FragColor = vec4(lit, 1.0);
     #include <tonemapping_fragment>
     #include <colorspace_fragment>
@@ -139,7 +151,11 @@ export class SegmentDisplay {
         g.shadowBlur = on.includes(k) ? 10 : 0;
         g.fillStyle = on.includes(k) ? this.color : 'rgba(255,60,40,0.08)';
         g.beginPath();
-        g.roundRect(x + rx, 8 + ry, w, h, 4);
+        const u = x + rx, v = 8 + ry;
+        const l = Math.max(w,h);
+        const points = [[0,4],[4,0],[l-4,0],[l,4],[l-4,8],[4,8]];
+        for (const [a,b] of points) g.lineTo(u + (w>h ? a : b), v + (w>h ? b : a));
+        g.closePath();
         g.fill();
       };
       seg('a', 8, 0, 36, 8);

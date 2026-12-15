@@ -51,3 +51,16 @@ test('LCD hold cannot reveal the outcome and the result fades back to the theme'
   expect(sample(lights, 900)).not.toEqual(sample(normal, 900));
   expect(sample(lights, 3000)).toEqual(sample(normal, 3000));
 });
+
+test('side and LCD cues never modulate reel rows during a new spin', () => {
+  const lights = new CabinetLights();
+  const rows = leds();
+  lights.win(reels, [1, 8, 2], reels.mask(['PL']), 0);
+  lights.spin();
+  lights.play('notice', 20);
+  lights.lcd({ cue: 'flash' }, 400);
+  for (const t of [20, 320, 400, 710, 1400, 30000]) {
+    lights.frame(t, theme, rows, false);
+    expect(rows).toEqual(leds());
+  }
+});

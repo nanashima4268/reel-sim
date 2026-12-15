@@ -79,3 +79,17 @@ test('an extra payout moves the impact area but leaves the rest of a settled pil
     h.world.free();
   }
 });
+
+test('the spring return settles from absolute input time, even after skipped frames', async () => {
+  const { capHeight, leverAngle } = await import('../src/front/actuators.ts');
+  expect([0, 24, 64, 126, 60000].map(capHeight)).toEqual([5, 2, 2, 5, 5]);
+  expect(capHeight(12)).toBeCloseTo(3.5);
+  expect(capHeight(94)).toBeGreaterThan(3.5);
+  expect([0, 54, 240, 60000].map(leverAngle)).toEqual([0, 0.45, 0, 0]);
+  expect(leverAngle(147)).toBeLessThan(0);
+  for (let t = 0; t < 240; t++) {
+    expect(capHeight(t)).toBeGreaterThanOrEqual(2);
+    expect(capHeight(t)).toBeLessThanOrEqual(5);
+    expect(Math.abs(leverAngle(t))).toBeLessThanOrEqual(0.45);
+  }
+});
