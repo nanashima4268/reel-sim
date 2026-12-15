@@ -1,17 +1,48 @@
 import { ArrowLeft, X } from 'lucide-react';
-import { lazy, Suspense, useEffect, useLayoutEffect } from 'react';
+import { Component, lazy, Suspense, useEffect, useLayoutEffect, type ReactNode } from 'react';
 import { Button } from '@/ui/components/ui/button';
 import { actions, screen, type Screen } from '../bridge.ts';
 import { PHONE, useMedia, useStore } from '../hooks/use-store.ts';
 import { cn } from '../lib/utils.ts';
 
-// loaded the first time they open: the first load carries only the readout and the dock
-const Data = lazy(() => import('./Data.tsx'));
-const Pick = lazy(() => import('./Pick.tsx'));
-const Settings = lazy(() => import('./Settings.tsx'));
-const About = lazy(() => import('./About.tsx'));
-const Calibrate = lazy(() => import('./Calibrate.tsx'));
-const Tune = lazy(() => import('./Tune.tsx'));
+// not part of the first load, which carries only the readout and the dock
+const load = {
+  Data: () => import('./Data.tsx'),
+  Pick: () => import('./Pick.tsx'),
+  Settings: () => import('./Settings.tsx'),
+  About: () => import('./About.tsx'),
+  Calibrate: () => import('./Calibrate.tsx'),
+  Tune: () => import('./Tune.tsx'),
+};
+const Data = lazy(load.Data);
+const Pick = lazy(load.Pick);
+const Settings = lazy(load.Settings);
+const About = lazy(load.About);
+const Calibrate = lazy(load.Calibrate);
+const Tune = lazy(load.Tune);
+
+/** fetches every page once play is possible: a version published later removes this version's files */
+export const preloadPages = () => void Promise.allSettled(Object.values(load).map((f) => f()));
+
+/**
+ * A page whose file is gone must not take the whole UI down. It never reloads by itself: the game
+ * being spun would be lost.
+ */
+class PageGuard extends Component<{ children: ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div role="alert" className="flex flex-col items-start gap-4 px-5 pt-1">
+        <p>この画面を読み込めませんでした。読み直してください。終わったゲームまでの記録は残ります。</p>
+        <Button className="h-11" onClick={() => location.reload()}>読み直す</Button>
+      </div>
+    );
+  }
+}
 
 const PAGES: Record<Exclude<Screen, 'none'>, { title: string; body: React.ComponentType; from?: Screen }> = {
   data: { title: 'データ', body: Data },
@@ -80,9 +111,11 @@ export function Panel() {
           <X className="size-5" />
         </Button>
       </header>
-      <Suspense fallback={null}>
-        <Page key={at} />
-      </Suspense>
+      <PageGuard key={at}>
+        <Suspense fallback={null}>
+          <Page />
+        </Suspense>
+      </PageGuard>
     </aside>
   );
 }

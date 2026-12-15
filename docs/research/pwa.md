@@ -17,7 +17,7 @@
 
 ## 長期保存の指定（測定）
 
-手元の Workers ランタイム（wrangler 4 系）で、存在しない `/assets/gone-999.js` への応答を比べた。公開先では未検証。
+手元の Workers ランタイム（wrangler 4 系）で、存在しない `/assets/gone-999.js` への応答を比べた。採用した3行目の書き方は、Cloudflare のプレビューでも同じ結果だった（`tools/delivery-check.ts`）。
 
 |`_headers` の書き方|見つからないときの設定|状態|`Cache-Control`|
 |---|---|---|---|

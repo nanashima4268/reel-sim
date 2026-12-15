@@ -1,6 +1,6 @@
 # PWA・キャッシュの整備
 
-Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ごとの sub-issue は #22〜#27）　状態：計画中（実装は未着手）
+Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ごとの sub-issue は #22〜#27）　状態：進行中
 
 ## 目的と対象外
 
@@ -20,7 +20,7 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 |段階|内容|要点|
 |---|---|---|
 |1 配信（[#22](https://github.com/nanashima4268/reel-sim/issues/22)）|ファイルの分割、`_headers`、404、読み込み失敗の扱い、公開後の検査|1文字の変更での再取得を約1.1 MB から約110 kB へ|
-|2 アプリ（[#23](https://github.com/nanashima4268/reel-sim/issues/23)）|アイコン、マニフェスト、起動時の台、追加の案内|アイコンは案を見比べてユーザーが選ぶ|
+|2 アプリ（[#23](https://github.com/nanashima4268/reel-sim/issues/23)）|アイコン、マニフェスト、起動時の台、追加の案内|アイコンは今のファビコンの燕（4案と見比べてユーザーが選んだ）|
 |3 オフラインと更新（[#24](https://github.com/nanashima4268/reel-sim/issues/24)）|サービスワーカー、お知らせ、戻す手順|遊技中に切り替えない|
 |4 記録（[#25](https://github.com/nanashima4268/reel-sim/issues/25)）|書き出し・読み込み、消えにくい保存|2 の案内から移し方へ導く|
 |5 消灯防止（[#26](https://github.com/nanashima4268/reel-sim/issues/26)）|オート中だけ|ほかの段階と独立|
@@ -60,8 +60,11 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 
 ## 進み具合
 
-調査と計画まで。次は段階1。
+- 段階1：実装済み。公開先での確認は、取り込みの後に `tools/delivery-check.ts` で行う。
+- 次は段階2。
 
 ## 分かったことと途中の決定
 
+- 依存を分けると、最初に読む JS は gzip で約10 kB 増える（画面で使う部品が先に入るため）。画面は起動後に先読みするので、合計はほぼ変わらない。
+- 先読み（段階3の方針の一部）は、版の混在に効くので段階1で入れた。
 - 保存データのファイルには種が入り、種からは設定を計算できる。今も `localStorage` に同じ情報がある。隠すか、画面に出さないだけにするかは段階4で決める。

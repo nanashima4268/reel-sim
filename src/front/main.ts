@@ -1332,7 +1332,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   hud();
   loop();
   mountUi($('ui-root'));
-  $('loading').remove();
+  // stays when it reports a missing style sheet: the game would be unusable without it
+  if ($('loading').getAttribute('role') !== 'alert') $('loading').remove();
   if (outdated) tellRetired(outdated);
 }
 
@@ -1357,4 +1358,20 @@ $('notice-ok')?.addEventListener('click', () => {
     document.head.appendChild(sc);
   }
 }
-void main();
+/** index.html: reloads once if asked to, otherwise says that loading failed */
+declare function bootFailed(retry: boolean): void;
+let missingFile = false;
+window.addEventListener('vite:preloadError', () => (missingFile = true));
+main().then(
+  () => {
+    try {
+      if (!$('loading')) sessionStorage.removeItem('rs.reloaded');
+    } catch {
+      /* ignore */
+    }
+  },
+  (e) => {
+    console.error(e);
+    bootFailed(missingFile);
+  },
+);
