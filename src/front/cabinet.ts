@@ -4,7 +4,7 @@ import * as THREE from 'three';
 import { casting, makeDoor, envelope } from './door.ts';
 import { turned, legend } from './fittings.ts';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+import { hall, glazing, mouldedABS, laminate } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import { LCD_RECT } from './art-m2.ts';
 import type { Skin } from './skin.ts';
@@ -58,11 +58,11 @@ export interface Cabinet {
   tick: (t: number) => void;
 }
 
-function panelMat() {
+function panelMat(foil: boolean) {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xbababa, envMapIntensity: 0.19, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
+  const mat = laminate(tex, foil);
   return { tex, mat };
 }
 
@@ -78,26 +78,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
-  const pmrem = new THREE.PMREMGenerator(renderer);
-  // Dark surroundings with narrow ceiling strips reflected in the plating.
-  const room = new RoomEnvironment();
-  room.traverse(obj => {
-    if (obj instanceof THREE.Mesh && obj.material.isMeshBasicMaterial && obj.position.z > 12) {
-      obj.scale.set(1.4, 4.6, 0.1);
-      obj.position.x = -8;
-    }
-    if (obj instanceof THREE.PointLight) obj.intensity *= 0.08;
-    if (obj instanceof THREE.Mesh && obj.material.isMeshStandardMaterial) obj.material.color.set('#272934');
-  });
-  for (const y of [10, 11, 16]) {
-    const strip = new THREE.Mesh(new THREE.BoxGeometry(24, 0.36, 0.2),
-      new THREE.MeshBasicMaterial({ color: new THREE.Color(4, 4.5, 5) }));
-    strip.position.set(0, y, 11);
-    room.add(strip);
-  }
-  scene.environment = pmrem.fromScene(room, 0.01).texture;
-  room.dispose();
-  pmrem.dispose();
+  scene.environment = hall(renderer);
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
   const key = new THREE.DirectionalLight(0xffffff, 1.4);
@@ -106,11 +87,11 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
   const deckMat = new THREE.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
-  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.14 });
-  const black = new THREE.MeshStandardMaterial({ color: '#101116', metalness: 0, roughness: 0.38, envMapIntensity: 0.28 });
+  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
+  const black = mouldedABS();
 
   // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
-  const graphite = new THREE.MeshStandardMaterial({ color: '#363941', metalness: 0.45, roughness: 0.38 });
+  const graphite = new THREE.MeshStandardMaterial({ color: '#40424a', metalness: 0.26, roughness: 0.34 });
   const block = (id: string, mat: THREE.Material, w: number, h: number, d: number,
     x: number, y: number, z: number, radius = 2, parent: THREE.Object3D = scene) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
@@ -151,7 +132,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.add(box);
 
   // --- printed panels
-  const panels = { top: panelMat(), pay: panelMat(), reel: panelMat(), lower: panelMat() };
+  const foil = skin.id === 'm1' || skin.id === 'm2';
+  const panels = { top: panelMat(foil), pay: panelMat(foil), reel: panelMat(foil), lower: panelMat(foil) };
   const plane = (y: number[], m: THREE.Material, z = 0) => {
     const h = y[1] - y[0];
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(PANEL_W, h), m);
@@ -197,7 +179,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     screen.name = 'LCD.screen';
     const lcdGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.05, roughness: 0.05, envMapIntensity: 1.2 }),
+      glazing(1.49, 0.085),
     );
     lcdGlass.position.copy(screen.position).setZ(7);
     lcdGlass.name = 'LCD.glass';
@@ -248,14 +230,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(244, 134),
-    new THREE.MeshStandardMaterial({ color: '#ffffff', transparent: true, opacity: 0.045, roughness: 0.09, envMapIntensity: 0.85 }),
+    glazing(1.52, 0.065),
   );
   glass.material.depthWrite = false;
   glass.position.set(0, 0, 9);
   scene.add(glass);
 
-  const lens = new THREE.MeshPhysicalMaterial({ roughness: 0.13, clearcoat: 1, transparent: true,
-    opacity: 0.16, color: '#8593b0', depthWrite: false });
+  const lens = new THREE.MeshPhysicalMaterial({ ior: 1.58, roughness: 0.09, clearcoat: 0.65, transparent: true,
+    opacity: 0.21, color: '#8593b0', depthWrite: false });
   const illuminate = makeDoor(scene, { chrome, graphite, black, brass, frame: frameMat, lens }, isLcd);
   let gemColor = new THREE.Color();
   const mtx = new THREE.Matrix4();
@@ -404,7 +386,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const pad = casting(recess,2,1.5,graphite);
   pad.position.set(13,-5,2);
   shelf.add(pad);
-  block('DECK.grip',smoked,107,30,4,13,-5,4,2,shelf);
+  const rubber = new THREE.MeshStandardMaterial({color:0x17181e, roughness:0.82});
+  block('DECK.grip',rubber,107,30,4,13,-5,4,2,shelf);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
@@ -465,7 +448,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   socket.position.set(-143, 0, 8);
   socket.scale.set(0.81,0.81,0.86);
   socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
-  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], black));
+  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], rubber));
   deck.add(socket);
   const lever = new THREE.Group();
   lever.position.set(-143, 0, 16);

@@ -1,0 +1,92 @@
+import * as T from 'three';
+import { RoomEnvironment } from 'three/examples/jsm/environments/RoomEnvironment.js';
+
+// Bake the room once. The signs are static, independent of machine events.
+export function hall(renderer: T.WebGLRenderer) {
+  const room = new RoomEnvironment();
+  room.traverse(obj => {
+    if (obj instanceof T.Mesh && obj.material.isMeshBasicMaterial) {
+      obj.material.color.multiplyScalar(0.45);
+      if (obj.position.z > 12) obj.scale.set(6, 0.45, 0.1);
+    }
+    if (obj instanceof T.PointLight) obj.intensity *= 0.08;
+    if (obj instanceof T.Mesh && obj.material.isMeshStandardMaterial) obj.material.color.set('#272934');
+  });
+  const unit = new T.BoxGeometry();
+  function source(x:number,y:number,z:number,w:number,h:number,color:T.Color) {
+    const panel = new T.Mesh(unit, new T.MeshBasicMaterial({ color }));
+    panel.position.set(x,y,z);
+    panel.scale.set(w,h,0.12);
+    room.add(panel);
+  }
+  for (const y of [4, 4.55, 11, 12]) {
+    for (const x of [-8, 0, 8]) source(x,y,10,7.7,0.24,new T.Color(5,5.6,6));
+  }
+  for (const x of [-10,-6,5,9]) {
+    const tint = x < 0 ? new T.Color(1.6,2.1,3) : new T.Color(3,1.9,1.1);
+    for (const edge of [-1,1]) source(x+edge*1.7,0.7,8,0.24,4.8,tint);
+    source(x,1.7,8,3,1.3,tint.clone().multiplyScalar(0.24));
+  }
+  const baker = new T.PMREMGenerator(renderer);
+  const target = baker.fromScene(room,0.008);
+  room.dispose();
+  baker.dispose();
+  return target.texture;
+}
+
+// Single front interface. Preserve display contrast without a transmission pass.
+export function glazing(ior:number, haze:number) {
+  const mat = new T.MeshPhysicalMaterial({
+    ior, color: 0x121821, transparent:true, depthWrite:false,
+    roughness:haze, opacity:0.055, envMapIntensity:0.68,
+  });
+  mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <opaque_fragment>', `
+      float grazing = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 5.0);
+      diffuseColor.a += 0.48 * grazing;
+      // Keep the interface reflection independent of the transmitted background.
+      outgoingLight = reflectedLight.indirectSpecular + reflectedLight.directSpecular;
+      outgoingLight /= max(0.18, diffuseColor.a);
+      #include <opaque_fragment>
+    `);
+  };
+  return mat;
+}
+
+// Project a repeatable satin grain in millimetres, including on extruded edges.
+export function mouldedABS() {
+  const mat = new T.MeshStandardMaterial({color:0x15161b, roughness:0.48, envMapIntensity:0.44});
+  mat.onBeforeCompile = shader => {
+    shader.vertexShader = 'varying vec3 vPart;\n' + shader.vertexShader.replace('#include <begin_vertex>',
+      '#include <begin_vertex>\n vPart = position;');
+    shader.fragmentShader = 'varying vec3 vPart;\n' + shader.fragmentShader.replace('#include <roughnessmap_fragment>', `
+      #include <roughnessmap_fragment>
+      vec3 grain = fract(floor(vPart * 2.5) * vec3(0.1031,0.11369,0.13787));
+      grain += dot(grain, grain.yzx + 19.19);
+      float noiseValue = fract((grain.x + grain.y) * grain.z);
+      roughnessFactor += (noiseValue - 0.5) * 0.16 * (1.0 - smoothstep(0.15,0.8,length(fwidth(vPart))));
+    `);
+  };
+  return mat;
+}
+
+// The print shop draws a 1 mm foil rule 2 mm inside the cut edge.
+export function laminate(tex:T.CanvasTexture, foil:boolean) {
+  const mat = new T.MeshPhysicalMaterial({
+    map:tex, color:0xbababa, clearcoat:0.28, clearcoatRoughness:0.24,
+    envMapIntensity:0.28, emissiveMap:tex, emissive:0xffffff, emissiveIntensity:0.5, roughness:0.29,
+  });
+  if (foil) mat.onBeforeCompile = shader => {
+    shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
+      #include <emissivemap_fragment>
+      vec2 edge = min(vMapUv,1.0-vMapUv) * vec2(textureSize(map,0)) * 0.25;
+      float d = min(edge.x,edge.y);
+      float aa = clamp(fwidth(d)*0.5,0.05,1.0);
+      float rule = 1.0 - smoothstep(0.5-aa,0.5+aa,abs(d-2.0));
+      metalnessFactor = 0.82 * rule;
+      roughnessFactor = mix(roughnessFactor,0.16,rule);
+      totalEmissiveRadiance *= 1.0 - 0.85 * rule;
+    `);
+  };
+  return mat;
+}
