@@ -640,8 +640,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   // --- camera
   let view: View = 'focus';
   // aim view: the three windows across the width, with room above for the navigation and the stops below
-  const frames: Partial<Record<View, number[]>> = {};
-  const aimFrame = (w: number, h: number) => (w > h ? [256, 352, -75] : [256, 318, -58]); // a wide picture also shows the lever
+  const frames: Partial<Record<View, number[]>> = { aim: [256, 318, -58] };
   let insets = [0, 0, 0, 0];
   const control = new ViewControl();
   const aim = () => {
@@ -650,7 +649,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     camera.aspect = w / h;
     // the LCD layout's close view keeps the screen in frame
     const focus = isLcd ? [414, 662, 68] : [438, 407, -50];
-    const [targetW, targetH, cy] = control.tray ? [450, 250, -338] : view === 'aim' ? aimFrame(w, h) : frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
+    const [targetW, targetH, cy] = control.tray ? [450, 250, -338] : frames[view] ?? (view === 'focus' ? focus : [FULL_WIDTH, Y.top[1] - Y.tray[0] + 90, (Y.top[1] + Y.tray[0]) / 2]);
     const vfov = (camera.fov * Math.PI) / 180;
     const [top, right, bottom, left] = insets;
     // fit the frame into the clear area, then slide the picture so that area is its centre

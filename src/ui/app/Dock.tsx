@@ -16,7 +16,7 @@ const PLACES: { to: Screen; name: string; icon: typeof Hall; with?: Screen[] }[]
  * Two kinds of control, kept apart: what acts on the machine now (auto, view, sound), and where
  * to go (data, machines, settings). Wide: one dock at the bottom. Low: the dock stands on the right
  * edge. Phone: the places are a tab bar, the actions float above it while playing.
- * While aiming the actions give way to what aiming needs: back, the reel speed and, on a phone, the lever.
+ * While aiming the actions give way to what aiming needs: back, the reel speed and the lever, which the close picture leaves out.
  */
 export const Dock = memo(function Dock() {
   const phone = useMedia(PHONE);
@@ -83,19 +83,17 @@ function Aims({ className, phone }: { className: string; phone?: boolean }) {
     <>
       <Key name="戻る" label="目押しの視点から戻る" icon={ArrowLeft} onClick={() => actions.setView('focus')} className={className} />
       <Key name={`×${speed}`} label={`リールの速さを変える（今は×${speed}）`} icon={Gauge} on={speed !== 1} onClick={() => actions.setPrefs({ speed: next })} className={className} />
-      {phone && (
         <button
           type="button"
           aria-disabled={!idle}
           // on the way down, like the cabinet's own lever; keyboards and screen readers click without a pointer
           onPointerDown={(e) => !e.button && actions.lever(e.timeStamp)}
           onClick={(e) => e.detail === 0 && actions.lever(e.timeStamp)}
-          className="col-span-2 flex h-14 touch-manipulation items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-white shadow-lg select-none [-webkit-touch-callout:none] active:brightness-125 aria-disabled:bg-card aria-disabled:text-muted-foreground"
+          className={cn('flex touch-manipulation items-center justify-center rounded-lg bg-primary font-bold whitespace-nowrap text-white select-none [-webkit-touch-callout:none] active:brightness-125 aria-disabled:bg-card aria-disabled:text-muted-foreground', phone ? 'col-span-2 h-14 gap-2 text-base shadow-lg' : cn(className, 'flex-col gap-1 text-xs'))}
         >
           <Play aria-hidden className="size-5" strokeWidth={1.75} />
           レバー
         </button>
-      )}
     </>
   );
 }

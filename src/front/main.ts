@@ -250,7 +250,6 @@ async function main() {
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
-  performance.mark('rs-type');
   const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.medalless = lcdOn;
@@ -292,9 +291,7 @@ async function main() {
   await counterFonts;
   const ctr = buildCounter();
   cab.scene.add(ctr.group);
-  performance.mark('rs-wait');
   await printerReady;
-  performance.mark('rs-counter');
   const CTR_KEY = `rs.counter.${machineKey}`;
   /** wall-clock times of today's hits; a restored session replays the games but not the clock */
   const CTR_TIMES = `${SESSION_KEY}.times`;
@@ -500,7 +497,7 @@ async function main() {
     };
     const [l] = px(-36, 61);
     const [r] = px(36, 61);
-    const size = Math.round(Math.min(64, (r - l) * 0.75));
+    const size = Math.round(Math.min(64, (r - l) * 0.75, Math.max(28, px(0, 61)[1] - 8)));
     el.querySelectorAll('b').forEach((b, i) => {
       const [x, y] = px((i - 1) * 80, 61);
       Object.assign(b.style, { left: `${x}px`, top: `${y - 4}px`, width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.62)}px` });
@@ -1382,13 +1379,9 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
   hud();
-  performance.mark('rs-built');
   lcd?.prepare(cab.renderer);
-  performance.mark('rs-lcd');
   tray?.prepare(cab.prepare);
-  performance.mark('rs-tray');
   cab.prepare();
-  performance.mark('rs-ready');
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it

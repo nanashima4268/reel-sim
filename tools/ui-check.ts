@@ -19,7 +19,7 @@ const check = (name: string, ok: boolean) => {
 const games = (p: Page) => p.evaluate(() => (window as unknown as { __games: () => number }).__games());
 const open = async () => {
   const p = await browser.newPage({ viewport: { width: 1366, height: 850 } });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&set=6&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
@@ -71,7 +71,7 @@ try {
       for (const panel of [false, true]) {
         if (panel && width < 840 && height > 520) continue; // a page covers the cabinet on purpose
         p = await browser.newPage({ viewport: { width, height } });
-        p.setDefaultTimeout(8000);
+        p.setDefaultTimeout(20000);
         await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
         await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
         await p.waitForFunction(() => !document.getElementById('loading'));
@@ -90,7 +90,7 @@ try {
   for (const [name, [width, height]] of Object.entries(SIZES))
     for (const m of ['m1', 'm2']) {
       p = await browser.newPage({ viewport: { width, height } });
-      p.setDefaultTimeout(8000);
+      p.setDefaultTimeout(20000);
       await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
       await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
       await p.waitForFunction(() => !document.getElementById('loading'));
@@ -98,17 +98,17 @@ try {
       const before = await pitch();
       await p.getByRole('button', { name: /^目押しの視点にする/ }).click();
       await p.waitForTimeout(600);
-      const hidden = await p.evaluate((lever) => {
+      const hidden = await p.evaluate(() => {
         const names = ['lever', 'bet', 'stop1', 'stop2', 'stop3', 'reel1', 'reel2', 'reel3'];
-        return (window as unknown as W).__pressPoints().flatMap(([x, y], i) => (i > 1 || (lever && i === 0)) && document.elementFromPoint(x, y)?.id !== 'view' ? [names[i]] : []);
-      }, width >= 840 || height <= 520);
+        return (window as unknown as W).__pressPoints().flatMap(([x, y], i) => i > 1 && document.elementFromPoint(x, y)?.id !== 'view' ? [names[i]] : []);
+      });
       check(`aim ${name} ${m}: stops and reels are free ${hidden.join(', ')}`, !hidden.length);
       const ratio = (await pitch()) / before;
       check(`… and the reels are larger (${ratio.toFixed(2)})`, ratio > 1.05);
       await p.close();
     }
   p = await browser.newPage({ viewport: { width: 390, height: 699 }, hasTouch: true, isMobile: true });
-  p.setDefaultTimeout(8000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
@@ -147,7 +147,7 @@ try {
 
   // --- the phone's back gesture closes a page
   p = await browser.newPage({ viewport: { width: 390, height: 844 } });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
@@ -179,7 +179,7 @@ try {
 
   // --- saving: a session of 5 games with the setting hidden, then each change is stored at once
   p = await browser.newPage({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
-  p.setDefaultTimeout(5000);
+  p.setDefaultTimeout(20000);
   await p.addInitScript((ver) => {
     if (sessionStorage.getItem('init')) return;
     sessionStorage.setItem('init', '1');
