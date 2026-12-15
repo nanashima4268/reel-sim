@@ -104,9 +104,8 @@ function windows(g: Pen, f: Finish) {
   const trim = ruby ? '#ffbd74' : '#fff3c0';
   // Front coordinates in mm. Window centres are at (90,105), (170,105), (250,105).
   band(g, 47, 37, 246, 136, dark, trim);
-  for (const x of [90, 170, 250]) {
-    band(g, x - 39, 40, 78, 130, '#050816', accent);
-  }
+  g.fillStyle = '#090a10';
+  g.fillRect(52,42,236,126);
   g.fillStyle = gradient(g, 165, 65, [dark + '00', dark, '#060710']);
   g.fillRect(0, 165, 340, 65);
   band(g, 4, 49, 41, 97, '#050516', trim);
