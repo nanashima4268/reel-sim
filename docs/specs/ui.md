@@ -66,6 +66,7 @@
 |`rs.sound`|音量（[sound](sound.md)）|
 |`rs.speed`|リールの速さ（1・0.75・0.5・0.25）|
 |`rs.ui.view`|目押しの視点で終えた（'aim'）。ほかの視点は残さない|
+|`rs.imported`|記録を読み込んだ時刻。ほかの窓への合図|
 |`rs.last`|最後に1ゲーム終えた機種。アプリの起動に使う|
 |`rs.ui.dataTab`・`rs.ui.fps`・`rs.ui.safariHintClosed`|最後に開いたデータ、fps 表示、Safari の案内を閉じた|
 
@@ -82,6 +83,17 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 - `public/manifest.webmanifest` の `id` と `start_url` は変えない。`id` を変えると別のアプリとして扱われる。
 - アイコンは `public/favicon.svg` の燕から作る。丸抜き用は、幅の0.4倍の円に絵を収める。作り直しは `node tools/app-assets.ts`。
 
+## 記録の保存と移動
+
+設定画面から開く（`src/ui/app/Records.tsx`、`src/ui/records.ts`）。iPhone と Mac では、Safari と追加したアプリの保存領域が別なので、移すのにも使う。
+
+- 対象は `rs.*` のすべて。ただし `rs.notice`・`rs.ui.safariHintClosed`・`rs.soundlab`・`rs.imported` は端末に残す。回転中のゲームは入らない。
+- ファイルは `kaido-yugi-日付.txt`。1行目が形式の版、2行目が JSON を gzip と base64 で包んだもの。種が入るため、開いただけでは読めない形にし、伏せた設定を割り出せることを画面に書く。暗号ではない。
+- スマホでは共有の画面、ほかではダウンロードで渡す。
+- 読み込みは、形式と主なキーの中身を検査し、機種とゲーム数・過去の台の数を見せて、置き換えの確認を取る。種と設定は見せない。入りきらなければ元に戻す。
+- 置き換えた後は、その記録で最後に打っていた台を開く。ほかの窓は `rs.imported` の変化で読み直し、上書きしない。
+- 起動の5秒後に `navigator.storage.persist()` を求め、結果をこの画面に出す。Firefox では遊技者に確認が出るため求めない。保存に失敗したときも、この画面で知らせる。
+
 ## 読み込みの失敗
 
 公開の前後では、開いている画面が求めるファイルが消えていることがある。
@@ -96,6 +108,7 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 - `node tools/ui-shots.ts <名前> --port <番号>`：種31・固定押し300Gの保存を復元し、各画面を `out/ui/<名前>/` に撮る。部品の位置と大きさの記録を変更前後で比べる。
 - `CHROME=<パス> node tools/load-check.ts [URL]`：ファイルが欠けたときの動き。ビルドを `npx wrangler dev` で配って動かす。
 - `CHROME=<パス> node tools/install-check.ts [URL]`：Chrome がインストールできると判定するか、環境ごとの案内、最後の台での起動。動かし方は `load-check` と同じ。
+- `CHROME=<パス> node tools/records-check.ts [URL]`：書き出しから別のブラウザでの読み込みまで、壊れたファイル、ほかの窓、共有の画面。動かし方は `load-check` と同じ。
 - 描画の目安：データを開いてオート中に60 fps（2026-12-15、Metal の GPU、1366×850）。最初に読む JS は gzip 約334 kB（2026-12-16のビルド）。
 
 ## 未検証

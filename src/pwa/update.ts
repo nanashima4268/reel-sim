@@ -66,6 +66,8 @@ export async function moveTo(url = location.href) {
 
 /** registers the worker once play is possible, and looks for new versions. `version` is this machine's */
 export async function watchUpdates(machine: string, version: string, asApp: boolean) {
+  // asks to be left alone when the disk fills up. Chrome and Safari decide silently; Firefox would ask the player
+  if (!/Firefox/.test(navigator.userAgent)) void navigator.storage?.persist?.().catch(() => undefined);
   if (!supported) return;
   const sw = navigator.serviceWorker;
   try {

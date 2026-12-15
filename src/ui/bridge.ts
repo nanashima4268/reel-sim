@@ -160,12 +160,14 @@ export interface TuneView {
 }
 
 /** what the panel shows; 'none' is play itself. about, calib and tune are reached from settings */
-export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' | 'tune';
+export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' | 'tune' | 'records';
 
 /** what the UI can ask the game to do; main.ts fills these in */
 export interface Actions {
   counterPress(key: import('../front/counter-ui.ts').CounterKey): void;
   toggleAuto(): void;
+  /** replaces everything saved with an imported file and starts again; false if it did not fit */
+  replaceRecords(r: import('./records.ts').Records): boolean;
   /** loads the waiting version between games (src/pwa/update.ts) */
   applyUpdate(): void;
   setView(v: ViewMode): void;
@@ -195,6 +197,8 @@ export const data = new Store<DataView | null>(null);
 export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, speed: 1, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
 export const screen = new Store<Screen>('none');
+/** the browser refused to save: the disk is full, or storage is blocked */
+export const saveFailed = new Store(false);
 /** the camera's keys are out (src/ui/app/Camera.tsx) */
 export const cameraOpen = new Store(false);
 export const safariRate = new Store<{ platform: import('./safari-fps.ts').SafariPlatform; fps: number; low: boolean } | null>(null);
@@ -203,6 +207,7 @@ export const actions: Actions = {
   counterPress: noop,
   toggleAuto: noop,
   applyUpdate: noop,
+  replaceRecords: () => false,
   setView: noop,
   lever: noop,
   setLevel: noop,

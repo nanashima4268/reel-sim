@@ -147,6 +147,32 @@ try {
   await until(p, '3');
   check('alone, the next start switches', true);
 
+  // --- one window updates while another is in the middle of a game
+  await p.waitForTimeout(6000);
+  const third = await open(c, '?m=m2&wait=0');
+  await third.waitForTimeout(7000); // its pages are fetched and it has registered
+  await publish(33);
+  await look(p);
+  await notice(p).waitFor({ timeout: 60_000 });
+  const g = await games(third);
+  await third.bringToFront();
+  await third.keyboard.press('Space');
+  await third.waitForFunction((x) => (window as unknown as { __games: () => number }).__games() > x, g);
+  await p.bringToFront();
+  await p.getByRole('button', { name: '新しくする' }).click();
+  await until(p, '33');
+  await third.bringToFront();
+  for (const k of ['j', 'k', 'l']) {
+    await third.keyboard.press(k);
+    await third.waitForTimeout(700);
+  }
+  await third.keyboard.press('Space');
+  await third.waitForFunction((x) => (window as unknown as { __games: () => number }).__games() > x + 1, g, { timeout: 15_000 });
+  await third.getByRole('button', { name: 'データ', exact: true }).click();
+  check('the other window plays on in its version, and its pages open', (await v(third)) === '3' && (await third.getByRole('tab', { name: '推測' }).waitFor({ timeout: 10_000 }).then(() => true, () => false)), await v(third));
+  await third.close();
+  await p.bringToFront();
+
   // --- moving to another machine
   await p.waitForTimeout(6000);
   await publish(4);

@@ -77,6 +77,7 @@ export default function Settings() {
       <Install />
       <Offline />
       <div className="flex flex-col">
+        <Go to="records">記録の保存と移動</Go>
         <Go to="about">このサイトについて</Go>
         <More title="開発者向け">
           <Row label="ゲームの間隔" id="set-wait">
