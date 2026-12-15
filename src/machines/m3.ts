@@ -89,8 +89,9 @@ export function makeM3(p: M3Params): MachineSpec {
       { roles: ['RB'], weights: p.rb.map((x) => Math.round((65536 / x) * alone)) },
     ],
     bb: { bet: 3, lottery: [{ roles: ['BL'], weights: six(w(1.05)) }], endWhenPaidOver: p.bbPaidOver },
-    rb: { bet: 3, lottery: [{ roles: ['BL'], weights: six(w(1.05)) }], maxWins: 8 },
+    rb: { bet: 3, lottery: [{ roles: ['BL'], weights: six(w(1.05)) }], maxWins: 8, maxGames: 12 },
     priority: 'small-first',
+    avoidFakeLines: true,
     rt: {
       initial: 'low',
       states: [{ id: 'low' }, { id: 'high' }, { id: 'held' }],

@@ -89,7 +89,7 @@ describe('saved session versions', () => {
         "2b": "1-91cb5b495d746335 f98b2d3c",
         "m1": "2-90865a30cf4cea54 16d12c12",
         "m2": "1-881c74780bdc83e4 dce71631",
-        "m3": "1-336a3f6589744131 b485b334",
+        "m3": "1-708be68ae4efa9de 96306bd4",
       }
     `);
   }, 60_000);

@@ -1,0 +1,70 @@
+import { expect, test } from 'vitest';
+import { Hopper, ready, STEP } from '../src/front/hopper.ts';
+import { blank } from '../src/front/mint.ts';
+
+test('both raised rims fit the 25 mm by 1.6 mm disc', () => {
+  const g = blank();
+  g.computeBoundingBox();
+  const { min, max } = g.boundingBox!;
+  expect(max.x - min.x).toBeCloseTo(25);
+  expect(max.z - min.z).toBeCloseTo(25);
+  expect(max.y - min.y).toBeCloseTo(1.6);
+  g.dispose();
+});
+
+test('free flight follows gravity independently of display refresh', async () => {
+  await ready;
+  function drop(hz: number) {
+    const h = new Hopper();
+    try {
+      h.sync(1, 1, 0, 90, 0);
+      for (let frame = 1; frame <= hz / 20; frame++) h.advance((frame * 1000) / hz);
+      h.advance(51);
+      const coin = h.coins[0];
+      const t = 12 * STEP;
+      expect(coin.mass()).toBeCloseTo(0.006, 6);
+      expect(coin.linvel().y).toBeCloseTo(-5 - 980.665 * t, 2);
+      expect(Math.abs(coin.translation().y - (4.7 - 5 * t - (980.665 * t * t) / 2))).toBeLessThan(0.11);
+      return [coin.translation(), coin.rotation()];
+    } finally {
+      h.world.free();
+    }
+  }
+  expect(drop(60)).toEqual(drop(120));
+});
+
+// 120 Hz, six seconds. Sum the smaller leg of vertical reversals under
+// 0.25 mm during contact, both at the centre and at the local +X rim.
+test('contact chatter remains below the previous 96/73 mm baseline', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    h.sync(45, 45, 0, 90, 0);
+    const history = new Map<Hopper['coins'][number], { y: number[]; dy: number[] }>();
+    const reversal = [0, 0];
+    for (let frame = 1; frame <= 720; frame++) {
+      h.advance((frame * 1000) / 120);
+      for (const coin of h.coins) {
+        const p = coin.translation(),
+          q = coin.rotation();
+        const y = [10 * p.y, 10 * p.y + 25 * (q.x * q.y + q.w * q.z)];
+        const old = history.get(coin);
+        const dy = y.map((v, i) => (old ? v - old.y[i] : 0));
+        if (old && !coin.isFixed() && coin.angularDamping() > 1) {
+          for (let i = 0; i < 2; i++) {
+            const a = old.dy[i],
+              b = dy[i];
+            if (a * b < 0 && Math.max(Math.abs(a), Math.abs(b)) < 0.25) reversal[i] += Math.min(Math.abs(a), Math.abs(b));
+          }
+        }
+        history.set(coin, { y, dy });
+      }
+    }
+    expect(h.coins).toHaveLength(45);
+    expect(h.coins.every((c) => c.isFixed())).toBe(true);
+    expect(reversal[0]).toBeLessThan(80);
+    expect(reversal[1]).toBeLessThan(50);
+  } finally {
+    h.world.free();
+  }
+});

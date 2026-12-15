@@ -1,72 +1,92 @@
 import * as T from 'three';
 import { envelope } from './door.ts';
-
 import { Hopper, ready, TRAY_LIMIT } from './hopper.ts';
+import { blank, struckSteel } from './mint.ts';
 
-function mint() {
-  const face = document.createElement('canvas');
-  face.width = face.height = 128;
-  const c = face.getContext('2d')!;
-  c.translate(64, 64);
-  c.fillStyle = '#cec8b5';
-  c.fillRect(-64, -64, 128, 128);
-  for (const [r, ink] of [
-    [60, '#fff9de'],
-    [55, '#756c60'],
-    [46, '#fffbe7'],
-    [43, '#786d59'],
-  ] as const) {
-    c.strokeStyle = ink;
-    c.lineWidth = 3;
-    c.beginPath();
-    c.arc(0, 0, r, 0, Math.PI * 2);
-    c.stroke();
-  }
-  c.save();
-  c.fillStyle = '#6b675c';
-  for (let i = 0; i < 32; i++) {
-    c.rotate(Math.PI / 16);
-    c.fillRect(-1, 48, 3, 5);
-  }
-  c.restore();
-  c.textAlign = 'center';
-  c.font = 'bold 68px Gauge, sans-serif';
-  for (const [dy, ink] of [
-    [2, '#fff'],
-    [-1, '#665d51'],
-  ] as const) {
-    c.fillStyle = ink;
-    c.fillText('S', 0, 24 + dy);
-  }
-  const map = new T.CanvasTexture(face);
-  map.colorSpace = T.SRGBColorSpace;
-  map.anisotropy = 4;
-  const metal = new T.MeshStandardMaterial({ map, metalness: 0.74, roughness: 0.32 });
-  const edge = new T.MeshStandardMaterial({ color: '#97876b', metalness: 0.88, roughness: 0.39 });
-  return new T.InstancedMesh(new T.CylinderGeometry(12.5, 12.5, 1.6, 32), [edge, metal, metal], TRAY_LIMIT);
+// Local contact occlusion just beneath each disc. Depth testing hides the
+// centre and lets the soft rim fall onto lower layers without a shadow pass.
+function contactShadows() {
+  const canvas = document.createElement('canvas');
+  canvas.width = canvas.height = 96;
+  const c = canvas.getContext('2d')!;
+  const fade = c.createRadialGradient(48, 48, 0, 48, 48, 48);
+  fade.addColorStop(0, '#000b');
+  fade.addColorStop(0.74, '#000a');
+  fade.addColorStop(0.86, '#0005');
+  fade.addColorStop(1, '#0000');
+  c.fillStyle = fade;
+  c.fillRect(0, 0, 96, 96);
+  const geometry = new T.PlaneGeometry(31, 31).rotateX(-Math.PI / 2);
+  const shadow = new T.InstancedMesh(
+    geometry,
+    new T.MeshBasicMaterial({
+      map: new T.CanvasTexture(canvas),
+      transparent: true,
+      depthWrite: false,
+      side: T.DoubleSide,
+    }),
+    TRAY_LIMIT,
+  );
+  shadow.material.forceSinglePass = true;
+  shadow.name = 'BASE.contact';
+  return shadow;
 }
 
 export async function createTray(scene: T.Scene) {
   await ready;
   const hopper = new Hopper();
-  const mesh = mint();
+  const mesh = new T.InstancedMesh(blank(), struckSteel(), TRAY_LIMIT);
+  const shadow = contactShadows();
   mesh.name = 'BASE.medals';
-  mesh.count = 0;
-  mesh.frustumCulled = false;
-  scene.add(mesh);
+  mesh.count = shadow.count = 0;
+  mesh.frustumCulled = shadow.frustumCulled = false;
+  scene.add(mesh, shadow);
   const pose = new T.Object3D();
+  const rotation = new T.Quaternion();
+  const location = new T.Vector3();
+  const previous = new WeakMap<Hopper['coins'][number], { p: T.Vector3; q: T.Quaternion }>();
+  function snapshot() {
+    for (const coin of hopper.coins) {
+      if (coin.isFixed()) continue;
+      let saved = previous.get(coin);
+      if (!saved) {
+        saved = { p: new T.Vector3(), q: new T.Quaternion() };
+        previous.set(coin, saved);
+      }
+      const p = coin.translation(),
+        q = coin.rotation();
+      saved.p.set(p.x, p.y, p.z);
+      saved.q.set(q.x, q.y, q.z, q.w);
+    }
+  }
   function tick(now: number) {
-    if (!hopper.advance(now)) return;
+    if (!hopper.advance(now, snapshot)) return;
     mesh.count = hopper.coins.length;
+    shadow.count = 0;
     hopper.coins.forEach((coin, i) => {
-      const { x, y, z } = coin.translation();
-      const q = coin.rotation();
-      pose.position.set(x * 10, envelope.bottom + y * 10, z * 10);
-      pose.quaternion.set(q.x, q.y, q.z, q.w);
+      const { x, y, z } = coin.translation(),
+        q = coin.rotation();
+      location.set(x, y, z);
+      rotation.set(q.x, q.y, q.z, q.w);
+      const saved = previous.get(coin);
+      if (saved && !coin.isFixed()) {
+        location.lerp(saved.p, 1 - hopper.fraction);
+        rotation.slerp(saved.q, 1 - hopper.fraction);
+      }
+      pose.position.copy(location).multiplyScalar(10);
+      pose.position.y += envelope.bottom;
+      pose.quaternion.copy(rotation);
       pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);
+      if (location.y < 3.1) {
+        pose.position.y -= 0.49;
+        pose.position.x += 0.45;
+        pose.position.z -= 0.35;
+        pose.updateMatrix();
+        shadow.setMatrixAt(shadow.count++, pose.matrix);
+      }
     });
-    mesh.instanceMatrix.needsUpdate = true;
+    mesh.instanceMatrix.needsUpdate = shadow.instanceMatrix.needsUpdate = true;
   }
   return {
     sync: (total: number, paid = 0, interval = 90, delay = 0) =>

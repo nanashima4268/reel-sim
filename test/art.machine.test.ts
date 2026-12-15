@@ -1,5 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { ArtController, artStats, playArt } from '../src/engine/art.ts';
+import { newStopState, ORDERS, pushStop } from '../src/engine/control.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { REG_5 } from '../src/engine/regulation.ts';
 import { Rng } from '../src/engine/rng.ts';
@@ -57,6 +58,34 @@ import { M3 } from '../src/machines/m3-final.ts';
 
 describe('machine #3 final', () => {
   const cm = new CompiledMachine(makeM3(M3));
+
+  test('avoiding three alike on inactive lines changes no win in any order, and leaves none without a held bonus', () => {
+    const plain = new CompiledMachine({ ...cm.spec, avoidFakeLines: false });
+    const n = cm.reels.n;
+    const count = (m: CompiledMachine, e: number, held: number, order: readonly number[]) => {
+      const c = m.caseFor(m.normal, e, held, held ? m.bonusMask : 0);
+      const wins: Record<number, number> = {};
+      let fakes = 0;
+      for (let i = 0; i < n ** 3; i++) {
+        const press = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
+        const st = newStopState();
+        for (const r of order) pushStop(st, r, m.control.decide(c, st, r, press[r]));
+        const done = cm.reels.completed(st.pos);
+        wins[done] = (wins[done] ?? 0) + 1;
+        if (!done) fakes += cm.control.fakes(st.pos);
+      }
+      delete wins[0];
+      return { wins, fakes };
+    };
+    const bonus = (e: number) => e >= 0 && (cm.normal.masks[e] & cm.bonusMask) !== 0;
+    for (const held of [0, cm.bbMask, cm.rbMask])
+      for (const e of [-1, ...cm.spec.lottery.keys()])
+        for (const order of ORDERS) {
+          const a = count(cm, e, held, order);
+          expect(a.wins, `${held} ${e} ${order}`).toEqual(count(plain, e, held, order).wins);
+          if (!held && !bonus(e)) expect(a.fakes, `${e} ${order}`).toBe(0);
+        }
+  }, 120_000);
   const tagOf = cm.spec.lottery.map((e) => e.tag);
   const session = (setting: number, seed: number, games: number) => {
     const m = new Machine(cm, setting, new Rng(seed));
