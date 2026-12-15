@@ -280,3 +280,19 @@ describe('machine #2 final (前兆, director, estimate)', () => {
     }
   }, 120_000);
 });
+
+import { REG_5 } from '../src/engine/regulation.ts';
+import { passRate } from '../src/engine/validate.ts';
+
+describe('5号機 regulation profile', () => {
+  test('its limits are applied: a long BIG is legal only there, and the old test windows are used', () => {
+    const spec = makeM2(M2);
+    const long = { ...spec, bb: { ...spec.bb, endWhenPaidOver: 400 } };
+    const big = (reg: typeof REG_5) => staticChecks(long, reg).find((c) => c.name === 'BIGの終了枚数')!.ok;
+    expect(big(REG_5)).toBe(true);
+    expect(big(REG_6)).toBe(false);
+    const cm = new CompiledMachine(spec);
+    const names = Object.keys(passRate(cm, { ...REG_5, tests: REG_5.tests.map((t) => ({ ...t, hi: 0.1 })) }, 0, 'max', 1, 1).failuresSliding);
+    expect(names).toEqual(['400G上限', '6000G上限', '17500G上限']);
+  });
+});
