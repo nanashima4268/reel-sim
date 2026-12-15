@@ -1374,6 +1374,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   lcd?.prepare(cab.renderer);
   tray?.prepare(cab.prepare);
   cab.prepare();
+  await pace.probe();
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it

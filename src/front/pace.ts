@@ -33,6 +33,27 @@ export class Pace {
   private patience = 20;
   private sinceUp = Infinity;
 
+  /**
+   * Time the empty display before anything is drawn. A phone that starts out hot may never reach its
+   * own rate in play, and would pass for a 60 Hz one.
+   */
+  async probe(frames = 12) {
+    const gaps: number[] = [];
+    let last = 0;
+    for (let i = 0; i <= frames && !document.hidden; i++) {
+      const t = await new Promise<number>(requestAnimationFrame);
+      if (last) gaps.push(t - last);
+      last = t;
+    }
+    this.display(gaps);
+  }
+  display(gaps: number[]) {
+    if (gaps.length < 8) return;
+    const sorted = [...gaps].sort((a, b) => a - b);
+    // under one frame at 200 Hz is catching up, not a display
+    this.period = Math.min(this.period, Math.max(5, sorted[Math.floor(sorted.length / 3)]));
+  }
+
   frame(t: number, spinning: boolean) {
     const gap = t - this.last;
     this.last = t;
@@ -54,7 +75,8 @@ export class Pace {
     if (spin.length < MIN_FRAMES || this.period === Infinity) return this.step;
     const late = spin.filter((g) => g > this.period * 1.5).length / spin.length;
     this.sinceUp++;
-    this.bad = late > 0.12 ? this.bad + 1 : 0;
+    // mostly late: no need to see it twice
+    this.bad = late > 0.12 ? this.bad + (late > 0.5 ? 2 : 1) : 0;
     this.good = late < 0.03 ? this.good + 1 : 0;
     if (this.bad >= 2 && this.step < STEPS.length - 1) {
       if (this.sinceUp <= 5) this.patience = Math.min(160, this.patience * 2);
