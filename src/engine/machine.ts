@@ -276,6 +276,8 @@ export class Machine {
       // the simulation test: best stop order, every role allowed in that order displayed
       completed = c.ctl.allowed[0];
       for (const t of c.ctl.allowed) if (m.payOf(t & ~m.bonusMask) > m.payOf(completed & ~m.bonusMask)) completed = t;
+      // order-dependent replays pay the same in every order: all of them count as displayed (docs/m3/PLAN.md)
+      if (completed & m.replayMask) for (const t of c.ctl.allowed) completed |= t & m.replayMask;
     } else {
       const st = this.stop;
       if (st.pos[0] < 0 || st.pos[1] < 0 || st.pos[2] < 0) throw new Error('finish before every reel stopped');
