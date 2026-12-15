@@ -1,9 +1,65 @@
-# 画面UI（筐体の外側のHTML）の作り直し
+# 画面UI（台の外側のHTML）
 
-対象は3D筐体の外側にあるHTML：上の計器列、下の操作列、データ画面、設定、機種の選択、店の設定配分、設定推測と答え合わせ、オート、ウェイト、配色、お知らせ、「このサイトについて」、入力遅延の較正、動きの調整。
-筐体の3Dと台の操作部（BET・レバー・ストップ、C6）、台の液晶、データカウンターの3Dと液晶の中身、音の中身は対象外。
+状態：**2026-12-15 に0から再設計（下の R）。ブランチ `ui` で実装と検査が済み、main への取り込みはユーザー確認待ち。** 実端末・画面読み上げ・Safari／Firefox は未検証。
+「守ること」は今も有効。それより後（§1〜§10 と記録）は再設計前の計画と経緯で、画面構成・配色・部品の説明は R が優先する。
 
-状態：**U0〜U5 完了、main に統合済み（2026-12-15、筐体スレッドが統合）。U6 は検査と画面の見直しまで済み、ブランチ `ui` にある。main への取り込みはユーザー確認待ち。実端末と VoiceOver は未検証。**
+# R. 再設計（2026-12-15）
+
+## R1. 調査（本文を読んだもの。閲覧のみ）
+|資料|使ったこと|
+|---|---|
+|[Apple HIG：Designing for games](https://developer.apple.com/design/human-interface-guidelines/designing-for-games)・[Layout](https://developer.apple.com/design/human-interface-guidelines/layout)|画面は全部使う。縦横の違いは端末の種類ではなく、使える広さで分ける。押す所は44 pt|
+|[Apple HIG：Settings](https://developer.apple.com/design/human-interface-guidelines/settings)・[Sheets](https://developer.apple.com/design/human-interface-guidelines/sheets)|設定は減らす。その場で変えるものは設定画面に入れない。主な作業の補助は、画面を占有しない形で横に置く。シートを重ねない|
+|[Android：Canonical layouts](https://developer.android.com/develop/adaptive-apps/guides/canonical-layouts)|広い画面は主と補助を横に並べ、狭い画面は重ねるか切り替える|
+|[NN/g：Bottom sheets](https://www.nngroup.com/articles/bottom-sheet/)|シートは短い用事向け。長い中身には使わない。閉じるボタンを置き、「戻る」でも閉じる|
+|[NN/g：Modal & nonmodal dialogs](https://www.nngroup.com/articles/modal-nonmodal-dialog/)|割り込みは大事な確認だけ。中身を見比べたいときに背景を塞がない|
+|[NN/g：Hamburger menus](https://www.nngroup.com/articles/hamburger-menus/)|隠した行き先は見つけにくく、PCで特に悪い|
+|[NN/g：Progressive disclosure](https://www.nngroup.com/articles/progressive-disclosure/)|よく使うものだけを最初に出し、残りへの行き方をはっきりさせる|
+|[York大：FPSの表示の比較実験](https://www.yorku.ca/mack/ec2018.html)|情報の種類により、画面の上に出すのが良いものと、物の側に出すのが良いものがある|
+|[ArcGIS の解説](https://enterprise.arcgis.com/en/portal/10.6/use/author-effective-dashboards.htm)（Stephen Few の要約。検索結果の要約だけで、本文は未読）|比べる基準を一緒に出す。色は差を見せるためだけに使う|
+|[WCAG 2.2 Target Size](https://www.w3.org/WAI/WCAG22/Understanding/target-size-minimum.html)（検索結果の要約）|最低24 px、できれば44 px|
+
+## R2. 再設計前の問題
+- 台は縦長なのに、上下の帯が高さを使う（1366×850で約16%、844×390で約22%）。左右は余っている。
+- PCのデータ画面が台の右側を隠す。
+- 行き先（データ・設定）と、その場の操作（オート・視点）が同じ列に並び、残りはメニューの中。
+- データが4つのタブに分かれ、推測とその根拠の回数を一緒に見られない。
+- 金の縁、グラデーション、題字の書体が、台の絵と目を奪い合う。
+
+## R3. 構成（ユーザー決定：案Bを基本に、スマホの下バーだけ案A。暗いだけ。比較した画像 `out/ui/redesign/`、コミットしない）
+|画面|台|数字|操作と行き先|開いた画面|
+|---|---|---|---|---|
+|PC・横長|全画面|左上に浮かせる|下中央の1列。操作（オート・視点・音）｜行き先（データ・台を選ぶ・設定）|右の380 px。台は左へ寄る|
+|低い画面（高さ520以下、スマホ横）|全画面|左端に縦|右端に縦|その左|
+|狭く縦長（幅839以下、スマホ縦）|全画面|上|下のタブ（遊技・データ・台を選ぶ・設定）。操作はその上に浮かせる|タブの上の全面。数字は残す|
+- 浮かせた部品は `data-edge` で「この辺を空ける」と宣言し、`src/ui/layout.ts` が実際の大きさを測ってカメラに渡す（`cabinet.ts` の `setInsets`）。台の絵は部品の下まで続き、押す所とリールだけが必ず外に出る。寸法は CSS だけが持つ。
+- 1号機の拡大だけは、画面の高さの1割まで上へはみ出してよい（隠れるのは配当表の下端）。
+- ダイアログは、最初の案内だけ。答え合わせの確認も画面の中で行う。Esc・×・同じボタン・スマホの「戻る」で閉じる。
+- 総ゲーム数は台の表示器にあるので、浮かせた数字には「前回から」を出す。
+- データは2つ。**推測**：「設定5・6の見込み」を一番上に、打つ前の見込み（店の配分）と並べ、根拠の回数を同じ画面に置く。**当たり**：差枚の動き、履歴、台上の表示器、この台の情報。
+- 台を選ぶ：台番（127・238）の札で選ぶ。店の配分は、数字の列ではなく形で見せる。
+- 設定：よく変える順（音・配色・打ち方・お金）。較正と動きの調整も React に移し、設定の中の1画面にした。
+
+## R4. 見た目
+- 部屋も部品も無彩色に近い灰 `#1c2024`・`#262b30`。縁・グラデーション・飾りの書体は使わない。**色は台から借りる**：`--primary`（決めるボタン）と `--highlight`（選択中、設定5・6の柱）だけが、機種と配色で変わる。
+- 文字は BIZ UDPゴシックで 12・14・16・20 px、数字は Barlow Condensed で 18・28・40 px。部品の線は地との明るさの差で見せ、入力欄と押すものだけ線で囲む。
+- 確定値は `src/ui/theme.css`。
+
+## R5. ファイル
+- `src/ui/app/`：`Readout`（数字）、`Dock`（操作と行き先）、`Panel`（開いた画面の枠）、`Data`・`Pick`・`Settings`・`About`・`Calibrate`・`Tune`（中身）、`parts`（共通の部品）。前の `Hud`・`ControlBar`・`DataPanel`・`MachinePicker` は削除。
+- 依存を1つ減らした：vaul。使わない shadcn の部品も削除。新しい依存・素材はない。書体は新しい文言の文字を含めて抜き出し直した（`tools/subset-fonts.py`）。
+- 筐体側の変更は `cabinet.ts` の `setInsets` だけ。余白が0なら前と同じ絵になる。`tools/cabinet.ts`・`tools/counter.ts` は新しい画面の名前に合わせ、`PORT` で番号を選べるようにした（`cabinet.ts`）。
+- 端末に保存する `rs.*` のキーと形式は変えていない。`rs.ui.dataTab` の古い値は「推測」として扱う。エンジンと機種の数値は変更なし。
+
+## R6. 検査
+- `npx tsc --noEmit -p .`、`npx vitest run` 53件、`npm run build`。
+- `tools/ui-check.ts` 50項目：キーの行き先、8つの画面サイズ×2機種×開閉で、レバー・BET・停止・リールに何も重ならないこと、戻る操作、6配色、既存設定の引き継ぎ、新しい台への移行の記録、44 px、設定が表示されないこと。
+- `tools/session.ts`：3つの種で、再読み込みの前後の液晶とデータが一致。`tools/cabinet.ts --portrait`・`--ui`：外寸と、押した位置の停止が前と同じ（13/4/17、15/4/18）。
+- 描画：Metal の GPU（Radeon Pro Vega 48）、1366×850、オート中にデータを開いて 60 fps、最も長い1コマ 21 ms。
+- 配布サイズ（gzip）：最初に読む JS 306 kB（再設計前 339 kB）、CSS 10 kB（前 14 kB）。
+- 未検証：実端末、VoiceOver・TalkBack、Safari・Firefox。遅延補正は、30 ms 遅らせたキー入力20回で 33 ms と出て保存されることを確認（Chromium）。
+
+# 再設計前の計画と記録
 
 ## 守ること
 - 抽選・出玉・エンジン（`src/engine`、`src/machines`）は変えない。1号機2000Gの基準ハッシュ（`test/engine.test.ts`）を維持。

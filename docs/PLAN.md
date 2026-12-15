@@ -42,7 +42,7 @@
 |筐体|`docs/cabinet/PLAN.md`|周囲の映り込みと消灯時の透明感の評価|
 |液晶・演出|`docs/presentation/`（design・progress）|全配色での再比較|
 |音|`docs/sound/PLAN.md`|通常時・CZの曲は未選曲で無音。1日分のオートでの音割れ・鳴り残りの確認（SD7）|
-|画面UI|`docs/ui/PLAN.md`|スレッドで作業中（ブランチ `ui`）|
+|画面UI|`docs/ui/PLAN.md` の R（0からの再設計）|実端末と画面読み上げの確認|
 |データカウンター|`docs/counter/PLAN.md`|なし|
 |共通|—|実端末での操作感・描画速度・聞こえ方（ユーザーの手元で確認）|
 

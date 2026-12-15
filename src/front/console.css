@@ -1,47 +1,27 @@
-/* the page around the cabinet; the bars and screens themselves are src/ui (tokens in src/ui/theme.css) */
+/* the page under the UI: the room, the canvas and the first notice. Tokens: src/ui/theme.css */
 @font-face {font-family:Flight;src:url("/type/delagothicone.woff2") format("woff2");font-display:swap}
 @font-face {font-family:Shaft;src:url("/type/shipporiminchob1.woff2") format("woff2");font-display:swap}
 @font-face {font-family:PanelUI;src:url("/type/bizudpgothic.woff2") format("woff2");font-display:swap}
 @font-face {font-family:Gauge;src:url("/type/barlowcondensed.woff2") format("woff2");font-weight:700;font-display:swap}
 body {--display:Flight}
 body[data-skin=m2] {--display:Shaft}
-:root {
-  --gold:#d7ac63;
-  --ivory:#fff0cf;
-  --rim:linear-gradient(105deg,#735532,#ffe9af 22%,#896639 44%,#ffdfa0 70%,#74502c);
-  --head:calc(64px + env(safe-area-inset-top));
-  --foot:calc(70px + env(safe-area-inset-bottom));
-}
+html {font-size:16px}
+html,body {margin:0;height:100%;overflow:hidden;overscroll-behavior:none}
 body {
-  background:repeating-linear-gradient(45deg,#ffffff04 0 1px,transparent 1px 6px),
-    radial-gradient(ellipse at 50% 35%,#34405a,#101523 57%,#080910 90%);
+  font:14px/1.6 PanelUI,system-ui,sans-serif;color:#eef1f3;
+  /* a plain grey room: the cabinet is the only thing in colour */
+  background:radial-gradient(ellipse at 50% 42%,#4a545c,#23292e 72%);
 }
-#view {position:fixed;top:var(--head);left:0;width:100%;height:calc(100% - var(--head) - var(--foot));touch-action:none}
-#fps {position:fixed;z-index:1;pointer-events:none;color:#a7aab7;right:16px;top:calc(var(--head) + 8px);font:700 12px Gauge,sans-serif}
-kbd {background:#0a0c13;padding:3px 5px;border:1px solid #494952;border-radius:4px;color:var(--ivory);font-family:Gauge,PanelUI,sans-serif}
+#view {position:fixed;inset:0;width:100%;height:100%;touch-action:none}
+#fps {position:fixed;z-index:1;pointer-events:none;color:#a9b3bb;right:16px;top:calc(env(safe-area-inset-top) + 8px);font:700 13px Gauge,sans-serif}
 button {cursor:pointer}
 button:disabled {cursor:default}
-button:hover {filter:brightness(1.18)}
-:focus-visible {outline:2px solid var(--gold);outline-offset:2px}
+kbd {display:inline-block;min-width:22px;padding:1px 6px;border:1px solid #58636c;border-radius:5px;background:#1c2024;color:#eef1f3;font:700 13px/1.4 Gauge,PanelUI,sans-serif;text-align:center}
 
-/* still plain HTML in index.html: first notice, latency calibration, reel tuning */
-#notice,.modal {background:#030410aa;backdrop-filter:blur(5px)}
-#notice div,.modal>div,#tune {
-  background:linear-gradient(135deg,#202330,#0d0f18 80%) padding-box,var(--rim) border-box;
-  border:1px solid transparent;box-shadow:0 18px 64px #000b,inset 0 0 0 4px #10111a;border-radius:12px;
-}
-#notice div {padding:28px;line-height:1.85;max-height:calc(100dvh - 32px);overflow:auto}
-#notice h2 {font:700 22px PanelUI,sans-serif;letter-spacing:.08em;color:var(--ivory)}
-#notice strong,.modal h3,#tune h3 {color:#f2ce8e}
-.modal h3,#tune h3 {font:700 17px PanelUI,sans-serif}
-#notice p {color:#d8d9e1}
-#notice button,.modal .row button:first-child {
-  color:var(--primary-foreground);border:1px solid #cf9960;background:var(--primary);box-shadow:inset 0 1px #ffbeaa66;
-}
-#notice button {width:100%;border-radius:6px}
-.modal>div {width:min(470px,100%);padding:22px}
-.modal .sub {color:#bfc2ce;line-height:1.6}
-@media(max-width:480px) {
-  #notice div {padding:20px}
-  .modal>div {padding:14px}
-}
+#notice {position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:16px;background:#101316cc}
+#notice>div {max-width:440px;max-height:calc(100dvh - 32px);overflow:auto;padding:28px;border-radius:16px;background:#262b30}
+#notice h2 {margin:0 0 12px;font-size:22px;line-height:1.3}
+#notice p {margin:0 0 12px;color:#c5ced4}
+#notice button {width:100%;min-height:48px;margin-top:8px;border:0;border-radius:10px;background:var(--primary,#b3102b);color:#fff;font:700 16px PanelUI,sans-serif}
+#notice .touch {display:none}
+@media (hover:none) and (pointer:coarse) {#notice .keys {display:none} #notice .touch {display:block}}

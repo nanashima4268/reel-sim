@@ -29,7 +29,8 @@ import { drawFace } from './counter-face.ts';
 import { drawLcd, HALL_MESSAGE, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
-import { actions, type AnswerView, applyThemeAttributes, data as dataStore, dataOpen, type DataView, info, modalOpen, play, safariRate, type Prefs, prefs, uiOwnsKey } from '../ui/bridge.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
+import { clearInsets } from '../ui/layout.ts';
 import { mountUi } from '../ui/main.tsx';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
@@ -225,7 +226,8 @@ async function main() {
   /** bumped whenever the counter's data or page change (the LCD caches its static screen) */
   let ctrRev = 0;
   const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
-  const ctrNumber = machineKey === 'm1' ? '127' : '238';
+  const machineNo = (key: string) => (key === 'm1' ? '127' : '238');
+  const ctrNumber = machineNo(machineKey);
   const ctrDays = () => [ctrRec.today, ...ctrStore.days];
   // the full view grows upward to include the counter; the counter view frames its face
   cab.setFrame('full', [500, ctr.top + 25 + 455, (ctr.top + 25 - 455) / 2]);
@@ -263,7 +265,7 @@ async function main() {
       ctr.updateFace();
       ctrFaceAt = t;
     }
-    const mirror = dataOpen.get() ? counterCopy : null;
+    const mirror = screen.get() === 'data' ? counterCopy : null;
     if ((viewMode !== 'focus' || mirror) && (ctrDirty || t - ctrLcdAt > 33)) {
       drawLcd(ctr.lcdCanvas.getContext('2d')!, ctrModel(t), ctrRev);
       ctr.updateLcd();
@@ -354,6 +356,7 @@ async function main() {
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
+      since: isAt ? (atRun ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null,
       hitA: isAt ? czCount : bbCount,
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
       mode: lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '',
@@ -680,7 +683,7 @@ async function main() {
   if ('ontouchstart' in window) canvas.addEventListener('touchstart', onPointer, { passive: false });
   else canvas.addEventListener('pointerdown', onPointer);
   window.addEventListener('keydown', (e) => {
-    if (e.repeat || modalOpen() || uiOwnsKey(e)) return;
+    if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
     if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);
@@ -718,20 +721,21 @@ async function main() {
     ).map(([tag, name]) => {
       const k = tally.roles[tag] ?? 0;
       const tr = tally.trials[tag];
-      return [name, `${k}回`, frac(k, tally.games), tr && tr.n ? `${tr.cz + tr.at}/${tr.n}（${pct((tr.cz + tr.at) / tr.n)}）` : '-'];
+      return [name, String(k), frac(k, tally.games), tr && tr.n ? `${tr.cz + tr.at}/${tr.n}（${pct((tr.cz + tr.at) / tr.n)}）` : '-'];
     });
     const sets = tally.sets.cont + tally.sets.end;
-    const screens = show.endScreens.filter((x) => tally.screens[x.id]).map((x) => [x.name, `${tally.screens[x.id]}回`, x.hint]);
+    const screens = show.endScreens.filter((x) => tally.screens[x.id]).map((x) => [x.name, String(tally.screens[x.id]), x.hint]);
     return {
       summary: [
         { label: '差枚', value: signed(diff()) },
         { label: '総ゲーム', value: String(gamesPlayed) },
-        { label: 'AT', value: `${firsts}回` },
+        { label: 'AT', value: String(firsts) },
         { label: '初当たり', value: firsts ? `1/${(atNormalGames / firsts).toFixed(0)}` : '-' },
       ],
       roles: { head: ['小役', '回数', '確率', '通常時の当選'], rows: roles },
       estimate: {
-        note: '小役・通常時のCZ当選率・セット継続率・AT終了画面から推測します（役は演出で分かる前提）',
+        note: '小役、通常時のCZ当選率、セット継続率、AT終了画面から計算（役は演出で分かる前提）',
+        prior: hallPrior,
         visible: est.total,
         tables: [
           { head: ['セット継続', '回数', '率'], rows: [['継続／終了', `${tally.sets.cont}/${sets}`, sets ? pct(tally.sets.cont / sets) : '-']] },
@@ -740,8 +744,8 @@ async function main() {
         parts: est.parts.map((pt) => ({ name: pt.name, post: pt.post })),
       },
       history: {
-        title: 'AT履歴',
-        items: [...(atRun ? [{ ...atRun, live: true }] : []), ...atLog].slice(0, 20).map((h) => `${reason[h.kind]} ${h.at}G → ${h.games}G ${signed(h.net)}枚${'live' in h ? '（継続中）' : ''}`),
+        head: ['', 'きっかけ', 'AT間', '長さ', '獲得'],
+        rows: [...(atRun ? [atRun] : []), ...atLog].slice(0, 30).map((h, i) => [String(firsts - i), h === atRun ? `${reason[h.kind]}（継続中）` : reason[h.kind], `${h.at}G`, `${h.games}G`, `${signed(h.net)}枚`]),
       },
       meta: [{ label: '現在', value: atText() }, ...metaRows()],
       slump: st.slump,
@@ -768,24 +772,25 @@ async function main() {
         { label: 'BIG', value: String(bbCount) },
         { label: 'REG', value: String(rbCount) },
       ],
-      roles: { head: ['役', '回数', '確率'], rows: [['通常時ゲーム', String(n), ''], ['前回ボーナスから', String(st.sinceBonus), ''], ...rows.map(([name, k]) => [name, String(k), frac(k, n)])] },
+      roles: { head: ['役', '回数', '確率'], rows: rows.map(([name, k]) => [name, String(k), frac(k, n)]) },
       estimate: {
-        note: '打ち手に見える情報だけで推測します（チェリーは狙う前提）',
+        note: 'ボーナスとプラムの回数から計算（チェリーは狙って取る前提）',
+        prior: hallPrior,
         visible: posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(n, 1), hallPrior),
         internal: posterior(intP, INTERNAL_EVENTS.map((e) => st.internal[e.id]), Math.max(n, 1), hallPrior),
         tables: [],
         parts: [],
       },
-      history: { title: 'ボーナス履歴', items: st.hist.slice(0, 20).map((h) => `${h.type} ${h.at}G${h.cherry ? '（チェリー）' : ''}`) },
-      meta: metaRows(),
+history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 30).map((h, i) => [String(st.hist.length - i), h.type, `${h.at}G`, h.cherry ? 'チェリー重複' : '']) },
+      meta: [{ label: '通常時', value: `${n}G` }, ...metaRows()],
       slump: st.slump,
     };
   };
   /** recomputed after each game, only while the data screen is open */
   const renderData = () => {
-    if (dataOpen.get()) dataStore.set(dataView());
+    if (screen.get() === 'data') dataStore.set(dataView());
   };
-  dataOpen.subscribe(renderData);
+  screen.subscribe(renderData);
   let counterCopy: HTMLCanvasElement | null = null;
 
   // --- answer: the only place the setting is shown, and only when the player asks
@@ -827,12 +832,12 @@ async function main() {
   };
 
   // --- settings (src/ui/app/Settings.tsx, MachinePicker.tsx): same rs.* keys as before
-  const pct = (w: number[]) => w.map((x) => Math.round((x / w.reduce((a, b) => a + b, 0)) * 100)).join('/') + '%';
+  const share = (w: number[]) => w.map((x) => Math.round((x / w.reduce((a, b) => a + b, 0)) * 100));
   info.set({
     themes: skin.themes.map((t) => ({ id: t.id, name: t.name, swatch: [t.frame.color, t.gem] })),
     waits: [...WAIT_CHOICES, ...(WAIT_CHOICES.includes(waitMs) ? [] : [waitMs])].map((ms) => ({ ms, label: ms === WAIT_MS ? '4.1秒（標準）' : !WAIT_CHOICES.includes(ms) ? `${ms / 1000}秒（URL指定）` : ms ? `${ms / 1000}秒` : 'なし' })),
-    machines: Object.entries(MACHINES).map(([key, m]) => ({ key, name: m.name, kind: m.kind, trial: key === '2a' || key === '2b' })),
-    halls: Object.entries(HALLS).map(([key, h]) => ({ key, name: h.name, share: pct(h.w) })),
+    machines: Object.entries(MACHINES).map(([key, m]) => ({ key, no: key === '2a' ? '2A' : key === '2b' ? '2B' : machineNo(key), name: m.name, kind: m.kind, trial: key === '2a' || key === '2b' })),
+    halls: Object.entries(HALLS).map(([key, h]) => ({ key, name: h.name, share: share(h.w) })),
     current: { machine: machineKey, setting: fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting : 0, hall },
     played: gamesPlayed,
   });
@@ -876,93 +881,9 @@ async function main() {
     cab.setView(viewMode);
     showNav();
     play.update({ view: viewMode });
+    refit();
     ctrDirty = true;
   };
-
-  let openCalib = () => {};
-  // --- input latency calibration: tap in rhythm with a moving line, so reaction time cancels out
-  {
-    const PERIOD = 750;
-    const BEATS = 20;
-    const SKIP = 4;
-    const cv = $<HTMLCanvasElement>('calib-canvas');
-    const pad = $('calib-pad');
-    let t0 = 0;
-    let running = false;
-    let taps: number[] = [];
-    let result = 0;
-    const draw = (now: number) => {
-      if ($('calib').hidden) {
-        running = false;
-        return;
-      }
-      const dpr = Math.min(devicePixelRatio, 2);
-      if (cv.width !== cv.clientWidth * dpr) {
-        cv.width = cv.clientWidth * dpr;
-        cv.height = cv.clientHeight * dpr;
-      }
-      const g = cv.getContext('2d')!;
-      g.clearRect(0, 0, cv.width, cv.height);
-      g.fillStyle = '#e3102c';
-      g.fillRect(cv.width / 2 - 2 * dpr, 0, 4 * dpr, cv.height);
-      if (running) {
-        const ph = (((now - t0) % PERIOD) + PERIOD) % PERIOD / PERIOD; // 0 at the beat
-        const x = cv.width / 2 + (ph < 0.5 ? ph : ph - 1) * cv.width;
-        g.fillStyle = '#ffffff';
-        g.fillRect(x - 3 * dpr, 6 * dpr, 6 * dpr, cv.height - 12 * dpr);
-        if (now - t0 > PERIOD * (BEATS + 1)) finish();
-      }
-      requestAnimationFrame(draw);
-    };
-    const finish = () => {
-      running = false;
-      const use = taps.slice(SKIP).sort((a, b) => a - b);
-      if (use.length < 8) {
-        $('calib-result').textContent = `タップが少なすぎます（${use.length}回）。やり直してください。`;
-        return;
-      }
-      result = Math.round(use[Math.floor(use.length / 2)]);
-      const spread = Math.round(use[Math.floor(use.length * 0.75)] - use[Math.floor(use.length * 0.25)]);
-      $('calib-result').textContent = `ずれの中央値 ${result}ms（ばらつき ±${Math.round(spread / 2)}ms）。プラスはタップが遅れて届くことを表します。`;
-      ($('calib-apply') as HTMLButtonElement).disabled = false;
-    };
-    const start = () => {
-      taps = [];
-      result = 0;
-      ($('calib-apply') as HTMLButtonElement).disabled = true;
-      $('calib-result').textContent = '';
-      t0 = performance.now() + 1000;
-      running = true;
-    };
-    const tap = (ts: number) => {
-      if (!running) return;
-      const k = Math.round((ts - t0) / PERIOD);
-      if (k < 0 || k > BEATS) return;
-      taps.push(ts - (t0 + k * PERIOD));
-      pad.classList.add('hit');
-      setTimeout(() => pad.classList.remove('hit'), 80);
-    };
-    pad.addEventListener('touchstart', (e) => (tap(e.timeStamp), e.preventDefault()), { passive: false });
-    pad.addEventListener('mousedown', (e) => tap(e.timeStamp));
-    window.addEventListener('keydown', (e) => {
-      if (!$('calib').hidden && e.key === ' ') {
-        tap(e.timeStamp);
-        e.preventDefault();
-        e.stopImmediatePropagation();
-      }
-    }, true);
-    openCalib = () => {
-      $('calib').hidden = false;
-      start();
-      requestAnimationFrame(draw);
-    };
-    $('calib-restart').addEventListener('click', start);
-    $('calib-close').addEventListener('click', () => ($('calib').hidden = true));
-    $('calib-apply').addEventListener('click', () => {
-      void setPrefs({ offset: result });
-      $('calib').hidden = true;
-    });
-  }
 
   // --- auto play (normal speed; random timing, so small roles can be missed)
   let auto = false;
@@ -997,51 +918,37 @@ async function main() {
     { key: 'ringDecayMs', label: '揺れの収まり', min: 5, max: 80, step: 1, unit: 'ms' },
   ];
   const mmPerStep = (2 * Math.PI * 125) / physics.stepsPerRev;
-  const note = () => {
-    const worst = ((24 + 4 * 24) + physics.decelSteps) / ((physics.rpm / 60000) * physics.stepsPerRev);
-    $('tune-note').textContent = `1ステップ ≒ ${mmPerStep.toFixed(2)}mm（リール直径250mm想定）。押してから止まるまで最長 ${worst.toFixed(0)}ms（規則は190ms以内）`;
-    $('tune-note').style.color = worst > 190 ? '#ff8a9b' : '';
-  };
-  const rows = $('tune-rows');
-  for (const k of knobs) {
-    const lab = document.createElement('label');
-    lab.innerHTML = `<span>${k.label}</span><input type="range" min="${k.min}" max="${k.max}" step="${k.step}"><output></output>`;
-    const input = lab.querySelector('input')!;
-    const out = lab.querySelector('output')!;
-    const sync = () => {
-      input.value = String(physics[k.key]);
-      out.textContent = `${physics[k.key]}${k.unit === 'step' ? '' : k.unit}`;
-    };
-    input.addEventListener('input', () => {
-      (physics[k.key] as number) = Number(input.value);
-      sync();
-      note();
-      const { practiceSpeed: _ps, ...save } = physics;
-      store.set('rs.physics', JSON.stringify(save));
+  const publishTune = () =>
+    tuneStore.set({
+      knobs: knobs.map((k) => ({ ...k, value: physics[k.key] as number })),
+      worstMs: (24 + 4 * 24 + physics.decelSteps) / ((physics.rpm / 60000) * physics.stepsPerRev),
+      mmPerStep,
     });
-    sync();
-    rows.appendChild(lab);
-    (lab as unknown as { sync: () => void }).sync = sync;
-  }
-  note();
-  const showTune = (on: boolean) => {
-    $('tune').hidden = !on;
-    document.body.classList.toggle('tuning', on);
+  publishTune();
+  const tune = (key: string | null, value = 0) => {
+    const knob = knobs.find((k) => k.key === key);
+    if (knob) (physics[knob.key] as number) = value;
+    else Object.assign(physics, DEFAULT_PHYSICS, { practiceSpeed: physics.practiceSpeed });
+    const { practiceSpeed: _ps, ...save } = physics;
+    store.set('rs.physics', knob ? JSON.stringify(save) : '{}');
+    publishTune();
   };
-  $('tune-close').addEventListener('click', () => showTune(false));
-  $('tune-reset').addEventListener('click', () => {
-    Object.assign(physics, DEFAULT_PHYSICS, { practiceSpeed: physics.practiceSpeed });
-    store.set('rs.physics', '{}');
-    rows.querySelectorAll('label').forEach((l) => (l as unknown as { sync: () => void }).sync());
-    note();
-  });
-  $('tune-copy').addEventListener('click', () => {
-    const text = knobs.map((k) => `${k.label}: ${physics[k.key]}${k.unit}`).join('\n');
-    navigator.clipboard?.writeText(text).then(
-      () => ($('tune-copy').textContent = 'コピーしました'),
-      () => ($('tune-copy').textContent = 'コピーできません'),
-    );
-  });
+
+  // --- the cabinet stays clear of the controls floating over it (src/ui/layout.ts); it glides when a panel opens
+  let inset = [0, 0, 0, 0];
+  let insetTo = inset;
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  const refit = () => {
+    insetTo = clearInsets(canvas.clientWidth, canvas.clientHeight, viewMode === 'focus' && !lcdOn);
+    if (calm.matches || inset.every((v) => v === 0)) glide(1);
+  };
+  const glide = (k: number) => {
+    if (inset === insetTo) return;
+    const next = inset.map((v, i) => v + (insetTo[i] - v) * k);
+    inset = next.every((v, i) => Math.abs(v - insetTo[i]) < 0.5) ? insetTo : next;
+    cab.setInsets(inset[0], inset[1], inset[2], inset[3]);
+    showNav();
+  };
 
   // --- frame loop (no per-frame allocations: cached colours, change-only updates)
   const C_OFF = new THREE.Color('#727584');
@@ -1074,6 +981,13 @@ async function main() {
   }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
   Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd }); // for automated checks
+  /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
+  const pressPoints = () =>
+    [cab.leverHit, cab.betButton, ...cab.stopButtons, ...cab.reels].map((o) => {
+      const v = new THREE.Box3().setFromObject(o).getCenter(new THREE.Vector3()).project(cab.camera);
+      return [((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight];
+    });
+  Object.assign(window, { __pressPoints: pressPoints, __games: () => gamesPlayed });
   const loop = () => {
     const t = clock();
     fpsFrames++;
@@ -1091,6 +1005,7 @@ async function main() {
       fpsFrames = 0;
       fpsT = t;
     }
+    glide(0.2);
     motions.forEach((m, i) => {
       cab.reels[i].rotation.x = (m.position(t) / physics.stepsPerRev) * Math.PI * 2;
     });
@@ -1169,7 +1084,7 @@ async function main() {
     toast = '';
   }
   ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
-  window.addEventListener('resize', () => (cab.resize(), showNav()));
+  window.addEventListener('resize', () => (cab.resize(), refit(), showNav()));
   // the HTML UI (src/ui): what it shows and what it may ask the game to do
   play.update({ machineName: MACHINES[machineKey].name, isAt, view: viewMode, muted: sound.muted, level: sound.settings.level, music: sound.settings.music, seed });
   Object.assign(actions, {
@@ -1196,10 +1111,8 @@ async function main() {
     },
     setPrefs: (p: Partial<Prefs>) => void setPrefs(p),
     pick,
-    openLegacy: (screen: 'tune' | 'calib') => {
-      if (screen === 'calib') openCalib();
-      else showTune(true);
-    },
+    tune,
+    refit,
   } satisfies typeof actions);
   hud();
   loop();

@@ -38,7 +38,7 @@ export function applyThemeAttributes(skin: string, themeId: string) {
 
 export type ViewMode = 'focus' | 'full' | 'counter';
 
-/** what the gauge bar and the control bar show (published by main.ts after every game) */
+/** what the floating readout and the dock show (published by main.ts after every game) */
 export interface PlayView {
   machineName: string;
   /** AT machine: the two hit counters are CZ and AT instead of BIG and REG */
@@ -48,6 +48,8 @@ export interface PlayView {
   /** medals won (差枚) or yen result (収支), per `yen` */
   money: number;
   games: number;
+  /** games since the last hit; null while one is running */
+  since: number | null;
   hitA: number;
   hitB: number;
   /** BIG中 / REG中 / ウェイト中 (normal machines); empty otherwise */
@@ -71,12 +73,14 @@ export interface TableView {
  * the machine's setting appears only in AnswerView, after the player asks for it.
  */
 export interface DataView {
-  /** four numbers at the top */
+  /** four numbers that sum up the hits */
   summary: { label: string; value: string }[];
   /** small roles: count and rate (machine #2 adds CZ/AT trials) */
   roles: TableView;
   estimate: {
     note: string;
+    /** the hall's distribution (1..6): what one would guess without playing */
+    prior: number[];
     /** posterior per setting (1..6) from what the player can see */
     visible: number[];
     /** machine #1: posterior that also uses internal draws (practice only) */
@@ -86,7 +90,8 @@ export interface DataView {
     /** machine #2: posterior per evidence */
     parts: { name: string; post: number[] }[];
   };
-  history: { title: string; items: string[] };
+  /** hits, newest first */
+  history: TableView;
   /** this machine: hall, seed, money */
   meta: { label: string; value: string }[];
   /** 差枚 after every game (the same array main.ts keeps; read only) */
@@ -121,16 +126,35 @@ export interface Prefs {
 export interface SettingsInfo {
   themes: { id: string; name: string; swatch: [string, string] }[];
   waits: { ms: number; label: string }[];
-  machines: { key: string; name: string; kind: string; trial: boolean }[];
-  halls: { key: string; name: string; share: string }[];
+  /** `no` is the number plate over the machine (台番) */
+  machines: { key: string; no: string; name: string; kind: string; trial: boolean }[];
+  /** share: per cent of settings 1..6 */
+  halls: { key: string; name: string; share: number[] }[];
   /** this machine's conditions: key, fixed setting (0 = hidden), hall */
   current: { machine: string; setting: number; hall: string };
   /** games played on this machine (moving on records it) */
   played: number;
 }
 
-/** which dialog of the UI is open */
-export type Screen = 'none' | 'pick' | 'settings' | 'about';
+/** a number of the reel motion the developer can turn */
+export interface Knob {
+  key: string;
+  label: string;
+  min: number;
+  max: number;
+  step: number;
+  unit: string;
+  value: number;
+}
+export interface TuneView {
+  knobs: Knob[];
+  /** longest time from press to rest, ms (the rule allows 190) */
+  worstMs: number;
+  mmPerStep: number;
+}
+
+/** what the panel shows; 'none' is play itself. about, calib and tune are reached from settings */
+export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' | 'tune';
 
 /** what the UI can ask the game to do; main.ts fills these in */
 export interface Actions {
@@ -149,19 +173,20 @@ export interface Actions {
   setPrefs(p: Partial<Prefs>): void;
   /** play another machine or the same one with other conditions (reloads the page) */
   pick(machine: string, setting: number, hall: string): void;
-  /** temporary until the React screens replace them (docs/ui/PLAN.md §9 U5) */
-  openLegacy(screen: 'tune' | 'calib'): void;
+  /** one knob of the reel motion, or null for the defaults */
+  tune(key: string | null, value?: number): void;
+  /** the controls over the canvas moved: keep the cabinet clear of them */
+  refit(): void;
 }
 
 const noop = () => undefined;
-export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, hitA: 0, hitB: 0, mode: '', auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
+export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, mode: '', auto: false, view: 'focus', muted: false, level: 6, music: 7, seed: 0 });
 export const data = new Store<DataView | null>(null);
 export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, slow: false, waitMs: 4100, themeIndex: 0, fps: false });
 export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
 export const screen = new Store<Screen>('none');
 export const safariRate = new Store<{ platform: import('./safari-fps.ts').SafariPlatform; fps: number; low: boolean } | null>(null);
-/** the data screen is open (React sets it; main.ts computes DataView only while it is true) */
-export const dataOpen = new Store(false);
+export const tune = new Store<TuneView>({ knobs: [], worstMs: 0, mmPerStep: 0 });
 export const actions: Actions = {
   counterPress: noop,
   toggleAuto: noop,
@@ -174,7 +199,8 @@ export const actions: Actions = {
   newMachine: noop,
   setPrefs: noop,
   pick: noop,
-  openLegacy: noop,
+  tune: noop,
+  refit: noop,
 };
 
 /**
@@ -193,7 +219,7 @@ export const uiOwnsKey = (e: KeyboardEvent) =>
   CONTROL_KEYS.has(e.key) &&
   e.target instanceof Element &&
   e.target !== document.body &&
-  (focusByKeyboard || e.target.matches('input, [data-counter-controls] *, [data-slot="popover-content"] *'));
+  (focusByKeyboard || e.target.matches('input, select, [data-counter-controls] *'));
 
-/** a modal dialog of the UI is open: the game's keys (Space, J, K, L, B …) must not act */
-export const modalOpen = () => document.querySelector('[data-slot="dialog-content"], .modal:not([hidden])') !== null;
+/** the cabinet can't be seen (first notice, a page on a phone): the game's keys must not act */
+export const covered = () => document.querySelector('#notice, aside[data-cover]') !== null;

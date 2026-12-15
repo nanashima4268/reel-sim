@@ -19,14 +19,15 @@ try {
     await page.route('**/src/front/main.ts*', async route => {
       const response = await route.fetch();
       const body = (await response.text()).replace('requestAnimationFrame(loop)', 'window.stepFrame = loop')
-        .replace('cab.tick(t)', 'cab.tick(0)').replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
+        .replace('glide(0.2)', 'glide(1)').replace('cab.tick(t)', 'cab.tick(0)').replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });
     });
-    await page.goto(`http://localhost:5193/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
+    await page.goto(`http://localhost:${process.env.PORT ?? 5193}/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
     await page.waitForFunction(() => '__lcdCanvas' in window);
     if (!ui && !portrait) {
       // Compare only the cabinet, keeping the original 800 × 1000 render area.
-      await page.addStyleTag({ content: '#view { top: 0; height: 100% }' });
+      await page.addStyleTag({ content: '#ui-root { display: none }' });
+      await page.evaluate(() => (window as unknown as { cab: import('../src/front/cabinet.ts').Cabinet }).cab.setInsets(0, 0, 0, 0));
     }
     if (ui) {
       await page.screenshot({ path: `${dir}/${m}-notice.png` });
@@ -38,7 +39,7 @@ try {
       for (let i = 0; i < 3; i++) await page.locator('button[aria-label^="視点"]').click();
       await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
       await click('データ');
-      await page.getByRole('tab', { name: '台上' }).click();
+      await page.getByRole('tab', { name: '当たり' }).click();
       const keys = page.getByRole('group', { name: 'カウンター操作' });
       for (const name of ['メニュー', '次へ', '前へ', '決定', '戻る', '呼出', '呼出']) {
         await keys.getByRole('button', { name, exact: true }).click();
@@ -46,7 +47,6 @@ try {
       }
       await page.screenshot({ path: `${dir}/${m}-data.png` });
       await click('データを閉じる');
-      await click('メニュー');
       await click('設定');
       await page.locator('#set-level').press('ArrowLeft', { timeout: 10000 });
       await page.screenshot({ path: `${dir}/${m}-settings.png` });

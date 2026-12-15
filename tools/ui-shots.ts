@@ -31,6 +31,8 @@ const ALL_SIZES: Record<string, { width: number; height: number }> = {
   // a phone held sideways, and a small one
   land: { width: 844, height: 390 },
   small: { width: 667, height: 375 },
+  tablet: { width: 768, height: 1024 },
+  wide: { width: 1920, height: 1080 },
 };
 const sizes = opt('--sizes', 'pc,phone').split(',').map((k) => [k, ALL_SIZES[k]] as const);
 const theme = opt('--theme', '0');
@@ -50,21 +52,21 @@ const LEGACY: Shot[] = [
   { id: 'answer', open: ['#data-btn', '#finish-btn'] },
   { id: 'tune', open: ['#tune-open'] },
 ];
-const MENU = 'button[aria-label="メニュー"]';
+const DATA = 'text:データ';
 const CURRENT: Shot[] = [
   { id: 'play', open: [] },
-  { id: 'menu', open: [MENU] },
-  { id: 'data', open: ['text:データ', 'role=tab:台上'] },
-  { id: 'data-roles', open: ['text:データ', 'role=tab:小役'] },
-  { id: 'data-estimate', open: ['text:データ', 'role=tab:推測'] },
-  { id: 'data-history', open: ['text:データ', 'role=tab:履歴'] },
-  { id: 'answer-confirm', open: ['text:データ', 'role=tab:推測', 'text:終了して答え合わせ'] },
-  { id: 'answer', open: ['text:データ', 'role=tab:推測', 'text:終了して答え合わせ', 'text:設定を見る'] },
-  { id: 'pick', open: [MENU, 'text:台を選ぶ'] },
-  { id: 'settings', open: [MENU, 'text:設定'] },
-  { id: 'settings-dev', open: [MENU, 'text:設定', 'text:開発者向け'] },
-  { id: 'about', open: [MENU, 'text:このサイトについて'] },
-  { id: 'tune', open: [MENU, 'text:設定', 'text:開発者向け', 'text:リールの動きを調整する'] },
+  { id: 'data', open: [DATA, 'role=tab:推測'] },
+  { id: 'ask', open: [DATA, 'role=tab:推測', 'text:答え合わせをする'] },
+  { id: 'answer', open: [DATA, 'role=tab:推測', 'text:答え合わせをする', 'text:設定を見る'] },
+  { id: 'hits', open: [DATA, 'role=tab:当たり'] },
+  { id: 'pick', open: ['text:台を選ぶ'] },
+  { id: 'settings', open: ['text:設定'] },
+  { id: 'dev', open: ['text:設定', 'text:開発者向け'] },
+  { id: 'about', open: ['text:設定', 'text:このサイトについて'] },
+  { id: 'calib', open: ['text:設定', 'text:ずれを測って決める'] },
+  { id: 'tune', open: ['text:設定', 'text:開発者向け', 'text:リールの動きを調整する'] },
+  { id: 'full', open: ['button[aria-label^="視点"]'] },
+  { id: 'counter', open: ['button[aria-label^="視点"]'] },
 ];
 
 const locate = (page: Page, step: Step) => {
@@ -127,15 +129,10 @@ try {
           await p.close();
           continue;
         }
-        // close whatever is open: dialogs and sheets take Escape, the desktop data panel and the tuning panel have buttons
-        for (let k = 0; k < 4; k++) {
+        // Escape closes a page, or goes back from one of the pages under 設定
+        for (let k = 0; k < 2; k++) {
           await p.keyboard.press('Escape');
-          await p.waitForTimeout(150);
-        }
-        for (const sel of ['button[aria-label="データを閉じる"]', '#tune-close', 'nav button[aria-pressed="true"]:has-text("データ")']) {
-          const el = p.locator(sel).filter({ visible: true });
-          // a sheet may already be sliding away after Escape
-          if (await el.count()) await el.first().click({ timeout: 2000 }).catch(() => undefined);
+          await p.waitForTimeout(250);
         }
         await p.waitForTimeout(300);
       }

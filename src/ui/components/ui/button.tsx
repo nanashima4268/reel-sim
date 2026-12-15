@@ -10,17 +10,14 @@ const buttonVariants = cva(
       variant: {
         default: "bg-primary text-primary-foreground hover:bg-primary/80",
         outline:
-          "border-border bg-background hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:border-input dark:bg-input/30 dark:hover:bg-input/50",
+          "border-input bg-transparent hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground ",
         secondary:
           "bg-secondary text-secondary-foreground hover:bg-[color-mix(in_oklch,var(--secondary),var(--foreground)_5%)] aria-expanded:bg-secondary aria-expanded:text-secondary-foreground",
         ghost:
-          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground dark:hover:bg-muted/50",
+          "hover:bg-muted hover:text-foreground aria-expanded:bg-muted aria-expanded:text-foreground",
         destructive:
           "bg-destructive/10 text-destructive hover:bg-destructive/20 focus-visible:border-destructive/40 focus-visible:ring-destructive/20 dark:bg-destructive/20 dark:hover:bg-destructive/30 dark:focus-visible:ring-destructive/40",
         link: "text-primary underline-offset-4 hover:underline",
-        // reel-sim: the metal keys of the console bars (docs/cabinet/PLAN.md C6)
-        console:
-          "border-[#50525e] bg-[linear-gradient(#363b48,#191c25_55%,#12141a)] text-[#f4f2eb] shadow-[inset_0_1px_#ffffff20,0_2px_3px_#0009] hover:brightness-125 aria-pressed:border-[#ecad80] aria-pressed:bg-[linear-gradient(#a02745,#580c23)] aria-expanded:brightness-125 [&_svg]:text-brass",
       },
       size: {
         default:
@@ -34,8 +31,8 @@ const buttonVariants = cva(
         "icon-sm":
           "size-7 rounded-[min(var(--radius-md),12px)] in-data-[slot=button-group]:rounded-lg",
         "icon-lg": "size-9",
-        // reel-sim: the console bar keys (44 px touch target or more)
-        bar: "min-h-11 gap-2 rounded-md px-4 text-[13px] font-semibold [&_svg:not([class*='size-'])]:size-5 phone:min-h-[52px] phone:flex-1 phone:flex-col phone:gap-1 phone:px-0 phone:text-[clamp(10px,2.9vw,12px)]",
+        // reel-sim: the size of every button in the panel (44 px)
+        panel: "h-11 gap-2 px-4 text-sm",
       },
     },
     defaultVariants: {

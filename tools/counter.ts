@@ -39,25 +39,25 @@ if (process.argv.includes('--cabinet')) {
         for (const v of ['focus', 'full', 'counter']) {
           await page.waitForTimeout(400);
           await page.screenshot({ path: `${dir}/${m}-${tag}-${v}.png` });
-          await page.click('#view-btn');
+          await page.locator('button[aria-label^="視点"]').click();
         }
       };
       await shoot('fresh');
-      await page.click('#auto');
+      await page.getByRole('button', { name: /^オート/ }).click();
       await page.waitForTimeout(Number(process.env.PLAY_MS ?? 45000));
-      await page.click('#auto');
+      await page.getByRole('button', { name: /^オート/ }).click();
       await shoot('played');
       await page.keyboard.press('m');
       await page.keyboard.press('.');
       await page.keyboard.press('.');
       await page.keyboard.press('/');
-      for (let i = 0; i < 2; i++) await page.click('#view-btn');
+      for (let i = 0; i < 2; i++) await page.locator('button[aria-label^="視点"]').click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${dir}/${m}-days-counter.png` });
       await page.keyboard.press('c');
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${dir}/${m}-call-counter.png` });
-      await page.click('#data-btn');
+      await page.getByRole('button', { name: 'データ', exact: true }).click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${dir}/${m}-data.png` });
       await page.close();

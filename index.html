@@ -8,44 +8,17 @@
 <meta property="og:title" content="回胴模擬遊技台">
 <meta property="og:description" content="オリジナル機種「ラッキースワロー」を3Dで遊べる、規則準拠のスロット・シミュレーター。">
 <meta property="og:type" content="website">
-<meta name="theme-color" content="#0b0b0e">
+<meta name="theme-color" content="#1c2024">
 <link rel="icon" href="./favicon.svg" type="image/svg+xml">
 <meta name="claude:search" content="オリジナルのスロット1号機を3Dで遊べる試作。リールの回転と停止、ランプ告知、レバーと停止ボタンを操作し、データを見ながら設定を推測する。暗い筐体に赤と金の差し色。">
 <style>
-:root{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
 [hidden]{display:none !important}
-html{font-size:16px !important}/* 1rem: the sizes in src/ui are built on it */
-html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 PanelUI,system-ui,sans-serif;overflow:hidden;overscroll-behavior:none}
 #nav{position:fixed;inset:0;z-index:2;pointer-events:none}
 #nav b{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;border-radius:10px;background:#d8102c;color:#fff;font-family:Gauge,sans-serif;font-weight:900;box-shadow:0 0 18px #ff3355aa;border:2px solid #fff}
 #nav b.done{opacity:.25;box-shadow:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
 #loading{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
-#notice{position:fixed;inset:0;background:#000c;display:grid;place-items:center;padding:16px;z-index:9}
-#notice div{background:#1c1d22;border:1px solid #3a3b44;border-radius:14px;padding:20px;max-width:420px}
-#notice h2{margin:0 0 8px;font-size:20px}
-#notice .notice-keys{font-size:12px;color:#bfc2ce}#notice kbd{font-size:11px}
-@media(max-width:730px){#notice .notice-keys{display:none}}
-#notice button{margin-top:12px;background:#b3102b;color:#fff;border:0;border-radius:10px;padding:10px 18px;font:inherit;font-weight:800;min-height:44px}
-#tune{position:fixed;left:8px;right:8px;bottom:calc(env(safe-area-inset-bottom) + 8px);max-width:440px;margin-left:auto;padding:10px 12px !important;background:#16161be8;border:1px solid #3a3b44;border-radius:14px;padding:12px 14px;z-index:5;backdrop-filter:blur(6px)}
-#tune h3{margin:0 0 4px;font-size:16px}#tune p{margin:0 0 8px;color:#b8aeb6;font-size:12px}
-#tune label{display:grid;grid-template-columns:7.5em minmax(0,1fr) 3.8em;gap:6px;align-items:center;margin:0;font-size:12px}
-#tune input[type=range]{width:100%;accent-color:var(--bar);min-height:28px}
-#tune output{text-align:right;font-variant-numeric:tabular-nums}
-#tune .row{display:flex;gap:6px;flex-wrap:wrap}
-#tune button{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 12px;font:inherit;min-height:40px}
-.modal .sub{font-size:11px;color:#9a9098;margin:0 0 6px}
-.modal{position:fixed;inset:0;background:#000a;display:grid;place-items:center;padding:16px;z-index:8}
-.modal>div{background:#1c1d22;border:1px solid #3a3b44;border-radius:14px;padding:16px 18px;width:min(420px,100%);max-height:90vh;overflow:auto}
-.modal h3{margin:0 0 10px}
-.modal .row{display:flex;gap:8px;justify-content:flex-end;margin-top:12px}
-.modal .row button{background:#2a2b31;color:#f2ecec;border:1px solid #3a3b44;border-radius:10px;padding:8px 14px;font:inherit;min-height:44px}
-.modal .row button:first-child{background:#b3102b;border-color:#b3102b;color:#fff;font-weight:800}
-#calib-canvas{width:100%;height:90px;display:block;background:#0d0d10;border-radius:8px}
-#calib-pad{margin-top:10px;height:140px;border:2px dashed #3a3b44;border-radius:12px;display:grid;place-items:center;color:#9a9098;touch-action:none;user-select:none;-webkit-user-select:none}
-#calib-pad.hit{background:#2a2b31}
-
 </style>
 <link rel="stylesheet" href="/src/front/console.css">
 </head>
@@ -54,27 +27,15 @@ html,body{margin:0;height:100%;background:#0b0b0e;color:#f2ecec;font:14px/1.5 Pa
 <div id="fps" aria-hidden="true"></div>
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
-<div id="calib" class="modal" hidden><div>
-  <h3>入力遅延の較正</h3>
-  <p class="sub">白い線が中央の赤い線に重なる瞬間に、下の枠をタップ（PCはスペースキー）してください。リズムに合わせて20回。最初の4回は数えません。</p>
-  <canvas id="calib-canvas" height="90"></canvas>
-  <div id="calib-pad">ここをタップ</div>
-  <p id="calib-result" class="sub"></p>
-  <div class="row"><button id="calib-apply" type="button" disabled>この値を使う</button><button id="calib-restart" type="button">やり直す</button><button id="calib-close" type="button">閉じる</button></div>
-</div></div>
-<div id="tune" hidden>
-  <h3>リールの動きの調整</h3>
-  <div id="tune-rows"></div>
-  <p id="tune-note"></p>
-  <div class="row"><button id="tune-reset" type="button">初期値に戻す</button><button id="tune-copy" type="button">値をコピー</button><button id="tune-close" type="button">閉じる</button></div>
-</div>
 <div id="ui-root"></div>
 <div id="loading">読み込み中…</div>
-<div id="notice"><div>
-  <h2>回胴模擬遊技台</h2><strong id="welcome-title"></strong>
-  <p>オリジナル機種で遊べるシミュレーターです。実際の遊技とは異なります。メダルに金銭的な価値はなく、換金や景品との交換はできません。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
-  <p class="notice-keys">PC のキー：<kbd>B</kbd> ベット　<kbd>Space</kbd> レバー　<kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> 停止</p>
-  <button id="notice-ok" type="button">了解して始める</button>
+<div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
+  <h2 id="notice-title">回胴模擬遊技台</h2>
+  <p>オリジナルの機種を打てるシミュレーターです。実際の遊技とは異なります。</p>
+  <p>メダルに金銭的な価値はなく、換金や景品との交換はできません。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
+  <p class="keys"><kbd>Space</kbd> レバー　<kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> 停止　<kbd>B</kbd> ベット</p>
+  <p class="touch">レバーとボタンは、台を直接タップして動かします。</p>
+  <button id="notice-ok" type="button" autofocus>打ち始める</button>
 </div></div>
 <script type="module" src="/src/front/main.ts"></script>
 </body>
