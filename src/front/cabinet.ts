@@ -54,7 +54,7 @@ function panelMat() {
   const tex = new THREE.CanvasTexture(document.createElement('canvas'));
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
-  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xbababa, envMapIntensity: 0.35, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
+  const mat = new THREE.MeshStandardMaterial({ map: tex, color: 0xbababa, envMapIntensity: 0.19, emissiveMap: tex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.5, roughness: 0.22, metalness: 0 });
   return { tex, mat };
 }
 
@@ -111,13 +111,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     parent.add(mesh);
     return mesh;
   };
-  block('BODY.back', graphite, 436, 826, 18, 0, 6, -300, 6);
+  block('BODY.back', graphite, 448, 826, 18, 0, 6, -276, 6);
   for (const side of [-1, 1]) {
-    block(`BODY.wall.${side}`, graphite, 16, 826, 282, side * 210, 6, -158, 5);
+    block(`BODY.wall.${side}`, graphite, 16, 826, 258, side * 216, 6, -146, 5);
     block(`BODY.seam.${side}`, black, 22, 820, 12, side * 209, 6, -22);
     block(`BODY.hinge.${side}`, black, 3, 806, 8, side * 218, 6, -44);
   }
-  for (const y of [410, -398]) block(`BODY.end.${y}`, graphite, 408, 18, 284, 0, y, -158);
+  for (const y of [410, -398]) block(`BODY.end.${y}`, graphite, 416, 18, 260, 0, y, -146);
   block('BODY.lower', black, 354, 160, 26, 0, -265, -9);
 
   const brass = new THREE.MeshStandardMaterial({
@@ -218,8 +218,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       roundedRect(hole, (i - 1) * DIM.reelPitchX - DIM.windowW / 2, -DIM.windowH / 2, DIM.windowW, DIM.windowH, 6);
       shape.holes.push(hole);
       const f = new THREE.Shape();
-      // Leave a 1 mm seam between neighbouring rims, including both bevels.
-      const rim = (DIM.reelPitchX - DIM.windowW - 1) / 2 - 0.5;
+      // Leave a 3 mm seam between neighbouring rims, including both bevels.
+      const rim = (DIM.reelPitchX - DIM.windowW - 3) / 2 - 0.5;
       roundedRect(f, (i - 1) * DIM.reelPitchX - DIM.windowW / 2 - rim, -DIM.windowH / 2 - rim,
         DIM.windowW + 2 * rim, DIM.windowH + 2 * rim, 6 + rim);
       f.holes.push(hole);
@@ -288,7 +288,27 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // LED lens strips on the columns
   const gemGeo = new THREE.BoxGeometry(1, 1, 1);
-  const gemMat = new THREE.MeshBasicMaterial({ toneMapped: false });
+  // Two LED dies per cell behind a ribbed diffuser. Keep the chase instanced.
+  const cell = document.createElement('canvas');
+  cell.width = 128;
+  cell.height = 64;
+  const light = cell.getContext('2d')!;
+  light.fillStyle = '#624a50';
+  light.fillRect(0, 0, 128, 64);
+  light.globalCompositeOperation = 'lighter';
+  for (const x of [32, 96]) {
+    const glow = light.createRadialGradient(x, 32, 0, x, 32, 44);
+    glow.addColorStop(0, '#ffffff');
+    glow.addColorStop(0.32, '#d8d8d8');
+    glow.addColorStop(1, '#000000');
+    light.fillStyle = glow;
+    light.fillRect(0, 0, 128, 64);
+  }
+  light.fillStyle = '#ffffff33';
+  for (let x = 0; x < 128; x += 8) light.fillRect(x, 0, 2, 64);
+  const diffuser = new THREE.CanvasTexture(cell);
+  diffuser.colorSpace = THREE.SRGBColorSpace;
+  const gemMat = new THREE.MeshBasicMaterial({ map: diffuser, toneMapped: false });
   const gemYs: number[] = [];
   for (let y = -311; y <= 329; y += 8) {
     if (y < -263 || (y >= -87 && y <= 81) || y >= 153) gemYs.push(y);
@@ -405,37 +425,48 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   deck.position.set(0, -172, 76);
   deck.rotation.x = -0.16;
   scene.add(deck);
-  block('DECK.housing', graphite, 390, 75, 85, 0, -171, 31, 12);
+  block('DECK.housing', graphite, 390, 75, 72, 0, -171, 24, 10);
   block('DECK.edge', chrome, 393, 73, 18, 0, 0, -10, 8, deck);
   block('DECK.surface', deckMat, 386, 65, 11, 0, 0, -5, 5, deck);
   for (const side of [-1, 1]) block('DECK.fillet.' + side, brass, 2, 54, 2, side * 166, 0, 1, 1, deck);
-  block('DECK.inset', black, 202, 55, 6, 15, 0, 1, 3, deck);
+  block('DECK.inset', black, 202, 56, 7, 15, 0, 0.5, 3, deck);
+  for (const sign of [-1, 1]) {
+    block('DECK.bead.' + sign, chrome, 195, 1.5, 2, 15, sign * 27, 3, 0.7, deck);
+  }
   block('DECK.foot', black, 370, 14, 66, 0, -206, 27, 6);
   const shelf = new THREE.Group();
-  shelf.rotation.x = -1.42;
-  shelf.position.set(0, -131, 34);
+  shelf.rotation.x = -1.35;
+  shelf.position.set(0, -134, 34);
   scene.add(shelf);
   block('DECK.shelf', graphite, 382, 76, 12, 0, 0, -6, 5, shelf);
   block('DECK.rail', chrome, 374, 5, 6, 0, -36, -2, 2, shelf);
+  // Recessed, ribbed palm rest between the stake and insertion unit.
+  block('DECK.pad', black, 132, 43, 3, 23, -5, 0, 1.5, shelf);
+  const grooves = new THREE.InstancedMesh(new RoundedBoxGeometry(125, 2, 1.6, 1, 0.8), graphite, 7);
+  grooves.name = 'DECK.grip';
+  for (let i = 0; i < grooves.count; i++) {
+    grooves.setMatrixAt(i, mtx.makeTranslation(23, -20 + i * 5, 1.5));
+  }
+  shelf.add(grooves);
   const makeButton = (radius: number, color: string, led: string) => {
     const g = new THREE.Group();
     const r = radius;
     g.add(turned([[r+8,-1],[r+8,3],[r+7,5],[r+5,6],[0,6]], black));
     g.add(turned([[r+7,3],[r+7,5],[r+6,7],[r+4,8],[r+2,7],[r+1,5]], chrome));
     const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
-      roughness: 0.31, clearcoat: 0.42, clearcoatRoughness: 0.18, envMapIntensity: 0.24 });
+      roughness: 0.36, clearcoat: 0.24, clearcoatRoughness: 0.24, envMapIntensity: 0.12 });
     const cap = new THREE.Group();
     cap.name = 'cap';
     cap.position.z = 5;
-    cap.add(turned([[r,0],[r,4],[r-1,6],[r-3,7],[0,7.4]], ledMat));
-    cap.add(turned([[r-3,7],[r-3.5,7.1],[r-4,7.1]], lens));
+    cap.add(turned([[r,0],[r,4],[r-1,6],[r-3,7],[r-4,6.6],[r-5,7],[0,7.4]], ledMat));
+    cap.add(turned([[r-3,7],[r-3.5,7.1],[r-4,6.9]], lens));
     g.add(cap);
     return { g, cap, ledMat };
   };
   const stopButtons: THREE.Group[] = [];
   const stopLeds: THREE.MeshStandardMaterial[] = [];
   [-48, 15, 78].forEach((x, i) => {
-    const { g, ledMat } = makeButton(17, '#9a0020', '#ff1e2e');
+    const { g, ledMat } = makeButton(17, '#840016', '#ff1e2e');
     g.name = 'INPUT.stop.' + i;
     g.position.set(x, 0, 4);
     deck.add(g);
@@ -518,6 +549,15 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     block('BASE.outlet', black, 87, 32, 9, 0, -361, 36, 4);
     block('BASE.hood', chrome, 94, 6, 20, 0, -348, 42, 3);
   }
+  // Recessed returns under the lower print and a raised anti-slip tray liner.
+  block('BASE.reveal', black, 352, 8, 34, 0, -342, 19, 3);
+  block('BASE.sill', chrome, 348, 2, 6, 0, -340, 35, 1);
+  const ribs = new THREE.InstancedMesh(new RoundedBoxGeometry(3, 3, depth - 56, 1, 1), graphite, 39);
+  ribs.name = 'BASE.liner';
+  for (let i = 0; i < ribs.count; i++) {
+    ribs.setMatrixAt(i, mtx.makeTranslation((i - 19) * 8, -393, (depth + 20) / 2));
+  }
+  scene.add(ribs);
   const vents = new THREE.InstancedMesh(new RoundedBoxGeometry(4, 21, 4, 2, 2), graphite, 56);
   vents.name = 'BASE.grilles';
   for (let i = 0; i < vents.count; i++) {
@@ -534,7 +574,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     frameMat.roughness = t.frame.roughness;
     deckMat.color.set(t.deck.color);
     deckMat.metalness = t.deck.metalness;
-    deckMat.roughness = t.deck.roughness;
+    deckMat.roughness = Math.max(0.42, t.deck.roughness);
     gemColor = new THREE.Color(t.gem);
     for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow * 0.84;
     const art = await skin.panels(i, pays, {
@@ -579,8 +619,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const n = gems.count / 2;
     for (let i = 0; i < n; i++) {
       const phase = (t / 900 - i / n) % 1;
-      const b = 0.18 + 0.82 * Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
-      c.copy(gemColor).multiplyScalar(b);
+      const b = 0.36 + 1.25 * Math.pow(Math.max(0, Math.sin(phase * Math.PI * 2)), 6);
+      c.copy(gemColor).multiplyScalar(b).addScalar(0.13 * b * b);
       gems.setColorAt(i * 2, c);
       gems.setColorAt(i * 2 + 1, c);
     }
