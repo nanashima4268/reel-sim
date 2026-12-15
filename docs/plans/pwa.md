@@ -46,7 +46,8 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 - 段階3：済み（公開済み）。Android と Mac の実機では未検証。仕様は [offline](../specs/offline.md)。
 - 段階4：済み（公開済み）。仕様は [ui](../specs/ui.md) の「記録の保存と移動」。iPhone での移行は未検証。
 - 段階5：実装済み。仕様は [ui](../specs/ui.md) の「構成」。iPhone・Android の実機では未検証。
-- 次は段階6。
+- 段階6：実装済み。仕様は [ui](../specs/ui.md) の「共有と検索」。
+- 残りは各段階の実機での確認。
 
 ## 分かったことと途中の決定
 

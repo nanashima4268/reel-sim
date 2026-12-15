@@ -13,7 +13,7 @@ const check = (name: string, ok: boolean, got = '') => {
 };
 const get = async (path: string) => {
   const r = await fetch(new URL(path, base));
-  return { status: r.status, type: r.headers.get('content-type') ?? '', cache: r.headers.get('cache-control') ?? '', text: await r.text() };
+  return { status: r.status, type: r.headers.get('content-type') ?? '', cache: r.headers.get('cache-control') ?? '', robots: r.headers.get('x-robots-tag') ?? '', text: await r.text() };
 };
 const show = (r: Awaited<ReturnType<typeof get>>) => `${r.status} ${r.type} "${r.cache}"`;
 const rechecked = (cache: string) => /max-age=0/.test(cache) && !/immutable/.test(cache);
@@ -40,5 +40,16 @@ for (const f of ['/assets/gone-00000000.js', '/no-such-page', '/_headers']) {
   const r = await get(f);
   check(`${f} is a 404 that is not kept`, r.status === 404 && (r.cache === '' || rechecked(r.cache)), show(r));
 }
+// sharing and search: the page names the published address, and only that one may be listed
+const named = (pattern: RegExp) => home.text.match(pattern)?.[1] ?? '';
+const site = named(/rel="canonical" href="([^"]+)"/);
+check('the page names its one address', /^https:\/\/[\w.-]+\/$/.test(site), site);
+const image = named(/property="og:image" content="([^"]+)"/);
+const shared = await get(new URL(image || '/', 'https://none').pathname);
+check('the picture for sharing is under that address and exists', image.startsWith(site) && shared.status === 200 && shared.type === 'image/jpeg', `${image} ${shared.status} ${shared.type}`);
+const robots = await get('/robots.txt');
+check('robots.txt is ours and forbids nothing', robots.status === 200 && /^Allow: \/$/m.test(robots.text) && !/^Disallow: *\/ *$/m.test(robots.text), robots.text.slice(-200));
+if (base.origin === new URL(site || 'https://none').origin) check('search may list the published site', !home.robots.includes('noindex'), home.robots);
+else if (base.hostname !== 'localhost') check('search may not list a preview', home.robots.includes('noindex'), home.robots);
 console.log(failed ? `${failed} failed` : 'all passed');
 process.exit(failed ? 1 : 0);
