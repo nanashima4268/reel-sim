@@ -3,7 +3,7 @@ import type { MachineSpec } from './types.ts';
 
 /**
  * Saved sessions are press logs replayed through the engine, so they are only valid for the exact
- * numbers they were played with. Each save carries the version of its machine (docs/gameplay/PLAN.md §6).
+ * numbers they were played with. Each save carries the version of its machine (docs/specs/engine.md).
  */
 
 /**
@@ -11,7 +11,7 @@ import type { MachineSpec } from './types.ts';
  * alters its results for the same seed and presses. test/save.test.ts fails when one is due.
  */
 export const ENGINE_REV: Record<string, number> = {
-  /** 2: a bonus is never shown together with a replay (docs/gameplay/PLAN.md G1, 2026-12-15) */
+  /** 2: a bonus is never shown together with a replay (docs/specs/engine.md, 2026-12-15) */
   m1: 2,
 };
 

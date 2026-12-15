@@ -9,7 +9,7 @@ const K = spread(1, 1);
 const won = (x: number) => per(K.map((k) => k * x));
 
 /**
- * Machine #3「狐宵祭」: option 2 of the drafts shaped like a machine of around 2010 (docs/m3/PLAN.md):
+ * Machine #3「狐宵祭」: option 2 of the drafts shaped like a machine of around 2010 (docs/specs/machines.md):
  * 50-game sets that end in a continuation duel, hidden low/high states, and a 前兆 before the ART
  * is announced. The lottery is the draft's.
  */

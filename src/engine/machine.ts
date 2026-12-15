@@ -179,7 +179,7 @@ export class CompiledMachine {
     if (best === undefined) {
       best = c.allowed[0];
       for (const t of c.allowed) if (this.payOf(t & ~this.bonusMask) > this.payOf(best & ~this.bonusMask)) best = t;
-      // order-dependent replays pay the same in every order: all of them count as displayed (docs/m3/PLAN.md)
+      // order-dependent replays pay the same in every order: all of them count as displayed (docs/specs/machines.md)
       if (best & this.replayMask) for (const t of c.allowed) best |= t & this.replayMask;
       this.shown.set(c, best);
     }

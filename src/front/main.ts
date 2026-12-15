@@ -253,7 +253,7 @@ async function main() {
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
-    // the LCD's sound cues (design.md §7) → today's sounds; the sound thread owns what they sound like
+    // the LCD's cues (docs/specs/presentation.md) → sounds (docs/specs/sound.md)
     lcd.onCue = (c) => {
       cab.lights.lcd(c, performance.now());
       if (c.cue === 'lever') sound.fx(c.fx);
@@ -277,7 +277,7 @@ async function main() {
     };
   }
 
-  // --- data counter on the cabinet top (docs/counter/PLAN.md). It only sees the machine's
+  // --- data counter on the cabinet top (docs/specs/counter.md). It only sees the machine's
   // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
   await loadCounterFonts('./fonts/').catch(() => undefined);
   const ctr = buildCounter();

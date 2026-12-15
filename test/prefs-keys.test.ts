@@ -6,7 +6,7 @@ const mem = (init: Record<string, string> = {}) => {
   return { get: (k: string) => m.get(k) ?? null, set: (k: string, v: string) => void m.set(k, v), m };
 };
 
-describe('preferences on the device (docs/ui/PLAN.md §9 U4)', () => {
+describe('preferences on the device (docs/specs/ui.md)', () => {
   it('reads values the old settings dialog wrote', () => {
     const s = mem({ 'rs.yen': '1', 'rs.lend': '50', 'rs.exch': '5', 'rs.offset': '35', 'rs.wait': '1000' });
     expect(readPrefs(s.get, new URLSearchParams())).toEqual({ yen: true, lend: 50, exch: 5, offset: 35, waitMs: 1000, fps: false });

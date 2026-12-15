@@ -4,7 +4,7 @@ import { SYMBOL_SVG } from './symbols.ts';
 
 /**
  * Machine #3「狐宵祭」: PLACEHOLDER panels (flat dusk sky, lantern rows, lettering) so the machine can be
- * played while its real artwork, LCD and 役モノ are designed (docs/m3/PLAN.md). Symbols are machine #1's.
+ * played while its real artwork, LCD and 役モノ are designed (docs/specs/machines.md). Symbols are machine #1's.
  */
 const THEMES: SkinTheme[] = [
   { id: 'A', name: '宵の紫＋朱', frame: { color: '#5b3a86', metalness: 0.9, roughness: 0.28 }, deck: { color: '#3a2458', metalness: 0.85, roughness: 0.32 }, gem: '#ff5a2a', glow: 0.5 },

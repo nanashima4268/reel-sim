@@ -1,4 +1,4 @@
-// Build the machine #3 option page from out/m3-{A,B,C}.json -> docs/m3/options.html
+// Build the machine #3 option page from out/m3-{A,B,C}.json -> out/m3-options.html
 import { readFileSync, writeFileSync } from 'node:fs';
 import { makeM3 } from '../src/machines/m3.ts';
 
@@ -103,5 +103,5 @@ ol.flow{padding-left:1.4em;max-width:48em}ol.flow li{margin:6px 0}
 <li>演出・図柄の絵・音はまだありません。案を決めてから作ります。</li></ul></section>
 <section><h2>リール配列（3案共通）</h2><p>有効ラインは中段の1本です。リプレイとベルは、どこで押しても揃います。</p><div class="reels">${reels}</div></section>
 </main></body></html>`;
-writeFileSync('docs/m3/options.html', html);
-console.log('wrote docs/m3/options.html', html.length);
+writeFileSync('out/m3-options.html', html);
+console.log('wrote out/m3-options.html', html.length);

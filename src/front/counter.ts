@@ -1,6 +1,6 @@
 /**
  * The data counter in 3D, in millimetres on the cabinet's axes (+X right, +Y up, +Z toward the player).
- * Proportions follow the measured class of hybrid counters (docs/counter/RESEARCH.md §2): a 460 × 206 face,
+ * Proportions follow the measured class of hybrid counters (docs/research/counter.md): a 460 × 206 face,
  * one-piece smoked front panel, housing behind it, a hinge on a 280 × 75 base plate, face tilted 15°.
  * The face print and 7-segment windows come from counter-face.ts, the LCD from counter-lcd.ts.
  * Part ids: CTR.base, CTR.stay, CTR.body, CTR.face, CTR.lcd, CTR.call, CTR.key.*, CTR.light.
@@ -211,7 +211,7 @@ export function buildCounter(): CounterRig {
     },
     tick(now, light) {
       for (const [id, g] of Object.entries(keyGroups)) g.position.z = now < (pressedUntil[id] ?? 0) ? -3.2 : -2;
-      // placeholder lighting until the design thread decides (docs/counter/design-handoff.md)
+      // placeholder lighting until it is designed (docs/specs/counter.md)
       const n = ledPos.length;
       for (let i = 0; i < n; i++) {
         if (light.call) c.set(Math.floor(now / 350) % 2 ? '#ff3030' : '#3a0808');

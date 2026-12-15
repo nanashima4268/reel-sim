@@ -1,8 +1,8 @@
 /**
  * The counter's front face as one canvas: printed mask (labels, window frames), the 7-segment
  * windows and the number plate. Laid out in millimetres on the 460 × 206 face
- * (docs/counter/PLAN.md); the 3D front panel maps this canvas onto its glass.
- * Digit geometry is measured from a full-size catalog print (docs/counter/RESEARCH.md §2):
+ * (docs/specs/counter.md); the 3D front panel maps this canvas onto its glass.
+ * Digit geometry is measured from a full-size catalog print (docs/research/counter.md):
  * width 0.596 h, segment 0.173 h, 45° gaps of 0.034 h, outer corners rounded by one segment.
  */
 import { count, type CounterType, type Day, type HitKind } from './counter-data.ts';

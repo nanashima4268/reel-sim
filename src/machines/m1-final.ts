@@ -2,7 +2,7 @@ import type { M1Params } from './m1.ts';
 
 /**
  * Machine #1 「ラッキースワロー」: option B of the gameplay review, chosen by the user on 2026-12-15
- * (docs/gameplay/PLAN.md; solved by tools/gameplay-solve.ts). Odds are 1/x for settings 1..6.
+ * (docs/decisions/0002-m1-numbers.md; solved by tools/gameplay-solve.ts). Odds are 1/x for settings 1..6.
  * `reach`: 7 or BAR side by side on the left and center reels with nothing won = a bonus.
  */
 export const M1_PARAMS: M1Params = {

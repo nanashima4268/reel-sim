@@ -152,7 +152,7 @@ describe('machine #2 setting estimate over long play', () => {
           if (x === s) b.hit++;
         });
       }
-    expect(trueP).toBeGreaterThan(0.18); // a blind guess is 0.167 (3,000G is short: docs/gameplay/PLAN.md)
+    expect(trueP).toBeGreaterThan(0.18); // a blind guess is 0.167 (3,000G is short: docs/specs/machines.md)
     for (const b of bins) if (b.n >= 30) expect(Math.abs(b.hit - b.p) / Math.sqrt(b.n * 0.25), JSON.stringify(b)).toBeLessThan(3);
   }, 120_000);
 });

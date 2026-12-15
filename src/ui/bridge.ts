@@ -1,5 +1,5 @@
 /**
- * The bridge between the game (src/front/main.ts) and the React UI (src/ui, docs/ui/PLAN.md §5.2).
+ * The bridge between the game (src/front/main.ts) and the React UI (src/ui, docs/specs/ui.md).
  * main.ts publishes plain snapshots of what the player can see; React reads them with
  * useSyncExternalStore. Publishing happens when a game or a setting changes, never per frame.
  * Plain TypeScript without JSX, so it stays importable from anywhere.
@@ -72,7 +72,7 @@ export interface TableView {
 }
 
 /**
- * The data screen. Everything here is what the player saw or counted (docs/ui/PLAN.md §4);
+ * The data screen. Everything here is what the player saw or counted (docs/specs/ui.md);
  * the machine's setting appears only in AnswerView, after the player asks for it.
  */
 export interface DataView {

@@ -1,6 +1,6 @@
 /**
  * Cabinet sound: CC0 samples (public/sounds, picked in sound-bank.ts) through a small mixer, with synthesized fallbacks.
- * Plan and rules: docs/sound/PLAN.md. Sound never reads or draws from the game's random streams; variation is
+ * Plan and rules: docs/specs/sound.md. Sound never reads or draws from the game's random streams; variation is
  * deterministic (per reel, round robin) so the same play gives the same sounds.
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
@@ -36,7 +36,7 @@ const db = (d: number) => 10 ** (d / 20);
 /** bus levels (dB, 仮値) and the hall cap */
 const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music: -8 };
 const HALL_CAP_DB = -3;
-/** ms between payout ticks (approximate, see docs/cabinet/medal-rebuild.md) */
+/** ms between payout ticks (approximate, see docs/research/medals.md) */
 export const PAY_MS = { medal: 90, credit: 55 };
 
 /** a lever-time show from the presentation (structural, so this file does not depend on its types) */
@@ -389,7 +389,7 @@ export class Sound {
     const ctx = this.ctx;
     this.log('motor');
     if (!ctx || this.motor) return;
-    // stepping motors at 80 rpm × 504 half-steps = 672 Hz (docs/sound/PLAN.md S14), ramping up with the reels
+    // stepping motors at 80 rpm × 504 half-steps = 672 Hz (docs/research/sound.md S14), ramping up with the reels
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
     osc.type = 'square';

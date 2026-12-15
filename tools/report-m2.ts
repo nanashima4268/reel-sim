@@ -1,5 +1,5 @@
-// Build the machine #2 option page from out/m2-A.json and out/m2-B.json -> docs/m2/options.html
-import { mkdirSync, readFileSync, writeFileSync } from 'node:fs';
+// Build the machine #2 option page from out/m2-A.json and out/m2-B.json -> out/m2-options.html
+import { readFileSync, writeFileSync } from 'node:fs';
 import { makeM2 } from '../src/machines/m2.ts';
 
 const CSS = readFileSync(new URL('./report-m2.css', import.meta.url), 'utf8');
@@ -134,6 +134,5 @@ ${rateRows}
 </section>
 </main></body></html>`;
 
-mkdirSync('docs/m2', { recursive: true });
-writeFileSync('docs/m2/options.html', html);
-console.log('wrote docs/m2/options.html', html.length);
+writeFileSync('out/m2-options.html', html);
+console.log('wrote out/m2-options.html', html.length);

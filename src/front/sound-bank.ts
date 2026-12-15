@@ -1,5 +1,5 @@
 /**
- * Which sample each cue plays (data only). Files are in public/sounds/ (sources and edits: docs/sound/assets.md).
+ * Which sample each cue plays (data only). Files are in public/sounds/ (sources and edits: docs/research/sound-assets.md).
  * SELECTED holds published picks; the sound lab (?soundlab=1 / sound-lab.html) can pick another and stores it in
  * localStorage `rs.soundlab`. A cue whose files fail to load falls back to the synthesized sound in audio.ts.
  */
@@ -72,7 +72,7 @@ export const BANK = {
   limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('jg-limit', -2)]], voices: 1, duck: true },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('el-nav', -8)], [t('el-nav-alt', -8)]], voices: 1 },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('el-confirm', -4)]], voices: 1 },
-  // --- music (candidates; docs/sound/assets.md). 1号機 has music only during bonuses.
+  // --- music (candidates; docs/research/sound-assets.md). 1号機 has music only during bonuses.
   'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
   'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense')], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
   'bgm.cz': { bus: 'music', label: '曲：2号機 CZ', takes: [[t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },

@@ -1,5 +1,5 @@
 /**
- * Where the floating controls leave the cabinet free (docs/ui/PLAN.md R3). Elements with
+ * Where the floating controls leave the cabinet free (docs/specs/ui.md). Elements with
  * data-edge="top|right|bottom|left" keep that side of the canvas clear; their layout boxes are
  * measured, so CSS stays the only place with sizes. Transforms (opening animations) don't count.
  */

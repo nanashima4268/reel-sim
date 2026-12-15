@@ -1,6 +1,6 @@
 /**
  * The data counter's LCD, drawn on a 2D canvas. 800×480 is the standard 7-inch panel whose
- * active area (154.08×85.92 mm) matches the measured window (docs/counter/RESEARCH.md §2).
+ * active area (154.08×85.92 mm) matches the measured window (docs/research/counter.md).
  * The look follows what the surveyed counters share (§3, LCD section): bevelled silver blocks,
  * gradient-filled outlined numerals, coloured labels per item, a stacked-block hit history.
  * Bundled fonts (public/fonts, SIL OFL): M PLUS Rounded 1c Black, BIZ UDPGothic, Barlow Condensed.
