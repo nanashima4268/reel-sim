@@ -96,7 +96,7 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 - `node tools/ui-shots.ts <名前> --port <番号>`：種31・固定押し300Gの保存を復元し、各画面を `out/ui/<名前>/` に撮る。部品の位置と大きさの記録を変更前後で比べる。
 - `CHROME=<パス> node tools/load-check.ts [URL]`：ファイルが欠けたときの動き。ビルドを `npx wrangler dev` で配って動かす。
 - `CHROME=<パス> node tools/install-check.ts [URL]`：Chrome がインストールできると判定するか、環境ごとの案内、最後の台での起動。動かし方は `load-check` と同じ。
-- 描画の目安：データを開いてオート中に60 fps（2026-12-15、Metal の GPU、1366×850）。最初に読む JS は gzip 約333 kB（2026-12-15のビルド）。
+- 描画の目安：データを開いてオート中に60 fps（2026-12-15、Metal の GPU、1366×850）。最初に読む JS は gzip 約334 kB（2026-12-16のビルド）。
 
 ## 未検証
 

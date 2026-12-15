@@ -9,6 +9,7 @@ import { Scroll } from './Panel.tsx';
 import { More, Note, NumberField, Range, Row, Section } from './parts.tsx';
 import { SPEEDS } from '../prefs-keys.ts';
 import { SafariGuide } from './SafariHint.tsx';
+import { Offline, UpdateOffer } from './Update.tsx';
 
 /** 設定: preferences only, most used first; each is applied and saved as it changes */
 export default function Settings() {
@@ -18,6 +19,7 @@ export default function Settings() {
   const set = actions.setPrefs;
   return (
     <Scroll>
+      <UpdateOffer />
       <SafariGuide />
       <Section title="音">
         <Row label="音を消す" id="set-mute">
@@ -73,6 +75,7 @@ export default function Settings() {
         )}
       </Section>
       <Install />
+      <Offline />
       <div className="flex flex-col">
         <Go to="about">このサイトについて</Go>
         <More title="開発者向け">
