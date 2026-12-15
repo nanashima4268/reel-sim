@@ -20,6 +20,7 @@
 
 |文書|内容|
 |---|---|
+|[cabinet](plans/cabinet.md)|筐体の質感と動作|
 |[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
 
 ## 決定

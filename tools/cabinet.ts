@@ -8,7 +8,7 @@ const dir = 'out/cabinet/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
 try {
-  for (const m of ['m1', 'm2']) {
+  for (const m of ['m1', 'm2', 'm3']) {
     const page = await browser.newPage({ viewport: portrait ? { width: 390, height: 844 } : ui ? { width: 1366, height: 850 } : { width: 800, height: 1000 } });
     page.setDefaultTimeout(120000);
     await page.addInitScript(theme => {
@@ -19,7 +19,7 @@ try {
     await page.route('**/src/front/main.ts*', async route => {
       const response = await route.fetch();
       const body = (await response.text()).replace('requestAnimationFrame(loop)', 'window.stepFrame = loop')
-        .replace('glide(0.2)', 'glide(1)').replace('cab.tick(t)', 'cab.tick(0)').replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
+        .replace('glide(0.2)', 'glide(1)').replace('cab.tick(t)', 'cab.tick(0)').replace('cab.renderer.render(', 'window.trayTest = tray; window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });
     });
     await page.goto(`http://localhost:${process.env.PORT ?? 5193}/?m=${m}&seed=31&set=6&wait=0`, { waitUntil: 'commit' });
@@ -118,6 +118,68 @@ try {
         return cab.renderer.domElement.toDataURL().split(',')[1];
       }, { view, originalCamera, firstBuild });
       await writeFile(`${dir}/${m}-${view}.png`, Buffer.from(png, 'base64'));
+    }
+    if (process.argv.includes('--inspect')) {
+      await page.click('#notice-ok');
+      const shots = await page.evaluate(() => {
+        const {cab, stepFrame, trayTest} = window as any;
+        const {renderer:r,camera:c,scene:s} = cab;
+        const images: Record<string,string> = {};
+        const take = (name:string,x:number,y:number,z:number,ty:number,tz=0,tx=0) => {
+          c.position.set(x,y,z);
+          c.lookAt(tx,ty,tz);
+          r.render(s,c);
+          images[name]=r.domElement.toDataURL().split(',')[1];
+        };
+        take('profile',1950,100,120,0,-80);
+        take('above',330,940,820,-65);
+        take('panel',-112,-140,652,-265);
+        take('deck',139,40,501,-159,61);
+        take('window',-43,41,356,0);
+        take('lit',321,116,237,21,40,206);
+        const attr=s.getObjectByName('DOOR.prisms').instanceColor;
+        attr.array.fill(0); attr.needsUpdate=true;
+        take('off',321,116,237,21,40,206);
+        cab.setView('focus');
+        const gl=r.getContext(), times=[];
+        for(let i=0;i<14;i++){
+          const start=performance.now();
+          r.render(s,c);
+          gl.readPixels(0,0,1,1,gl.RGBA,gl.UNSIGNED_BYTE,new Uint8Array(4));
+          if(i>=3) times.push(performance.now()-start);
+        }
+        const stats={...r.info.render,median:times.sort((a,b)=>a-b)[5]};
+        let now=10000;
+        performance.now=()=>now;
+        const key=(key:string)=>{
+          const e=new KeyboardEvent('keydown',{key});
+          Object.defineProperty(e,'timeStamp',{value:now});
+          window.dispatchEvent(e);
+        };
+        key('b');now+=35;stepFrame();key(' ');
+        for(const dt of [60,810,80]){
+          now+=dt;stepFrame();take('spin'+now,0,47,702,-65);
+        }
+        for(const k of ['j','k','l']){
+          key(k);now+=230;stepFrame();take('stop'+k,0,47,702,-65);
+        }
+        const result=(window as any).__last;
+        if(!result || String(result.shown)!==String(result.stops)) throw Error('Stop mismatch');
+        if(trayTest){
+          trayTest.sync(8,8,90,0);
+          for(const dt of [180,360,600]){
+            now+=dt;trayTest.tick(now);take('tray'+dt,60,-79,543,-329,70);
+          }
+        }
+        cab.lights.play('notice',now);
+        for(const dt of [110,430]){
+          cab.tick(now+dt);cab.lamp.emissiveIntensity=3.2;
+          take('notice'+dt,0,40,1070,-62);
+        }
+        return {images,stats,result};
+      });
+      console.log(m,shots.stats,shots.result);
+      for(const [name,png] of Object.entries(shots.images)) await writeFile(`${dir}/${m}-${name}.png`,Buffer.from(png,'base64'));
     }
     if (portrait) {
       await page.click('#notice-ok');
