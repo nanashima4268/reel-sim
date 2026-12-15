@@ -1,6 +1,6 @@
 # 3号機「狐宵祭」の液晶・役モノ・図柄・音
 
-Issue：未起票　状態：計画中（設計は未着手）
+Issue：[#2](https://github.com/nanashima4268/reel-sim/issues/2)（段階ごとの sub-issue は #3〜#8）　状態：計画中（設計は未着手）
 
 ## 目的と対象外
 
