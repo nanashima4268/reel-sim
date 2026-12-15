@@ -248,6 +248,18 @@ export class Hopper {
     this.active = true;
   }
 
+  /** Drop a few coins into a throwaway tray: the first real drop must not wait for the physics code to be compiled. */
+  static rehearse() {
+    const tray = new Hopper();
+    tray.sync(6, 6, 0, 20, 0);
+    for (let t = 0; t < 500; t += 16) tray.advance(t);
+    tray.world.free();
+  }
+
+  get moving() {
+    return this.active;
+  }
+
   get fraction() {
     return Math.min(1, this.remainder / STEP);
   }

@@ -325,9 +325,7 @@ export class LcdScreen {
       const tier = Number(fx.slice(4));
       const panel = tier >= 4 ? 3 : tier >= 2 ? 2 : 1;
       if (!this.inserts.has(panel)) {
-        this.inserts.set(panel, paint(960, 570, g => {
-          if (!portrait(g,panel,960,570)) g.drawImage(this.glowTex.image,0,0,960,570);
-        }));
+        this.inserts.set(panel, this.insert(panel));
       }
       this.pick.setTexture(this.inserts.get(panel)!, 1070, 635);
       this.pickText.set(['掘削','掘削','強掘削','強掘削','共鳴','共鳴'][tier], tierStyle(132, tier));
@@ -418,6 +416,27 @@ export class LcdScreen {
     }
     this.drawOutcome(t);
     this.drawParticles(t);
+  }
+
+  private insert(panel: number) {
+    return paint(960, 570, (g) => {
+      if (!portrait(g, panel, 960, 570)) g.drawImage(this.glowTex.image, 0, 0, 960, 570);
+    });
+  }
+
+  /** Draw everything once before play: shaders, rooms and pictures would otherwise be made at their first appearance. */
+  prepare(renderer: THREE.WebGLRenderer) {
+    for (const panel of [1, 2, 3]) {
+      if (!this.inserts.has(panel)) this.inserts.set(panel, this.insert(panel));
+      renderer.initTexture(this.inserts.get(panel)!);
+    }
+    for (const o of this.scene.children) o.visible = true;
+    this.bg.prepare(() => this.render(renderer));
+  }
+
+  /** pixels of the picture, 1 = LCD_W × LCD_H */
+  setScale(s: number) {
+    this.target.setSize(Math.round(LCD_W * s), Math.round(LCD_H * s));
   }
 
   render(renderer: THREE.WebGLRenderer) {

@@ -1,0 +1,55 @@
+import { expect, test } from 'vitest';
+import { Pace, STEPS } from '../src/front/pace.ts';
+
+function player() {
+  const pace = new Pace();
+  let t = 1000;
+  return { pace, spin(gap: (i: number) => number, games = 1) {
+    for (let g = 0; g < games; g++) {
+      pace.lever();
+      for (let i = 0; i < 120; i++) pace.frame((t += gap(i)), true);
+    }
+    return pace.lever();
+  } };
+}
+const fast = () => 8.3;
+const mixed = (i: number) => (i % 2 ? 16.7 : 8.3);
+
+test('a steady display keeps the full picture, whatever its rate', () => {
+  expect(player().spin(fast, 50)).toBe(0);
+  expect(player().spin(() => 16.7, 50)).toBe(0);
+});
+test('one slow spin is forgiven, lasting trouble goes down step by step', () => {
+  const p = player();
+  p.spin(fast, 3);
+  expect(p.spin(mixed)).toBe(0);
+  expect(p.spin(fast)).toBe(0);
+  p.spin(mixed, 2);
+  expect(p.pace.step).toBe(1);
+  p.spin(mixed, 30);
+  expect(p.pace.step).toBe(STEPS.length - 1);
+});
+test('the picture comes back after smooth play, later each time that fails', () => {
+  const p = player();
+  p.spin(fast, 3);
+  p.spin(mixed, 2);
+  expect(p.spin(fast, 21)).toBe(0);
+  p.spin(mixed, 2);
+  expect(p.pace.step).toBe(1);
+  expect(p.spin(fast, 21)).toBe(1);
+  expect(p.spin(fast, 20)).toBe(0);
+});
+test('time away from the page is not slow drawing', () => {
+  const p = player();
+  p.spin(fast, 3);
+  expect(p.spin((i) => (i % 5 ? 8.3 : 5000), 5)).toBe(0);
+});
+test('a phone that is hot from the start is not taken for a 60 Hz screen', () => {
+  const p = player();
+  p.pace.display([8, 9, 8, 17, 8, 8, 9, 8, 8, 17, 8, 9]);
+  p.spin(() => 16.7);
+  expect(p.pace.step).toBe(1);
+  const slow = player();
+  slow.pace.display(Array(12).fill(16.7));
+  expect(slow.spin(() => 16.7, 10)).toBe(0);
+});

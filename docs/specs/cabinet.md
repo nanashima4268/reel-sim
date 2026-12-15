@@ -1,6 +1,6 @@
 # 3D筐体
 
-範囲：`src/front/` の `cabinet.ts`・`door.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`symbols.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`。
+範囲：`src/front/` の `cabinet.ts`・`door.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`symbols.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`。
 液晶の中身は [presentation](presentation.md)、下皿のメダルは [medals](medals.md)、台上の表示機は [counter](counter.md)、画面の部品は [ui](ui.md)。
 
 ## 守ること
@@ -51,6 +51,19 @@
 
 [解釈基準の照合](../research/regulation.md)に従い、始動で前ゲームの裏灯効果を解除する。停止可能時から全停止までは裏灯を固定し、側灯やボタンの光を窓と回胴に投影しない。
 
+## 描画の速さ（`pace.ts`）
+
+目標は、対応する端末で回転中120fps。原因の調査と数値は [research/rendering](../research/rendering.md)。
+
+- **遊技中に変わる絵をキャンバスのまま WebGL へ送らない。** 画素の配列（`DataTexture`）で送る。7セグは字形を起動時に一度だけ描く。
+- シェーダー・テクスチャ・液晶の部屋・カットイン・メダルは、読み込み画面の間に一度描いておく（`prepare`）。後から現れる部品を足すときも同じにする。
+- リール・レバー・押し子・メダル・カメラのどれも動いていない間は、60fpsで描く。
+- 回転中の遅れを1ゲームごとに数え、遅れの多いゲームが2回続くか、半分を超えて遅れたら1段下げる。順は、液晶の更新と解像度、密度1.5倍、密度1.25倍。切り替えはレバーの時点だけで、滑らかなゲームが20回続くと1段戻す。戻してすぐ遅れたら、次に試すまでを2倍に延ばす。操作が2秒ないときは元の画質で描く。
+- 画面自体の周期（60・120 Hz）は、起動時の何も描かない12フレームと遊技中の実測の短い側から決め、60 Hzの画面を遅いと数えない。
+- 反射・光沢・側灯は下げない。側灯の更新を止めても速くならなかった。
+
+閾値と段階は設計値。
+
 ## 視点（`view-control.ts`）
 
 - 拡大・全体・台上の3視点と、下皿専用の角度がある。視点を切り替えると調整は元に戻る。
@@ -59,11 +72,12 @@
 
 ## 確かめ方
 
-- `npm test`：`fittings`・`cabinet-lights`・`cabinet-motion`。
+- `npm test`：`fittings`・`cabinet-lights`・`cabinet-motion`・`pace`。
+- 実端末の描画の速さ：`node tools/phone.ts <https の URL> <名前> m1,m2:1`（Mac と、リモートオートメーションを有効にした iPhone が要る）。
 - `PORT=<番号> CHROME=<パス> node tools/cabinet.ts <名前> [--portrait|--ui|--inspect]`：`?m=<機種>&seed=31&set=6&wait=0` を固定の視点で `out/cabinet/<名前>/` に撮る。`THEME=1|2` で配色。通常撮影で外寸、縦画面でポインター操作を確認する。
 - `--inspect` は側面・俯瞰・投入口・精算前後の映り込み・全機種の下皿などの接写、側灯の消灯（検証用に出力をゼロにする）、固定時刻でのキー入力と連続フレームを撮る。表示停止と内部停止を照合し、保存ログ・音の合図・皿の枚数も JSON に出す。`MACHINE=m1 SEED=4` で払い出し、同 `SEED=47` で告知。描画時間は拡大視点の静止シーンで先頭3回を除く61回、1画素の同期読み戻し込み。全体のフレーム時間とは別。
 - 比較は、視点・解像度・露出・種・状態を固定し、正面と、必要な斜め・近接を変更前後で見る。1回に変えるのは1〜3部品にする。
 
 ## 未検証
 
-実端末のタッチ・描画速度・輝度、実物との寸法・反射の照合、全イベントを通した発光、実際の周囲の映り込みや消灯時の透過率との定量比較。
+実端末のタッチ・輝度、iPhone 13 Pro 以外の描画速度、充電していない状態での長時間の発熱、実物との寸法・反射の照合、全イベントを通した発光、実際の周囲の映り込みや消灯時の透過率との定量比較。

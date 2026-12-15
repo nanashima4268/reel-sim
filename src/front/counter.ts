@@ -17,11 +17,8 @@ export const MOUNT = { y: 424, z: -46, tilt: (15 * Math.PI) / 180, lift: 18 };
 
 export interface CounterRig {
   group: THREE.Group;
-  faceCanvas: HTMLCanvasElement;
-  lcdCanvas: HTMLCanvasElement;
-  /** call after drawing on the canvases */
-  updateFace(): void;
-  updateLcd(): void;
+  /** show a newly drawn picture (RGBA pixels, top row first) */
+  print(what: 'face' | 'lcd', pixels: Uint8ClampedArray<ArrayBuffer>): void;
   targets: { obj: THREE.Object3D; key: CounterKey }[];
   press(key: CounterKey, now: number): void;
   /** edge light and call button: `kind` is the hit whose signal is on */
@@ -48,6 +45,18 @@ function chamfer(w: number, h: number, c: number): THREE.Shape {
   s.lineTo(-x, -y + c);
   s.closePath();
   return s;
+}
+/** a picture that arrives as pixels (counter-paint.ts) */
+function picture(w: number, h: number): THREE.DataTexture {
+  const t = new THREE.DataTexture(new Uint8ClampedArray(w * h * 4), w, h);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.flipY = true;
+  t.magFilter = THREE.LinearFilter;
+  t.minFilter = THREE.LinearMipmapLinearFilter;
+  t.generateMipmaps = true;
+  t.anisotropy = 8;
+  t.needsUpdate = true;
+  return t;
 }
 function textTexture(text: string, w: number, h: number, color: string, size: number): THREE.CanvasTexture {
   const c = document.createElement('canvas');
@@ -106,12 +115,7 @@ export function buildCounter(): CounterRig {
   const slab = new THREE.MeshPhysicalMaterial({ color: '#050406', metalness: 0, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.9 });
   box('CTR.face.slab', slab, FACE_W, FACE_H, 6, 0, FACE_H / 2, -7.4, 4, head);
 
-  const faceCanvas = document.createElement('canvas');
-  faceCanvas.width = FACE_W * FACE_PX;
-  faceCanvas.height = FACE_H * FACE_PX;
-  const faceTex = new THREE.CanvasTexture(faceCanvas);
-  faceTex.colorSpace = THREE.SRGBColorSpace;
-  faceTex.anisotropy = 8;
+  const faceTex = picture(FACE_W * FACE_PX, FACE_H * FACE_PX);
   const faceMat = new THREE.MeshPhysicalMaterial({
     map: faceTex, emissiveMap: faceTex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.1,
     roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.8, transparent: true, alphaTest: 0.5,
@@ -122,12 +126,7 @@ export function buildCounter(): CounterRig {
   head.add(face);
 
   // LCD: black bezel in the opening, screen 1.5 mm behind the printed face, a thin cover glass on top
-  const lcdCanvas = document.createElement('canvas');
-  lcdCanvas.width = LCD_W;
-  lcdCanvas.height = LCD_H;
-  const lcdTex = new THREE.CanvasTexture(lcdCanvas);
-  lcdTex.colorSpace = THREE.SRGBColorSpace;
-  lcdTex.anisotropy = 8;
+  const lcdTex = picture(LCD_W, LCD_H);
   const bezel = new THREE.Mesh(new THREE.PlaneGeometry(LCD_OPEN.w, LCD_OPEN.h), new THREE.MeshStandardMaterial({ color: '#070709', roughness: 0.5 }));
   bezel.name = 'CTR.lcd.bezel';
   bezel.position.set(fx(LCD_OPEN.x + LCD_OPEN.w / 2), fy(LCD_OPEN.y + LCD_OPEN.h / 2), -4.1);
@@ -201,10 +200,11 @@ export function buildCounter(): CounterRig {
 
   return {
     group,
-    faceCanvas,
-    lcdCanvas,
-    updateFace: () => (faceTex.needsUpdate = true),
-    updateLcd: () => (lcdTex.needsUpdate = true),
+    print(what, pixels) {
+      const t = what === 'face' ? faceTex : lcdTex;
+      t.image.data = pixels;
+      t.needsUpdate = true;
+    },
     targets: [...Object.entries(keyGroups).map(([id, obj]) => ({ obj, key: id as CounterKey }))],
     press(key, now) {
       pressedUntil[key] = now + 110;
