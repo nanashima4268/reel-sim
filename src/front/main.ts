@@ -149,6 +149,8 @@ async function main() {
   const atLog: { kind: string; at: number; games: number; net: number }[] = [];
   let atRun: { kind: string; at: number; games: number; net: number } | null = null;
   let sinceAt = 0;
+  /** games outside CZ/AT (前兆 included): what AT first hits are counted over, as in atStats */
+  let atNormalGames = 0;
   let czCount = 0;
   let toast = '';
   let toastUntil = 0;
@@ -592,6 +594,7 @@ async function main() {
     if (lampAfterStop) setLamp(true);
     if (at && dir) {
       const before = at.state;
+      if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) atNormalGames++;
       const evs = at.after(res);
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
       const shown = dir.after(at, tag, evs, res.mode);
@@ -726,9 +729,9 @@ async function main() {
         { label: '差枚', value: signed(diff()) },
         { label: '総ゲーム', value: String(gamesPlayed) },
         { label: 'AT', value: `${firsts}回` },
-        { label: '初当たり', value: firsts ? `1/${(st.normal / firsts).toFixed(0)}` : '-' },
+        { label: '初当たり', value: firsts ? `1/${(atNormalGames / firsts).toFixed(0)}` : '-' },
       ],
-      roles: { head: ['小役（通常時）', '回数', '確率', 'CZ・AT当選'], rows: roles },
+      roles: { head: ['小役', '回数', '確率', '通常時の当選'], rows: roles },
       estimate: {
         note: '小役・通常時のCZ当選率・セット継続率・AT終了画面から推測します（役は演出で分かる前提）',
         visible: est.total,
