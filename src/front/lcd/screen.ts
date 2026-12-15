@@ -434,6 +434,11 @@ export class LcdScreen {
     this.bg.prepare(() => this.render(renderer));
   }
 
+  /** pixels of the picture, 1 = LCD_W × LCD_H */
+  setScale(s: number) {
+    this.target.setSize(Math.round(LCD_W * s), Math.round(LCD_H * s));
+  }
+
   render(renderer: THREE.WebGLRenderer) {
     const prev = renderer.getRenderTarget();
     renderer.setRenderTarget(this.target);

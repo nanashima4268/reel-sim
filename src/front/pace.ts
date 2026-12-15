@@ -1,0 +1,69 @@
+/**
+ * Keeps the reels smooth when the device can't draw everything in time, mostly because it got hot.
+ * Judges each spin by its late frames and moves one step down or up between games, never during one:
+ * changing the resolution itself costs a frame. Thresholds are design values (docs/research/rendering.md).
+ */
+export interface Quality {
+  /** ms between pictures of the machine's LCD */
+  lcdMs: number;
+  lcdScale: number;
+  /** upper limit of canvas pixels per CSS pixel */
+  density: number;
+}
+/** what changes the look least comes first */
+export const STEPS: readonly Quality[] = [
+  { lcdMs: 16, lcdScale: 1, density: 2 },
+  { lcdMs: 33, lcdScale: 0.75, density: 2 },
+  { lcdMs: 33, lcdScale: 0.75, density: 1.5 },
+  { lcdMs: 33, lcdScale: 0.75, density: 1.25 },
+];
+
+const MIN_FRAMES = 30;
+
+export class Pace {
+  step = 0;
+  /** the display's own interval, as far as seen: a 60 Hz screen must not count as slow */
+  private period = Infinity;
+  private last = 0;
+  private recent: number[] = [];
+  private spin: number[] = [];
+  private bad = 0;
+  private good = 0;
+  /** smooth spins wanted before trying the finer picture again; doubles when that fails */
+  private patience = 20;
+  private sinceUp = Infinity;
+
+  frame(t: number, spinning: boolean) {
+    const gap = t - this.last;
+    this.last = t;
+    // a hidden page or a dialog, not slow drawing
+    if (gap <= 0 || gap > 250) return;
+    this.recent.push(gap);
+    if (this.recent.length === 60) {
+      this.recent.sort((a, b) => a - b);
+      this.period = Math.min(this.period, this.recent[6]);
+      this.recent = [];
+    }
+    if (spinning) this.spin.push(gap);
+  }
+
+  /** call at the lever: settles the step for the coming game */
+  lever(): number {
+    const spin = this.spin;
+    this.spin = [];
+    if (spin.length < MIN_FRAMES || this.period === Infinity) return this.step;
+    const late = spin.filter((g) => g > this.period * 1.5).length / spin.length;
+    this.sinceUp++;
+    this.bad = late > 0.12 ? this.bad + 1 : 0;
+    this.good = late < 0.03 ? this.good + 1 : 0;
+    if (this.bad >= 2 && this.step < STEPS.length - 1) {
+      if (this.sinceUp <= 5) this.patience = Math.min(160, this.patience * 2);
+      this.step++;
+      this.bad = this.good = 0;
+    } else if (this.good >= this.patience && this.step > 0) {
+      this.step--;
+      this.sinceUp = this.good = 0;
+    }
+    return this.step;
+  }
+}

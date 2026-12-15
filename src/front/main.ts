@@ -32,6 +32,7 @@ import type { Scene } from './sound-bank.ts';
 import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
+import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
 import { CounterPrinter } from './counter-paint.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
@@ -637,6 +638,19 @@ async function main() {
     return true;
   };
 
+  const pace = new Pace();
+  let quality = STEPS[0];
+  /** when the scene and the LCD were last drawn; 0 = draw on the next frame */
+  let drawnAt = 0;
+  let lcdAt = 0;
+  const setQuality = (step: number) => {
+    if (quality === STEPS[step]) return;
+    quality = STEPS[step];
+    cab.setDensity(quality.density);
+    lcd?.setScale(quality.lcdScale);
+    // both start out empty at their new size
+    drawnAt = lcdAt = 0;
+  };
   const lever = (t: number) => {
     sound.unlock();
     if (state !== 'idle') return;
@@ -644,6 +658,7 @@ async function main() {
     sound.mark('lever', t);
     sound.lever();
     leverKick = t;
+    setQuality(pace.lever());
     const startAt = Math.max(t, lastStart + waitMs);
     state = 'waiting';
     hud();
@@ -1197,7 +1212,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     });
   }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
-  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __cab: cab }); // for automated checks
+  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __cab: cab, __pace: pace }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
     [cab.leverHit, cab.betButton, ...cab.stopButtons, ...cab.reels].map((o) => {
@@ -1205,8 +1220,16 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       return [((v.x + 1) / 2) * canvas.clientWidth, ((1 - v.y) / 2) * canvas.clientHeight];
     });
   Object.assign(window, { __pressPoints: pressPoints, __games: () => gamesPlayed });
+  // --- drawing only as much as is seen moving: heat is what slows a phone down (docs/research/rendering.md)
+  const IDLE_MS = 12; // under one frame at 60 fps, over one at 120
+  let touchedAt = 0;
+  let restingSince = 0;
+  for (const type of ['pointerdown', 'pointermove', 'wheel', 'rs-camera', 'resize']) window.addEventListener(type, () => (touchedAt = performance.now()), { passive: true });
   const loop = () => {
     const t = clock();
+    pace.frame(t, state === 'spinning');
+    // a still machine is looked at closely: show it in full again
+    if (state === 'idle' && t - restingSince > 2000) setQuality(0);
     fpsFrames++;
     if (t - fpsT >= 1000) {
       const fps = Math.round((fpsFrames * 1000) / (t - fpsT));
@@ -1263,7 +1286,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
       // the show and its cues go on; only the picture waits while nobody can see it
-      if (cab.lcd!.inView()) lcd.render(cab.renderer);
+      if (cab.lcd!.inView() && t - lcdAt >= quality.lcdMs - 4) {
+        lcd.render(cab.renderer);
+        lcdAt = t;
+      }
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
@@ -1280,7 +1306,12 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       if (t > start && cap.position.z === 5) pressed.delete(cap);
     }
     ctrFrame(t);
-    cab.renderer.render(cab.scene, cab.camera);
+    const resting = (state === 'idle' || state === 'waiting') && !pressed.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    if (!resting) restingSince = t;
+    if (!resting || t - drawnAt >= IDLE_MS) {
+      cab.renderer.render(cab.scene, cab.camera);
+      drawnAt = t;
+    }
     requestAnimationFrame(loop);
   };
   // --- restore a saved session by replaying its presses through the engine

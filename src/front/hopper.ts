@@ -248,6 +248,10 @@ export class Hopper {
     this.active = true;
   }
 
+  get moving() {
+    return this.active;
+  }
+
   get fraction() {
     return Math.min(1, this.remainder / STEP);
   }

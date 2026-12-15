@@ -163,6 +163,7 @@ export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onH
     sync: (total: number, paid = 0, interval = 90, delay = 0) =>
       hopper.sync(total, paid, performance.now(), interval, delay),
     tick,
+    moving: () => hopper.moving || lifted.length > 0,
     prepare,
   };
 }

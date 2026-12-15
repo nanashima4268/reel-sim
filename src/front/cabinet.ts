@@ -46,6 +46,8 @@ export interface Cabinet {
   lamps: Record<string, THREE.MeshBasicMaterial>;
   control: ViewControl;
   aim: () => void;
+  /** most canvas pixels per CSS pixel (the screen's own density is never exceeded) */
+  setDensity: (limit: number) => void;
   resize: () => void;
   setView: (v: View) => void;
   /** override a view's framing: [width, height, centre y] in mm (used by the data counter) */
@@ -661,6 +663,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     aim();
   };
+  const setDensity = (limit: number) => {
+    const ratio = Math.min(window.devicePixelRatio, limit);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  };
   const setInsets = (...px: [number, number, number, number]) => ((insets = px), aim());
   resize();
   const setView = (v: View) => {
@@ -687,5 +693,5 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     for (const o of culled) o.frustumCulled = true;
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, resize, setView, setFrame, setInsets, setTheme, lcd, lights, prepare, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, lights, prepare, tick };
 }
