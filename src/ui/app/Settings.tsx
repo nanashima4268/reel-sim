@@ -4,6 +4,7 @@ import { Switch } from '@/ui/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/components/ui/toggle-group';
 import { actions, info, play, prefs, type Screen, screen } from '../bridge.ts';
 import { useStore } from '../hooks/use-store.ts';
+import { Install } from './Install.tsx';
 import { Scroll } from './Panel.tsx';
 import { More, Note, NumberField, Range, Row, Section } from './parts.tsx';
 import { SPEEDS } from '../prefs-keys.ts';
@@ -71,6 +72,7 @@ export default function Settings() {
           </>
         )}
       </Section>
+      <Install />
       <div className="flex flex-col">
         <Go to="about">このサイトについて</Go>
         <More title="開発者向け">
