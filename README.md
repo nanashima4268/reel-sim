@@ -40,6 +40,7 @@ AI エージェントへの作業指示は [AGENTS.md](AGENTS.md) にありま�
 静的配信のみで、Worker のスクリプトはありません（`wrangler.jsonc`）。
 
 - `main` に入ると、Workers Builds が `npm run build` と `npx wrangler deploy` を実行して公開します。手元からは `npm run deploy`（要 `wrangler login`）。
+- `main` 以外のブランチは、Workers Builds が `wrangler preview` でプレビューを作り、PR に URL を書き込みます。
 - 存在しないパスにも 200 で `index.html` を返すため、公開の確認は状態コードではなく中身で行います。
 - アクセス集計は Cloudflare Web Analytics（Cookie なし）。公開用の beacon トークンは `.env.production` の `VITE_CF_BEACON_TOKEN`。
 
