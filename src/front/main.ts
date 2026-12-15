@@ -39,6 +39,7 @@ import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './coun
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
+import { firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
 import { mountUi } from '../ui/main.tsx';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
@@ -88,11 +89,6 @@ function m2Pays(s: MachineSpec): PayTable {
     note: s.at?.leftFirst ? '3枚掛け・中段1ライン・ナビに従う・ナビなしは左から' : '3枚掛け・中段1ライン・押し順ベルはナビに従う',
   };
 }
-const machineKey = (() => {
-  const k = new URLSearchParams(location.search).get('m') ?? '';
-  return k in MACHINES ? k : 'm1';
-})();
-const SESSION_KEY = machineKey === 'm1' ? 'rs.session' : `rs.session.${machineKey}`;
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
@@ -115,6 +111,10 @@ const store = {
     }
   },
 };
+
+const machineKey = firstMachine(new URLSearchParams(location.search), store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k));
+const SESSION_KEY = machineKey === 'm1' ? 'rs.session' : `rs.session.${machineKey}`;
+watchInstall();
 
 /** the hidden setting (0-based) of a machine, from its seed and the hall's distribution */
 function drawSetting(seed: number, hall: string, rng = new Rng(seed ^ 0x5a5a5a5a)): number {
@@ -708,6 +708,7 @@ async function main() {
     settle(res);
     log.push(curPresses);
     save();
+    store.set(LAST_KEY, machineKey);
     state = 'idle';
     showNav();
     hud();
@@ -1075,8 +1076,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       // another machine: as before, its own saved session continues
       const u = new URL(location.href);
       for (const k of ['seed', 'set', 'hall']) u.searchParams.delete(k);
-      if (key === 'm1') u.searchParams.delete('m');
-      else u.searchParams.set('m', key);
+      nameMachine(u.searchParams, key);
       location.href = u.toString();
       return;
     }
