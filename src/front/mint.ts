@@ -12,15 +12,26 @@ export function blank() {
     [10.82, 0.63],
     [11.02, 0.72],
     [11.23, 0.8],
-    [12.22, 0.8],
-    [12.43, 0.71],
-    [12.5, 0.55],
+    [12.28, 0.8],
+    [12.42, 0.76],
+    [12.49, 0.68],
+    [12.5, 0.61],
+    [12.5, 0.6],
   ];
   const profile = [...face.map(([r, y]) => new T.Vector2(r, -y)), ...face.reverse().map(([r, y]) => new T.Vector2(r, y))];
   const g = new T.LatheGeometry(profile, 64);
   const p = g.getAttribute('position'),
     uv = g.getAttribute('uv');
-  for (let i = 0; i < p.count; i++) uv.setXY(i, 0.5 + p.getX(i) / 25, 0.5 - (Math.sign(p.getY(i)) * p.getZ(i)) / 25);
+  // Reserve the upper left corner outside the circular die for the
+  // sheared edge. The two transition rings keep the face off the barrel.
+  for (let i = 0; i < p.count; i++) {
+    const y = p.getY(i);
+    if (Math.abs(y) < 0.605) {
+      uv.setXY(i, 0.01 + uv.getX(i) * 0.1, 0.94 + y * 0.065);
+    } else {
+      uv.setXY(i, 0.5 + p.getX(i) / 25, 0.5 - (Math.sign(y) * p.getZ(i)) / 25);
+    }
+  }
   return g;
 }
 
@@ -81,10 +92,10 @@ export function struckSteel() {
       const i = (y * size + x) * 4,
         r = Math.hypot(x - 256, y - 256);
       const wear = random() - 0.5;
-      const grit = r > 223 ? 0.45 : 1;
+      const grit = r > 223 ? 0.35 : 1;
       const v = height.data[i] + grit * (wear * 13 + Math.sin(r * 2.5) * 2);
       height.data[i] = height.data[i + 1] = height.data[i + 2] = v;
-      rough.data[i] = rough.data[i + 1] = rough.data[i + 2] = (r > 223 ? 44 : v > 120 ? 60 : 90) + wear * 32;
+      rough.data[i] = rough.data[i + 1] = rough.data[i + 2] = (r > 223 ? 34 : v > 120 ? 47 : 102) + wear * 48;
       rough.data[i + 3] = 255;
     }
   die.putImageData(height, 0, 0);
@@ -107,16 +118,38 @@ export function struckSteel() {
   const soft = surface();
   soft.filter = 'blur(1.6px)';
   soft.drawImage(die.canvas, -256, -256);
+  // Add grain after softening the die so fine wear survives the blur.
+  const relief = soft.getImageData(0, 0, size, size);
+  const polish = finish.getImageData(0, 0, size, size);
+  for (let y = 0; y < size; y++)
+    for (let x = 0; x < size; x++) {
+      const i = 4 * (y * size + x);
+      const side = x < 68 && y < 68;
+      const base = relief.data[i];
+      const grain = random() - 0.5;
+      const r = Math.hypot(x - 256, y - 256);
+      const field = r < 223 && base < 100;
+      const h = side ? 110 + grain * 6 : base + grain * (field ? 34 : 8);
+      const gloss = side
+        ? 65 + grain * 24 + 15 * Math.cos(y * 0.55)
+        : polish.data[i] + (field ? 12 * Math.sin(r * 0.63) + grain * 45 : grain * 15);
+      for (let k = 0; k < 3; k++) {
+        relief.data[i + k] = h;
+        polish.data[i + k] = gloss;
+      }
+    }
+  soft.putImageData(relief, 0, 0);
+  finish.putImageData(polish, 0, 0);
   const bumpMap = new T.CanvasTexture(soft.canvas);
   const roughnessMap = new T.CanvasTexture(finish.canvas);
   bumpMap.anisotropy = roughnessMap.anisotropy = 4;
   return new T.MeshStandardMaterial({
-    color: '#d4d5d5',
-    metalness: 0.92,
+    color: '#e1e2e3',
+    metalness: 0.98,
     roughness: 1,
     roughnessMap,
     bumpMap,
-    bumpScale: 0.22,
+    bumpScale: 0.31,
     envMapIntensity: 0.94,
   });
 }

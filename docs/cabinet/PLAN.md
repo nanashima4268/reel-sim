@@ -140,3 +140,8 @@ C0 通過（A〜D）。tools/cabinet.ts で Vite の main.ts を撮影時だけ�
 - src/front/mint.ts・medals.ts に旋削断面、打刻と傷の凹凸・粗さ、接触影、姿勢補間を実装。外部素材なし。hopper.ts の慣性、衝突壁、接触時の減衰、外周移動と接近速度の判定を更新。[調査・仮値・比較記録](medal-physics.md)参照。抽選変更なし。
 - http://localhost:5198/?m=m1&wait=0&seed=4&set=6 の下皿を同倍率で撮影。45枚の試験払い出し前版 out/coinBefore0.png と変更後 out/tuned140.png、追加後 out/tuned142.png を目視比較。写真はローカルのみ。
 - test/medal-physics.test.ts で外形と60/120Hzの自由落下を確認。node tools/medal-check.ts で45枚は4.74秒で静止。npx tsc --noEmit -p .、npx vitest run（16ファイル79件）、npm run build（メダルの容量警告あり）、git diff --check 成功。実機の初速・反発と実端末負荷は未検証。
+
+### C15 側面と接触振動
+- [中古ステンレスの山](https://www.a-slot.com/SHOP/option75.html)を再確認。厚さ1.6 mmを維持し、側面UVの表裏横断を解消。縁と胴と地の研磨差をつける。接触中の中心と外周の上下反転を同条件で比較し、静止判定を改善する。
+- src/front/mint.ts の胴を独立した研磨面にし、縁の曲率と地の粒状感を変更。src/front/hopper.ts で低速接触の継続と外周変位を判定。[測定結果と限界](medal-physics.md)参照。新しい素材の取込なし。
+- http://localhost:5198/?m=m1&wait=0&seed=4&set=6 の試験払い出し45枚を同視点で比較（out/tuned140.png、out/steel150.png）。斜めの out/angle150.png も目視確認。写真はローカルのみ。npx tsc --noEmit -p .、npx vitest run（16ファイル80件）、npm run build（容量警告あり）、git diff --check 成功。次は現物の表面粗さ・揺れとの実測照合。

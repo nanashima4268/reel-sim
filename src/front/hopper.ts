@@ -24,6 +24,7 @@ export class Hopper {
   private active = false;
   private nextSample = 0;
   private checkSupport = false;
+  private readonly still = new WeakMap<R.RigidBody, { ticks: number; p: R.Vector; q: R.Rotation }>();
   private readonly samples = new Map<R.RigidBody, { x: number; y: number; z: number; q: R.Rotation }>();
   constructor() {
     this.world.timestep = STEP;
@@ -107,6 +108,7 @@ export class Hopper {
   private release(coin: R.RigidBody) {
     coin.setBodyType(R.RigidBodyType.Dynamic, true);
     coin.wakeUp();
+    this.still.delete(coin);
     this.checkSupport = true;
     this.samples.delete(coin);
   }
@@ -240,6 +242,29 @@ export class Hopper {
           });
         });
         coin.setAngularDamping(touching ? 8 : 0.08);
+        // Suppress solver chatter only after sustained low-speed contact.
+        // Allow small vertical corrections but bound net slide and rim travel.
+        const v = coin.linvel(),
+          w = coin.angvel();
+        const slow = touching && Math.abs(v.y) < 5 && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < 12;
+        if (!slow) {
+          this.still.delete(coin);
+          continue;
+        }
+        const p = coin.translation(),
+          q = coin.rotation();
+        const start = this.still.get(coin);
+        if (
+          !start ||
+          Math.hypot(p.x - start.p.x, p.y - start.p.y, p.z - start.p.z) +
+            2 * radius * Math.hypot(q.x - start.q.x, q.y - start.q.y, q.z - start.q.z, q.w - start.q.w) >
+            0.07
+        ) {
+          this.still.set(coin, { ticks: 1, p, q });
+        } else if (++start.ticks >= 8) {
+          this.lock(coin);
+          this.checkSupport = true;
+        }
       }
       // Resting stacks can keep waking each other through tiny contact
       // corrections. Sample displacement and rotation over 150 ms.

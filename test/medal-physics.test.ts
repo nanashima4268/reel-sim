@@ -32,3 +32,39 @@ test('free flight follows gravity independently of display refresh', async () =>
   }
   expect(drop(60)).toEqual(drop(120));
 });
+
+// 120 Hz, six seconds. Sum the smaller leg of vertical reversals under
+// 0.25 mm during contact, both at the centre and at the local +X rim.
+test('contact chatter remains below the previous 96/73 mm baseline', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    h.sync(45, 45, 0, 90, 0);
+    const history = new Map<Hopper['coins'][number], { y: number[]; dy: number[] }>();
+    const reversal = [0, 0];
+    for (let frame = 1; frame <= 720; frame++) {
+      h.advance((frame * 1000) / 120);
+      for (const coin of h.coins) {
+        const p = coin.translation(),
+          q = coin.rotation();
+        const y = [10 * p.y, 10 * p.y + 25 * (q.x * q.y + q.w * q.z)];
+        const old = history.get(coin);
+        const dy = y.map((v, i) => (old ? v - old.y[i] : 0));
+        if (old && !coin.isFixed() && coin.angularDamping() > 1) {
+          for (let i = 0; i < 2; i++) {
+            const a = old.dy[i],
+              b = dy[i];
+            if (a * b < 0 && Math.max(Math.abs(a), Math.abs(b)) < 0.25) reversal[i] += Math.min(Math.abs(a), Math.abs(b));
+          }
+        }
+        history.set(coin, { y, dy });
+      }
+    }
+    expect(h.coins).toHaveLength(45);
+    expect(h.coins.every((c) => c.isFixed())).toBe(true);
+    expect(reversal[0]).toBeLessThan(80);
+    expect(reversal[1]).toBeLessThan(50);
+  } finally {
+    h.world.free();
+  }
+});
