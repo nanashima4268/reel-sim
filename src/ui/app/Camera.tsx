@@ -1,6 +1,6 @@
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, CircleHelp, LocateFixed, type LucideIcon, Minus, PanelBottom, Plus } from 'lucide-react';
 import { useEffect, useRef, useState } from 'react';
-import { info } from '../bridge.ts';
+import { actions, info, play, type ViewMode } from '../bridge.ts';
 import { useMedia, useStore } from '../hooks/use-store.ts';
 import { cn } from '../lib/utils.ts';
 
@@ -12,15 +12,18 @@ const send = (detail: Move) => window.dispatchEvent(new CustomEvent<Move>('rs-ca
 /** machines played with medals have a tray to look into */
 const MEDAL_MACHINES = new Set(['m1', 'm3']);
 
+const VIEWS: [ViewMode, string][] = [['focus', '拡大'], ['full', '全体'], ['counter', '台上']];
+
 const HOLD_MS = 350;
 const REPEAT_MS = 110;
 
 /**
- * The camera's keys, opened from the dock. Wide and low screens: a 3×3 pad in the left corner.
+ * The views and the camera's keys, opened from the dock. Wide and low screens: a 3×3 pad in the left corner.
  * Phone: two rows over the actions, arrows laid out as on a keyboard. data-edge keeps the cabinet clear of it.
  */
 export function CameraPad({ phone }: { phone: boolean }) {
   const hasTray = MEDAL_MACHINES.has(useStore(info).current.machine);
+  const view = useStore(play).view;
   const [help, setHelp] = useState(false);
   const helpKey = useRef<HTMLButtonElement>(null);
   // the note may lie over the cabinet: presses go through it, and the next one anywhere puts it away
@@ -38,10 +41,17 @@ export function CameraPad({ phone }: { phone: boolean }) {
       className={cn(
         'float fixed z-[5] grid gap-0.5 rounded-xl p-1.5',
         phone
-          ? "bottom-[calc(env(safe-area-inset-bottom)+124px)] left-1/2 -translate-x-1/2 grid-cols-[repeat(3,44px)_8px_repeat(3,44px)] [grid-template-areas:'out_in_reset_._._up_.'_'help_tray_._._left_down_right']"
-          : "bottom-4 left-[calc(env(safe-area-inset-left)+12px)] grid-cols-[repeat(3,44px)] [grid-template-areas:'out_up_in'_'left_reset_right'_'tray_down_help'] short:bottom-2",
+          ? "bottom-[calc(env(safe-area-inset-bottom)+124px)] left-1/2 -translate-x-1/2 grid-cols-[repeat(3,44px)_8px_repeat(3,44px)] [grid-template-areas:'view_view_view_view_view_view_view'_'out_in_reset_._._up_.'_'help_tray_._._left_down_right']"
+          : "bottom-4 left-[calc(env(safe-area-inset-left)+12px)] grid-cols-[repeat(3,44px)] [grid-template-areas:'view_view_view'_'out_up_in'_'left_reset_right'_'tray_down_help'] short:bottom-2",
       )}
     >
+      <div role="radiogroup" aria-label="視点" className="mb-0.5 grid grid-cols-3 gap-0.5" style={{ gridArea: 'view' }}>
+        {VIEWS.map(([v, name]) => (
+          <button key={v} type="button" role="radio" aria-checked={view === v} onClick={() => actions.setView(v)} className={cn('h-11 touch-manipulation rounded-lg text-xs text-muted-foreground select-none hover:bg-accent active:bg-card', view === v && 'bg-card font-bold text-highlight')}>
+            {name}
+          </button>
+        ))}
+      </div>
       <PadKey area="out" name="縮小" icon={Minus} move="out" hold />
       <PadKey area="in" name="拡大" icon={Plus} move="in" hold />
       <PadKey area="up" name="上へ動かす" icon={ArrowUp} move="up" hold />

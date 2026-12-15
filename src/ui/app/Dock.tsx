@@ -1,11 +1,11 @@
-import { Camera, ChartColumn, Maximize, RectangleVertical, RefreshCw, SlidersHorizontal, Store as Hall, Volume2, VolumeX } from 'lucide-react';
+import { ArrowLeft, ChartColumn, Gauge, Maximize, Play, RectangleVertical, RefreshCw, SlidersHorizontal, Store as Hall, Target, Volume2, VolumeX } from 'lucide-react';
 import { memo, useLayoutEffect } from 'react';
-import { actions, cameraOpen, play, screen, type Screen, type ViewMode } from '../bridge.ts';
+import { actions, cameraOpen, play, prefs, screen, type Screen } from '../bridge.ts';
+import { SPEEDS } from '../prefs-keys.ts';
 import { PHONE, SHORT, useMedia, useStore } from '../hooks/use-store.ts';
 import { cn } from '../lib/utils.ts';
 import { CameraPad } from './Camera.tsx';
 
-const VIEW_NAME: Record<ViewMode, string> = { focus: '拡大', full: '全体', counter: '台上' };
 const PLACES: { to: Screen; name: string; icon: typeof Hall; with?: Screen[] }[] = [
   { to: 'data', name: 'データ', icon: ChartColumn },
   { to: 'pick', name: '台を選ぶ', icon: Hall },
@@ -16,19 +16,21 @@ const PLACES: { to: Screen; name: string; icon: typeof Hall; with?: Screen[] }[]
  * Two kinds of control, kept apart: what acts on the machine now (auto, view, sound), and where
  * to go (data, machines, settings). Wide: one dock at the bottom. Low: the dock stands on the right
  * edge. Phone: the places are a tab bar, the actions float above it while playing.
+ * While aiming the actions give way to what aiming needs: back, the reel speed and, on a phone, the lever.
  */
 export const Dock = memo(function Dock() {
   const phone = useMedia(PHONE);
   const low = useMedia(SHORT);
   const at = useStore(screen);
-  const camera = useStore(cameraOpen);
-  useLayoutEffect(() => actions.refit(), [phone, low, camera]);
+  const aiming = useStore(play).view === 'aim';
+  const camera = useStore(cameraOpen) && !aiming;
+  useLayoutEffect(() => actions.refit(), [phone, low, camera, aiming]);
   if (phone)
     return (
       <>
         {(at === 'none' || at === 'tune') && (
           <div role="group" aria-label="台の操作" data-edge={at === 'none' ? 'bottom' : undefined} className={cn('fixed inset-x-3 bottom-[calc(env(safe-area-inset-bottom)+72px)] z-[5] grid grid-cols-4 gap-2', at === 'tune' && 'hidden')}>
-            <Acts className="float h-11 flex-row gap-1.5 rounded-lg" />
+            {aiming ? <Aims phone className="float h-14 flex-row gap-1.5 rounded-lg" /> : <Acts className="float h-11 flex-row gap-1.5 rounded-lg" />}
           </div>
         )}
         {camera && at === 'none' && <CameraPad phone />}
@@ -61,7 +63,7 @@ export const Dock = memo(function Dock() {
 const DockKeys = ({ className }: { className: string }) => (
   <>
     <div role="group" aria-label="台の操作" className="contents">
-      <Acts className={className} />
+      <DockActs className={className} />
     </div>
     <span aria-hidden className="mx-1 h-8 w-px bg-border short:my-0.5 short:h-px short:w-auto" />
     <nav aria-label="画面" className="contents">
@@ -70,14 +72,44 @@ const DockKeys = ({ className }: { className: string }) => (
   </>
 );
 
+const DockActs = ({ className }: { className: string }) => (useStore(play).view === 'aim' ? <Aims className={className} /> : <Acts className={className} />);
+
+/** 目押し: one tap steps the speed down, from the slowest back to the real one */
+function Aims({ className, phone }: { className: string; phone?: boolean }) {
+  const { speed } = useStore(prefs);
+  const { idle } = useStore(play);
+  const next = SPEEDS[(SPEEDS.indexOf(speed) + 1) % SPEEDS.length];
+  return (
+    <>
+      <Key name="戻る" label="目押しの視点から戻る" icon={ArrowLeft} onClick={() => actions.setView('focus')} className={className} />
+      <Key name={`×${speed}`} label={`リールの速さを変える（今は×${speed}）`} icon={Gauge} on={speed !== 1} onClick={() => actions.setPrefs({ speed: next })} className={className} />
+      {phone && (
+        <button
+          type="button"
+          aria-disabled={!idle}
+          // on the way down, like the cabinet's own lever; keyboards and screen readers click without a pointer
+          onPointerDown={(e) => !e.button && actions.lever(e.timeStamp)}
+          onClick={(e) => e.detail === 0 && actions.lever(e.timeStamp)}
+          className="col-span-2 flex h-14 touch-manipulation items-center justify-center gap-2 rounded-lg bg-primary text-base font-bold text-white shadow-lg select-none [-webkit-touch-callout:none] active:brightness-125 aria-disabled:bg-card aria-disabled:text-muted-foreground"
+        >
+          <Play aria-hidden className="size-5" strokeWidth={1.75} />
+          レバー
+        </button>
+      )}
+    </>
+  );
+}
+
 function Acts({ className }: { className: string }) {
   const v = useStore(play);
+  const { speed } = useStore(prefs);
   const camera = useStore(cameraOpen);
   return (
     <>
       <Key name={v.auto ? 'オート中' : 'オート'} icon={RefreshCw} on={v.auto} pressed onClick={() => actions.toggleAuto()} className={className} />
-      <Key name={VIEW_NAME[v.view]} label={`視点を切り替える（今は${VIEW_NAME[v.view]}）`} icon={Maximize} onClick={() => actions.cycleView()} className={className} />
-      <Key name="カメラ" icon={Camera} on={camera} pressed onClick={() => cameraOpen.set(!camera)} className={className} />
+      {/* a speed other than the real one stays in sight */}
+      <Key name={speed === 1 ? '目押し' : `目押し ×${speed}`} label={speed === 1 ? '目押しの視点にする' : `目押しの視点にする（リールの速さは×${speed}）`} icon={Target} onClick={() => actions.setView('aim')} className={className} />
+      <Key name="視点" icon={Maximize} on={camera} pressed onClick={() => cameraOpen.set(!camera)} className={className} />
       <Key name={v.muted ? '消音中' : '音'} label={v.muted ? '音を出す' : '音を消す'} icon={v.muted ? VolumeX : Volume2} on={v.muted} onClick={() => actions.setMuted(!v.muted)} className={className} />
     </>
   );

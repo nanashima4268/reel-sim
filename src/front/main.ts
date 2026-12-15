@@ -240,9 +240,17 @@ async function main() {
   /** lamp timing is a pure function of the game number, so replaying a saved session reproduces it */
   const lampAtLever = (g: number) => new Rng((seed ^ Math.imul(g + 1, 0x9e3779b1)) >>> 0).next() / 4294967296 < LAMP_AT_LEVER;
 
+  // the counter's fonts and its drawing thread load while the cabinet is built
+  const counterFonts = loadCounterFonts('./fonts/').catch(() => undefined);
+  const printer = new CounterPrinter((what, pixels) => {
+    ctr.print(what, pixels);
+    if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
+  });
+  const printerReady = printer.open(new URL('./fonts/', location.href).href);
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
+  performance.mark('rs-type');
   const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.medalless = lcdOn;
@@ -281,14 +289,12 @@ async function main() {
 
   // --- data counter on the cabinet top (docs/specs/counter.md). It only sees the machine's
   // external signals (IN, OUT, bonus / AT active), never the setting or internal state.
-  await loadCounterFonts('./fonts/').catch(() => undefined);
+  await counterFonts;
   const ctr = buildCounter();
   cab.scene.add(ctr.group);
-  const printer = new CounterPrinter((what, pixels) => {
-    ctr.print(what, pixels);
-    if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
-  });
-  await printer.open(new URL('./fonts/', location.href).href);
+  performance.mark('rs-wait');
+  await printerReady;
+  performance.mark('rs-counter');
   const CTR_KEY = `rs.counter.${machineKey}`;
   /** wall-clock times of today's hits; a restored session replays the games but not the clock */
   const CTR_TIMES = `${SESSION_KEY}.times`;
@@ -310,7 +316,8 @@ async function main() {
   })();
   if (!saved) store.set(CTR_TIMES, '[]');
   let ui = initialUi();
-  let viewMode: View = 'focus';
+  /** only the aiming view is remembered: the others are for looking around */
+  let viewMode: View = store.get('rs.ui.view') === 'aim' ? 'aim' : 'focus';
   let ctrDirty = true;
   let ctrFaceAt = -1e9;
   let ctrLcdAt = -1e9;
@@ -361,7 +368,7 @@ async function main() {
       ctrFaceAt = t;
     }
     const mirror = screen.get() === 'data' ? counterCopy : null;
-    if ((viewMode !== 'focus' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (lcdDue || t - ctrLcdAt > 33)) {
+    if ((viewMode === 'full' || viewMode === 'counter' || cab.control.y > 0 || cab.control.zoom < 1 || mirror) && (lcdDue || t - ctrLcdAt > 33)) {
       if (printer.lcd(() => ctrModel(t), ctrRev, t)) {
         ctrLcdAt = t;
         lcdDue = false;
@@ -447,6 +454,7 @@ async function main() {
   const hud = () => {
     if (info.get().played !== gamesPlayed) info.update({ played: gamesPlayed });
     play.update({
+      idle: state === 'idle',
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
@@ -477,7 +485,8 @@ async function main() {
   };
   const showNav = () => {
     const el = $('nav');
-    if (!navNow || lcdOn) {
+    // the LCD has its own navigation, but the aiming view leaves it out of the picture
+    if (!navNow || (lcdOn && viewMode !== 'aim')) {
       el.hidden = true;
       return;
     }
@@ -658,6 +667,7 @@ async function main() {
     sound.mark('lever', t);
     sound.lever();
     leverKick = t;
+    physics.practiceSpeed = prefs.get().speed;
     setQuality(pace.lever());
     const startAt = Math.max(t, lastStart + waitMs);
     state = 'waiting';
@@ -879,7 +889,7 @@ async function main() {
       return ray.intersectObject(obj,true).length > 0;
     });
     return target ? () => target.act(t) : undefined;
-  }, () => state === 'spinning');
+  }, () => state === 'spinning', () => viewMode === 'aim');
   window.addEventListener('keydown', (e) => {
     if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
@@ -1074,12 +1084,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     played: gamesPlayed,
   });
   $('fps').hidden = !stored.fps;
-  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, slow: physics.practiceSpeed !== 1, waitMs, themeIndex, fps: stored.fps });
+  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, speed: stored.speed, waitMs, themeIndex, fps: stored.fps });
   const setPrefs = async (p: Partial<Prefs>) => {
     const want = { ...prefs.get(), ...p };
     const saved = writePrefs(store.set, want);
     ({ yen: money.yen, lend: money.lend, exch: money.exch, offset, waitMs } = saved);
-    physics.practiceSpeed = want.slow ? 0.5 : 1;
     $('fps').hidden = !saved.fps;
     const next = { ...want, ...saved };
     prefs.set(next);
@@ -1106,10 +1115,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     newMachine(set ? String(set) : '', hallId);
   };
-  // views cycle: close-up → whole cabinet → the data counter on top
-  const VIEW_NEXT: Record<View, View> = { focus: 'full', full: 'counter', counter: 'focus' };
-  const cycleView = () => {
-    viewMode = VIEW_NEXT[viewMode];
+  const setView = (v: View) => {
+    viewMode = v;
+    store.set('rs.ui.view', v === 'aim' ? 'aim' : '');
+    if (v === 'aim' && auto) toggleAuto();
     cab.setView(viewMode);
     showNav();
     play.update({ view: viewMode });
@@ -1285,8 +1294,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
-      // the show and its cues go on; only the picture waits while nobody can see it
-      if (cab.lcd!.inView() && t - lcdAt >= quality.lcdMs - 4) {
+      // aiming leaves only a sliver of it in sight. The show and its cues go on; only the picture waits while nobody can see it
+      if (cab.lcd!.inView() && t - lcdAt >= (viewMode === 'aim' ? 100 : quality.lcdMs - 4)) {
         lcd.render(cab.renderer);
         lcdAt = t;
       }
@@ -1346,7 +1355,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   Object.assign(actions, {
     counterPress,
     toggleAuto,
-    cycleView,
+    setView,
+    lever: (at: number) => lever(at - offset),
     setCounterCanvas: (c: HTMLCanvasElement | null) => {
       counterCopy = c;
       ctrDirty = true;
@@ -1370,10 +1380,15 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     tune,
     refit,
   } satisfies typeof actions);
+  if (viewMode === 'aim') cab.setView('aim');
   hud();
+  performance.mark('rs-built');
   lcd?.prepare(cab.renderer);
+  performance.mark('rs-lcd');
   tray?.prepare(cab.prepare);
+  performance.mark('rs-tray');
   cab.prepare();
+  performance.mark('rs-ready');
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it

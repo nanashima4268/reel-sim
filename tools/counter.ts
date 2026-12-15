@@ -36,11 +36,14 @@ if (process.argv.includes('--cabinet')) {
       await page.waitForSelector('#loading', { state: 'detached' });
       if (await page.isVisible('#notice-ok')) await page.click('#notice-ok');
       const shoot = async (tag: string) => {
-        for (const v of ['focus', 'full', 'counter']) {
+        await page.getByRole('button', { name: '視点', exact: true }).click();
+        for (const [v, name] of [['focus', '拡大'], ['full', '全体'], ['counter', '台上']]) {
+          await page.getByRole('radio', { name, exact: true }).click();
           await page.waitForTimeout(400);
           await page.screenshot({ path: `${dir}/${m}-${tag}-${v}.png` });
-          await page.locator('button[aria-label^="視点"]').click();
         }
+        await page.getByRole('radio', { name: '拡大', exact: true }).click();
+        await page.getByRole('button', { name: '視点', exact: true }).click();
       };
       await shoot('fresh');
       await page.getByRole('button', { name: /^オート/ }).click();
@@ -51,7 +54,8 @@ if (process.argv.includes('--cabinet')) {
       await page.keyboard.press('.');
       await page.keyboard.press('.');
       await page.keyboard.press('/');
-      for (let i = 0; i < 2; i++) await page.locator('button[aria-label^="視点"]').click();
+      await page.getByRole('button', { name: '視点', exact: true }).click();
+      await page.getByRole('radio', { name: '台上', exact: true }).click();
       await page.waitForTimeout(400);
       await page.screenshot({ path: `${dir}/${m}-days-counter.png` });
       await page.keyboard.press('c');

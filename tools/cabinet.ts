@@ -58,7 +58,9 @@ try {
       const click = (name: string) => page.getByRole('button', { name, exact: true }).click({ timeout: 10000 });
       await click('オート');
       await click('オート中');
-      for (let i = 0; i < 3; i++) await page.locator('button[aria-label^="視点"]').click();
+      await click('視点');
+      for (const name of ['全体', '台上', '拡大']) await page.getByRole('radio', { name, exact: true }).click();
+      await click('視点');
       await page.evaluate(() => (window as unknown as { stepFrame(): void }).stepFrame());
       await click('データ');
       await page.getByRole('tab', { name: '当たり' }).click();

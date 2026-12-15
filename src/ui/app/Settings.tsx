@@ -6,6 +6,7 @@ import { actions, info, play, prefs, type Screen, screen } from '../bridge.ts';
 import { useStore } from '../hooks/use-store.ts';
 import { Scroll } from './Panel.tsx';
 import { More, Note, NumberField, Range, Row, Section } from './parts.tsx';
+import { SPEEDS } from '../prefs-keys.ts';
 import { SafariGuide } from './SafariHint.tsx';
 
 /** 設定: preferences only, most used first; each is applied and saved as it changes */
@@ -39,9 +40,17 @@ export default function Settings() {
         </ToggleGroup>
       </Section>
       <Section title="打ち方">
-        <Row label="リールを半分の速さにする" id="set-slow">
-          <Switch id="set-slow" checked={p.slow} onCheckedChange={(slow) => set({ slow })} />
-        </Row>
+        <div className="flex flex-col gap-2">
+          <p id="set-speed" className="text-sm">リールの速さ</p>
+          <ToggleGroup type="single" value={String(p.speed)} onValueChange={(v) => v && set({ speed: Number(v) })} aria-labelledby="set-speed" className="grid w-full grid-cols-4 gap-2">
+            {SPEEDS.map((v) => (
+              <ToggleGroupItem key={v} value={String(v)} className="h-11 w-full border font-gauge text-base">
+                ×{v}
+              </ToggleGroupItem>
+            ))}
+          </ToggleGroup>
+          <Note>×1が実際の速さです。回転中に変えると、次のゲームから変わります。</Note>
+        </div>
         <Row label="押した時刻の補正" id="set-offset">
           <NumberField id="set-offset" value={p.offset} step={5} unit="ms" onCommit={(offset) => set({ offset })} />
         </Row>
