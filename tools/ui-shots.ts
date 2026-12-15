@@ -5,23 +5,30 @@
  *
  *   npx vite --port 5197 --strictPort &
  *   CHROME=<chromium headless shell> node tools/ui-shots.ts <name> [--port 5197] [--legacy]
- *     [--sizes pc,phone,land,small] [--theme 0|1|2] [--only play,data] [--soft]
+ *     [--sizes pc,phone,land,small] [--theme 0|1|2] [--only play,data] [--machines m1,m2,m3] [--soft]
  *
- * Writes out/ui/<name>/{m1,m2}-{pc,phone}-<screen>.png. One page per machine and size: each
+ * boxes.json lists where everything is: diff two runs to see whether the layout moved.
+ * Writes out/ui/<name>/{m1,m2,m3}-{pc,phone}-<screen>.png. One page per machine and size: each
  * screen is opened by clicking the page's own controls and closed again with Escape; a screen
  * whose control is missing is skipped and listed. --legacy uses the old UI's controls (the
  * out/ui/before set was taken that way, with one fresh page per screen). Renders on the Mac's GPU
  * (about 60 fps); --soft uses the software renderer instead (about 4 fps, any machine).
  */
 import { chromium, type Page } from '@playwright/test';
-import { mkdir } from 'node:fs/promises';
+import { mkdir, writeFile } from 'node:fs/promises';
 import { machineVersion } from '../src/engine/save.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM2 } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+import { makeM3 } from '../src/machines/m3.ts';
+import { M3 } from '../src/machines/m3-final.ts';
 
-const VERSION: Record<string, string> = { m1: machineVersion('m1', makeM1(M1_PARAMS)), m2: machineVersion('m2', makeM2(M2), M2_SHOW) };
+const VERSION: Record<string, string> = {
+  m1: machineVersion('m1', makeM1(M1_PARAMS)),
+  m2: machineVersion('m2', makeM2(M2), M2_SHOW),
+  m3: machineVersion('m3', makeM3(M3)),
+};
 
 const name = process.argv[2] ?? 'current';
 const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
@@ -43,6 +50,7 @@ const ALL_SIZES: Record<string, { width: number; height: number }> = {
 };
 const sizes = opt('--sizes', 'pc,phone').split(',').map((k) => [k, ALL_SIZES[k]] as const);
 const theme = opt('--theme', '0');
+const machines = opt('--machines', 'm1,m2,m3').split(',');
 const only = opt('--only', '').split(',').filter(Boolean);
 
 /** a step: a CSS selector, or text:<visible text> for a button / tab / link with that text */
@@ -84,8 +92,16 @@ const locate = (page: Page, step: Step) => {
 
 const browser = await chromium.launch({ executablePath: process.env.CHROME, args: process.argv.includes('--soft') ? ['--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
 const skipped: string[] = [];
+/** position and size of everything the player reads or presses, to tell a change of looks from a change of layout */
+const boxes: Record<string, string[]> = {};
+const layoutBoxes = () =>
+  [...document.querySelectorAll('#ui-root :is(button, input, select, nav, aside, header, h2, h3, dt, dd, th, td, label, p, canvas, [role=group])')].flatMap((e) => {
+    const r = e.getBoundingClientRect();
+    const name = e.getAttribute('aria-label') ?? (e.children.length ? '' : (e.textContent ?? '').trim().slice(0, 24));
+    return r.width && r.height ? [`${e.tagName.toLowerCase()} ${name} ${[r.x, r.y, r.width, r.height].map(Math.round).join(' ')}`] : [];
+  });
 try {
-  for (const m of ['m1', 'm2']) {
+  for (const m of machines) {
     for (const [size, viewport] of sizes) {
       const touch = size !== 'pc';
       const fresh = async (notice: boolean): Promise<Page> => {
@@ -130,7 +146,10 @@ try {
           await p.waitForTimeout(350);
         }
         await p.waitForTimeout(400); // opening animations
-        if (ok) await p.screenshot({ path: `${dir}/${m}-${size}-${s.id}.png` });
+        if (ok) {
+          await p.screenshot({ path: `${dir}/${m}-${size}-${s.id}.png` });
+          boxes[`${m}-${size}-${s.id}`] = await p.evaluate(layoutBoxes);
+        }
         else skipped.push(`${m}-${size}-${s.id}`);
         if (legacy) {
           await p.close();
@@ -149,4 +168,5 @@ try {
 } finally {
   await browser.close();
 }
+await writeFile(`${dir}/boxes.json`, JSON.stringify(boxes, null, 1));
 console.log(`saved to ${dir}${skipped.length ? `; skipped: ${skipped.join(', ')}` : ''}`);
