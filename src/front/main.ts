@@ -16,6 +16,11 @@ import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
+import { M3_SKIN } from './art-m3.ts';
+import { ArtController, type ArtEvent } from '../engine/art.ts';
+import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
+import { makeM3 } from '../machines/m3.ts';
+import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
@@ -57,6 +62,19 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
     },
   },
   m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2(M2), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  m3: {
+    name: '3号機 狐宵祭（製作中・絵は仮）',
+    kind: 'ボーナス＋ART',
+    spec: () => makeM3(M3),
+    pays: (s) => {
+      const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
+      return {
+        rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY'], [['RP', 'RP', 'BL'], 'REPLAY']],
+        note: '3枚掛け・中段1ライン・ART中はナビに従う',
+      };
+    },
+    skin: M3_SKIN,
+  },
   '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
   '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
 };
@@ -126,6 +144,8 @@ async function main() {
   const hidden = !(fixedSetting >= 1 && fixedSetting <= 6);
   const machine = new Machine(cm, setting, new Rng(seed));
   const at = isAt ? new AtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
+  const art = spec.art ? new ArtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
+  const artTally = emptyArtTally();
   const show = MACHINES[machineKey].show ?? M2_SHOW;
   const dir = isAt ? new Director(show, setting, (seed ^ 0x0f0f0f0f) >>> 0) : null;
   const tally = emptyTally();
@@ -226,7 +246,7 @@ async function main() {
   /** bumped whenever the counter's data or page change (the LCD caches its static screen) */
   let ctrRev = 0;
   const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
-  const machineNo = (key: string) => (key === 'm1' ? '127' : '238');
+  const machineNo = (key: string) => (key === 'm1' ? '127' : key === 'm3' ? '315' : '238');
   const ctrNumber = machineNo(machineKey);
   const ctrDays = () => [ctrRec.today, ...ctrStore.days];
   // the full view grows upward to include the counter; the counter view frames its face
@@ -280,7 +300,7 @@ async function main() {
   sound.onChange = ({ level, music, muted }) => play.update({ level, music, muted });
   /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
   const musicScene = (): Scene => {
-    if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : null;
+    if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : art?.state === 'art' ? 'at' : null;
     if (at!.state === 'at') return 'at';
     if (at!.state === 'cz') return 'cz';
     return dir!.stage.kind === 'pre' ? 'pre' : 'normal';
@@ -321,8 +341,8 @@ async function main() {
   };
   let cherryWithNewBonus = false;
   // the setting estimate is written for machine #1's roles
-  const visP = isAt ? [] : eventProbs(spec, VISIBLE_EVENTS);
-  const intP = isAt ? [] : eventProbs(spec, INTERNAL_EVENTS);
+  const visP = isAt || art ? [] : eventProbs(spec, VISIBLE_EVENTS);
+  const intP = isAt || art ? [] : eventProbs(spec, INTERNAL_EVENTS);
   const entryMasks = spec.lottery.map((e) => ({ mask: cm.reels.mask(e.roles), roles: e.roles }));
   const roleBit = (id: string) => (cm.reels.roleIndex.has(id) ? cm.reels.mask([id]) : 0);
   let gamesPlayed = 0;
@@ -356,15 +376,18 @@ async function main() {
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
-      since: isAt ? (atRun ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null,
+      since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null,
       hitA: isAt ? czCount : bbCount,
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
-      mode: lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : '',
+      mode: lcdOn ? '' : isAt ? atText() : machine.mode === 'BB' ? 'BIG中' : machine.mode === 'RB' ? 'REG中' : state === 'waiting' ? 'ウェイト中' : artText(),
     });
     cab.credit.set(String(credit));
     cab.games.set(String(gamesPlayed));
   };
 
+  /** ART as announced; a win still in its 前兆 reads as normal play */
+  const artText = () =>
+    !art || art.state === 'normal' || art.state === 'pre' ? '' : art.state === 'prep' ? `ART準備中 ${art.left}G` : `ART 残り${art.left}G ${signed(atRun?.net ?? 0)}枚`;
   const atText = () => {
     if (!at) return '';
     if (machine.mode !== 'normal') return 'ゼロボーナス中';
@@ -395,6 +418,35 @@ async function main() {
       b.textContent = String(navNow![i]);
       b.classList.toggle('done', stopped[i]);
     });
+  };
+  const onArtEvents = (evs: ArtEvent[], res: { pay: number; bet: number }) => {
+    if (atRun) {
+      atRun.games++;
+      atRun.net += res.pay - res.bet;
+    }
+    for (const e of evs) {
+      if (e.type === 'artReveal') {
+        toast = 'ART当選　ナビに従って準備';
+        atRun = { kind: 'art', at: sinceAt, games: 0, net: 0 };
+        sinceAt = 0;
+        if (!restoring) sound.czStart();
+      } else if (e.type === 'artStart') {
+        toast = e.resumed ? 'ART再開' : 'ARTスタート';
+        if (!restoring) sound.atStart();
+      } else if (e.type === 'add') {
+        toast = `上乗せ +${e.games}G`;
+        if (!restoring) sound.add(e.games);
+      } else if (e.type === 'setStart') {
+        toast = `継続　${e.set}セット目`;
+        if (!restoring) sound.cont();
+      } else if (e.type === 'artEnd') {
+        toast = `ART終了　${signed(atRun?.net ?? 0)}枚`;
+        if (atRun) atLog.unshift(atRun);
+        atRun = null;
+        if (!restoring) sound.atEnd();
+      }
+    }
+    if (toast && !restoring) toastUntil = performance.now() + 2200;
   };
   const onAtEvents = (evs: AtEvent[], res: { pay: number; bet: number }) => {
     if (!at) return;
@@ -485,6 +537,13 @@ async function main() {
     } else if (r.newBonus) {
       if (lampAtLever(gamesPlayed)) setLamp(true);
       else lampAfterStop = true;
+    }
+    const artOrders = art?.nav(r.entry, r.mode);
+    if (artOrders) {
+      navOrder = artOrders[0];
+      navNow = [0, 0, 0];
+      ORDERS[navOrder].forEach((reel, k) => (navNow![reel] = k + 1));
+      if (!restoring) sound.nav();
     }
     return true;
   };
@@ -613,13 +672,27 @@ async function main() {
       onAtEvents(evs, res);
       navNow = null;
     }
+    if (art) {
+      const before = art.state;
+      const evs = art.after(res, machine);
+      const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
+      const started = res.mode === 'normal' && machine.mode !== 'normal' ? (machine.mode as 'BB' | 'RB') : null;
+      const ended = res.mode !== 'normal' && machine.mode === 'normal';
+      tallyArt(artTally, before, res.mode, tag, evs, started, ended);
+      if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) {
+        atNormalGames++;
+        sinceAt++;
+      }
+      onArtEvents(evs, res);
+      navNow = null;
+    }
     if (res.mode === 'normal') {
       st.normal++;
       st.sinceBonus++;
       for (const id of ['PL', 'CH', 'SU', 'BL', 'RP'] as const) if (res.completed & roleBit(id)) st.vis[id]++;
       if (curNewBonus && res.completed & roleBit('CH')) cherryWithNewBonus = true;
       if (curNewBonus) pendingCherry = cherryWithNewBonus;
-      const entry = isAt ? undefined : entryMasks.find((e) => e.mask === res.drawn);
+      const entry = isAt || art ? undefined : entryMasks.find((e) => e.mask === res.drawn);
       if (entry) for (const ev of INTERNAL_EVENTS) if (ev.match(entry.roles)) st.internal[ev.id]++;
     }
     if (bonusDone && isAt) st.sinceBonus = 0;
@@ -632,12 +705,13 @@ async function main() {
       st.hist.unshift({ type, at: st.sinceBonus, cherry: pendingCherry });
       st.sinceBonus = 0;
       pendingCherry = false;
+      if (art) sinceAt = 0;
       if (!restoring) sound.bonusStart(type);
     }
     if (!isAt && res.mode !== 'normal' && machine.mode === 'normal' && !restoring) sound.bonusEnd();
     st.slump.push(diff());
     // the counter's view of this game: its external signals only
-    const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: !!at && at.state === 'at' };
+    const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: at ? at.state === 'at' : art?.state === 'prep' || art?.state === 'art' };
     const hitsBefore = ctrRec.today.hits.length;
     ctrRec.game(sig, restoring ? undefined : Date.now());
     if (!restoring && ctrRec.today.hits.length > hitsBefore) {
@@ -751,8 +825,48 @@ async function main() {
       slump: st.slump,
     };
   };
+  const artDataView = (): DataView => {
+    const firsts = atLog.length + (atRun ? 1 : 0);
+    const est = estimateArt(spec, artTally, hallPrior);
+    const t = artTally;
+    const part = ([k, w]: [number, number]) => [`${w}/${k}`, k ? `${((w / k) * 100).toFixed(1)}%` : '-'];
+    const role = (name: string, tag: string) => [name, `${t.roles[tag] ?? 0}回`, frac(t.roles[tag] ?? 0, t.games)];
+    return {
+      summary: [
+        { label: '差枚', value: signed(diff()) },
+        { label: 'BIG', value: String(bbCount) },
+        { label: 'REG', value: String(rbCount) },
+        { label: 'ART', value: `${firsts}回` },
+      ],
+      roles: {
+        head: ['役', '回数', '確率'],
+        rows: [
+          ['BIG', String(bbCount), frac(bbCount, t.games)],
+          ['REG', String(rbCount), frac(rbCount, t.games)],
+          ['ART初当たり', String(firsts), frac(firsts, atNormalGames)],
+          role('チェリー', 'cherry'),
+          role('スイカ', 'suika'),
+          role('チャンス目', 'chance'),
+        ],
+      },
+      estimate: {
+        note: 'ボーナス・小役・ボーナス後のART当選・ARTの継続から推測します（役は演出で分かる前提）',
+        prior: hallPrior,
+        visible: est.total,
+        tables: [{ head: ['', '回数', '率'], rows: [['BIG後のART', ...part(t.bonus.BB)], ['REG後のART', ...part(t.bonus.RB)], ['ARTの継続', ...part([t.sets.cont + t.sets.end, t.sets.cont])]] }],
+        parts: est.parts.map((pt) => ({ name: pt.name, post: pt.post })),
+      },
+      history: {
+        head: ['', '通常G', 'ART', '獲得'],
+        rows: [...(atRun ? [atRun] : []), ...atLog].slice(0, 30).map((h, i) => [String(firsts - i), `${h.at}G`, `${h.games}G${h === atRun ? '（継続中）' : ''}`, `${signed(h.net)}枚`]),
+      },
+      meta: [{ label: '総ゲーム', value: `${gamesPlayed}G` }, ...metaRows()],
+      slump: st.slump,
+    };
+  };
   const dataView = (): DataView => {
     if (isAt) return atDataView();
+    if (art) return artDataView();
     const n = st.normal;
     const rows: [string, number][] = [
       ['BIG', bbCount],
@@ -795,7 +909,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
 
   // --- answer: the only place the setting is shown, and only when the player asks
   const reveal = (): AnswerView => {
-    const vis = isAt ? estimateAt(spec, show, tally, hallPrior).total : posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(st.normal, 1), hallPrior);
+    const vis = isAt ? estimateAt(spec, show, tally, hallPrior).total : art ? estimateArt(spec, artTally, hallPrior).total : posterior(visP, [bbCount, rbCount, st.vis.PL, st.vis.CHRB], Math.max(st.normal, 1), hallPrior);
     const best = vis.indexOf(Math.max(...vis));
     return {
       setting: setting + 1,

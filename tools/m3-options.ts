@@ -7,9 +7,10 @@ import { Rng } from '../src/engine/rng.ts';
 import { controlCheck, machineRateCompiled, passRate, staticChecks } from '../src/engine/validate.ts';
 import { makeM3 } from '../src/machines/m3.ts';
 import { M3_A, M3_B, M3_C } from '../src/machines/m3-draft.ts';
+import { M3 } from '../src/machines/m3-final.ts';
 
 const key = process.argv[2] as 'A' | 'B' | 'C';
-const params = { A: M3_A, B: M3_B, C: M3_C }[key];
+const params = { A: M3_A, B: M3_B, C: M3_C, F: M3 }[key];
 const spec = makeM3(params);
 const cm = new CompiledMachine(spec);
 const DAY = 8000;

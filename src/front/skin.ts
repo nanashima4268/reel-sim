@@ -40,8 +40,8 @@ export interface Skin {
   layout: 'normal' | 'lcd';
   themes: SkinTheme[];
   symbols: Record<string, string>;
-  /** the bonus lamp (machine #1's swallow) */
-  lamp: boolean;
+  /** the bonus lamp: machine #1's swallow, or a plain lantern (machine #3's placeholder) */
+  lamp: boolean | 'lantern';
   panels(theme: number, pays: PayTable, size: PanelSizes): Promise<PanelArt>;
 }
 

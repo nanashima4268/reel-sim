@@ -263,12 +263,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   // --- lamp: swallow
   const lampMat = new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: new THREE.Color('#ffb000'), emissiveIntensity: 0, metalness: 0.1, roughness: 0.25, transparent: true, opacity: 0.95 });
   const sw = new THREE.Shape();
-  swallowPath(sw);
+  if (skin.lamp === 'lantern') sw.absellipse(0, 0, 0.72, 0.95, 0, Math.PI * 2, false, 0);
+  else swallowPath(sw);
   const lamp = new THREE.Mesh(new THREE.ExtrudeGeometry(sw, { depth: 0.18, bevelEnabled: true, bevelSize: 0.06, bevelThickness: 0.08, bevelSegments: 3 }), [lampMat, brass]);
   lamp.scale.set(26, 26, 26);
   lamp.position.set(-88, -103, 6);
   lamp.rotation.z = 0.15;
-  lamp.visible = skin.lamp;
+  lamp.visible = !!skin.lamp;
   scene.add(lamp);
   if (skin.lamp) {
     const backing = new THREE.Mesh(lamp.geometry, brass);

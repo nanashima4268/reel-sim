@@ -51,3 +51,49 @@ describe('machine #3 drafts (bonus + ART)', () => {
     expect(artStats(cm, 0, 'ignore', 300000, 1).rate).toBeLessThan(0.8);
   }, 60_000);
 });
+
+import { emptyArtTally, estimateArt, tallyArt } from '../src/engine/estimate-art.ts';
+import { M3 } from '../src/machines/m3-final.ts';
+
+describe('machine #3 final', () => {
+  const cm = new CompiledMachine(makeM3(M3));
+  const tagOf = cm.spec.lottery.map((e) => e.tag);
+  const session = (setting: number, seed: number, games: number) => {
+    const m = new Machine(cm, setting, new Rng(seed));
+    const art = new ArtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0));
+    const prng = new Rng(seed ^ 7);
+    const tally = emptyArtTally();
+    const log: string[] = [];
+    const issues: string[] = [];
+    let due = -1;
+    for (let g = 0; g < games; g++) {
+      const before = art.state;
+      const { result: r, nav, events } = playArt(m, art, 'casual', prng);
+      if (before === 'pre' && nav) issues.push(`navigation gives the 前兆 away ${g}`);
+      for (const e of events) {
+        if (e.type === 'artWin') due = g + e.pre;
+        if (e.type === 'artReveal' && r.mode === 'normal' && g < due) issues.push(`announced early ${g}`);
+      }
+      const started = r.mode === 'normal' && m.mode !== 'normal' ? (m.mode as 'BB' | 'RB') : null;
+      tallyArt(tally, before, r.mode, r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined, events, started, r.mode !== 'normal' && m.mode === 'normal');
+      log.push(`${r.stops}:${m.rt}:${art.state}:${art.left}`);
+    }
+    return { tally, log, issues };
+  };
+
+  test('limits, control, 前兆 timing and replay', () => {
+    expect(staticChecks(cm.spec, REG_5).filter((c) => !c.ok)).toEqual([]);
+    const a = session(3, 5, 60000);
+    expect(a.issues).toEqual([]);
+    expect(session(3, 5, 60000).log).toEqual(a.log);
+  }, 60_000);
+
+  test('the estimate leans to the true setting', () => {
+    const flat = Array(6).fill(1 / 6);
+    for (const s of [0, 5]) {
+      let mean = 0;
+      for (let k = 0; k < 12; k++) mean += estimateArt(cm.spec, session(s, 300 + k, 16000).tally, flat).total[s] / 12;
+      expect(mean).toBeGreaterThan(0.2);
+    }
+  }, 120_000);
+});

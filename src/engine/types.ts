@@ -160,6 +160,14 @@ export interface ArtSpec {
   continue: PerSetting;
   /** outside ART: per entry tag, chance of winning ART */
   normal: Record<string, PerSetting>;
+  /**
+   * 高確 (hidden): `up` = per tag, chance of moving up from 低確 and how long it lasts as
+   * [games, weight][]; `normal` replaces the ART chances while it lasts. A bonus outside ART also
+   * moves up with chance `afterBonus`.
+   */
+  high?: { up: Record<string, PerSetting>; games: [number, number][]; normal: Record<string, PerSetting>; afterBonus: PerSetting };
+  /** 前兆 after a win by a role or the ceiling, as [games, weight][]. Omit to start at once. */
+  pre?: [number, number][];
   /** chance of winning ART during a bonus that came outside ART, decided when it ends */
   bonus: { BB: PerSetting; RB: PerSetting };
   /** games added by a bonus that comes during ART */

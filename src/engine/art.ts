@@ -3,11 +3,14 @@ import { type CompiledMachine, type GameResult, Machine } from './machine.ts';
 import { Rng } from './rng.ts';
 import type { ArtSpec } from './types.ts';
 
-/** prep: ART is won but the RT is not up yet (navigated, games not counted). */
-export type ArtState = 'normal' | 'prep' | 'art';
+/** pre: ART is won and its 前兆 runs. prep: announced, but the RT is not up yet (navigated, games not counted). */
+export type ArtState = 'normal' | 'pre' | 'prep' | 'art';
 
 export type ArtEvent =
-  | { type: 'artWin'; reason: 'role' | 'BB' | 'RB' | 'ceiling' }
+  /** `pre` = 前兆 games before it is announced */
+  | { type: 'artWin'; reason: 'role' | 'BB' | 'RB' | 'ceiling'; pre: number }
+  /** the win is announced: navigation starts with the next game */
+  | { type: 'artReveal' }
   /** the high RT was reached: games count from the next game */
   | { type: 'artStart'; resumed: boolean }
   | { type: 'add'; games: number }
@@ -25,6 +28,9 @@ export class ArtController {
   set = 0;
   left = 0;
   games = 0;
+  /** 高確 games left (0 = 低確) */
+  highLeft = 0;
+  preLeft = 0;
   private started = false;
   readonly spec: ArtSpec;
   readonly cm: CompiledMachine;
@@ -47,7 +53,7 @@ export class ArtController {
 
   /** Correct stop orders to show for this game (indices into ORDERS), or null for no navigation. */
   nav(entry: number, mode: string): number[] | null {
-    if (this.state === 'normal' || mode !== 'normal') return null;
+    if (this.state === 'normal' || this.state === 'pre' || mode !== 'normal') return null;
     const orders = this.cm.correctOrders(this.cm.normal, entry);
     return orders && orders.length < ORDERS.length ? orders : null;
   }
@@ -60,7 +66,9 @@ export class ArtController {
       // the bonus ended
       if (this.state === 'normal') {
         if (this.hit(sp.bonus[r.mode])) this.win(ev, r.mode);
-      } else {
+        else if (this.hit(sp.high?.afterBonus)) this.highLeft = Math.max(this.highLeft, this.pick(sp.high!.games));
+      } else if (this.state === 'pre') this.reveal(ev); // the bonus cuts the 前兆 short
+      else {
         this.state = 'prep'; // the bonus ended the high RT
         if (sp.bonusAdd[r.mode] > 0) {
           this.left += sp.bonusAdd[r.mode];
@@ -73,8 +81,15 @@ export class ArtController {
     const tag = r.entry >= 0 ? this.tagOf[r.entry] : undefined;
     if (this.state === 'normal') {
       this.sinceHit++;
-      if (tag && this.hit(sp.normal[tag])) this.win(ev, 'role');
+      const high = this.highLeft > 0;
+      if (high) this.highLeft--;
+      if (tag && this.hit((high ? sp.high!.normal : sp.normal)[tag])) this.win(ev, 'role');
       else if (this.sinceHit >= sp.ceiling) this.win(ev, 'ceiling');
+      else if (!high && tag && this.hit(sp.high?.up[tag])) this.highLeft = this.pick(sp.high!.games);
+      return ev;
+    }
+    if (this.state === 'pre') {
+      if (--this.preLeft <= 0) this.reveal(ev);
       return ev;
     }
     const a = tag ? sp.add[tag] : undefined;
@@ -107,12 +122,22 @@ export class ArtController {
   }
 
   private win(ev: ArtEvent[], reason: 'role' | 'BB' | 'RB' | 'ceiling'): void {
-    this.state = 'prep';
+    const pre = this.spec.pre && (reason === 'role' || reason === 'ceiling') ? this.pick(this.spec.pre) : 0;
     this.set = 1;
     this.left = this.spec.setGames;
     this.games = 0;
     this.started = false;
-    ev.push({ type: 'artWin', reason });
+    this.highLeft = 0;
+    ev.push({ type: 'artWin', reason, pre });
+    this.state = 'pre';
+    this.preLeft = pre;
+    if (pre <= 0) this.reveal(ev);
+  }
+
+  private reveal(ev: ArtEvent[]): void {
+    this.state = 'prep';
+    this.preLeft = 0;
+    ev.push({ type: 'artReveal' });
   }
 
   private pick(table: [number, number][]): number {
@@ -193,12 +218,13 @@ export function artStats(cm: CompiledMachine, setting: number, player: ArtPlayer
     const net = r.pay - r.bet;
     n.in += r.bet;
     n.out += r.pay;
-    if (before !== 'normal') n.runNet += net;
+    const plain = before === 'normal' || before === 'pre';
+    if (!plain) n.runNet += net;
     if (r.mode !== 'normal') n[r.mode === 'BB' ? 'BBnet' : 'RBnet'] += net;
     else {
       n.lot++;
       if (m.mode !== 'normal') n[m.mode as 'BB' | 'RB']++;
-      if (before === 'normal') {
+      if (plain) {
         n.normal++;
         n.normalNet += net;
       } else if (before === 'prep') n.prep++;
