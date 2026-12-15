@@ -163,6 +163,8 @@ export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' |
 export interface Actions {
   counterPress(key: import('../front/counter-ui.ts').CounterKey): void;
   toggleAuto(): void;
+  /** loads the waiting version between games (src/pwa/update.ts) */
+  applyUpdate(): void;
   cycleView(): void;
   setLevel(level: number): void;
   setMusic(music: number): void;
@@ -195,6 +197,7 @@ export const tune = new Store<TuneView>({ knobs: [], worstMs: 0, mmPerStep: 0 })
 export const actions: Actions = {
   counterPress: noop,
   toggleAuto: noop,
+  applyUpdate: noop,
   cycleView: noop,
   setLevel: noop,
   setMusic: noop,

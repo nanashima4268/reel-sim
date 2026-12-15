@@ -38,6 +38,7 @@ export default function About() {
               書体（SIL Open Font License 1.1、使用文字を抜粋）：<a className={a} target="_blank" href="./type/delagothicone.txt">Dela Gothic One</a>・<a className={a} target="_blank" href="./type/shipporiminchob1.txt">しっぽり明朝B1</a>・<a className={a} target="_blank" href="./fonts/OFL-MPLUSRounded1c.txt">M PLUS Rounded 1c</a>・<a className={a} target="_blank" href="./type/bizudpgothic.txt">BIZ UDPゴシック</a>・<a className={a} target="_blank" href="./type/barlowcondensed.txt">Barlow Condensed</a>
             </li>
             <li>3D描画：three.js — MIT License</li>
+            <li>オフラインの保存：Workbox — MIT License</li>
             <li>画面の部品：React・React DOM（MIT）、shadcn/ui の部品のコード（MIT）、Radix UI（MIT）、Tailwind CSS・tw-animate-css（MIT）、clsx・tailwind-merge（MIT）、class-variance-authority（Apache License 2.0）、Lucide のアイコン（ISC）</li>
           </ul>
       </Section>

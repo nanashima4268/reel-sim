@@ -30,6 +30,7 @@ main に入ると https://reel-sim.pman.workers.dev へ自動で公開される�
 |`src/front/` の `hopper`・`medals`・`mint`・`medal-balance`|[medals](docs/specs/medals.md)|
 |`src/front/counter*.ts`|[counter](docs/specs/counter.md)|
 |`src/ui/`、`src/front/console.css`、`index.html`|[ui](docs/specs/ui.md)|
+|`src/pwa/`、`vite.config.ts`|[offline](docs/specs/offline.md)|
 |`src/front/main.ts`|つなぐ先の分野の仕様すべて|
 |`docs/`、この文書|[docs/README](docs/README.md)|
 

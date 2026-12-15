@@ -15,6 +15,7 @@
 |[medals](specs/medals.md)|下皿のメダルの物理と描画|
 |[counter](specs/counter.md)|台上のデータカウンター|
 |[ui](specs/ui.md)|台の外側の画面（React）|
+|[offline](specs/offline.md)|オフラインでの起動、更新の届け方、サービスワーカーの撤去|
 
 ## 進行中の計画
 

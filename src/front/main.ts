@@ -39,8 +39,9 @@ import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './coun
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
-import { firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
+import { asApp, firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
 import { mountUi } from '../ui/main.tsx';
+import { moveTo, switchAtStart, update, watchUpdates } from '../pwa/update.ts';
 import { readPrefs, writePrefs } from '../ui/prefs-keys.ts';
 
 /** hall setting distributions (weights for settings 1..6) */
@@ -181,6 +182,7 @@ function tellRetired(s: SavedSession) {
 }
 
 async function main() {
+  if (await switchAtStart()) return new Promise<void>(() => undefined); // loading again, in the new version
   const params = new URLSearchParams(location.search);
   const spec = MACHINES[machineKey].spec();
   const version = machineVersion(machineKey, spec, MACHINES[machineKey].show);
@@ -630,7 +632,7 @@ async function main() {
 
   const lever = (t: number) => {
     sound.unlock();
-    if (state !== 'idle') return;
+    if (state !== 'idle' || leaving) return;
     if (!startGame()) return;
     sound.mark('lever', t);
     sound.lever();
@@ -713,9 +715,26 @@ async function main() {
     showNav();
     hud();
     renderData();
+    if (update.get().asked && !restoring) leave();
   };
 
-  const save = () => store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
+  /** the page is being replaced: nothing may start or be saved any more */
+  let leaving = false;
+  const leave = (url?: string) => {
+    leaving = true;
+    void moveTo(url);
+  };
+  /** updates between games: at once, or after the game being played */
+  const applyUpdate = () => {
+    if (leaving) return;
+    if (auto) toggleAuto();
+    update.update({ asked: true });
+    if (state === 'idle') leave();
+  };
+
+  const save = () => {
+    if (!leaving) store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
+  };
 
   /** apply a finished game's result to medals, lamps and statistics */
   const settle = (res: ReturnType<Machine['finish']>) => {
@@ -1037,7 +1056,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     u.searchParams.delete('seed');
     if (set) u.searchParams.set('set', set);
     else u.searchParams.delete('set');
-    location.href = u.toString();
+    leave(u.toString());
   };
 
   // --- settings (src/ui/app/Settings.tsx, MachinePicker.tsx): same rs.* keys as before
@@ -1077,7 +1096,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       const u = new URL(location.href);
       for (const k of ['seed', 'set', 'hall']) u.searchParams.delete(k);
       nameMachine(u.searchParams, key);
-      location.href = u.toString();
+      leave(u.toString());
       return;
     }
     newMachine(set ? String(set) : '', hallId);
@@ -1305,6 +1324,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   Object.assign(actions, {
     counterPress,
     toggleAuto,
+    applyUpdate,
     cycleView,
     setCounterCanvas: (c: HTMLCanvasElement | null) => {
       counterCopy = c;
@@ -1335,6 +1355,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   // stays when it reports a missing style sheet: the game would be unusable without it
   if ($('loading').getAttribute('role') !== 'alert') $('loading').remove();
   if (outdated) tellRetired(outdated);
+  // after the start, so that keeping the files does not slow it down
+  setTimeout(() => void watchUpdates(machineKey, version, asApp.get()), 5000);
 }
 
 const notice = $('notice');

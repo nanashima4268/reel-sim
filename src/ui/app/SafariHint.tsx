@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { Gauge, X } from 'lucide-react';
 import { safariRate, screen } from '../bridge.ts';
+import { update } from '../../pwa/update.ts';
 import { useStore } from '../hooks/use-store.ts';
 
 const key = 'rs.ui.safariHintClosed';
@@ -11,7 +12,8 @@ export function SafariHint() {
   const [hidden, setHidden] = useState(() => {
     try { return localStorage.getItem(key) === '1'; } catch { return false; }
   });
-  const show = rate?.low && !hidden && other === 'none';
+  const updating = useStore(update).ready; // its notice takes the same place
+  const show = rate?.low && !hidden && other === 'none' && !updating;
   useEffect(() => {
     if (!show) return;
     const timer = window.setTimeout(() => setHidden(true), 15000);
