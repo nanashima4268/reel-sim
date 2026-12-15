@@ -21,6 +21,7 @@
 |文書|内容|
 |---|---|
 |[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
+|[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 
 ## 決定
 
@@ -38,6 +39,7 @@
 |[counter](research/counter.md)|データカウンターの調査と実測|
 |[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)|音の型、素材の出典と加工、時点の計測|
 |[ui](research/ui.md)|画面UIの資料|
+|[pwa](research/pwa.md)|公開先の応答、キャッシュ・更新・保存の調査と計測|
 
 ## 種類ごとの決まり
 
