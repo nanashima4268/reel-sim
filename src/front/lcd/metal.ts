@@ -9,41 +9,6 @@ function alloy(g: Ink, height: number) {
   return gr;
 }
 
-/** Octagonal cut stone in a triple stepped setting. */
-export function medallion(ruby: string) {
-  return paint(240, 240, (g) => {
-    const gold = alloy(g, 240);
-    g.translate(120, 120);
-    const vertex = (i: number, r: number) => {
-      const a = (i * Math.PI) / 8;
-      return [r * Math.cos(a), r * Math.sin(a)] as const;
-    };
-    for (const [r, ink] of [
-      [119, '#190814'],
-      [115, gold],
-      [106, '#51190a'],
-      [101, gold],
-      [95, '#310216'],
-      [89, ruby],
-    ] as const) {
-      g.beginPath();
-      for (let j = 0; j < 8; j++) g.lineTo(...vertex(2 * j + 1, r));
-      g.closePath();
-      g.fillStyle = ink;
-      g.fill();
-    }
-    for (let i = 0; i < 16; i++) {
-      g.beginPath();
-      g.moveTo(...vertex(i, i % 2 ? 89 : 82));
-      g.lineTo(...vertex(i + 1, i % 2 ? 82 : 89));
-      g.lineTo(...vertex(i + 1, 49));
-      g.closePath();
-      g.fillStyle = ['#ffbd9266', '#4d0026bb', '#fff9', '#29001c88'][i % 4];
-      g.fill();
-    }
-  });
-}
-
 export function fascia(w: number, h: number, banner = false) {
   return paint(w, h, (g) => {
     const gold = alloy(g, h);

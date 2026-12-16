@@ -131,7 +131,7 @@ export function shell({ add, box }: Castings, { chrome, graphite, black, frame }
   }
 }
 
-export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: Chassis) {
+export function makeDoor(scene: T.Scene, finish: Finish, chassis: Chassis) {
   const { chrome, graphite, black, brass, frame, lens } = finish;
   const { top, stations } = chassis;
   const batch = castings(finish);
@@ -209,10 +209,10 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: 
     );
   };
   for (const s of [-1, 1]) {
-    for (const [bank, [y, z, n, pitch]] of chassis.banks.entries()) {
+    for (const [y, z, n, pitch] of chassis.banks) {
       const height = n * pitch + 10;
       const x = s * 206;
-      const w = lcd && bank === 1 ? 22 : lcd ? 34 : 30;
+      const w = 30;
       box(chrome, w + 10, height, 18, x, y, z - 11, 7);
       box(black, w + 6, height - 4, 11, x, y, z - 4, 5);
       box(lens, w + 4, height - 5, 12, x, y, z + 4, 5);
@@ -222,7 +222,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: 
         cell(x, cy, z + 2, w / 2, pitch / 2);
         for (const edge of [-1, 1]) {
           const rib = new RoundedBoxGeometry(w * 0.59, 1.25, 2, 1, 0.55);
-          rib.rotateZ(edge * (lcd ? 0.58 : 0.36));
+          rib.rotateZ(edge * 0.36);
           add(rib, i % 3 === 0 ? brass : chrome, x + (edge * w) / 4, cy, z + 7);
         }
       }
@@ -256,7 +256,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: 
     `);
   };
   const lamps = new T.InstancedMesh(
-    prism(lcd ? 8 : 16),
+    prism(16),
     reflector,
     cells.length,
   );

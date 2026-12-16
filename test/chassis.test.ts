@@ -36,6 +36,31 @@ test('machine #3 keeps the layout of ART machines of 2009-2010', () => {
   near(2 * c.pitch + c.windowW, 275);
 });
 
+// docs/decisions/0018-m2-cabinet-of-its-day.md: inside the range shared by the makers surveyed
+test('machine #2 keeps the proportions of medalless AT machines, with the reels inside the screen', () => {
+  const c = LCD_CHASSIS;
+  const lcd = c.lcd!;
+  const fromTop = (y: number) => c.top - y;
+  const within = (value: number, low: number, high: number) => {
+    expect(value).toBeGreaterThanOrEqual(low);
+    expect(value).toBeLessThanOrEqual(high);
+  };
+  within(lcd.x1 - lcd.x0, 350, 368);
+  within(lcd.y1 - lcd.y0, 275, 295);
+  within(fromTop(lcd.y1), 98, 143);
+  within(lcd.y1 - c.windowH / 2, 151, 177);
+  expect(lcd.y0).toBeLessThan(-c.windowH / 2);
+  expect(c.pitch + c.windowW / 2).toBeLessThan(lcd.x1);
+  within(fromTop(0), 331, 337);
+  within(2 * c.pitch + c.tapeWidth, 253, 271);
+  within(c.windowH, 102, 110);
+  within(c.windowH / ((2 * Math.PI * c.reelRadius) / 20), 3.2, 3.6);
+  within(fromTop(-173 + c.console.lift), 471, 477);
+  within(c.console.stops, 50.5, 52.5);
+  within(fromTop(c.panels.lower[1]), 492, 534);
+  within(c.panels.lower[1] - c.panels.lower[0], 133, 176);
+});
+
 // docs/decisions/0017-m1-cabinet-of-its-day.md: inside the range shared by the makers surveyed
 test('machine #1 keeps the proportions of today\'s bonus machines', () => {
   const c = CROWN_CHASSIS;

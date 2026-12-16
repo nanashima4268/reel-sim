@@ -1,9 +1,9 @@
 # 印刷素材・書体の台帳（2026-12-15）
 
-- `public/panels/mine.webp` は、本作向けに OpenAI の画像生成で作成した鉱脈の背景。1536×512、cwebp -q 91。配色・箔・文字・配当表は `src/front/print.ts` で合成する。
+- `public/panels/ruby-lower.webp`（1962×790）・`ruby-sign.webp`（2160×570）は、2号機の下パネルと題字の板の背景。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（個別のモデル名は表示されなかった）。参照に渡したのは、同じく生成した本作の以前の背景と `public/lcd/crew.webp` だけ。cwebp -q 90。題字・配当・注意書きは `src/front/art-m2.ts` で合成する。
 - `public/panels/swallow-lower.webp`（1620×644）・`swallow-reel.webp`（1540×904）・`swallow-sign.webp`（1981×595）は、1号機のパネルの背景。2026-12-16 に gpt-6.2-sol へ依頼し、OpenAI の画像生成で作成（個別のモデル名は表示されなかった）。画風と題材の参照に渡したのは、同じく生成した本作の以前の背景だけ。cwebp -q 90。文字・配当・枠は `src/front/art-m1.ts` で合成する。
 - 上の背景に、実在機の写真やロゴは使っていない。
-- `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols.ts` が2号機7種と、3号機が仮に使う7種の原画。リールと配当表で共用し、文字もパスで描画する。
+- `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols.ts` が3号機が仮に使う8種の原画。リールと配当表で共用し、文字もパスで描画する。
 - 書体は [Google Fonts](https://github.com/google/fonts/tree/main/ofl) の各 ofl フォルダから取得。SIL OFL 1.1。下記4書体は配布元の著作権表示・許諾文を public/type/ の同名 .txt に同梱。使用版に予約名指定なし。
 
 |フォルダ・出力名|原本|使用先|WOFF2 バイト|

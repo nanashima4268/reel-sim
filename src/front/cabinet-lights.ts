@@ -43,6 +43,8 @@ const DIP_MS = 530;
 const SWELL_MS = 800;
 const TONE_MS = 4500;
 const CROWN_TONES = { big: [0xffa21f, 0xff3d5c, 0x9a5cff, 0x2f9dff], reg: [0x22c8ff, 0x35e0b0] };
+/** machine #2's crystals blink together on an announcement (docs/research/cabinet-medalless.md: 0.3-0.5 s on real machines) */
+const BLINK_MS = 420;
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
 // The input here is the stopped display. A wildcard doesn't light an unrelated symbol.
@@ -75,6 +77,9 @@ export class CabinetLights {
   private progress = 0;
   /** machine #1: only the panels and reels are lit in normal play, the crown joins in during a bonus */
   private readonly quiet: boolean;
+  /** machine #2: the colour and brightness of the picture now on the screen, and how far the pause before an outcome has darkened it */
+  readonly scene = new Color(0);
+  veil = 0;
 
   constructor(quiet = false) {
     this.quiet = quiet;
@@ -151,6 +156,20 @@ export class CabinetLights {
     out.setHex(tones[(Math.floor(at) + tones.length - 1) % tones.length]).lerp(this.accent.setHex(tones[Math.floor(at) % tones.length]), mix);
     const swell = calm ? 0.8 : 0.72 + 0.28 * Math.cos(2 * Math.PI * (t / SWELL_MS - Math.abs(x - 0.5) * 0.5));
     return out.multiplyScalar(swell);
+  }
+
+  /**
+   * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
+   * with it during the pause before an outcome, and blink as one on an announcement. They know nothing the screen doesn't show.
+   */
+  crystal(out: Color, t: number, x: number, calm: boolean) {
+    let level = calm ? 0.92 : 0.9 + 0.1 * Math.cos(2 * Math.PI * (t / 4700 - x * 0.6));
+    if (this.effect && this.strength) {
+      const age = t - this.start;
+      if (this.effect === 'finish') level *= 1 - 0.75 * this.strength;
+      else if (cues[this.effect][2] >= 2) level *= calm ? 1.25 : 0.82 + 0.62 * Math.tanh(4 * Math.cos((2 * Math.PI * age) / BLINK_MS));
+    }
+    return out.copy(this.scene).multiplyScalar(level * (1 - this.veil));
   }
 
   // The instance order follows the lower panel, reel window, upper panel and crown.

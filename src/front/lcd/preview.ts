@@ -90,6 +90,17 @@ if (params.has('perf')) {
 }
 renderer.setSize(LCD_W, LCD_H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// the finished picture, as the cabinet shows it
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false }));
+const flat = new THREE.Scene();
+flat.add(sheet);
+const show = (scr: LcdScreen) => {
+  scr.render(renderer);
+  sheet.material.map = scr.target.texture;
+  sheet.material.needsUpdate = true;
+  renderer.setRenderTarget(null);
+  renderer.render(flat, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+};
 const root = document.getElementById('root')!;
 for (const c of params.has('perf') ? [] : CASES) {
   if (only && c.name !== only) continue;
@@ -106,14 +117,13 @@ for (const c of params.has('perf') ? [] : CASES) {
     scr.update(t, f);
   }
   scr.update(T, f);
-  renderer.setRenderTarget(null);
-  renderer.render(scr.scene, scr.camera);
+  show(scr);
   if (params.has('motion') && c.name === 'normal') {
     // Advance the same scene between samples so distance carries over across bay boundaries.
     for (let step = 1; step <= 30; step++) {
       scr.update(T + step * 100, f);
       if (step % 5) continue;
-      renderer.render(scr.scene, scr.camera);
+      show(scr);
       const sample = document.createElement('canvas');
       sample.width = LCD_W;
       sample.height = LCD_H;

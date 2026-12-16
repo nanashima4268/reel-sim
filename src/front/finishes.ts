@@ -117,22 +117,23 @@ export function laminate(tex: T.CanvasTexture, foil: boolean) {
 }
 
 // Local to the stop bank. No light from this shader reaches the reel glass.
-export function stopBank(power: T.Vector3, pitch: number) {
+export function stopBank(power: T.Vector3, pitch: number, tint?: T.Color[]) {
   const mat = new T.MeshStandardMaterial({ color: 0x10121c, roughness: 0.23, metalness: 0.32, envMapIntensity: 0.12 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.stopPower = { value: power };
+    if (tint) shader.uniforms.stopTint = { value: tint };
     shader.vertexShader =
       'varying vec2 vFace;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vFace = position.xy;');
     shader.fragmentShader =
-      'varying vec2 vFace; uniform vec3 stopPower;\n' +
+      `varying vec2 vFace; uniform vec3 stopPower;${tint ? ' uniform vec3 stopTint[3];' : ''}\n` +
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-      vec3 d = vec3(length(vFace+vec2(${pitch}.,0.)),length(vFace),length(vFace-vec2(${pitch}.,0.)));
+      vec3 d = vec3(length(vFace+vec2(${pitch.toFixed(1)},0.)),length(vFace),length(vFace-vec2(${pitch.toFixed(1)},0.)));
       vec3 falloff = exp(-max(d-20.0,vec3(0.0))*0.39);
       outgoingLight *= 1.0-0.68*max(falloff.x,max(falloff.y,falloff.z));
-      outgoingLight += vec3(0.038,0.001,0.002)*dot(stopPower,falloff);
+      ${tint ? 'vec3 lit = stopPower*falloff; outgoingLight += stopTint[0]*lit.x+stopTint[1]*lit.y+stopTint[2]*lit.z;' : 'outgoingLight += vec3(0.038,0.001,0.002)*dot(stopPower,falloff);'}
       #include <opaque_fragment>
     `,
       );
@@ -149,7 +150,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
   mat.clearcoat = 0.32;
   mat.roughness = 0.31;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.entry = { value: lcd ? new T.Vector4(129, 0, 30, 16) : new T.Vector4(137, -1, 23.5, 17.5) };
+    shader.uniforms.entry = { value: lcd ? new T.Vector4(117, -6, 43, 14) : new T.Vector4(137, -1, 23.5, 17.5) };
     shader.vertexShader = 'varying vec2 vShelf; varying vec3 vPalm;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vShelf = position.xy; vPalm = (modelMatrix * vec4(position,1.)).xyz;',
     );
@@ -159,7 +160,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
       shader.uniforms['rect' + i] = { value: new T.Vector4(position.x, position.y, width, height) };
       return `digitImage(digits${i}, rect${i}, hit)`;
     });
-    shader.uniforms.displayZ = { value: displays[0].position.z };
+    shader.uniforms.displayZ = { value: displays[0]?.position.z ?? 0 };
     shader.fragmentShader = `
       varying vec2 vShelf;
       varying vec3 vPalm;
@@ -177,7 +178,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float gap = min(length(vShelf-vec2(-92.,-7.))-23.,
                   min(clearance(vShelf-entry.xy,entry.zw,5.),
-                      clearance(vShelf-vec2(13.,-5.),vec2(43.,2.),21.5)));
+                      clearance(vShelf-vec2(${lcd ? '4.,-5.),vec2(34.,4.),9.' : '13.,-5.),vec2(43.,2.),21.5'})));
       float contact = 1.0 - 0.86*exp(-max(gap,0.0)*0.27);
       vec3 eye = normalize(cameraPosition - vPalm);
       vec3 up = normal * mat3(viewMatrix);
@@ -185,7 +186,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
       if (ray.z < -0.1 && up.y > 0.95 && vPalm.z > displayZ) {
         vec2 hit = vPalm.xy + ray.xy * ((displayZ-vPalm.z)/ray.z);
         float fresnel = 0.04 + 0.96 * pow(1.0-saturate(dot(up,eye)),5.0);
-        outgoingLight += (0.55*fresnel) * (${samples.join(' + ')});
+        outgoingLight += (0.55*fresnel) * (${samples.join(' + ') || 'vec3(0.)'});
       }
       outgoingLight *= contact;
       #include <opaque_fragment>
@@ -196,23 +197,20 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
 
 // Both the mouth and the bottom return block light from the room.
 // Work in the punched sheet's local coordinates, including its cut edges.
-export function grilleFinish(base: T.MeshStandardMaterial, hasOutlet: boolean) {
+export function grilleFinish(base: T.MeshStandardMaterial) {
   const material = base.clone();
   material.onBeforeCompile = (shader) => {
-    shader.uniforms.hasOutlet = { value: hasOutlet };
     shader.vertexShader = 'varying vec3 vSheet;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vSheet = position;',
     );
-    shader.fragmentShader = 'varying vec3 vSheet; uniform bool hasOutlet;\n' +
+    shader.fragmentShader = 'varying vec3 vSheet;\n' +
       shader.fragmentShader.replace('#include <opaque_fragment>', `
         float depth = smoothstep(-0.3,3.35,vSheet.z);
         float floorLight = smoothstep(-22.,9.,vSheet.y);
         outgoingLight *= mix(0.18,1.0,depth) * mix(0.36,1.0,floorLight);
-        if (hasOutlet) {
-          vec2 q = abs(vSheet.xy-vec2(0.,13.))-vec2(45.,11.);
-          float distanceToFlange = length(max(q,0.))-5.;
-          outgoingLight *= 1.0 - 0.74*exp(-max(0.,distanceToFlange)*0.27);
-        }
+        vec2 q = abs(vSheet.xy-vec2(0.,13.))-vec2(45.,11.);
+        float distanceToFlange = length(max(q,0.))-5.;
+        outgoingLight *= 1.0 - 0.74*exp(-max(0.,distanceToFlange)*0.27);
         #include <opaque_fragment>
       `);
   };
