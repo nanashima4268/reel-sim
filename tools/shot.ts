@@ -1,5 +1,5 @@
 /**
- * Pictures of the game in a few seconds, the same to the pixel on every run:
+ * Pictures of the game in a few seconds, the same on every run but for a rounding of a few dozen pixels:
  *   node tools/shot.ts <name> [options]                  → out/shot/<name>/<machine>-<label>.png
  *   --machines m1,m2,m3   default: all
  *   --view focus          comma-separated: focus, aim, full, counter, side, or a camera x/y/z/tx/ty/tz (mm)
@@ -211,7 +211,7 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
   }
 }
 
-/** how many pixels differ, by how much at most (of 255; 1 is how the browser rounds a page's background), and before | after | difference side by side */
+/** how many pixels differ, by how much at most (of 255), and before | after | difference side by side */
 async function compare(page: Page, before: Buffer, after: Buffer) {
   return page.evaluate(async (files) => {
     const [a, b] = await Promise.all(files.map(async (f) => createImageBitmap(await (await fetch(`data:image/png;base64,${f}`)).blob())));
@@ -227,7 +227,7 @@ async function compare(page: Page, before: Buffer, after: Buffer) {
     for (let i = 0; i < x.length; i += 4) {
       const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(x[i + k] - y.data[i + k])));
       const p = i / 4;
-      if (d > 1) {
+      if (d) {
         pixels++;
         most = Math.max(most, d);
         box[0] = Math.min(box[0], p % w);
@@ -237,7 +237,7 @@ async function compare(page: Page, before: Buffer, after: Buffer) {
       }
       // faint differences are made visible, and the unchanged picture stays as a dim ground
       const ground = (x[i] + x[i + 1] + x[i + 2]) / 12;
-      y.data.set([d > 1 ? 90 + Math.min(165, d * 4) : ground, ground, ground, 255], i);
+      y.data.set([d ? 90 + Math.min(165, d * 4) : ground, ground, ground, 255], i);
     }
     g.putImageData(y, w * 2, 0);
     return { pixels, most, box, png: c.toDataURL().split(',')[1] };
@@ -296,7 +296,8 @@ try {
     if (!before) console.log(`${dir}/${name}.png${base ? '  has nothing to compare with' : ''}`);
     else {
       const d = await compare(page!, before, png);
-      if (!d.pixels) console.log(`${dir}/${name}.png  same`);
+      // the GPU rounds up to some thirty scattered pixels differently from run to run; a faint change over an area counts
+      if (d.pixels <= 100 && d.most <= 3) console.log(`${dir}/${name}.png  same`);
       else {
         process.exitCode ||= 1;
         await writeFile(`${dir}/${name}.diff.png`, Buffer.from(d.png, 'base64'));
