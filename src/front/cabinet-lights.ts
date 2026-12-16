@@ -32,6 +32,11 @@ const roles: Record<string, Cue> = {
   UP: 'replay',
   DN: 'replay',
   ONE: 'chance',
+  CE0: 'chance',
+  CE1: 'chance',
+  CE2: 'chance',
+  SE0: 'strong',
+  SE1: 'strong',
 };
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 

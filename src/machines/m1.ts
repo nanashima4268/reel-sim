@@ -15,6 +15,7 @@ const SYMBOLS = [
   { id: 'RP', name: 'リプレイ' },
 ];
 
+// strips of the drafts and of the options of 2026-12-15 (m1-final.ts has its own).
 // index 0..20; center row shows strip[pos]
 const LEFT = ['7', 'RP', 'PL', 'CH', 'BL', 'RP', 'PL', 'SU', 'BR', 'RP', 'PL', '7', 'BL', 'RP', 'PL', 'CH', 'SU', 'RP', 'PL', 'BR', 'BL'];
 const CENTER = ['7', 'PL', 'RP', 'BL', 'SU', 'PL', 'RP', 'BR', 'BL', 'PL', 'RP', 'SU', 'BL', 'PL', 'RP', 'BR', 'SU', 'PL', 'RP', 'BL', 'BR'];
@@ -28,6 +29,9 @@ export interface M1Params {
   bbCherry: number[];
   rbSingle: number[];
   rbCherry: number[];
+  /** watermelon overlap (none when left out) */
+  bbSuika?: number[];
+  rbSuika?: number[];
   plum: number[];
   cherry: number[];
   replay: number;
@@ -76,6 +80,8 @@ export function makeM1(p: M1Params): MachineSpec {
       { roles: ['CH', 'BB'], weights: ws(p.bbCherry) },
       { roles: ['RB'], weights: ws(p.rbSingle) },
       { roles: ['CH', 'RB'], weights: ws(p.rbCherry) },
+      ...(p.bbSuika ? [{ roles: ['SU', 'BB'], weights: ws(p.bbSuika) }] : []),
+      ...(p.rbSuika ? [{ roles: ['SU', 'RB'], weights: ws(p.rbSuika) }] : []),
     ],
     bb: { bet: p.bonusBet, lottery: [{ roles: ['JAC'], weights: all(1.02) }], endWhenPaidOver: p.bbEndWhenPaidOver },
     rb: { bet: p.bonusBet, lottery: [{ roles: ['JAC'], weights: all(1.02) }], maxWins: p.rbWins, maxGames: 12 },

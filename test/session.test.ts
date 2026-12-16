@@ -5,10 +5,10 @@ import { emptyTally, estimateAt, tallyGame } from '../src/engine/estimate-at.ts'
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { Director } from '../src/engine/show.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 
-const cm0 = new CompiledMachine(makeM2(M2));
+const cm0 = new CompiledMachine(makeM2Form(M2));
 const cm = cm0;
 const tagOf = cm.spec.lottery.map((e) => e.tag);
 
@@ -108,7 +108,7 @@ describe('machine #2 session restore from the press log', () => {
 describe('machine #2 setting estimate over long play', () => {
   test('the tally stays consistent with what happened, net-limit ends included', () => {
     // the real 2,400 limit ends about 0.2% of ATs, so a low limit is used to reach that path often
-    const spec = makeM2(M2);
+    const spec = makeM2Form(M2);
     const low = new CompiledMachine({ ...spec, at: { ...spec.at!, zone: { ...spec.at!.zone, netLimit: 500 } } });
     let limits = 0;
     for (const seed of [1, 2, 3, 4]) {

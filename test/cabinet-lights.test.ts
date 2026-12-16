@@ -24,7 +24,8 @@ test('announcement overrides a regular payout, while reel illumination resets on
   const lamps = leds();
   const color = new Color();
   lights.play('big', 100);
-  lights.win(reels, [1, 8, 2], reels.mask(['PL']), 100);
+  const bottom = reels.sym.map((s) => (s.indexOf(reels.pattern[reels.roleIndex.get('PL')!][0]) - 1 + reels.n) % reels.n);
+  lights.win(reels, bottom, reels.mask(['PL']), 100);
   lights.frame(410, theme, lamps, false);
   lights.cell(color, 410, 0, false);
   const other = new Color();

@@ -91,8 +91,12 @@ export const SYMBOL_SVG: Record<string, string> = {
     + path('M98 26Q80 39 101 88Q88 48 104 27Z','#4a0660')
     + path('M66 54Q63 32 86 30Q74 37 66 54Z','#fff8ff') + shine(77,37)),
 };
+/** #2's blank: a quiet lump of grey rock, so that it never competes with a paying symbol */
+const rock = svg(path('M43 63L55 35L86 20L121 24L151 43L158 66L135 81L74 83Z','#8d93a0',4,'#4b505d')
+  + path('M55 35L86 20L92 45L70 58ZM121 24L151 43L124 52Z','#b9bec8') + path('M70 58L92 45L124 52L112 78L74 83Z','#767c8a')
+  + path('M92 45L99 25M112 78L124 52L158 66M70 58L43 63','none',2.5,'#555b69'));
 export const MINE_SYMBOLS: Record<string, string> = {
-  ...badges(true), BL: bell(true), SU: melon(true), CH: cherries(true),
+  ...badges(true), BL: bell(true), SU: melon(true), CH: cherries(true), XX: rock,
 };
 
 const loadImage = (src: string) =>

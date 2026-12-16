@@ -106,6 +106,9 @@ export class CompiledMachine {
   constructor(spec: MachineSpec) {
     this.spec = spec;
     this.reels = new CompiledReels(spec);
+    const symbol = (id: string) => spec.symbols.findIndex((y) => y.id === id);
+    for (const [tag, list] of Object.entries(spec.shapes ?? {}))
+      this.shapes.set(tag, list.map((s) => ({ score: s.score, cells: s.cells.map(([r, row, ids]) => [r, row, ids.map(symbol)]) })));
     const scores = spec.roles.map((r) => {
       if (r.avoid) return -5000;
       const bonus = r.kind === 'BB' || r.kind === 'RB';
@@ -134,6 +137,8 @@ export class CompiledMachine {
   }
 
   private readonly cases = new Map<string, ControlCase>();
+  /** MachineSpec.shapes with symbol indices, by lottery tag */
+  private readonly shapes = new Map<string, NonNullable<ControlCase['shapes']>>();
 
   /**
    * Control case for an entry of `lot` (-1 = nothing drawn) with `extra` roles (a held bonus) added
@@ -150,12 +155,17 @@ export class CompiledMachine {
 
   private makeCase(lot: CompiledLottery, entry: number, extra: number, drop: number): ControlCase {
     const om = entry >= 0 ? lot.orderMasks[entry] : null;
-    if (!om) return this.plain(((entry >= 0 ? lot.masks[entry] : 0) & ~drop) | extra);
+    const tag = lot === this.normal && entry >= 0 ? this.spec.lottery[entry].tag : undefined;
+    const shapes = tag ? this.shapes.get(tag) : undefined;
+    if (!om) {
+      const mask = ((entry >= 0 ? lot.masks[entry] : 0) & ~drop) | extra;
+      return shapes ? { ...plainCase(mask), key: `s${tag}:${mask}`, shapes } : this.plain(mask);
+    }
     const key = `o${this.lotteryId(lot)}:${entry}:${extra}:${drop}`;
     let c = this.cases.get(key);
     if (!c) {
       const allowed = om.allowed.map((a) => (a & ~drop) | extra);
-      c = { key, ordered: true, allowed, target: allowed, correct: om.correct };
+      c = { key, ordered: true, allowed, target: allowed, correct: om.correct, ...(shapes && { shapes }) };
       this.cases.set(key, c);
     }
     return c;

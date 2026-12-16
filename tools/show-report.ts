@@ -12,12 +12,12 @@ import { AtController } from '../src/engine/at.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { Director, LEVER_FX, playShow, TIERS } from '../src/engine/show.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 
 const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 2_000_000);
 const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
-const cm = new CompiledMachine(makeM2(M2));
+const cm = new CompiledMachine(makeM2Form(M2));
 const spec = cm.spec;
 const tagOf = spec.lottery.map((e) => e.tag);
 const DAY = 8000; // `scene:` rows below give the chance of 高確 while that scene shows

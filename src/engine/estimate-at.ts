@@ -91,7 +91,7 @@ export function estimateAt(spec: MachineSpec, show: ShowSpec, t: AtTally, prior:
 }
 
 /** One game of the 高確 filter, step by step as AtController.after() plays it. */
-function followHigh(t: AtTally, at: AtSpec, h: NonNullable<AtSpec['high']>, stateBefore: string, mode: string, tag: string | undefined, events: { type: string; reason?: string; target?: string }[]): void {
+function followHigh(t: AtTally, at: AtSpec, h: NonNullable<AtSpec['high']>, stateBefore: string, mode: string, tag: string | undefined, events: { type: string; reason?: string; target?: string; count?: boolean }[]): void {
   const S = at.at.continue.length;
   const N = Math.max(...h.games.map(([g]) => g)) + 1;
   const total = h.games.reduce((a, [, w]) => a + w, 0);
@@ -106,7 +106,7 @@ function followHigh(t: AtTally, at: AtSpec, h: NonNullable<AtSpec['high']>, stat
   t.high ??= { logs: Array(S).fill(0), belief: fresh() };
   if (events.some((e) => e.type === 'zoneStart')) t.high.belief = fresh();
   if (stateBefore !== 'normal' || mode !== 'normal') return;
-  const won = (route: string, start: string) => events.some((e) => (e.type === 'preStart' && e.target === route) || (e.type === start && (start === 'czStart' || e.reason === route)));
+  const won = (route: string, start: string) => events.some((e) => !e.count && ((e.type === 'preStart' && e.target === route) || (e.type === start && (start === 'czStart' || e.reason === route))));
   const result = won('direct', 'atStart') ? 'at' : won('cz', 'czStart') ? 'cz' : 'none';
   for (let s = 0; s < S; s++) {
     const b = t.high.belief[s];
@@ -145,7 +145,7 @@ export function tallyGame(
   stateBefore: string,
   mode: string,
   tag: string | undefined,
-  events: { type: string; reason?: string; target?: string }[],
+  events: { type: string; reason?: string; target?: string; count?: boolean }[],
   screen: string | null,
   how?: { at: AtSpec; order: number },
 ): void {
@@ -157,8 +157,9 @@ export function tallyGame(
     if (stateBefore === 'normal' && tag && !off) {
       const r = (t.trials[tag] ??= { n: 0, cz: 0, at: 0 });
       r.n++;
-      // a win is the CZ/AT start, or the 前兆 that leads to it (the ceiling is not a role win)
+      // a win is the CZ/AT start, or the 前兆 that leads to it (the ceiling and 規定ゲーム数 are not role wins)
       for (const e of events) {
+        if (e.count) continue;
         if ((e.type === 'preStart' && e.target === 'cz') || e.type === 'czStart') r.cz++;
         else if ((e.type === 'preStart' && e.target === 'direct') || (e.type === 'atStart' && e.reason === 'direct')) r.at++;
       }

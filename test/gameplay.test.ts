@@ -7,7 +7,7 @@ import { Rng } from '../src/engine/rng.ts';
 import { controlCheck, staticChecks } from '../src/engine/validate.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M2 } from '../src/machines/m2-final.ts';
 import { M1_REVIEW, M2_REVIEW } from '../src/machines/review-options.ts';
 
@@ -23,7 +23,7 @@ describe('gameplay review', () => {
   }, 120_000);
 
   test('a リーチ目 without a win stops only while a bonus is won, whatever the order', () => {
-    const cm = new CompiledMachine(makeM1(M1_REVIEW[0]));
+    const cm = new CompiledMachine(makeM1(M1_PARAMS));
     const n = cm.reels.n;
     const seen = (mask: number) => {
       let c = 0;
@@ -64,31 +64,91 @@ describe('gameplay review', () => {
     expect([at.state, at.ceilingCount]).toEqual(['normal', 0]);
   });
 
-  test('machine #2 never stops three alike on an inactive line without a win, and gives up no win for it', () => {
-    const spec = makeM2(M2);
+  test('machine #2 shows each role in its own shape, whatever the presses and the order', () => {
+    const spec = makeM2Form(M2);
     const cm = new CompiledMachine(spec);
-    const plain = new CompiledMachine({ ...spec, avoidFakeLines: false });
     const n = cm.reels.n;
-    const count = (m: CompiledMachine, e: number) => {
-      const c = m.caseFor(m.normal, e, m.bbMask, m.bonusMask);
-      let wins = 0;
-      let fakes = 0;
-      for (let i = 0; i < n ** 3; i++) {
-        const press = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
-        const st = newStopState();
-        for (const r of ORDERS[0]) pushStop(st, r, m.control.decide(c, st, r, press[r]));
-        if (cm.reels.completed(st.pos)) wins++;
-        else if (cm.control.fakes(st.pos)) fakes++;
-      }
-      return { wins, fakes };
+    const at = (p: number[], reel: number, row: number) => spec.symbols[cm.reels.symbolAt(reel, p[reel], row)].id;
+    const special = ['7', 'BR', 'XX'];
+    const diagonal = (p: number[]) => [0, 1, 2].every((i) => at(p, i, i) === 'BL');
+    const cherryRow = (p: number[]) => [0, 1, 2].find((row) => at(p, 0, row) === 'CH');
+    const replays = (p: number[]) => at(p, 0, 1) === 'RP' && at(p, 1, 1) === 'RP' && special.includes(at(p, 2, 1));
+    const shape: Record<string, (p: number[], won: boolean) => boolean> = {
+      replay: (p, won) => won && cherryRow(p) === undefined,
+      common: (p, won) => won && diagonal(p),
+      bell: (p) => !diagonal(p),
+      cherry: (p, won) => (won ? cherryRow(p) !== 1 && at(p, 2, 1) === 'RP' : cherryRow(p) === undefined),
+      scherry: (p, won) => (won ? cherryRow(p) !== 1 && special.includes(at(p, 2, 1)) : cherryRow(p) === undefined),
+      chance: (p, won) => won && replays(p),
+      haze: (p, won) => !won && cherryRow(p) === undefined && !replays(p),
     };
-    let before = 0;
-    for (const e of [-1, ...spec.lottery.keys()]) {
-      const [a, b] = [count(cm, e), count(plain, e)];
-      expect(a.wins, String(e)).toBe(b.wins);
-      expect(a.fakes, String(e)).toBe(0);
-      before += b.fakes;
+    for (const [e, entry] of [...spec.lottery.entries(), [-1, { tag: 'haze' }] as const]) {
+      const ok = shape[entry.tag!];
+      if (!ok) continue;
+      // a zero bonus is held in most games
+      for (const held of [0, cm.bbMask]) {
+        const c = cm.caseFor(cm.normal, e, held, held ? cm.bonusMask : 0);
+        for (const order of entry.tag === 'chance' || entry.tag === 'common' || entry.tag === 'cherry' || entry.tag === 'scherry' ? [ORDERS[0], ORDERS[1]] : ORDERS)
+          for (let i = 0; i < n ** 3; i++) {
+            const press = [i % n, Math.floor(i / n) % n, Math.floor(i / n / n)];
+            const st = newStopState();
+            for (const r of order) pushStop(st, r, cm.control.decide(c, st, r, press[r]));
+            if (!ok(st.pos, cm.reels.completed(st.pos) !== 0)) throw new Error(`${entry.tag} ${order} ${press} stops at ${st.pos}`);
+          }
+      }
     }
-    expect(before).toBeGreaterThan(0);
+  }, 120_000);
+
+  test('aiming the left BAR catches the cherry and the watermelon, and the first stop tells them from the rest', () => {
+    for (const spec of [makeM1(M1_PARAMS), makeM2Form(M2)]) {
+      const cm = new CompiledMachine(spec);
+      const strip = spec.reels[0];
+      const n = strip.length;
+      const bar = strip.findIndex((x, i) => x === 'BR' && strip[(i + 1) % n] === 'CH');
+      const seen = (role: string) => {
+        const e = role ? spec.lottery.findIndex((x) => x.roles.length === 1 && x.roles[0] === role) : -1;
+        const p = cm.control.decide(cm.caseFor(cm.normal, e), newStopState(), 0, bar);
+        return [-1, 0, 1].map((d) => strip[(p + d + n) % n]);
+      };
+      for (const role of ['CH', 'SU']) expect(seen(role), `${spec.id} ${role}`).toContain(role);
+      for (const role of ['', 'RP', spec.id === 'm1' ? 'PL' : 'BL']) expect(seen(role)[2], `${spec.id} ${role || 'haze'}`).toBe('BR');
+    }
+  });
+
+  test('規定ゲーム数: a CZ is won at the drawn count, the next one is drawn after it, and a first-set AT lowers the ceiling', () => {
+    const spec = makeM2Form(M2);
+    const cm = new CompiledMachine(spec);
+    const counts = spec.at!.counts!;
+    const due = new Set(counts.table.map(([g]) => g));
+    const early = new Set(counts.pull!.games.map(([g]) => g));
+    let won = 0;
+    let pulled = 0;
+    let short = 0;
+    for (let seed = 0; seed < 60; seed++) {
+      const at = new AtController(cm, seed % 6, new Rng(seed));
+      let games = 0;
+      for (let g = 0; g < 4000; g++) {
+        const before = at.state;
+        const drawsCz = before === 'cz' && g % 3 === 0;
+        const entry = drawsCz ? spec.lottery.findIndex((e) => e.tag === 'scherry') : -1;
+        const ev = at.after({ mode: 'normal', bet: 3, pay: 0, flag: 0, drawn: 0, completed: 0, entry, order: 0 });
+        if (before === 'normal') games++;
+        const start = ev.find((e) => e.type === 'preStart');
+        if (start?.type === 'preStart' && start.count) {
+          won++;
+          if (early.has(games)) pulled++;
+          else expect(due.has(games), `${games}G`).toBe(true);
+        }
+        if (ev.some((e) => e.type === 'czEnd' || e.type === 'atEnd')) games = 0;
+        const end = ev.find((e) => e.type === 'atEnd');
+        if (end?.type === 'atEnd') {
+          expect(at.ceiling).toBe(end.sets === 1 ? spec.at!.ceilingShort : spec.at!.ceiling);
+          if (end.sets === 1) short++;
+        }
+      }
+    }
+    expect(won).toBeGreaterThan(100);
+    expect(pulled).toBeGreaterThan(0);
+    expect(short).toBeGreaterThan(10);
   }, 60_000);
 });

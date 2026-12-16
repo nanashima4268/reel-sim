@@ -43,6 +43,8 @@ export interface ControlCase {
   target: number[];
   /** ordered cases: which stop orders count as correct (for navigation and reports) */
   correct?: boolean[];
+  /** compiled MachineSpec.shapes of the drawn entry */
+  shapes?: { cells: [number, number, number[]][]; score: number }[];
 }
 
 export function plainCase(mask: number): ControlCase {
@@ -204,6 +206,7 @@ export class ReelControl {
         v = 0;
         const got = done & c.target[slot];
         for (let i = 0; i < this.roleScore.length; i++) if (got & (1 << i)) v += this.roleScore[i];
+        for (const s of c.shapes ?? []) if (s.cells.every(([r, row, ids]) => ids.includes(this.reels.symbolAt(r, p[r], row)))) v += s.score;
         v -= this.fakes(p); // role scores are 100 and up, so this only chooses between equal stops
       }
     } else {

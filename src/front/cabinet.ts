@@ -109,7 +109,7 @@ function batchFixed(parent: THREE.Object3D, names: string[]) {
   }
 }
 
-export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], pays: PayTable, skin: Skin): Promise<Cabinet> {
+export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], symbols: number, pays: PayTable, skin: Skin): Promise<Cabinet> {
   const isLcd = skin.layout === 'lcd';
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
@@ -157,9 +157,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const mat = new THREE.ShaderMaterial({
       vertexShader: REEL_VERT,
       fragmentShader: REEL_FRAG,
-      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / DIM.symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
+      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
     });
-    const mesh = new THREE.Mesh(reelGeometry(R, DIM.tapeWidth), mat);
+    const mesh = new THREE.Mesh(reelGeometry(R, DIM.tapeWidth, symbols), mat);
     mesh.position.set((i - 1) * DIM.reelPitchX, 0, axisZ);
     scene.add(mesh);
     reels.push(mesh);

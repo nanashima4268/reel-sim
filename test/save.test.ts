@@ -8,19 +8,19 @@ import type { ShowSpec } from '../src/engine/show.ts';
 import type { MachineSpec } from '../src/engine/types.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
-import { M2_A, M2_B } from '../src/machines/m2-draft.ts';
+import { M2_A, M2_B, M2_TRIAL_SHOW } from '../src/machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M3 } from '../src/machines/m3-final.ts';
 import { makeM3 } from '../src/machines/m3.ts';
 
 /** the machines as src/front/main.ts offers them */
 const MACHINES: Record<string, { spec: MachineSpec; show?: ShowSpec }> = {
   m1: { spec: makeM1(M1_PARAMS) },
-  m2: { spec: makeM2(M2), show: M2_SHOW },
+  m2: { spec: makeM2Form(M2), show: M2_SHOW },
   m3: { spec: makeM3(M3) },
-  '2a': { spec: makeM2(M2_A), show: M2_SHOW },
-  '2b': { spec: makeM2(M2_B), show: M2_SHOW },
+  '2a': { spec: makeM2(M2_A), show: M2_TRIAL_SHOW },
+  '2b': { spec: makeM2(M2_B), show: M2_TRIAL_SHOW },
 };
 const version = (k: string) => machineVersion(k, MACHINES[k].spec, MACHINES[k].show);
 const save = (over: object) => JSON.stringify({ v: 2, seed: 1, set: 3, hall: 'even', log: '0a1b2c', ...over });
@@ -87,8 +87,8 @@ describe('saved session versions', () => {
       {
         "2a": "1-111cb89aacf2aeae 51bfc35d",
         "2b": "1-91cb5b495d746335 f98b2d3c",
-        "m1": "2-90865a30cf4cea54 16d12c12",
-        "m2": "1-881c74780bdc83e4 dce71631",
+        "m1": "2-1ac676b0d5eb1674 9a761fd4",
+        "m2": "1-bb17538eb8b51b0a 43623051",
         "m3": "1-708be68ae4efa9de 96306bd4",
       }
     `);

@@ -22,11 +22,11 @@ for (let s = 0; s < 6; s++) {
 }
 const trials = Number(process.argv[3] ?? 1000);
 if (trials) {
-  console.log(`== type test（${trials}回、厳しい解釈） ==`);
+  console.log(`== type test（${trials}回、区切った区間／連続するすべての区間） ==`);
   const tests = [0, 1, 2, 3, 4, 5].map((s) => Promise.all([passRateParallel(spec, REG_6, s, 'max', trials, 5), passRateParallel(spec, REG_6, s, 'random', trials, 6)]));
   for (let s = 0; s < 6; s++) {
     const [mx, rd] = await tests[s];
-    console.log(`設定${s + 1} 最大 ${(mx.passSliding * 100).toFixed(1)}% 適当 ${(rd.passSliding * 100).toFixed(1)}%`, mx.failuresSliding, rd.failuresSliding);
+    console.log(`設定${s + 1} 最大 ${(mx.passBlocks * 100).toFixed(1)}%／${(mx.passSliding * 100).toFixed(1)}% 適当 ${(rd.passBlocks * 100).toFixed(1)}%／${(rd.passSliding * 100).toFixed(1)}%`, mx.failuresSliding, rd.failuresSliding);
   }
 }
 console.log(`(${((performance.now() - t0) / 1000).toFixed(1)}s)`);

@@ -10,7 +10,7 @@ import type { MachineSpec } from '../src/engine/types.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M2 } from '../src/machines/m2-final.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2Form } from '../src/machines/m2.ts';
 import { run } from './parallel.ts';
 
 const N = Number(process.argv[2] ?? 1_000_000);
@@ -64,7 +64,7 @@ export function controlRules(cm: CompiledMachine) {
     }
 }
 
-/** best presses (left to right) to line up a held bonus, and the best left press for cherries */
+/** best presses (left to right) to line up a held bonus, and the best left press for cherries, then for watermelons */
 function aims(cm: CompiledMachine) {
   const n = cm.reels.n;
   const line = (mask: number) => {
@@ -102,6 +102,12 @@ function aims(cm: CompiledMachine) {
       const st = newStopState();
       [a, k, (k * 8) % n].forEach((p, r) => pushStop(st, r, cm.control.decide(cm.caseFor(cm.normal, chi), st, r, p)));
       if (cm.reels.completed(st.pos)) v++;
+    }
+    const su = cm.spec.lottery.findIndex((e) => e.roles.length === 1 && e.roles[0] === 'SU');
+    for (let k = 0; su >= 0 && k < n ** 2; k += 3) {
+      const st = newStopState();
+      [a, k % n, Math.floor(k / n)].forEach((p, r) => pushStop(st, r, cm.control.decide(cm.caseFor(cm.normal, su), st, r, p)));
+      if (cm.reels.completed(st.pos)) v += 1e-3;
     }
     if (v > cv) [cv, cherry] = [v, a];
   }
@@ -215,7 +221,7 @@ const dayLine = (d: number[]) => {
 
 if (import.meta.main) {
   const m1: MachineSpec = makeM1(M1_PARAMS);
-  const m2: MachineSpec = makeM2(M2);
+  const m2: MachineSpec = makeM2Form(M2);
   const c1 = new CompiledMachine(m1);
   const c2 = new CompiledMachine(m2);
   console.log('== 1号機 制御と解釈基準'); controlRules(c1);

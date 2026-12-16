@@ -27,6 +27,8 @@ export const INTERNAL_EVENTS: EventDef[] = [
   { id: 'RB1', name: '単独REG', match: (r) => r.length === 1 && r[0] === 'RB' },
   { id: 'CHRB', name: 'チェリー重複REG', match: (r) => r.includes('CH') && r.includes('RB') },
   { id: 'PL', name: 'プラム', match: (r) => r.length === 1 && r[0] === 'PL' },
+  { id: 'SUBB', name: 'スイカ重複BIG', match: (r) => r.includes('SU') && r.includes('BB') },
+  { id: 'SURB', name: 'スイカ重複REG', match: (r) => r.includes('SU') && r.includes('RB') },
   { id: 'CH1', name: '単独チェリー', match: (r) => r.length === 1 && r[0] === 'CH' },
 ];
 

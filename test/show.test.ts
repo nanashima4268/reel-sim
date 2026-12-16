@@ -4,10 +4,10 @@ import { AtController, playAt } from '../src/engine/at.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { Director, playShow, type ShowGame } from '../src/engine/show.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 
-const cm = new CompiledMachine(makeM2(M2));
+const cm = new CompiledMachine(makeM2Form(M2));
 const tagOf = cm.spec.lottery.map((e) => e.tag);
 
 function run(setting: number, seed: number, games: number, each?: (g: ShowGame, at: AtController, dir: Director, i: number) => void) {
@@ -65,12 +65,12 @@ describe('machine #2 presentation (Director)', () => {
     expect(run(2, 21, 5000).shows).toEqual(run(2, 21, 5000).shows);
   }, 60_000);
 
-  test('the flash marks exactly the chance and strong-cherry games; 前兆 and outcomes follow the AT layer', () => {
+  test('the flash marks exactly the games of a strong role; 前兆 and outcomes follow the AT layer', () => {
     const issues: string[] = [];
     let fakes = 0;
     let reals = 0;
     run(3, 11, 80000, (g, at, dir, i) => {
-      const flash = g.tag === 'chance' || g.tag === 'scherry';
+      const flash = ['scherry', 'schance', 'ccherry'].includes(g.tag ?? '');
       if (g.result.mode === 'normal' && g.lever.flash !== flash) issues.push(`flash ${i}`);
       if (g.nav && g.stateBefore !== 'at') issues.push(`nav outside AT ${i}`);
       if (g.lever.fx === 'pick5' && !dir.lastLever?.hit) issues.push(`rainbow without a win ${i}`);

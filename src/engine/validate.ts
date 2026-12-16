@@ -76,7 +76,9 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
   const ctl = cm.control;
   const n = cm.reels.n;
   const label = (mask: number) =>
-    spec.roles.filter((_, i) => mask & (1 << i)).map((x) => x.name).join('+') || 'ハズレ';
+    [...new Set(spec.roles.filter((_, i) => mask & (1 << i)).map((x) => x.name))].join('+') || 'ハズレ';
+  // roles of one name are variants of one shape: any of them counts as that role
+  const variants = (mask: number) => [...new Map(spec.roles.flatMap((r, i) => (mask & (1 << i) ? [[r.name, spec.roles.reduce((a, x, k) => (x.name === r.name ? a | (1 << k) : a), 0) & mask] as const] : []))).values()];
   const mustIds = cm.reels.mask(mustCaptureIds.filter((id) => cm.reels.roleIndex.has(id)));
   const cases = new Map<string, { c: ControlCase; must: boolean; label: string }>();
   const add = (c: ControlCase, must: boolean, mask: number) => {
@@ -104,6 +106,7 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
     const cnt = [0, 0];
     ORDERS.forEach((order, oi) => {
       const target = c.target[oi];
+      const aimed = variants(target);
       const kind = c.correct && !c.correct[oi] ? 1 : 0;
       for (let a = 0; a < n; a++)
         for (let b = 0; b < n; b++)
@@ -113,7 +116,7 @@ export function controlCheck(spec: MachineSpec, mustCaptureIds: string[] = ['PL'
             for (const r of order) pushStop(st, r, ctl.decide(c, st, r, press[r]));
             const done = cm.reels.completed(st.pos);
             if (done & cm.bonusMask && done & ~cm.bonusMask) together++;
-            if (target && (done & target) === target) got[kind]++;
+            if (target && aimed.every((v) => done & v)) got[kind]++;
             if (target) cnt[kind]++;
             scenarios++;
           }

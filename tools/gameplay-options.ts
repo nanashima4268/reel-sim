@@ -10,7 +10,7 @@ import { controlCheck, staticChecks } from '../src/engine/validate.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M2 } from '../src/machines/m2-final.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M1_REVIEW, M2_REVIEW } from '../src/machines/review-options.ts';
 import { quant } from './gameplay.ts';
 import { passRateParallel, run } from './parallel.ts';
@@ -21,7 +21,7 @@ const T = which === 'm1' ? 1000 : 300; // #1 runs close to the limits
 const mean = (x: number[]) => x.reduce((a, b) => a + b, 0) / x.length;
 const days = (d: number[]) => ({ sd: Math.sqrt(mean(d.map((x) => (x - mean(d)) ** 2))), q: [0.1, 0.25, 0.5, 0.75, 0.9].map((q) => quant(d, q)), win: d.filter((x) => x > 0).length / d.length, big: d.filter((x) => x >= 2000).length / d.length, n: d.length });
 
-const specs = which === 'm1' ? [makeM1(M1_PARAMS), ...M1_REVIEW.map(makeM1)] : [makeM2(M2), ...M2_REVIEW.map(makeM2)];
+const specs = which === 'm1' ? [makeM1(M1_PARAMS), ...M1_REVIEW.map(makeM1)] : [makeM2Form(M2), ...M2_REVIEW.map(makeM2)];
 const out = [];
 for (const [k, spec] of specs.entries()) {
   const cm = new CompiledMachine(spec);

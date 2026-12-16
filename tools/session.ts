@@ -13,12 +13,12 @@ import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { machineVersion } from '../src/engine/save.ts';
 import { Director } from '../src/engine/show.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 
 /** the press log up to the game before the first AT end */
 function beforeEnd(seed: number, setting: number): { log: string; games: number; screen: string } {
-  const cm = new CompiledMachine(makeM2(M2));
+  const cm = new CompiledMachine(makeM2Form(M2));
   const tagOf = cm.spec.lottery.map((e) => e.tag);
   const m = new Machine(cm, setting, new Rng(seed));
   const at = new AtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0));
@@ -42,7 +42,7 @@ function beforeEnd(seed: number, setting: number): { log: string; games: number;
   }
 }
 
-const version = machineVersion('m2', makeM2(M2), M2_SHOW);
+const version = machineVersion('m2', makeM2Form(M2), M2_SHOW);
 const port = process.env.PORT ?? '5198';
 const dir = 'out/session';
 await mkdir(dir, { recursive: true });
