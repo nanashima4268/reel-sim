@@ -16,6 +16,13 @@ def mega(m, at, ch, hold, g=1.0, lead=None, L=2.4):
 D_, F_, G_, A_ = (50, 57, 62, 65), (53, 60, 65, 69), (55, 62, 67, 71), (57, 64, 69, 74)
 
 
+def shut(m, y, tail=1.0):  # cut dead where the last held sound is still at full level; the room stays
+    h = 480
+    e = 10 * np.log10(np.add.reduceat((y**2).mean(0), np.arange(0, y.shape[1], h))[:-1] / h + 1e-12)
+    last = np.where(e > np.quantile(e[-120:], 0.8) - 4)[0][-1]
+    return close(m, y, last * h / SR, tail)
+
+
 def win():
     m = W(17.3)
     m.drone(0, 0.95, 26, 0.35)
@@ -82,7 +89,7 @@ def win():
     m.land(16.79, 93, 0.5, 0.45)
     m.boom(17.05, 1.0, 0.4)
     m.wall(17.05, 0.25, (50, 57, 62, 66, 69, 74), 0.9)
-    wr('win', m.mix(-9.5), 0.03)
+    wr('win', shut(m, m.mix(-9.5)))
 
 
 def alert():
@@ -110,7 +117,7 @@ def alert():
     m.rise(4.45, 5.28, 53, 84, 0.9)
     m.boom(5.28, 0.7, 0.9)
     m.drone(5.3, 6.4, 33, 0.12)
-    wr('alert', m.mix(-10), 0.05)
+    wr('alert', shut(m, m.mix(-10)))
 
 
 def cut():
@@ -142,7 +149,7 @@ def cut():
                 0.5,
             )
     m.boom(5.74, 0.6, 0.45)
-    wr('cut', m.mix(-10), 0.03)
+    wr('cut', shut(m, m.mix(-10)))
 
 
 def reach():
@@ -210,8 +217,7 @@ def reach():
     m.rise(3.0, 3.52, 62, 86, 0.5)
     m.boom(3.52, 1.2, 1.07)
     m.wall(3.52, 0.42, (50, 57, 62, 66, 69, 74), 1.0, (9000, 4000))
-    B = m.mix(-9.5)
-    wr('reach', np.concatenate([A, B], 1), 0.05)
+    wr('reach', np.concatenate([A, shut(m, m.mix(-9.5))], 1))
     m = W(3.6)
     m.off(0, 1.0)
     m.boom(0, 0.6, 1.3, 1800)
@@ -241,7 +247,7 @@ def held():
     m.land(4.17, 86, 0.40, 0.5)
     m.boom(4.17, 1.0, 1.1)
     m.wall(4.17, 0.42, (50, 57, 62, 66, 69, 74), 0.95)
-    wr('held', m.mix(-10.5), 0.1)
+    wr('held', shut(m, m.mix(-10.5)))
 
 
 def promo():
@@ -263,7 +269,7 @@ def promo():
     m.turn(2.27, 86, 0.5)
     m.boom(2.62, 1.05, 0.58)
     m.wall(2.62, 0.34, (57, 64, 69, 73, 76, 81), 1.0)
-    wr('promo', m.mix(-10), 0.05)
+    wr('promo', shut(m, m.mix(-10)))
 
 
 def button():
@@ -296,7 +302,7 @@ def button():
     m.land(1.24, 91, 0.55, 0.6)
     m.rise(0.75, 1.24, 62, 86, 0.5)
     mega(m, 1.24, (55, 62, 67, 71, 74), 0.62, 1.1, 91, 1.42)
-    wr('button', np.concatenate([A, m.mix(-9.5)], 1), 0.08)
+    wr('button', np.concatenate([A, shut(m, m.mix(-9.5))], 1))
     m = W(1.66)
     m.off(0, 0.9)
     t = T(1.2)
@@ -341,7 +347,7 @@ def top():
     m.bed(3.51, 4.38, 43, 0.7, (1800, 3500))
     m.boom(4.36, 1.1, 0.8)
     m.wall(4.36, 0.45, (50, 57, 62, 66, 69, 74), 1.0)
-    wr('top', m.mix(-9.5), 0.1)
+    wr('top', shut(m, m.mix(-9.5)))
 
 
 if __name__ == '__main__':

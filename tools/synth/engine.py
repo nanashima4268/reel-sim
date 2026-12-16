@@ -2,7 +2,8 @@
 
 Run m2.py or pachinko.py, not this file. No recording and no downloaded material goes in: everything is computed here.
 The style (docs/research/pachinko-sound.md): bass and noise never stop, hits bloom and overlap, and every climb arrives
-on one high note that is held. Nothing ends by falling, except a miss. Notes are MIDI numbers, times are seconds.
+on one high note that is held. Nothing ends by falling, except a miss. A sound ends by being cut dead in a few
+milliseconds at full level; only a quiet dark room and echoes of the leading line stay (W.close). Notes are MIDI numbers, times are seconds.
 Random phases come from fixed seeds, so the same scenes rendered in the same order give the same bytes.
 """
 
@@ -250,6 +251,27 @@ class W:
                 last=(k == c - 1 and c > 2),
             )  # same goal every time, from lower each time
 
+    def kyuin(s, at, goal, d=0.22, g=0.6, up=17):  # a squeal that whips up to its goal and stays there until it is cut
+        t = T(d)
+        u = np.minimum(1, t / min(0.10, 0.6 * d))
+        p = goal - up * (1 - u) ** 1.7 + 0.18 * np.sin(TAU * 9 * t) * np.clip((t - 0.12) / 0.1, 0, 1)
+        x = sync(p, 2.0 + 2.2 * u + 0.5 * t / d, det=11)
+        q = TAU * np.cumsum(hz(p)) / SR
+        b = np.sin(q + 1.2 * np.sin(2 * q))
+        s.front(at, (x * 0.8 + 0.6 * np.stack([b, np.roll(b, 300)])) * env(t, 0.003, d, 0.006) * (0.8 + 0.2 * u), g)
+
+    def rainbow(s, a, b, goals, g=0.6, acc=1.35, up=(12, 22)):  # overlapping squeals, each arriving higher, quickening toward b
+        c = len(goals)
+        e = np.linspace(0, 1, c + 1) ** (1 / acc)
+        for k, n in enumerate(goals):
+            x = a + (b - a) * e[k]
+            s.kyuin(x, n, min((b - a) * (e[k + 1] - e[k]) * 1.5, b - x), g * (0.85 + 0.15 * k / max(1, c - 1)), up[0] + (up[1] - up[0]) * k / max(1, c - 1))
+
+    def trill(s, at, d, n0, n1, g=0.5, rate=14):  # two high notes alternating evenly, never silent between them
+        t = T(d)
+        p = np.where((t * rate) % 2 < 1, float(n1), float(n0))
+        s.front(at, (s.voice(p, t, 0.9) + 0.4 * s.voice(p - 12, t)) * env(t, 0.003, d, 0.004), g)
+
     def front(s, at, v, g):
         i = int(round(at * SR))
         k = min(s.y.shape[1] - i, v.shape[1])
@@ -379,6 +401,7 @@ class W:
             G = np.clip(G - G[2], -18, 18)
         y = np.fft.irfft(X * 10 ** (np.interp(np.log(fr), C, G) / 20), n)[:, : y.shape[1]]
         # squeals ride in front: the mids of the bed step back while one sounds, and each is set against what is left there
+        s.lead_ = np.zeros_like(y)
         if s.kq:
             N_ = y.shape[1]
             md = filt(filt(y, 600, 0, 2), 0, 7000, 2)
@@ -395,6 +418,7 @@ class W:
                 K[:, i : i + k] += v
                 K[:, i + 4300 : i + 4300 + k] += 0.22 * v[::-1]
             y = y + K[:, :N_]
+            s.lead_ = K[:, :N_]
         # mono bass, then glue: slow gain riding and a soft ceiling
         m = (y[0] - y[1]) / 2
         m = 0.72 * filt(m, 140, 0, 2)
@@ -411,6 +435,48 @@ class W:
             y = np.tanh(y * min(k, 2.0) * 1.05) / 1.05
         y *= 0.86 / max(0.86, np.abs(y).max() * 1.0)
         return y
+
+
+def gate(n, a, b=None, r=0.004):  # 1 outside a..b, 0 inside, with r seconds of slope
+    t = np.arange(n) / SR
+    down_ = np.clip((a - t) / r + 1, 0, 1)
+    return 0.5 - 0.5 * np.cos(np.pi * (down_ if b is None else np.maximum(down_, np.clip((t - b) / 0.001 + 1, 0, 1))))
+
+
+def close(m, y, stop, tail=0.9, gaps=(), room=-13.0, echo=0.8):
+    """Cut the finished mix dead at `stop`, and silence each (from, to) in `gaps` before a hit.
+
+    Measured on real machines: 10 dB down in a few ms, then about -20 dB at .17 s and -40 dB at .6 s, treble first.
+    """
+    n = int(round(stop * SR))
+    L = n + int(round(tail * SR))
+    pad = lambda x: np.concatenate([x[:, :L], np.zeros((2, max(0, L - x.shape[1])))], 1)
+    y = pad(y)
+    k = pad(m.lead_) * np.sqrt((y**2).mean() / ((m.lead_**2).mean() + 1e-9)) * 0.7
+    cut = gate(L, stop)
+    gap = np.ones(L)
+    for a, b in gaps:
+        gap *= gate(L, a, b)
+    dry = y * cut * gap
+    t = T(1.4)
+    w = R.standard_normal((2, len(t)))
+    ir = filt(w, 120, 1400, 2) * np.exp(-t * 4.6) + 0.8 * filt(w[::-1], 1400, 6500, 2) * np.exp(-t * 7.0)
+    ir /= np.sqrt((ir**2).sum(1, keepdims=True))
+    z = 1 << int(np.ceil(np.log2(L + len(t))))
+    rv = np.fft.irfft(np.fft.rfft(dry + 0.6 * k * cut * gap, z) * np.fft.rfft(ir, z), z)[:, :L]
+    for j in range(1, 6):  # the leading line comes back every .15 s, darker and quieter each time
+        i = int(0.15 * j * SR)
+        if i >= L:
+            break
+        e = filt((k * cut * gap)[:, : L - i], 300, 7000 * 0.72**j, 2)
+        rv[:, i:] += echo * 0.32 * 0.58**j * (e if j % 2 else e[::-1])
+    ref = np.sqrt((dry[:, n - int(0.10 * SR) : n - 240] ** 2).mean())
+    now = np.sqrt((rv[:, n : n + int(0.05 * SR)] ** 2).mean()) + 1e-9
+    rv *= ref / now * 10 ** (room / 20)
+    out = dry + rv * (1 - cut) + 0.04 * rv * (1 - gap)
+    k = int(min(0.25, tail * 0.5) * SR)
+    out[:, -k:] *= np.cos(np.linspace(0, np.pi / 2, k)) ** 2
+    return out
 
 
 def wr(n, y, fade=0.004):

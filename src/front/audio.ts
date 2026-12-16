@@ -354,7 +354,7 @@ export class Sound {
     this.hushEnd = t + ms / 1000 + 0.25;
     this.duckEnd = Math.max(this.duckEnd, this.hushEnd);
     g.cancelScheduledValues(t);
-    g.setTargetAtTime(0, t, 0.01);
+    g.setTargetAtTime(0, t, 0.002); // cut dead, like the sounds themselves
     g.setTargetAtTime(1, this.duckEnd, 0.13);
   }
 
@@ -548,8 +548,13 @@ export class Sound {
   /** a lever show from the presentation: fx (lantern / rock / quake / pick0..5), AT notice and 継続ジャッジ tiers */
   leverShow(s: LeverShowLike) {
     if (s.fx && s.fx !== 'none') this.fx(s.fx);
-    if (s.notice !== undefined && s.notice >= 0) this.play('notice', { rate: s.notice >= 5 ? 1.25 : 1, when: 0.05 });
-    if (s.judgeTier !== undefined && s.judgeTier >= 0) this.play('notice', { rate: 0.8 + s.judgeTier * 0.08, when: 0.05, log: `judge${s.judgeTier}` });
+    // the visible band in rainbow has its own sound; the other colours share one
+    if (s.notice !== undefined && s.notice >= 0) this.play(s.notice >= 5 ? 'notice.rainbow' : 'notice', { when: 0.05 });
+    if (s.judgeTier !== undefined && s.judgeTier >= 0) {
+      const log = `judge${s.judgeTier}`;
+      if (s.judgeTier >= 5) this.play('notice.rainbow', { when: 0.05, log });
+      else this.play('notice', { rate: 0.8 + s.judgeTier * 0.08, when: 0.05, log });
+    }
   }
 
   /** lever effects. pick tiers 0..5 (白 青 黄 赤 金 虹) each have their own sound: higher, longer and fuller */
