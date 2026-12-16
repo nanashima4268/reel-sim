@@ -1263,7 +1263,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   const C_BLUE = new THREE.Color('#4fa3ff');
   const C_GREEN = new THREE.Color('#7dff7a');
   const C_RED = new THREE.Color('#ff5a5a');
-  const C_STOP_OPEN = new THREE.Color('#1c8cff');
+  const C_STOP_OPEN = new THREE.Color('#0a70ff');
   const C_STOP_DONE = new THREE.Color('#ff1e1a');
   const plateState: Record<string, boolean> = {};
   const setPlate = (k: string, on: boolean, c: THREE.Color) => {

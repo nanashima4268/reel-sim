@@ -268,12 +268,12 @@ export function makeCrystalDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
     cut.shard([40, 298, 36], [140, 319, 42], 7.5, 6, crest, mirror);
     cut.shard([60, 296, 38], [205, 306, 42], 6.5, 6, crest, mirror);
   }
-  cut.stone(0, 309, 41, 21, 15);
+  cut.stone(0, 307.5, 41, 21, 15);
   const gems = new T.Mesh(cut.geometry(), resin);
   gems.name = 'CRYSTAL.lens';
   scene.add(gems);
   const setting = turned([[26, 0], [26, 4], [24.5, 6.5], [22, 7], [21, 4], [21, 0]], brass);
-  setting.position.set(0, 309, 36);
+  setting.position.set(0, 307.5, 36);
   setting.name = 'CRYSTAL.setting';
   scene.add(setting);
   for (const s of [-1, 1]) {

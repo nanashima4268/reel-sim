@@ -103,8 +103,8 @@ const TOP = 120;
 const CORNER = { w: 440, h: 92 };
 const GOLD: [string, string, string] = ['#fff4c4', '#ffb000', '#7a4a00'];
 /** the number to press next, and the ones after it: three quarters as tall (docs/research/cabinet-medalless.md) */
-const NAV_NEXT: TextStyle = { size: 206, fill: ['#fff3b0', '#ff9a10'], strokes: [['#7a0a12', 0.035], ['#ffffff', 0.028], ['#1a0306', 0.035]], font: NUM_FONT, weight: 800, glow: '#ff5a18' };
-const NAV_REST: TextStyle = { size: 146, fill: ['#ffffff', '#aeb6c6'], strokes: [['#1a1c26', 0.05], ['#dfe4ee', 0.02]], font: NUM_FONT, weight: 800 };
+const NAV_NEXT: TextStyle = { size: 180, fill: ['#fff3b0', '#ff9a10'], strokes: [['#7a0a12', 0.035], ['#ffffff', 0.028], ['#1a0306', 0.035]], font: NUM_FONT, weight: 800, glow: '#ff5a18' };
+const NAV_REST: TextStyle = { size: 128, fill: ['#ffffff', '#aeb6c6'], strokes: [['#1a1c26', 0.05], ['#dfe4ee', 0.02]], font: NUM_FONT, weight: 800 };
 
 /** the cut-in picture covers the whole screen, with room to lean and to push in */
 const CUT_W = LCD_W * 1.1;
@@ -179,8 +179,8 @@ export class LcdScreen {
   private deskVeil = new Quad(null, LCD_W, LCD_H);
   private setText = new TextQuad({ size: 40, fill: ['#ffffff', '#ffd27a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
   private leftLabel = new TextQuad(style(30, '#ffffff', '#000000', '#000000'));
-  private leftNum = new TextQuad({ size: 74, fill: ['#ffffff', '#ffe08a'], strokes: [['#3a1000', 0.1], ['#ffffff', 0.04]], font: NUM_FONT, weight: 800, glow: '#ff9a00' });
-  private netText = new TextQuad({ size: 74, fill: ['#fff6d0', '#ffc94a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
+  private leftNum = new TextQuad({ size: 62, fill: ['#ffffff', '#ffe08a'], strokes: [['#3a1000', 0.1], ['#ffffff', 0.04]], font: NUM_FONT, weight: 800, glow: '#ff9a00' });
+  private netText = new TextQuad({ size: 62, fill: ['#fff6d0', '#ffc94a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
   private judgeTitle = new TextQuad(style(46, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
   private rushTitle = new TextQuad(style(64, '#ffffff'));
   private dots = [0, 1, 2].map(() => new Quad(null, 34, 34));
@@ -752,9 +752,9 @@ export class LcdScreen {
     this.plates();
     const left = v.gapLeft > 0 ? v.gapLeft : v.setLeft;
     this.leftLabel.set(v.gapLeft > 0 ? '準備' : '残り').at(52, 48);
-    this.leftNum.set(`${left}G`).at(84 + this.leftNum.w / 2 - 37, 43);
+    this.leftNum.set(`${left}G`).at(84 + this.leftNum.w / 2 - 31, 43);
     this.setText.set(`SET ${v.set}`).at(330, 46);
-    this.netText.set(`+${Math.max(0, v.net)}枚`).at(LCD_W - 20 - this.netText.w / 2 + 37, 43);
+    this.netText.set(`+${Math.max(0, v.net)}枚`).at(LCD_W - 20 - this.netText.w / 2 + 31, 43);
     if (s.judge) {
       this.judgeTitle.set('継続ジャッジ').at(LCD_W / 2, 132, 1 + 0.03 * Math.sin(t / 120));
       for (let i = 0; i < 3; i++) {
