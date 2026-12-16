@@ -35,6 +35,7 @@
 |[regulation](research/regulation.md)|規則・解釈基準・業界の内規|
 |[machines](research/machines.md)|実機の数値の幅、当時の構成|
 |[presentation](research/presentation.md)、[書体](research/presentation-fonts.md)|液晶・演出の型、書体の候補と権利|
+|[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|
 |[counter](research/counter.md)|データカウンターの調査と実測|

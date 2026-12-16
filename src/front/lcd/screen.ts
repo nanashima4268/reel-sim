@@ -4,6 +4,7 @@ import { Shards } from './shards.ts';
  * It only shows what main.ts tells it (the Director's decisions and the AT numbers); it decides
  * nothing about the game. Timings are in TIMING (仮値, docs/specs/presentation.md).
  */
+import { Announce, FACES, flashAt, PALETTES, TIER_FACES, type Palette, type Title } from './announce.ts';
 import { corona, fascia, medallion } from './metal.ts';
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
@@ -25,9 +26,13 @@ export const TIMING = {
   rock: 1100,
   quake: { dark: 120, hold: 420, shake: 700 },
   ore: { in: 140 },
-  flash: 380,
+  flash: 520,
   notice: 1200,
   banner: { in: 220, hold: 1500, out: 300 },
+  /** how long a major announcement stays when nothing follows (the next lever always ends it) */
+  major: 3600,
+  /** the pause before an outcome: the screen goes dark in this time */
+  veil: 140,
   rushStep: 500,
 };
 
@@ -77,7 +82,23 @@ export interface LcdFrame {
 
 /** end-screen glow colour by screen id */
 const END_GLOW: Record<string, string> = { odd: '#2f7fe0', even: '#2fbf4a', high: '#9b3fe0', ge2: '#dfe6f0', ge4: '#ffcf5a', six: '#ff3040' };
+/** field colours behind a cut-in, by expectation tier */
+const TIER_FIELDS: Palette[] = [
+  [[0.03, 0.04, 0.06], [0.35, 0.4, 0.5], [0.9, 0.95, 1]],
+  [[0.01, 0.04, 0.14], [0.03, 0.25, 0.9], [0.4, 0.8, 1]],
+  [[0.1, 0.06, 0.01], [0.8, 0.5, 0.02], [1, 0.9, 0.35]],
+  PALETTES.red,
+  PALETTES.amber,
+  PALETTES.violet,
+];
+/** draw order of the announcements: above the HUD */
+const TOP = 120;
 const GOLD: [string, string, string] = ['#fff4c4', '#ffb000', '#7a4a00'];
+
+/** the cut-in picture covers the whole screen, with room to lean and to push in */
+const CUT_H = LCD_H * 1.13;
+const CUT_W = (CUT_H * 960) / 570;
+const CUT_WORDS = ['掘削', '掘削', '強掘削', '強掘削', '共鳴', '共鳴'];
 
 const style = (size: number, fill: TextStyle['fill'], outer = '#ffffff', inner = '#1a0004', glow?: string): TextStyle => ({
   size,
@@ -121,7 +142,6 @@ export class LcdScreen {
   private leverAt = -1e9;
   private show: LeverShow | null = null;
   private stopAt = [-1e9, -1e9, -1e9];
-  private settleAt = -1e9;
   private outcomes: { o: Outcome; at: number }[] = [];
   private stageAt = 0;
   private lastStageKey = '';
@@ -152,6 +172,9 @@ export class LcdScreen {
   private czLeft = new TextQuad({ size: 64, fill: ['#ffffff', '#ffd0d6'], strokes: [['#3a0008', 0.12]], font: NUM_FONT, weight: 800 });
   private noticeBand = new Quad(null, LCD_W, 60, true);
   private shards = new Shards();
+  private announce: Announce;
+  private veil = new Quad(null, LCD_W, LCD_H);
+  private holds: { from: number; to: number }[] = [];
   private inserts = new Map<number, THREE.Texture>();
   private pick = new Quad(null, 520, 420);
   private pickText = new TextQuad(style(120, '#ffffff'));
@@ -178,7 +201,10 @@ export class LcdScreen {
     this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
     this.target.texture.anisotropy = 4;
     this.camera.position.z = 10;
-    this.scene.add(this.bg.mesh, this.shards.mesh);
+    this.announce = new Announce(LCD_W / LCD_H, typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.veil.tint('#000000');
+    this.veil.mesh.renderOrder = TOP - 1;
+    this.scene.add(this.bg.mesh, this.shards.mesh, this.announce.group, this.veil.mesh);
     const order: Quad[] = [
       this.lanternGlow, this.lantern, ...this.oreGlow, ...this.ores, this.cutGlow, this.pick, this.pickText,
       this.topBand, this.stageName, this.atTitle, this.setText, this.leftLabel, this.leftNum, this.judgeTitle, ...this.dots,
@@ -190,6 +216,7 @@ export class LcdScreen {
       q.mesh.renderOrder = i + 10;
       this.scene.add(q.mesh);
     });
+    for (const q of [...this.rays, this.bannerBack, this.burst, this.banner, this.bannerSub]) q.mesh.renderOrder += TOP;
     this.makeStatic();
     for (let i = 0; i < 60; i++) {
       const q = new Quad(this.glowTex, 1, 1, true);
@@ -312,6 +339,7 @@ export class LcdScreen {
     this.sparked = false;
     this.show = show;
     this.holdUntil = Math.min(this.holdUntil, t);
+    this.holds = [];
     this.stopAt = [-1e9, -1e9, -1e9];
     this.outcomes = this.outcomes.filter((x) => x.at > t - 50 && x.o.kind === 'end');
     const fx = show.fx;
@@ -327,8 +355,8 @@ export class LcdScreen {
       if (!this.inserts.has(panel)) {
         this.inserts.set(panel, this.insert(panel));
       }
-      this.pick.setTexture(this.inserts.get(panel)!, 1070, 635);
-      this.pickText.set(['掘削','掘削','強掘削','強掘削','共鳴','共鳴'][tier], tierStyle(132, tier));
+      this.pick.setTexture(this.inserts.get(panel)!, CUT_W, CUT_H);
+      if (!this.announce.ready) this.pickText.set(CUT_WORDS[tier], tierStyle(132, tier));
     }
   }
 
@@ -340,12 +368,13 @@ export class LcdScreen {
   }
 
   settle(t: number, after: AfterShow) {
-    this.settleAt = t;
+    this.holds = [];
     let at = t;
     let until = -1e9;
     for (const o of after.outcomes) {
       const hold = 'hold' in o ? o.hold : 0;
       if (hold > 0 && !(o.kind === 'preFail' && o.quiet)) this.cue(at, { cue: 'hold', ms: hold });
+      if (hold > 0 && !(o.kind === 'preFail' && o.quiet)) this.holds.push({ from: at, to: at + hold });
       at += hold;
       this.outcomes.push({ o, at });
       if (!(o.kind === 'preFail' && o.quiet))
@@ -403,7 +432,9 @@ export class LcdScreen {
         this.cues.splice(i--, 1);
       }
     const all = this.scene.children;
-    for (const o of all) if (o !== this.bg.mesh) o.visible = false;
+    for (const o of all) o.visible = o === this.bg.mesh || o === this.announce.group;
+    this.announce.hide();
+    this.shards.mesh.renderOrder = 6;
     this.bg.update(t, this.bgParams(t, v), LCD_H);
     if (v.end) {
       this.drawEnd(t, v.end);
@@ -414,6 +445,8 @@ export class LcdScreen {
       if (k === 'at') this.drawAt(t, v);
       if (!v.nav) this.drawOre(t);
     }
+    this.drawFlash(t);
+    this.drawHold(t);
     this.drawOutcome(t);
     this.drawParticles(t);
   }
@@ -431,6 +464,7 @@ export class LcdScreen {
       renderer.initTexture(this.inserts.get(panel)!);
     }
     for (const o of this.scene.children) o.visible = true;
+    this.announce.warm();
     this.bg.prepare(() => this.render(renderer));
   }
 
@@ -521,12 +555,20 @@ export class LcdScreen {
       if (a > 0 && a < c.in + c.hold + c.out) {
         const inK = easeOut(span(a, 0, c.in));
         const outK = easeIn(span(a, c.in + c.hold, c.in + c.hold + c.out));
-        this.pick.at(LCD_W * .53 + (1-inK)*1300 - outK*1300, LCD_H * .48, 1, -.055, 1-outK);
-        const gc = tier >= 5 ? RAINBOW[Math.floor(t / 70) % RAINBOW.length] : TIER_COLORS[tier][2];
-        this.cutGlow.tint(gc);
-        this.cutGlow.at(LCD_W * 0.5, LCD_H * 0.45, 0.6 + 0.4 * inK, 0, 0.7 * inK * (1 - outK));
-        const textK = span(a, c.in, c.in + 120);
-        this.pickText.at(LCD_W * 0.28, LCD_H * 0.66, pop(textK), -0.08, textK * (1 - outK));
+        const u = (a - c.in) / 1000; // since the blow
+        const side = tier >= 4 ? 0 : tier >= 2 ? -1 : 1;
+        // pushed in hard by the blow, then drifting; the picture never stands still
+        const blow = u < 0 ? 0 : Math.exp(-u / 0.07);
+        const zoom = 1 + 0.16 * blow + 0.07 * span(a, c.in, c.in + c.hold) + 0.5 * outK;
+        this.pick.at(LCD_W * (0.5 + side * 0.02 * Math.min(1, Math.max(0, u))) + (1 - inK) * 1600, LCD_H * 0.5 + (this.announce.calm ? 0 : 10 * blow * Math.sin(a / 11)), zoom, -0.03 + 0.02 * span(a, c.in, c.in + c.hold), 1 - outK);
+        const above = this.pick.mesh.renderOrder;
+        this.announce.field(a / 1000, TIER_FIELDS[tier], { order: above + 0.2, alpha: inK * (1 - outK), speed: 2.2, rain: tier >= 5 ? 1 : 0, edge: 1, ex: 1.7 });
+        if (this.announce.ready) this.announce.word(u, CUT_WORDS[tier], TIER_FACES[tier], { x: tier === 2 || tier === 3 ? -0.3 : -0.34, y: -0.2, size: tier === 2 || tier === 3 ? 0.26 : 0.36, roll: 0.08, alpha: 1 - outK, order: above + 0.3, out: outK });
+        else {
+          const textK = span(a, c.in, c.in + 120);
+          this.pickText.at(LCD_W * 0.28, LCD_H * 0.66, pop(textK), -0.08, textK * (1 - outK));
+        }
+        if (tier >= 3) this.announce.flash(flashAt(u) * (tier >= 4 ? 1 : 0.8), above + 0.9);
         if (Math.abs(a - c.in) < 20 && !this.sparked) {
           this.sparked = true;
           for (let i = 0; i < 22; i++) this.spawnSpark(t, LCD_W * 0.5, LCD_H * 0.48, tier >= 5 ? RAINBOW[i % RAINBOW.length] : TIER_COLORS[tier][2]);
@@ -641,12 +683,75 @@ export class LcdScreen {
     }
   }
 
+  /** 紅玉フラッシュ at the third stop: must be unmistakable, it is how a チャンス目 is told from a missed bell */
+  private drawFlash(t: number) {
+    const u = t - this.stopAt[2];
+    if (!this.show?.flash || u < 0 || u > TIMING.flash) return;
+    const k = 1 - u / TIMING.flash;
+    this.announce.field(u / 1000, PALETTES.ruby, { order: TOP, alpha: Math.min(1, 1.5 * k) * 0.94, speed: 3, ex: 1.8 + 2 * k * k });
+    this.announce.flash(flashAt(u / 1000), TOP + 3);
+  }
+
+  /** the pause before an outcome is the same darkness whether it is won or lost */
+  private drawHold(t: number) {
+    for (const h of this.holds) if (t >= h.from && t < h.to) this.veil.at(LCD_W / 2, LCD_H / 2, 1, 0, 0.985 * easeOut(span(t, h.from, h.from + TIMING.veil)));
+  }
+
+  /** the outcomes announced over the whole screen; null for the quiet ones, which keep the plain banner */
+  private titleOf(o: Outcome): { title: Title; sub: string } | null {
+    const one = (text: string, size: number, face: Title['rows'][0]['face'], y = 0.02) => [{ text, size, y, face }];
+    const two = (a: string, b: string, size: number, f1: Title['rows'][0]['face'], f2 = f1) => [
+      { text: a, size, y: 0.235, face: f1 },
+      { text: b, size: b.length > 3 ? size * 0.82 : size, y: -0.14, face: f2 },
+    ];
+    switch (o.kind) {
+      case 'preWin':
+        if (o.target === 'cz') return { title: { rows: two('鉱脈', '探索', 0.41, FACES.ruby), enter: 'drop', palette: PALETTES.amber, rain: 0, major: true }, sub: 'チャンスゾーン突入' };
+        return o.target === 'ceiling'
+          ? { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold), enter: 'burst', palette: PALETTES.red, rain: 0.25, major: true }, sub: '天井到達' }
+          : { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold, FACES.rainbow), enter: 'slam', palette: PALETTES.violet, rain: 1, major: true }, sub: 'AT直撃' };
+      case 'preGoOn':
+        return { title: { rows: one('再掘削！', 0.36, FACES.ruby), enter: 'drop', palette: PALETTES.amber, rain: 0, major: false }, sub: '' };
+      case 'czWin':
+        return { title: { rows: two('鉱脈', '発見！', 0.41, FACES.gold), enter: 'slam', palette: PALETTES.red, rain: 0.25, major: true }, sub: '紅玉ラッシュ突入' };
+      case 'add':
+        return {
+          title: { rows: one(`+${o.games}G`, o.games >= 100 ? 0.44 : 0.5, o.tier >= 5 ? FACES.rainbow : FACES.gold), enter: 'slam', palette: o.tier >= 5 ? PALETTES.violet : PALETTES.red, rain: o.tier >= 5 ? 1 : 0, major: o.tier >= 5 },
+          sub: '',
+        };
+      case 'cont':
+        return { title: { rows: one('継続！', 0.5, FACES.gold, 0.05), enter: 'spin', palette: PALETTES.red, rain: 0.25, major: true }, sub: `SET ${o.set}` };
+      case 'limit':
+        return { title: { rows: one('完走', 0.62, FACES.rainbow, 0.06), enter: 'burst', palette: PALETTES.violet, rain: 1, major: true }, sub: '有利区間 上限到達' };
+      default:
+        return null;
+    }
+  }
+
   // --- outcomes after the third stop
   private drawOutcome(t: number) {
-    for (const { o, at } of this.outcomes) {
+    for (let i = 0; i < this.outcomes.length; i++) {
+      const { o, at } = this.outcomes[i];
       const ot = t - at;
       const b = TIMING.banner;
-      if (ot < 0 || ot > b.in + b.hold + b.out) continue;
+      if (ot < 0) continue;
+      const big = this.announce.ready ? this.titleOf(o) : null;
+      const next = this.outcomes[i + 1]?.at ?? Infinity;
+      if (big) {
+        const end = Math.min(big.title.major ? TIMING.major : b.in + b.hold + b.out, next - at);
+        if (ot >= end) continue;
+        if (o.kind === 'add' && ot < 20) for (let j = 0; j < 16; j++) this.spawnGem(t, LCD_W / 2, LCD_H * 0.45, GOLD);
+        this.announce.title(ot / 1000, (end - ot) / 1000, big.title, TOP);
+        this.shards.mesh.renderOrder = TOP + 2;
+        this.shards.update(ot, LCD_W, LCD_H);
+        if (end - ot > 200) this.bg.mesh.visible = false; // fully covered
+        if (big.sub) {
+          const k = easeOut(span(ot, 180, 380)) * span(end - ot, 0, 160);
+          this.bannerSub.set(big.sub, style(72, ['#ffffff', '#ffe0a0'], '#ffffff', '#3a0008')).at(LCD_W / 2 + (1 - k) * 260, LCD_H * 0.925, 1, -0.02, k);
+        }
+        continue;
+      }
+      if (ot > b.in + b.hold + b.out) continue;
       const inK = easeOut(span(ot, 0, b.in));
       const outK = span(ot, b.in + b.hold, b.in + b.hold + b.out);
       const alpha = inK * (1 - outK);

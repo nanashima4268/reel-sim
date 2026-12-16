@@ -4,9 +4,10 @@ import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
+import { loadTitleGlyphs } from './announce.ts';
 import { loadLcdFonts } from './draw.ts';
 
-await Promise.all([loadLcdFonts(), loadIllustrations()]);
+await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];
@@ -69,14 +70,19 @@ const CASES: Case[] = [
 
 const renderer = new THREE.WebGLRenderer({ antialias: true, preserveDrawingBuffer: true });
 if (params.has('perf')) {
-  // throughput of the LCD alone: 600 frames of the AT screen into its render target, one sync at the end
+  // throughput of the LCD alone: 600 frames of the AT screen (perf=title: of a full-screen announcement)
+  // into its render target, one sync at the end
   const s = new LcdScreen(theme);
   const f = frame({ stage: { kind: 'at', judge: 0 }, set: 2, setLeft: 37, net: 212, nav: [2, 3, 1] });
   const px = new Uint8Array(4);
   for (let i = 0; i < 30; i++) (s.update(1000 + i * 16, f), s.render(renderer));
   renderer.readRenderTargetPixels(s.target, 640, 443, 1, 1, px);
   const t0 = performance.now();
-  for (let i = 0; i < 600; i++) (s.update(2000 + i * 16, f), s.render(renderer));
+  for (let i = 0; i < 600; i++) {
+    if (params.get('perf') === 'title' && i % 200 === 0) s.settle(2000 + i * 16, after({ kind: 'preWin', target: 'direct', hold: 0 }));
+    s.update(2000 + i * 16, f);
+    s.render(renderer);
+  }
   renderer.readRenderTargetPixels(s.target, 640, 443, 1, 1, px);
   const gl = renderer.getContext();
   const ext = gl.getExtension('WEBGL_debug_renderer_info');
