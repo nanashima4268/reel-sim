@@ -7,6 +7,8 @@ export interface Theme {
   frame: { color: string; metalness: number; roughness: number };
   deck: { color: string; metalness: number; roughness: number };
   gem: string;
+  /** the crown's coloured resin, unlit */
+  resin: string;
   /** backlight strength of printed panels */
   glow: number;
 }
@@ -15,18 +17,20 @@ export const THEMES: Theme[] = [
   {
     id: 'A',
     name: '銀メッキ＋青空と赤',
-    frame: { color: '#e4e6ea', metalness: 1, roughness: 0.18 },
-    deck: { color: '#cfd2d8', metalness: 0.9, roughness: 0.28 },
+    frame: { color: '#a3a8b4', metalness: 0.72, roughness: 0.36 },
+    deck: { color: '#c4c8d2', metalness: 0.7, roughness: 0.34 },
     gem: '#ff4466',
-    glow: 0.5,
+    resin: '#5c000e',
+    glow: 0.85,
   },
   {
     id: 'B',
     name: 'ガンメタ＋夜空の紺と金',
-    frame: { color: '#4a4d55', metalness: 1, roughness: 0.3 },
-    deck: { color: '#3a3c43', metalness: 0.9, roughness: 0.35 },
+    frame: { color: '#4c505c', metalness: 0.6, roughness: 0.36 },
+    deck: { color: '#5a5e6a', metalness: 0.7, roughness: 0.35 },
     gem: '#ffcc33',
-    glow: 0.6,
+    resin: '#7a4a00',
+    glow: 0.9,
   },
   {
     id: 'C',
@@ -34,7 +38,8 @@ export const THEMES: Theme[] = [
     frame: { color: '#f6f3ee', metalness: 0.35, roughness: 0.2 },
     deck: { color: '#ece8e2', metalness: 0.3, roughness: 0.3 },
     gem: '#7ee06a',
-    glow: 0.25,
+    resin: '#1c4a12',
+    glow: 0.7,
   },
 ];
 

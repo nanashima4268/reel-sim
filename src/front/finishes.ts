@@ -117,7 +117,7 @@ export function laminate(tex: T.CanvasTexture, foil: boolean) {
 }
 
 // Local to the stop bank. No light from this shader reaches the reel glass.
-export function stopBank(power: T.Vector3) {
+export function stopBank(power: T.Vector3, pitch: number) {
   const mat = new T.MeshStandardMaterial({ color: 0x10121c, roughness: 0.23, metalness: 0.32, envMapIntensity: 0.12 });
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.stopPower = { value: power };
@@ -129,7 +129,7 @@ export function stopBank(power: T.Vector3) {
       shader.fragmentShader.replace(
         '#include <opaque_fragment>',
         `
-      vec3 d = vec3(length(vFace+vec2(54.,0.)),length(vFace),length(vFace-vec2(54.,0.)));
+      vec3 d = vec3(length(vFace+vec2(${pitch}.,0.)),length(vFace),length(vFace-vec2(${pitch}.,0.)));
       vec3 falloff = exp(-max(d-20.0,vec3(0.0))*0.39);
       outgoingLight *= 1.0-0.68*max(falloff.x,max(falloff.y,falloff.z));
       outgoingLight += vec3(0.038,0.001,0.002)*dot(stopPower,falloff);
@@ -221,7 +221,7 @@ export function grilleFinish(base: T.MeshStandardMaterial, hasOutlet: boolean) {
 
 // The lever and lock sit on the same plate. Use its millimetre coordinates
 // to attenuate the room light near each collar and under the moving ball.
-export function switchPlate(lever: T.Group, arm: number) {
+export function switchPlate(lever: T.Group, arm: number, lock: number) {
   const mat = new T.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
   mat.onBeforeCompile = shader => {
     shader.uniforms.handle = { value: lever.matrix };
@@ -232,7 +232,7 @@ export function switchPlate(lever: T.Group, arm: number) {
     shader.fragmentShader = 'varying vec2 vPlate; uniform mat4 handle; uniform float arm;\n' +
       shader.fragmentShader.replace('#include <opaque_fragment>', `
         bool left = vPlate.x < 0.0;
-        vec2 delta = vPlate - (left ? handle[3].xy : vec2(143.,0.));
+        vec2 delta = vPlate - (left ? handle[3].xy : vec2(${lock}.,0.));
         float gap = max(0., length(delta) - (left ? 21.5 : 16.));
         float contact = 1.0 - 0.84 * exp(-gap * 0.32);
         vec2 toBall = delta - handle[2].xy * arm;

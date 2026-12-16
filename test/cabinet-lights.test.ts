@@ -65,3 +65,39 @@ test('side and LCD cues never modulate reel rows during a new spin', () => {
     expect(rows).toEqual(leds());
   }
 });
+
+test('machine #1 keeps its crown dark until a bonus, also while the lamp announces one', () => {
+  const lights = new CabinetLights(true);
+  const out = new Color();
+  for (const mode of ['normal', 'notice'] as const) {
+    lights.mode = mode;
+    lights.play('notice', 0);
+    for (let t = 0; t < 3000; t += 100) {
+      lights.frame(t, theme, leds(), false);
+      expect(lights.crown(out, t, 0.5, false).getHex()).toBe(0);
+    }
+  }
+  lights.mode = 'big';
+  expect(lights.crown(out, 100, 0.5, false).getHex()).not.toBe(0);
+});
+
+test('a win on machine #1 dims only the paid symbols, twice, and ends by itself', () => {
+  const lights = new CabinetLights(true);
+  const lamps = leds();
+  const bell = reels.roleIndex.get('BL')!;
+  const pos = reels.sym.map((s, i) => (s.indexOf(reels.pattern[bell][i]) + 1 - i + reels.n) % reels.n);
+  lights.win(reels, pos, 1 << bell, 0);
+  const left: number[] = [];
+  for (let t = 0; t <= 1200; t += 10) {
+    lights.frame(t, theme, lamps, false);
+    left.push(lamps[0].rowLight.x);
+    for (const other of [lamps[0].rowLight.y, lamps[0].rowLight.z, lamps[1].rowLight.x, lamps[2].rowLight.y]) expect(other).toBe(1);
+  }
+  expect(Math.min(...left)).toBeGreaterThan(0.5);
+  expect(left.filter((v, i) => i > 0 && v < left[i - 1] && v <= left[i + 1])).toHaveLength(2);
+  expect(left.at(-1)).toBe(1);
+  lights.win(reels, pos, 1 << bell, 2000);
+  lights.spin();
+  lights.frame(2200, theme, lamps, false);
+  expect(lamps).toEqual(leds());
+});

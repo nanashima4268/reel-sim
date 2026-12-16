@@ -28,7 +28,8 @@ import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
-import { M1_SKIN, type Skin } from './skin.ts';
+import { M1_SKIN } from './art-m1.ts';
+import type { Skin } from './skin.ts';
 import { Sound, PAY_MS } from './audio.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -270,7 +271,7 @@ async function main() {
     if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
   });
   const printerReady = printer.open(new URL('./fonts/', location.href).href);
-  const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
+  const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols, ...(skin.cell ?? []))));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
   const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
@@ -1372,9 +1373,9 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg'
         : art?.state === 'prep' || art?.state === 'art' ? 'rush' : 'normal';
     }
+    cab.lamp.emissiveIntensity = lampOn ? (skin.layout === 'crown' ? 3.4 : 3.2 + 0.4 * Math.sin(t / 90)) : 0;
     cab.tick(t);
     autoTick(t);
-    cab.lamp.emissiveIntensity = lampOn ? 3.2 + 0.4 * Math.sin(t / 90) : 0;
     cab.lever.rotation.x = leverAngle(t - leverKick);
     for (const [cap, start] of pressed) {
       cap.position.z = capHeight(t - start);
