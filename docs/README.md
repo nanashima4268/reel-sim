@@ -41,6 +41,7 @@
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|
+|[cabinet-type](research/cabinet-type.md)|6号機のノーマル機の題字・見出し・札・数字の計測、1号機との差、書体の候補|
 |[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|
 |[counter](research/counter.md)|データカウンターの調査と実測|
 |[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)、[パチンコ向けの候補と実機の型](research/pachinko-sound.md)|音の型、素材の出典と加工、時点の計測|
