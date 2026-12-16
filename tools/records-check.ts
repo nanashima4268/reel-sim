@@ -1,14 +1,15 @@
 /**
  * Carries records from one browser to another through 設定 → 記録の保存と移動 (docs/specs/ui.md).
  * Needs a served build (`npm run build && npx wrangler dev`).
- *   CHROME=<chromium> node tools/records-check.ts [url]      default http://localhost:8787
+ *   node tools/records-check.ts [url]      default http://localhost:8787
  */
-import { chromium, type BrowserContext, type Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { mkdir, readFile, writeFile } from 'node:fs/promises';
+import { launch } from './browser.ts';
 
 const base = process.argv[2] ?? 'http://localhost:8787';
 await mkdir('out/app', { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 let failed = 0;
 const check = (name: string, ok: boolean, got: unknown = '') => {
   if (!ok) failed++;

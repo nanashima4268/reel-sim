@@ -1,5 +1,5 @@
-import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { devServer, launch } from './browser.ts';
 
 const inspect = process.argv.includes('--inspect');
 const seed = Number(process.env.SEED ?? 31);
@@ -9,7 +9,7 @@ if ([inspect, portrait, ui].filter(Boolean).length > 1) throw Error('Choose one 
 const theme = Number(process.env.THEME ?? 0);
 const dir = 'out/cabinet/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 try {
   for (const m of process.env.MACHINE ? [process.env.MACHINE] : ['m1', 'm2', 'm3']) {
     const page = await browser.newPage({
@@ -40,7 +40,7 @@ try {
         .replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });
     });
-    await page.goto(`http://localhost:${process.env.PORT ?? 5193}/?m=${m}&seed=${seed}&set=6&wait=0&soundlog=1`, {
+    await page.goto(`${server.origin}/?m=${m}&seed=${seed}&set=6&wait=0&soundlog=1`, {
       waitUntil: 'commit',
     });
     // The first frame, which publishes `cab`, comes after the loading screen has prepared the scene.
@@ -287,4 +287,5 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }

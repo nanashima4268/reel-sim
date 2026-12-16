@@ -1,16 +1,16 @@
 // Screenshot every data counter LCD page (counter-preview.html) into out/counter/<name>/.
-// Needs `npm run dev -- --port 5194`; CHROME may point at a Chromium binary.
-import { chromium } from '@playwright/test';
+// Server and browser: tools/browser.ts.
 import { mkdir } from 'node:fs/promises';
+import { devServer, launch } from './browser.ts';
 
 const dir = 'out/counter/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 if (!process.argv.includes('--cabinet')) try {
   const page = await browser.newPage({ viewport: { width: 1700, height: 1000 } });
   page.on('pageerror', console.error);
   page.on('console', (m) => m.type() === 'error' && console.error(m.text()));
-  await page.goto('http://localhost:5194/counter-preview.html');
+  await page.goto(`${server.origin}/counter-preview.html`);
   await page.waitForFunction(() => '__ready' in window, null, { timeout: 120000 });
   for (const c of await page.locator('canvas').all()) {
     const id = await c.getAttribute('id');
@@ -25,14 +25,14 @@ else await browser.close();
 // `node tools/counter.ts <name> --cabinet`: the real game page with the counter, in all three views,
 // fresh and after a stretch of auto play (same URL as tools/cabinet.ts).
 if (process.argv.includes('--cabinet')) {
-  const b = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+  const b = await launch();
   try {
     for (const m of ['m1', 'm2']) {
       const page = await b.newPage({ viewport: { width: 1366, height: 850 } });
       page.setDefaultTimeout(120000);
       page.on('pageerror', console.error);
       await page.addInitScript(() => localStorage.clear());
-      await page.goto(`http://localhost:5194/?m=${m}&seed=31&set=6&wait=0`);
+      await page.goto(`${server.origin}/?m=${m}&seed=31&set=6&wait=0`);
       await page.waitForSelector('#loading', { state: 'detached' });
       if (await page.isVisible('#notice-ok')) await page.click('#notice-ok');
       const shoot = async (tag: string) => {
@@ -70,3 +70,4 @@ if (process.argv.includes('--cabinet')) {
     await b.close();
   }
 }
+await server.close();

@@ -1,5 +1,5 @@
 /**
- * Screenshots of the machine #2 LCD (dev server on port 5195 by default):
+ * Screenshots of the machine #2 LCD (server and browser: tools/browser.ts):
  *   node tools/lcd.ts <name>            every state of lcd-preview.html → out/lcd/<name>/<state>.png
  *   node tools/lcd.ts <name> --motion   six successive frames of the mine, 500 ms apart
  *   node tools/lcd.ts <name> --cabinet  also the cabinet focus view of ?m=m2&seed=31&set=6&wait=0
@@ -7,9 +7,8 @@
  *                                       (seed 31, setting 6) is replayed up to that state, then one game
  *                                       is played by keyboard; shots before, at the lever, after the
  *                                       third stop and after the outcome → out/lcd/<name>/play-<target>-*.png
- * Set CHROME to a Chromium binary. THEME=0..2 picks the colour scheme.
+ * THEME=0..2 picks the colour scheme.
  */
-import { chromium } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
@@ -19,6 +18,7 @@ import { machineVersion } from '../src/engine/save.ts';
 import { Director, type Stage } from '../src/engine/show.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+import { devServer, launch } from './browser.ts';
 
 /** Replay the cabinet's streams in Node and return the press log up to the first game after which `want` holds. */
 function sessionTo(seed: number, setting: number, want: (s: Stage, at: AtController) => boolean, skip = 0): { log: string; games: number } {
@@ -47,16 +47,15 @@ function sessionTo(seed: number, setting: number, want: (s: Stage, at: AtControl
   throw new Error('state not reached');
 }
 
-const port = process.env.PORT ?? '5195';
 const theme = Number(process.env.THEME ?? 0);
 const dir = 'out/lcd/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
   page.on('pageerror', console.error);
   const motion = process.argv.includes('--motion') ? '&only=normal&motion' : '';
-  await page.goto(`http://localhost:${port}/lcd-preview.html?theme=${theme}${motion}`);
+  await page.goto(`${server.origin}/lcd-preview.html?theme=${theme}${motion}`);
   await page.waitForFunction(() => '__ready' in window, undefined, { timeout: 60000 });
   const shots = await page.evaluate(() =>
     [...document.querySelectorAll('figure')].map((f) => [(f as HTMLElement).dataset.name!, f.querySelector('canvas')!.toDataURL().split(',')[1]]),
@@ -91,7 +90,7 @@ try {
         const body = (await response.text()).replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
         await route.fulfill({ response, body });
       });
-      await p.goto(`http://localhost:${port}/?m=m2&wait=0`);
+      await p.goto(`${server.origin}/?m=m2&wait=0`);
       await p.waitForFunction(() => 'cab' in window);
       await p.addStyleTag({ content: '#view { top: 0; height: 100% }' });
       const shot = async (k: string) => {
@@ -131,7 +130,7 @@ try {
       const body = (await response.text()).replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });
     });
-    await p.goto(`http://localhost:${port}/?m=m2&seed=31&set=6&wait=0`);
+    await p.goto(`${server.origin}/?m=m2&seed=31&set=6&wait=0`);
     await p.waitForFunction(() => 'cab' in window);
     await p.addStyleTag({ content: '#view { top: 0; height: 100% }' });
     await p.waitForTimeout(500);
@@ -145,4 +144,5 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }

@@ -82,5 +82,5 @@
 ## 確かめ方
 
 - `npm test`：`counter`・`counter-ui`。
-- `CHROME=<パス> node tools/counter.ts <名前> [--cabinet]`（開発サーバーはポート 5194）：`counter-preview.html` が、エンジンで7日分を遊技させた信号から全画面を描き、`out/counter/<名前>/` に撮る。資料との比較は同じ大きさに並べて行う。
+- `node tools/counter.ts <名前> [--cabinet]`：`counter-preview.html` が、エンジンで7日分を遊技させた信号から全画面を描き、`out/counter/<名前>/` に撮る。資料との比較は同じ大きさに並べて行う。
 - 文言を足したら `tools/counter-fonts.py` で書体を抜き出し直す。字形が欠けると失敗する。

@@ -1,15 +1,15 @@
 /**
  * Drives the HTML UI in a browser (docs/specs/ui.md): who gets the keys (the game, or
- * the control under the keyboard focus), what is saved on the device, and touch target sizes. Needs a server like tools/ui-shots.ts; prints one line per check.
- *   CHROME=<chromium headless shell> node tools/ui-check.ts [--port 5197]
+ * the control under the keyboard focus), what is saved on the device, and touch target sizes. Server and browser: tools/browser.ts; prints one line per check.
+ *   node tools/ui-check.ts [--port <n>]
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { machineVersion } from '../src/engine/save.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
+import { devServer, launch } from './browser.ts';
 
-const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 let failed = 0;
 const check = (name: string, ok: boolean) => {
   if (!ok) failed++;
@@ -21,7 +21,7 @@ const open = async () => {
   const p = await browser.newPage({ viewport: { width: 1366, height: 850 } });
   p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-  await p.goto(`http://localhost:${port}/?m=m1&seed=31&set=6&wait=0`);
+  await p.goto(`${server.origin}/?m=m1&seed=31&set=6&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
   // right after loading the page misses Tab presses for a moment
   await p.waitForTimeout(1000);
@@ -73,7 +73,7 @@ try {
         p = await browser.newPage({ viewport: { width, height } });
         p.setDefaultTimeout(20000);
         await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-        await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
+        await p.goto(`${server.origin}/?m=${m}&seed=31&wait=0`);
         await p.waitForFunction(() => !document.getElementById('loading'));
         if (panel) await p.getByRole('button', { name: 'データ', exact: true }).click();
         await p.waitForTimeout(900);
@@ -92,7 +92,7 @@ try {
       p = await browser.newPage({ viewport: { width, height } });
       p.setDefaultTimeout(20000);
       await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-      await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
+      await p.goto(`${server.origin}/?m=${m}&seed=31&wait=0`);
       await p.waitForFunction(() => !document.getElementById('loading'));
       const pitch = () => p.evaluate(() => ((q) => q[6][0] - q[5][0])((window as unknown as W).__pressPoints()));
       const before = await pitch();
@@ -110,7 +110,7 @@ try {
   p = await browser.newPage({ viewport: { width: 390, height: 699 }, hasTouch: true, isMobile: true });
   p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-  await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
+  await p.goto(`${server.origin}/?m=m1&seed=31&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
   await p.getByRole('button', { name: /^目押しの視点にする/ }).tap();
   const turn = () =>
@@ -149,7 +149,7 @@ try {
   p = await browser.newPage({ viewport: { width: 390, height: 844 } });
   p.setDefaultTimeout(20000);
   await p.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-  await p.goto(`http://localhost:${port}/?m=m1&seed=31&wait=0`);
+  await p.goto(`${server.origin}/?m=m1&seed=31&wait=0`);
   await p.waitForFunction(() => !document.getElementById('loading'));
   await p.getByRole('button', { name: '設定', exact: true }).click();
   await p.getByRole('button', { name: 'データ', exact: true }).click();
@@ -170,7 +170,7 @@ try {
   for (const m of ['m1', 'm2'])
     for (const t of ['0', '1', '2']) {
       await p.evaluate(([m, t]) => localStorage.setItem(m === 'm1' ? 'rs.theme' : 'rs.theme.m2', t), [m, t]);
-      await p.goto(`http://localhost:${port}/?m=${m}&seed=31&wait=0`);
+      await p.goto(`${server.origin}/?m=${m}&seed=31&wait=0`);
       await p.waitForFunction(() => !document.getElementById('loading'));
       seen.add(await p.locator('nav').first().evaluate((el) => getComputedStyle(el).getPropertyValue('--primary') + getComputedStyle(el).getPropertyValue('--highlight')));
     }
@@ -202,7 +202,7 @@ try {
         .filter(({ r }) => r.width && r.height && (r.height < 43.5 || r.width < 35))
         .map(({ t, r }) => `${t} ${Math.round(r.width)}x${Math.round(r.height)}`),
     );
-  await p.goto(`http://localhost:${port}/?m=m1&wait=0`);
+  await p.goto(`${server.origin}/?m=m1&wait=0`);
   await ready();
   check('the old session is restored', (await games(p)) === 5);
   let s = await small();
@@ -245,5 +245,6 @@ try {
   await p.close();
 } finally {
   await browser.close();
+  await server.close();
 }
 process.exitCode = failed ? 1 : 0;

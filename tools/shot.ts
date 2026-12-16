@@ -1,0 +1,312 @@
+/**
+ * Pictures of the game in a few seconds, the same on every run but for a rounding of a few dozen pixels:
+ *   node tools/shot.ts <name> [options]                  → out/shot/<name>/<machine>-<label>.png
+ *   --machines m1,m2,m3   default: all
+ *   --view focus          comma-separated: focus, aim, full, counter, side, or a camera x/y/z/tx/ty/tz (mm)
+ *   --play "Space +1500 1 2 3 +3000"
+ *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
+ *                         switch auto play, shot:<label> for pictures on the way. Time passes as fast as it can be drawn
+ *   --base <git ref>      also takes the same pictures of that commit (once; they are kept) and compares, exit code 1 if any differ:
+ *                         <machine>-<label>.diff.png shows before, after, and the difference
+ *   --page                the whole page with its controls instead of the cabinet alone
+ *   --size 800x1000       --theme 0      --query "seed=31&set=6&wait=0"
+ *   --eval "<js>"         prints the value of an expression at the end; `cab` is the cabinet
+ *   --port <n>            uses a running dev server instead of starting one
+ * The page's clock stands still except during the steps (hold()), so lights and effects are at the same point each time.
+ */
+import type { Browser, Page } from '@playwright/test';
+import { execFileSync } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
+import { readFile, writeFile } from 'node:fs/promises';
+import { tmpdir } from 'node:os';
+import { parseArgs } from 'node:util';
+import type { Cabinet } from '../src/front/cabinet.ts';
+import { devServer, launch, type Server, startServer } from './browser.ts';
+
+const { values: opt, positionals } = parseArgs({
+  allowPositionals: true,
+  options: {
+    machines: { type: 'string', default: 'm1,m2,m3' },
+    view: { type: 'string', default: 'focus' },
+    play: { type: 'string', default: '' },
+    base: { type: 'string' },
+    page: { type: 'boolean', default: false },
+    size: { type: 'string' },
+    theme: { type: 'string', default: '0' },
+    query: { type: 'string', default: 'seed=31&set=6&wait=0' },
+    eval: { type: 'string' },
+    port: { type: 'string' },
+  },
+});
+const views = opt.view.split(',');
+for (const v of views) if (!['focus', 'aim', 'full', 'counter', 'side'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
+const [width, height] = (opt.size ?? (opt.page ? '1366x850' : '800x1000')).split('x').map(Number);
+const dir = `out/shot/${positionals[0] ?? 'current'}`;
+
+interface Held {
+  cab: Cabinet;
+  __cab: Cabinet;
+  /** runs the page's frames and timers for this long */
+  __pass: (ms: number) => Promise<void>;
+}
+
+/** Runs in the page before its own code: time moves by whole frames while loading, then only through __pass(). */
+function hold() {
+  const FRAME = 1000 / 60;
+  let now = 0;
+  let held = false;
+  let id = 0;
+  let frames = new Map<number, FrameRequestCallback>();
+  const timers = new Map<number, { at: number; every: number; run: () => void }>();
+  const { setTimeout: later, clearTimeout: cancel } = window;
+  const started = Date.UTC(2026, 0, 5, 3);
+  const RealDate = Date;
+  window.Date = class extends RealDate {
+    constructor(...a: []) {
+      super(...((a.length ? a : [started + now]) as []));
+    }
+    static now = () => started + now;
+  } as DateConstructor;
+  performance.now = () => now;
+  Object.defineProperty(Event.prototype, 'timeStamp', { get: () => now });
+  let random = 1;
+  Math.random = () => (random = (random * 48271) % 2147483647) / 2147483647;
+  // the counter then draws at once instead of in a thread that finishes whenever it does
+  Object.defineProperty(window, 'Worker', { value: undefined });
+  const runFrames = () => {
+    const due = frames;
+    frames = new Map();
+    for (const f of due.values()) f(now);
+  };
+  const turn = () => new Promise<void>((done) => {
+    const { port1, port2 } = new MessageChannel();
+    port1.onmessage = () => (port1.close(), done());
+    port2.postMessage(0);
+  });
+  const load = async () => {
+    await turn();
+    if (document.getElementById('loading')) {
+      now += FRAME;
+      runFrames();
+    } else if (!held) {
+      held = true;
+      now = 10_000;
+    }
+  };
+  window.requestAnimationFrame = (f) => {
+    frames.set(++id, f);
+    if (!held && frames.size === 1) void load();
+    return id;
+  };
+  window.cancelAnimationFrame = (i) => void frames.delete(i);
+  // what loading waits for takes real time; ids of held timers are negative
+  const timer = (repeat: boolean) => (f: () => void, ms = 0, ...args: []) => {
+    if (!held && !repeat) return later(f, ms, ...args);
+    timers.set(--id, { at: now + ms, every: repeat ? Math.max(1, ms) : 0, run: () => f(...args) });
+    return id;
+  };
+  const clear = (i?: number) => (i! < 0 ? void timers.delete(i!) : cancel(i));
+  Object.assign(window, { setTimeout: timer(false), setInterval: timer(true), clearTimeout: clear, clearInterval: clear });
+  (window as unknown as Held).__pass = async (ms) => {
+    for (const end = now + ms; now < end; ) {
+      const next = Math.min(now + FRAME, end);
+      for (;;) {
+        const [i, t] = [...timers].filter(([, t]) => t.at <= next).sort((a, b) => a[1].at - b[1].at)[0] ?? [];
+        if (!t) break;
+        now = Math.max(now, t.at);
+        if (t.every) t.at += t.every;
+        else timers.delete(i!);
+        t.run();
+      }
+      now = next;
+      // only the last picture of the cabinet can be seen; everything else goes on as usual
+      const { renderer, scene } = (window as unknown as Held).__cab;
+      const { render } = renderer;
+      if (now < end) renderer.render = (s, c) => void (s === scene ? s.updateMatrixWorld() : render.call(renderer, s, c));
+      runFrames();
+      renderer.render = render;
+      await turn();
+    }
+  };
+}
+
+type Pictures = Map<string, Buffer>;
+const pass = (page: Page, ms: number) => page.evaluate((ms) => (window as unknown as Held).__pass(ms), ms);
+
+async function shoot(browser: Browser, origin: string, machine: string, who: string): Promise<Pictures> {
+  const context = await browser.newContext({ viewport: { width, height } });
+  try {
+    const page = await context.newPage();
+    page.setDefaultTimeout(120_000);
+    page.on('pageerror', (e) => (console.error(who, e.message), (process.exitCode = 2)));
+    page.on('console', (m) => m.type() === 'error' && console.error(who, m.text()));
+    await page.addInitScript(hold);
+    await page.addInitScript(([key, theme]) => {
+      localStorage.setItem('rs.notice', '1');
+      localStorage.setItem(key, theme);
+    }, [machine === 'm1' ? 'rs.theme' : `rs.theme.${machine}`, opt.theme]);
+    await page.goto(`${origin}/?m=${machine}&${opt.query}`, { waitUntil: 'commit' });
+    await page.waitForSelector('#loading', { state: 'detached' });
+    if (!(await page.evaluate(() => '__cab' in window))) throw Error(`${who}: this version is too old for this tool (no window.__cab); is the branch behind origin?`);
+    if (!opt.page) await page.addStyleTag({ content: '#ui-root, #toast, #nav { display: none !important }' });
+    await pass(page, 1000);
+
+    const pictures: Pictures = new Map();
+    const take = async (label: string) => {
+      for (const view of views) {
+        const name = [machine, label, view.replaceAll('/', '_')].filter(Boolean).join('-');
+        const fixed = view === 'side' ? [950, 60, 1400, 0, -35, -80] : view.includes('/') ? view.split('/').map(Number) : null;
+        if (!fixed && view !== (await page.evaluate(() => document.body.dataset.shotView))) {
+          await page.evaluate(async (view) => {
+            document.body.dataset.shotView = view;
+            const bridge = '/src/ui/bridge.ts'; // the page's own copy, not a file of this tool
+            (await import(/* @vite-ignore */ bridge)).actions.setView(view);
+          }, view);
+          await pass(page, opt.page ? 600 : 50); // the cabinet glides clear of the controls
+        }
+        if (opt.page && !fixed) {
+          pictures.set(name, await page.screenshot({ animations: 'disabled' }));
+          continue;
+        }
+        const png = await page.evaluate((to) => {
+          const cab = (window as unknown as Held).__cab;
+          const { camera } = cab;
+          if (to) {
+            camera.position.set(to[0], to[1], to[2]);
+            camera.lookAt(to[3], to[4], to[5]);
+          }
+          cab.renderer.render(cab.scene, camera);
+          const url = cab.renderer.domElement.toDataURL();
+          if (to) cab.aim();
+          return url.split(',')[1];
+        }, fixed);
+        pictures.set(name, Buffer.from(png, 'base64'));
+      }
+    };
+    for (const step of opt.play.split(/\s+/).filter(Boolean)) {
+      if (/^\+\d+$/.test(step)) await pass(page, Number(step.slice(1)));
+      else if (step.startsWith('shot:')) await take(step.slice(5));
+      else if (step === 'auto') {
+        await page.evaluate(async () => {
+          const bridge = '/src/ui/bridge.ts';
+          (await import(/* @vite-ignore */ bridge)).actions.toggleAuto();
+        });
+      } else {
+        await page.keyboard.press(step);
+        await pass(page, 1000 / 60);
+      }
+    }
+    await take('');
+    if (opt.eval) {
+      const value = await page.evaluate((code) => {
+        Object.assign(window, { cab: (window as unknown as Held).__cab });
+        return (0, eval)(code);
+      }, opt.eval);
+      console.log(who, value);
+    }
+    return pictures;
+  } finally {
+    await context.close();
+  }
+}
+
+/** how many pixels differ, by how much at most (of 255), and before | after | difference side by side */
+async function compare(page: Page, before: Buffer, after: Buffer) {
+  return page.evaluate(async (files) => {
+    const [a, b] = await Promise.all(files.map(async (f) => createImageBitmap(await (await fetch(`data:image/png;base64,${f}`)).blob())));
+    const [w, h] = [Math.max(a.width, b.width), Math.max(a.height, b.height)];
+    const c = Object.assign(document.createElement('canvas'), { width: w * 3, height: h });
+    const g = c.getContext('2d', { willReadFrequently: true })!;
+    g.drawImage(a, 0, 0);
+    g.drawImage(b, w, 0);
+    const [x, y] = [g.getImageData(0, 0, w, h).data, g.getImageData(w, 0, w, h)];
+    let pixels = 0;
+    let most = 0;
+    const box = [w, h, 0, 0];
+    for (let i = 0; i < x.length; i += 4) {
+      const d = Math.max(...[0, 1, 2, 3].map((k) => Math.abs(x[i + k] - y.data[i + k])));
+      const p = i / 4;
+      if (d) {
+        pixels++;
+        most = Math.max(most, d);
+        box[0] = Math.min(box[0], p % w);
+        box[1] = Math.min(box[1], Math.floor(p / w));
+        box[2] = Math.max(box[2], p % w);
+        box[3] = Math.max(box[3], Math.floor(p / w));
+      }
+      // faint differences are made visible, and the unchanged picture stays as a dim ground
+      const ground = (x[i] + x[i + 1] + x[i + 2]) / 12;
+      y.data.set([d ? 90 + Math.min(165, d * 4) : ground, ground, ground, 255], i);
+    }
+    g.putImageData(y, w * 2, 0);
+    return { pixels, most, box, png: c.toDataURL().split(',')[1] };
+  }, [before, after].map((x) => x.toString('base64')));
+}
+
+/**
+ * The pictures of another commit, from a copy of its files with this checkout's node_modules. They are
+ * the same every time, so they are kept until this tool or the options change.
+ */
+async function shootCommit(browser: Browser, ref: string): Promise<Pictures> {
+  const sha = execFileSync('git', ['rev-parse', '--verify', `${ref}^{commit}`], { encoding: 'utf8' }).trim();
+  const { machines: _, base: __, port: ___, eval: ____, ...same } = opt;
+  const tools = await Promise.all(['tools/shot.ts', 'tools/browser.ts'].map((f) => readFile(f, 'utf8')));
+  const key = createHash('sha256').update(JSON.stringify([same, process.env.SOFT, browser.version(), tools])).digest('hex').slice(0, 12);
+  const kept = `out/shot/.base/${sha}-${key}`;
+  const missing = machines.filter((m) => !existsSync(`${kept}/${m}`));
+  if (missing.length) {
+    const root = `${tmpdir()}/reel-sim-base/${sha}-${process.pid}`;
+    mkdirSync(root, { recursive: true });
+    execFileSync('tar', ['-x', '-C', root], { input: execFileSync('git', ['archive', sha], { maxBuffer: 1e9 }) });
+    symlinkSync(`${process.cwd()}/node_modules`, `${root}/node_modules`);
+    const server = await startServer({ root, configFile: `${root}/vite.config.ts`, cacheDir: `${root}/.vite`, server: { fs: { strict: false } } });
+    try {
+      await Promise.all(missing.map(async (m) => {
+        const pictures = await shoot(browser, server.origin, m, `${m} (${ref})`);
+        if (process.exitCode) return; // a page that failed is not kept
+        mkdirSync(`${kept}/${m}.part`, { recursive: true });
+        for (const [name, png] of pictures) await writeFile(`${kept}/${m}.part/${name}.png`, png);
+        renameSync(`${kept}/${m}.part`, `${kept}/${m}`);
+      }));
+    } finally {
+      await server.close();
+      rmSync(root, { recursive: true, force: true });
+    }
+  }
+  const all: Pictures = new Map();
+  for (const m of machines) if (existsSync(`${kept}/${m}`)) for (const f of readdirSync(`${kept}/${m}`)) all.set(f.slice(0, -4), await readFile(`${kept}/${m}/${f}`));
+  return all;
+}
+
+const t0 = performance.now();
+const machines = opt.machines.split(',');
+const [server, browser] = await Promise.all([devServer(), launch()]);
+try {
+  const [now, base] = await Promise.all([
+    Promise.all(machines.map((m) => shoot(browser, server.origin, m, m))).then((all) => new Map(all.flatMap((p) => [...p]))),
+    opt.base ? shootCommit(browser, opt.base) : null,
+  ]);
+  rmSync(dir, { recursive: true, force: true });
+  mkdirSync(dir, { recursive: true });
+  const page = base && (await browser.newPage());
+  for (const [name, png] of now) {
+    await writeFile(`${dir}/${name}.png`, png);
+    const before = base?.get(name);
+    if (!before) console.log(`${dir}/${name}.png${base ? '  has nothing to compare with' : ''}`);
+    else {
+      const d = await compare(page!, before, png);
+      // the GPU rounds up to some thirty scattered pixels differently from run to run; a faint change over an area counts
+      if (d.pixels <= 100 && d.most <= 3) console.log(`${dir}/${name}.png  same`);
+      else {
+        process.exitCode ||= 1;
+        await writeFile(`${dir}/${name}.diff.png`, Buffer.from(d.png, 'base64'));
+        console.log(`${dir}/${name}.diff.png  ${d.pixels} px differ, by ${d.most}/255 at most, within x ${d.box[0]}–${d.box[2]}, y ${d.box[1]}–${d.box[3]}`);
+      }
+    }
+  }
+} finally {
+  await browser.close();
+  await server.close();
+}
+console.log(`${((performance.now() - t0) / 1000).toFixed(1)} s`);
