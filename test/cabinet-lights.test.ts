@@ -101,3 +101,26 @@ test('a win on machine #1 dims only the paid symbols, twice, and ends by itself'
   lights.frame(2200, theme, lamps, false);
   expect(lamps).toEqual(leds());
 });
+
+test('the crystals of machine #2 take the colour of the screen and go dark with it, won or lost', () => {
+  const lights = new CabinetLights();
+  const color = new Color();
+  lights.scene.set('#ff2a3c');
+  lights.frame(1000, theme, leds(), false);
+  const { r, g } = lights.crystal(color, 1000, 0.5, false);
+  expect(r).toBeGreaterThan(g);
+  lights.veil = 1;
+  expect(lights.crystal(color, 1000, 0.5, false).getHex()).toBe(0);
+});
+
+test('on an announcement the crystals blink as one, and hold still when motion is reduced', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(0.5);
+  lights.lcd({ cue: 'result', kind: 'cont', set: 2 }, 0);
+  const at = (t: number, x: number, calm = false) => {
+    lights.frame(t, theme, leds(), calm);
+    return lights.crystal(new Color(), t, x, calm).r;
+  };
+  expect(at(420, 0.5)).toBeGreaterThan(2 * at(630, 0.5));
+  expect(at(420, 0.5, true)).toBeCloseTo(at(630, 0.5, true), 3);
+});

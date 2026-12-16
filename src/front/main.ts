@@ -515,8 +515,8 @@ async function main() {
   };
   const showNav = () => {
     const el = $('nav');
-    // the LCD has its own navigation, but the aiming view leaves it out of the picture
-    if (!navNow || (lcdOn && viewMode !== 'aim')) {
+    // machine #2 shows it on the screen, right above the reels in every view
+    if (!navNow || lcdOn) {
       el.hidden = true;
       return;
     }
@@ -1265,6 +1265,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   const C_BLUE = new THREE.Color('#4fa3ff');
   const C_GREEN = new THREE.Color('#7dff7a');
   const C_RED = new THREE.Color('#ff5a5a');
+  const C_STOP_OPEN = new THREE.Color('#0a70ff');
+  const C_STOP_DONE = new THREE.Color('#ff1e1a');
   const plateState: Record<string, boolean> = {};
   const setPlate = (k: string, on: boolean, c: THREE.Color) => {
     if (plateState[k] === on) return;
@@ -1331,7 +1333,13 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
     const canStop = state === 'spinning' && spinReady(t);
     // with navigation only the next reel's button is fully lit
-    cab.stopLeds.forEach((l, i) => (l.emissiveIntensity = canStop && !stopped[i] ? (navNow && navNow[i] !== stopsDone + 1 ? 0.25 : 2.2) : 0));
+    cab.stopLeds.forEach((l, i) => {
+      const open = canStop && !stopped[i];
+      const other = !!navNow && navNow[i] !== stopsDone + 1;
+      l.emissiveIntensity = open ? (other ? (lcdOn ? 0.7 : 0.25) : 2.2) : lcdOn ? 1.5 : 0;
+      // machine #2: blue while the reel can be stopped, red from the press on
+      if (lcdOn) l.emissive.copy(open ? C_STOP_OPEN : C_STOP_DONE);
+    });
     const toastOn = t < toastUntil;
     if (toastOn !== toastShown) {
       toastShown = toastOn;
@@ -1362,8 +1370,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
-      // aiming leaves only a sliver of it in sight. The show and its cues go on; only the picture waits while nobody can see it
-      if (cab.lcd!.inView() && t - lcdAt >= (viewMode === 'aim' ? 100 : quality.lcdMs - 4)) {
+      cab.lights.scene.copy(lcd.tone);
+      cab.lights.veil = lcd.darkness;
+      // the show and its cues go on; only the picture waits while nobody can see it
+      if (cab.lcd!.inView() && t - lcdAt >= quality.lcdMs - 4) {
         lcd.render(cab.renderer);
         lcdAt = t;
       }

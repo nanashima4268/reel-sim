@@ -59,6 +59,7 @@ const CASES: Case[] = [
   { name: 'at-notice', f: atF({ nav: null }), ev: [L(400, { fx: 'pick3', notice: 3 })] },
   { name: 'at-add50', f: atF({ setLeft: 87 }), ev: [A(400, { kind: 'add', games: 50, tier: 3 })] },
   { name: 'at-add100', f: atF({ setLeft: 137 }), ev: [A(400, { kind: 'add', games: 100, tier: 5 })] },
+  { name: 'at-wide', f: atF({ set: 12, setLeft: 237, net: 2138 }) },
   { name: 'at-judge3', f: atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), ev: [L(600, { judgeTier: 3 })] },
   { name: 'at-cont', f: atF({ set: 3, setLeft: 50 }), ev: [A(400, { kind: 'cont', set: 3, hold: 0 })] },
   { name: 'limit', f: atF({}), ev: [A(400, { kind: 'limit', screen: null })] },
@@ -90,6 +91,17 @@ if (params.has('perf')) {
 }
 renderer.setSize(LCD_W, LCD_H, false);
 renderer.outputColorSpace = THREE.SRGBColorSpace;
+// the finished picture, as the cabinet shows it
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false }));
+const flat = new THREE.Scene();
+flat.add(sheet);
+const show = (scr: LcdScreen) => {
+  scr.render(renderer);
+  sheet.material.map = scr.target.texture;
+  sheet.material.needsUpdate = true;
+  renderer.setRenderTarget(null);
+  renderer.render(flat, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+};
 const root = document.getElementById('root')!;
 for (const c of params.has('perf') ? [] : CASES) {
   if (only && c.name !== only) continue;
@@ -106,14 +118,13 @@ for (const c of params.has('perf') ? [] : CASES) {
     scr.update(t, f);
   }
   scr.update(T, f);
-  renderer.setRenderTarget(null);
-  renderer.render(scr.scene, scr.camera);
+  show(scr);
   if (params.has('motion') && c.name === 'normal') {
     // Advance the same scene between samples so distance carries over across bay boundaries.
     for (let step = 1; step <= 30; step++) {
       scr.update(T + step * 100, f);
       if (step % 5) continue;
-      renderer.render(scr.scene, scr.camera);
+      show(scr);
       const sample = document.createElement('canvas');
       sample.width = LCD_W;
       sample.height = LCD_H;

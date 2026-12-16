@@ -21,6 +21,7 @@
 
 |文書|内容|
 |---|---|
+|[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
 |[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
 |[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 
@@ -40,6 +41,8 @@
 |[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
+|[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
+|[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|
 |[cabinet-type](research/cabinet-type.md)|6号機のノーマル機の題字・見出し・札・数字の計測、1号機との差、書体の候補|
 |[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|

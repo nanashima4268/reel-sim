@@ -1,13 +1,13 @@
 import type { PayTable } from './art.ts';
 import type { PanelArt, PanelSizes, Skin, SkinTheme } from './skin.ts';
 import { ART_CHASSIS } from './chassis.ts';
-import { MINE_SYMBOLS, SYMBOL_SVG } from './symbols.ts';
+import { BLANK, SYMBOL_SVG } from './symbols.ts';
 
 /**
  * Machine #3「狐宵祭」: PLACEHOLDER panels (flat dusk sky, lantern rows, lettering) so the machine can be
  * played while its real artwork, LCD and 役モノ are designed (docs/specs/machines.md). Symbols are machine #1's, the blank is machine #2's.
  */
-const SYMBOLS = { ...SYMBOL_SVG, XX: MINE_SYMBOLS.XX };
+const SYMBOLS = { ...SYMBOL_SVG, XX: BLANK };
 const THEMES: SkinTheme[] = [
   { id: 'A', name: '宵の紫＋朱', frame: { color: '#5b3a86', metalness: 0.9, roughness: 0.28 }, deck: { color: '#3a2458', metalness: 0.85, roughness: 0.32 }, gem: '#ff5a2a', glow: 0.5 },
 ];

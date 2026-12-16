@@ -1,9 +1,10 @@
 import { expect, test } from 'vitest';
 import { MeshBasicMaterial } from 'three';
-import { ART_CHASSIS, LCD_CHASSIS } from '../src/front/chassis.ts';
+import { ART_CHASSIS } from '../src/front/chassis.ts';
 import { moulding, turned } from '../src/front/fittings.ts';
 
-test.each([['lcd', LCD_CHASSIS], ['art', ART_CHASSIS]] as const)('%s: mirroring a door moulding keeps the front faces pointing towards the player', (_, { stations }) => {
+test('mirroring a door moulding keeps the front faces pointing towards the player', () => {
+  const { stations } = ART_CHASSIS;
   const section = [[0, 0], [1, 0], [1, -10], [0, -10]];
   const right = moulding(1, section, stations);
   const left = moulding(-1, section, stations);

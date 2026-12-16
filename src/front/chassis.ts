@@ -1,5 +1,5 @@
-/** machine #2's screen, in millimetres of the cabinet (x centred, y up) */
-export const LCD_RECT = { x0: -156, x1: 156, y0: 134, y1: 350 };
+/** machine #2's screen, in millimetres of the cabinet (x centred, y up). It surrounds the reel windows. */
+export const LCD_RECT = { x0: -179, x1: 179, y0: -72, y1: 215 };
 
 /**
  * The measurements a cabinet is built from, in millimetres. The centre of the reel windows is always
@@ -54,40 +54,6 @@ export interface Chassis {
 const column = (x: number, w: number): Chassis['status'] =>
   Object.fromEntries(['1BET', '2BET', '3BET', 'REPLAY', 'START', 'WAIT'].map((name, i) => [name, [x, 48 - i * 16, w, 11.5]]));
 
-const STANDARD: Chassis = {
-  top: 424,
-  bottom: -386,
-  rear: -285,
-  skin: 18,
-  backing: [-276, 10],
-  reelRadius: 125,
-  pitch: 80,
-  tapeWidth: 66,
-  windowW: 72,
-  windowH: 122,
-  panelW: 340,
-  topZ: -2,
-  panels: { top: [240, 400], pay: [112, 234], reel: [-125, 105], lower: [-315, -223] },
-  bars: [237, 109, -129],
-  trims: [-211, -317],
-  lcd: null,
-  stations: [
-    [-386, 228, 65], [-374, 237.5, 84], [-333, 237.5, 72], [-313, 233, 41],
-    [-226, 233, 40], [-210, 237.5, 84], [-192, 237.5, 97], [-153, 237.5, 94],
-    [-126, 234, 61], [-102, 232, 45], [99, 232, 44], [119, 237.5, 57],
-    [378, 237.5, 57], [399, 234, 56], [416, 222, 44],
-  ],
-  banks: [[-267, 36, 4, 22], [0, 43, 8, 24], [251, 57, 10, 25]],
-  hinges: [-278, 44, 315],
-  apron: [155, -259],
-  displays: { y: -101, scale: 1, x: [-23, 19, 75], plate: [35, 166] },
-  status: column(-145, 36),
-  lamp: [-88, -103, 26],
-  console: { lift: 0, depth: 1, arm: 59, half: 190, lock: 143, stops: 54 },
-  focus: [438, 407, -50],
-  aim: [256, 318, -58],
-};
-
 /**
  * Machine #1: the proportions shared by the medal machines of seven makers since 2020 (docs/research/cabinet-normal.md,
  * docs/decisions/0017-m1-cabinet-of-its-day.md). From the top edge: crown light 2-72, small sign 82-167,
@@ -129,8 +95,40 @@ export const CROWN_CHASSIS: Chassis = {
   aim: [276, 318, -23],
 };
 
-/** machine #2: a large LCD above the reels, close view with the whole screen in frame */
-export const LCD_CHASSIS: Chassis = { ...STANDARD, bars: [109, -129], lcd: LCD_RECT, focus: [414, 662, 68] };
+/**
+ * Machine #2: the proportions shared by the medalless AT machines of seventeen makers' groups (docs/research/cabinet-medalless.md,
+ * docs/decisions/0019-m2-cabinet-of-its-day.md). From the top edge: LCD 119-406 with the windows (280-387) in it,
+ * stops 474, lower panel 508-673. The front is built by door-crystal.ts.
+ */
+export const LCD_CHASSIS: Chassis = {
+  top: 334,
+  bottom: -476,
+  rear: -262,
+  skin: 8,
+  backing: [-250, 2],
+  reelRadius: 105,
+  pitch: 90.5,
+  tapeWidth: 77,
+  windowW: 83,
+  windowH: 107,
+  panelW: 374,
+  topZ: 60,
+  panels: { top: [232, 288], pay: null, reel: [LCD_RECT.y0, LCD_RECT.y1], lower: [-339, -174] },
+  bars: [],
+  trims: [-168, -345],
+  lcd: LCD_RECT,
+  stations: [],
+  banks: [],
+  hinges: [-380, 0, 250],
+  apron: [188, -256],
+  // on the console top, left of MAX BET (its own coordinates)
+  displays: { y: 11, scale: 0.42, x: [0, -171, -138], plate: [-152, 74] },
+  status: Object.fromEntries(['1BET', '2BET', '3BET', 'START', 'REPLAY', 'WAIT'].map((name, i) => [name, [-176 + (i % 3) * 24, -6 - Math.floor(i / 3) * 9, 22, 7.2]])),
+  lamp: [0, 0, 1],
+  console: { lift: 33, depth: 0.62, arm: 44, half: 225, lock: 190, stops: 51.5 },
+  focus: [478, 452, 22],
+  aim: [276, 318, -20],
+};
 
 /**
  * Machine #3: the proportions shared by ART machines of 2009-2010 (docs/research/cabinet-art.md,

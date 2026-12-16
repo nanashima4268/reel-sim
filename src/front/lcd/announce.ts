@@ -13,8 +13,11 @@ const CELL = 256;
 const EM = 192;
 const COLS = 8;
 const ROWS = Math.ceil(CHARS.length / COLS);
+/** figures are widened to the proportions of real announcements; the signs beside them stand at half their height (docs/research/lettering.md) */
+const build = (c: string): { scale: number; wide: number } =>
+  /[0-9]/.test(c) ? { scale: 1.12, wide: 1.24 } : c === '+' ? { scale: 0.62, wide: 1.1 } : c === 'G' ? { scale: 0.54, wide: 1.2 } : { scale: 1, wide: 1 };
 /** advance of a character in em */
-const advance = (c: string) => (/[0-9+]/.test(c) ? 0.6 : c === 'G' ? 0.72 : c === '！' ? 0.5 : /[ッュ]/.test(c) ? 0.78 : 1);
+const advance = (c: string) => (/[0-9+]/.test(c) ? 0.6 : c === 'G' ? 0.72 : c === '！' ? 0.5 : /[ッュ]/.test(c) ? 0.78 : 1) * build(c).scale * build(c).wide;
 
 type V3 = [number, number, number];
 const clamp = (x: number) => Math.min(1, Math.max(0, x));
@@ -440,13 +443,13 @@ export class Announce {
       for (const l of layout(row.text, row.size)) {
         const p = entrance(a.enter, u, i, count, this.calm);
         let x = l.x * (1 + 1.2 * p.far) + sx;
-        let y = row.y + p.y + sy;
+        let y = row.y + l.y + p.y + sy;
         [x, y] = [x * Math.cos(roll) - y * Math.sin(roll), x * Math.sin(roll) + y * Math.cos(roll)];
         this.letter(i, l.c, row.face, {
           u, i, order: order + 1, alpha: p.shown ? alpha : 0, shift, ink, ex: 1.35, heat: p.heat,
           pos: [x * zoom, y * zoom, Math.min(0.9, p.far + x * Math.sin(-yaw))],
           ang: [-0.08 + 0.05 * Math.sin(u * 2.1), yaw - l.x * 0.22 + p.turn, roll + p.roll + 0.03 * Math.sin(u * 3 - i * 0.8)],
-          size: row.size * zoom * p.scale, stretch: p.stretch,
+          size: row.size * l.scale * zoom * p.scale, stretch: [p.stretch[0] * l.wide, p.stretch[1]],
         });
         i++;
       }
@@ -490,12 +493,16 @@ export class Announce {
 /** letters of a row, centred on x = 0 */
 function layout(text: string, size: number) {
   const cs = [...text];
-  const total = cs.reduce((n, c) => n + advance(c), 0);
+  // neighbouring figures overlap a little, the later one on top
+  const tuck = (i: number) => (/[0-9]/.test(cs[i]) && /[0-9]/.test(cs[i + 1] ?? '') ? 0.19 : 0);
+  const total = cs.reduce((n, c, i) => n + advance(c) - tuck(i), 0);
   let x = -total / 2;
   return cs.map((c, i) => {
     const at = (x + advance(c) / 2) * size * 0.94;
-    x += advance(c);
-    return { c, i, x: at };
+    x += advance(c) - tuck(i);
+    const { scale, wide } = build(c);
+    // smaller signs stand on the same foot line as the figures
+    return { c, i, x: at, y: /[+G]/.test(c) ? -0.36 * size * (1.12 - scale) : 0, scale, wide };
   });
 }
 

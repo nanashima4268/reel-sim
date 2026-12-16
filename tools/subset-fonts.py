@@ -8,8 +8,10 @@ kana = ''.join(chr(i) for i in range(0x3041, 0x3100))
 ui = ''.join(sorted(set(''.join(p.read_text() for p in sources) + kana + '〜・、。「」（）！？：／…')))
 for family, chars in {
     'delagothicone': ui,
-    'shipporiminchob1': '紅玉坑道回胴模擬遊技台号機試作案前兆なし純増約枚0123456789AB（）',
+    'shipporiminchob1': '紅玉坑道回胴模擬遊技台号機試作案前兆なし純増約枚0123456789AB（）RUBY SHAFT',
     'bizudpgothic': ui,
+    # the LCD of machine 2: what its screen says, and the names of the end screens
+    'reggaeone': ''.join(sorted(set(''.join(p.read_text() for p in [*Path('src/front/lcd').glob('*.ts'), *Path('src/machines').glob('m2*.ts')])) - set('\n'))) + kana,
     'barlowcondensed': ''.join(map(chr, range(32, 127))) + '¥−＋×',
     'shrikhand': ''.join(map(chr, range(32, 127))),
 }.items():

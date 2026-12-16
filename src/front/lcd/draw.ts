@@ -5,23 +5,18 @@
 import * as THREE from 'three';
 import { gem } from '../art-m2.ts';
 
-export const SMALL_FONT = '"Hiragino Sans","Hiragino Kaku Gothic ProN","Noto Sans JP","Yu Gothic",sans-serif';
-/** display type for announcements; small labels use SMALL_FONT, where its heavy strokes would clog */
-export const FONT = '"LcdDela",' + SMALL_FONT;
+/** every word and number on the screen that is not a full-screen announcement: Reggae One (OFL; public/type/reggaeone.woff2) */
+export const FONT = 'LcdReggae,"Hiragino Mincho ProN","Yu Mincho",serif';
 
-/**
- * Load the LCD's display font (Dela Gothic One subset, OFL; public/type/delagothicone.woff2) before any
- * text is drawn. It has one weight; it is registered for every weight so nothing is synthesized.
- */
+/** Load the screen's face before any text is drawn. It has one weight, registered for every weight so nothing is synthesized. */
 export async function loadLcdFonts(base = './type/'): Promise<void> {
   try {
-    const face = new FontFace('LcdDela', `url(${base}delagothicone.woff2)`, { weight: '100 900' });
+    const face = new FontFace('LcdReggae', `url(${base}reggaeone.woff2)`, { weight: '100 900' });
     document.fonts.add(await face.load());
   } catch {
     /* the system fallbacks in FONT are used */
   }
 }
-export const NUM_FONT = 'Gauge,"Barlow Condensed","DIN Condensed","Arial Narrow",sans-serif';
 
 /** Expectation tier colours (white, blue, yellow, red, gold, rainbow): [face top, face bottom, glow] */
 export const TIER_COLORS: [string, string, string][] = [
@@ -103,88 +98,82 @@ export interface TextStyle {
   /** outlines from inside out: [colour, width as a share of size] */
   strokes?: [string, number][];
   glow?: string;
-  weight?: number;
-  font?: string;
-  italic?: boolean;
   /** letter spacing in px */
   spacing?: number;
+  /** characters drawn smaller on the same foot line: the unit after a number, the word before it */
+  small?: { chars: string; scale: number };
+  /** a solid side below the letters: [colour, height as a share of size] */
+  depth?: [string, number];
 }
 
 /** Draw one line of text with outlines and glow onto a new canvas. Returns the canvas. */
 export function textCanvas(s: string, st: TextStyle): HTMLCanvasElement {
-  const pad = Math.ceil(st.size * 0.5 + (st.strokes ?? []).reduce((a, [, w]) => a + w * st.size, 0));
-  const font = `${st.italic ? 'italic ' : ''}${st.weight ?? 900} ${st.size}px ${st.font ?? (st.size < 56 ? SMALL_FONT : FONT)}`;
-  const m = document.createElement('canvas').getContext('2d')!;
-  m.font = font;
-  const sp = st.spacing ?? 0;
-  const tw = Math.ceil(m.measureText(s).width + sp * Math.max(0, s.length - 1));
-  const c = document.createElement('canvas');
-  c.width = tw + pad * 2;
-  c.height = Math.ceil(st.size * 1.3) + pad * 2;
-  const g = c.getContext('2d')!;
-  g.font = font;
-  g.textBaseline = 'middle';
+  const { size } = st;
+  const edge = (st.strokes ?? []).reduce((a, [, w]) => a + w * size, 0);
+  const pad = Math.ceil(size * 0.5 + edge);
+  const g = document.createElement('canvas').getContext('2d')!;
+  const fontAt = (px: number) => `${800} ${px}px ${FONT}`;
+  // runs of one size, so that kerning inside a run is kept
+  const runs: { text: string; px: number; x: number }[] = [];
+  for (const ch of s) {
+    const px = st.small?.chars.includes(ch) ? size * st.small.scale : size;
+    const last = runs.at(-1);
+    if (last && last.px === px && !st.spacing) last.text += ch;
+    else runs.push({ text: ch, px, x: 0 });
+  }
+  let width = 0;
+  for (const r of runs) {
+    g.font = fontAt(r.px);
+    r.x = pad + width;
+    width += g.measureText(r.text).width + (st.spacing ?? 0);
+  }
+  const c = g.canvas;
+  c.width = Math.ceil(width - (st.spacing ?? 0)) + pad * 2;
+  c.height = Math.ceil(size * 1.3) + pad * 2;
   g.lineJoin = 'round';
-  const y = c.height / 2 + st.size * 0.04;
-  const each = (fn: (ch: string, x: number) => void) => {
-    if (!sp) return fn(s, pad);
-    let x = pad;
-    for (const ch of s) {
-      fn(ch, x);
-      x += g.measureText(ch).width + sp;
+  // the foot line that centres a figure or a kanji of full size
+  const foot = c.height / 2 + size * 0.37;
+  const each = (how: 'strokeText' | 'fillText', dy = 0) => {
+    for (const r of runs) {
+      g.font = fontAt(r.px);
+      g[how](r.text, r.x, foot + dy);
     }
   };
-  // strokes from the outermost in, so inner ones sit on top
-  const strokes = [...(st.strokes ?? [])];
-  let total = strokes.reduce((a, [, w]) => a + w, 0);
+  const strokes = st.strokes ?? [];
   if (st.glow) {
     g.save();
     g.shadowColor = st.glow;
-    g.shadowBlur = st.size * 0.35;
+    g.shadowBlur = size * 0.3;
     g.strokeStyle = st.glow;
-    g.lineWidth = total * st.size * 2 + 2;
-    each((ch, x) => g.strokeText(ch, x, y));
+    g.lineWidth = edge * 2 + 2;
+    each('strokeText');
     g.restore();
   }
-  if (st.size >= 60 && strokes.length) {
-    g.strokeStyle = '#260713';
-    g.lineWidth = total * st.size * 2 + 5;
-    each((ch,x) => g.strokeText(ch,x,y+st.size*.085));
+  if (st.depth) {
+    g.strokeStyle = st.depth[0];
+    g.lineWidth = edge * 2;
+    for (let d = size * st.depth[1]; d > 0; d -= 1.5) each('strokeText', d);
   }
+  // strokes from the outermost in, so inner ones sit on top
+  let total = edge;
   for (let i = strokes.length - 1; i >= 0; i--) {
     g.strokeStyle = strokes[i][0];
-    g.lineWidth = total * st.size * 2;
-    each((ch, x) => g.strokeText(ch, x, y));
-    total -= strokes[i][1];
+    g.lineWidth = total * 2;
+    each('strokeText');
+    total -= strokes[i][1] * size;
   }
-  let fill: string | CanvasGradient;
   if (st.fill === 'rainbow') {
-    const gr = g.createLinearGradient(pad, 0, pad + tw, 0);
+    const gr = g.createLinearGradient(pad, 0, pad + width, 0);
     RAINBOW.forEach((col, i) => gr.addColorStop(i / (RAINBOW.length - 1), col));
-    fill = gr;
+    g.fillStyle = gr;
   } else if (Array.isArray(st.fill)) {
-    const gr = g.createLinearGradient(0, y - st.size * 0.5, 0, y + st.size * 0.5);
-    gr.addColorStop(0, st.fill[0]);
-    gr.addColorStop(0.29, '#fffef2');
-    gr.addColorStop(0.46, st.fill[0]);
-    gr.addColorStop(0.50, st.fill[1]);
-    gr.addColorStop(0.79, st.fill[0]);
-    gr.addColorStop(1, st.fill[1]);
-    fill = gr;
-  } else fill = st.fill;
-  g.fillStyle = fill;
-  each((ch, x) => g.fillText(ch, x, y));
-  // a thin highlight on the upper half of the face
-  if (Array.isArray(st.fill) || st.fill === 'rainbow') {
-    g.save();
-    g.globalCompositeOperation = 'source-atop';
-    const hl = g.createLinearGradient(0, y - st.size * 0.5, 0, y);
-    hl.addColorStop(0, 'rgba(255,255,255,0.55)');
-    hl.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = hl;
-    g.fillRect(0, y - st.size * 0.6, c.width, st.size * 0.55);
-    g.restore();
-  }
+    // a polished face: bright down to the waist, a dark line there, bright again at the foot
+    const gr = g.createLinearGradient(0, foot - size * 0.78, 0, foot + size * 0.04);
+    const [hi, lo] = st.fill;
+    ([[0, hi], [0.22, '#fffef2'], [0.5, hi], [0.55, lo], [0.82, hi], [1, lo]] as [number, string][]).forEach(([k, col]) => gr.addColorStop(k, col));
+    g.fillStyle = gr;
+  } else g.fillStyle = st.fill;
+  each('fillText');
   return c;
 }
 
