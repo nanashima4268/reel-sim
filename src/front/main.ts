@@ -241,6 +241,7 @@ async function main() {
   // Canvas textures are rasterized once. Wait for the selected face before painting.
   const typeReady = Promise.allSettled([
     document.fonts.load(skin.layout === 'lcd' ? '32px Shaft' : '32px Flight'),
+    ...(skin.layout === 'crown' ? [document.fonts.load('32px Soar')] : []),
     document.fonts.load('700 24px Gauge'),
     document.fonts.load('16px PanelUI'),
   ]);
@@ -1258,7 +1259,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
 
   // --- frame loop (no per-frame allocations: cached colours, change-only updates)
-  const C_OFF = new THREE.Color('#727584');
+  // machine #1's plates are printed words: they stay readable unlit
+  const C_OFF = new THREE.Color(skin.layout === 'crown' ? '#a0a2ac' : '#727584');
   const C_WHITE = new THREE.Color('#ffffff');
   const C_BLUE = new THREE.Color('#4fa3ff');
   const C_GREEN = new THREE.Color('#7dff7a');

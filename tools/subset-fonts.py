@@ -1,4 +1,4 @@
-"""Rebuild the four local WOFF2 subsets. See docs/research/print-assets.md."""
+"""Rebuild the local WOFF2 subsets. See docs/research/print-assets.md."""
 from pathlib import Path
 from subprocess import run
 import sys
@@ -11,6 +11,7 @@ for family, chars in {
     'shipporiminchob1': '紅玉坑道回胴模擬遊技台号機試作案前兆なし純増約枚0123456789AB（）',
     'bizudpgothic': ui,
     'barlowcondensed': ''.join(map(chr, range(32, 127))) + '¥−＋×',
+    'shrikhand': ''.join(map(chr, range(32, 127))),
 }.items():
     source = Path('out/type') / family
     output = Path('public/type') / family
