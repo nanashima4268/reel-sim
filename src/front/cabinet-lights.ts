@@ -38,6 +38,11 @@ const roles: Record<string, Cue> = {
   SE0: 'strong',
   SE1: 'strong',
 };
+// Measured on real machines (docs/research/cabinet-normal.md); the tones are our own.
+const DIP_MS = 530;
+const SWELL_MS = 800;
+const TONE_MS = 4500;
+const CROWN_TONES = { big: [0xffa21f, 0xff3d5c, 0x9a5cff, 0x2f9dff], reg: [0x22c8ff, 0x35e0b0] };
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
 // The input here is the stopped display. A wildcard doesn't light an unrelated symbol.
@@ -68,6 +73,12 @@ export class CabinetLights {
   private readonly accent = new Color();
   private strength = 0;
   private progress = 0;
+  /** machine #1: only the panels and reels are lit in normal play, the crown joins in during a bonus */
+  private readonly quiet: boolean;
+
+  constructor(quiet = false) {
+    this.quiet = quiet;
+  }
 
   spin() {
     this.effect = null;
@@ -105,8 +116,15 @@ export class CabinetLights {
     if (this.mode === 'normal') this.base.copy(theme);
     else this.base.setHex(cues[this.mode][0]);
     const age = t - this.winAt;
+    if (this.quiet) {
+      // the paid symbols' LEDs dip and return twice; the rest of the machine stays as it is
+      const dip = age >= 0 && age < 2 * DIP_MS ? 0.5 - 0.5 * Math.cos((2 * Math.PI * age) / DIP_MS) : 0;
+      reels.forEach(({ rowLight }, r) => {
+        for (let j = 0; j < 3; j++) rowLight.setComponent(j, 1 - (this.rows[r] & (1 << j) ? dip * (calm ? 0.2 : 0.42) : 0));
+      });
+    }
     const glow = age >= 0 && age < 1250 ? Math.min(1, age / 100, (1250 - age) / 350) * (calm ? 0.45 : 1) : 0;
-    for (let r = 0; r < 3; r++) {
+    for (let r = 0; r < 3 && !this.quiet; r++) {
       const light = reels[r].rowLight;
       for (let j = 0; j < 3; j++) light.setComponent(j, 1 + glow * (this.rows[r] & (1 << j) ? 0.3 : -0.82));
     }
@@ -122,6 +140,17 @@ export class CabinetLights {
     this.progress = u;
     this.strength = Math.min(1, u * 10, (1 - u) * 4);
     this.accent.setHex(hex);
+  }
+
+  /** The crown of machine #1 at `x` (0 left, 1 right): dark in normal play, and nothing in it answers the bonus lamp. */
+  crown(out: Color, t: number, x: number, calm: boolean) {
+    if (this.mode !== 'big' && this.mode !== 'reg') return out.setScalar(0);
+    const tones = CROWN_TONES[this.mode];
+    const at = t / TONE_MS;
+    const mix = Math.min(1, (at % 1) * 8);
+    out.setHex(tones[(Math.floor(at) + tones.length - 1) % tones.length]).lerp(this.accent.setHex(tones[Math.floor(at) % tones.length]), mix);
+    const swell = calm ? 0.8 : 0.72 + 0.28 * Math.cos(2 * Math.PI * (t / SWELL_MS - Math.abs(x - 0.5) * 0.5));
+    return out.multiplyScalar(swell);
   }
 
   // The instance order follows the lower panel, reel window, upper panel and crown.

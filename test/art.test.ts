@@ -1,12 +1,13 @@
 import { expect, test } from 'vitest';
-import { SYMBOL_SVG, MINE_SYMBOLS } from '../src/front/symbols.ts';
+import { MINE_SYMBOLS } from '../src/front/symbols.ts';
+import { M1_SYMBOLS } from '../src/front/symbols-m1.ts';
 import { makeM1 } from '../src/machines/m1.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2 } from '../src/machines/m2-final.ts';
 
 for (const [name, spec, art] of [
-  ['m1', makeM1(M1_PARAMS), SYMBOL_SVG],
+  ['m1', makeM1(M1_PARAMS), M1_SYMBOLS],
   ['m2', makeM2Form(M2), MINE_SYMBOLS],
 ] as const) {
   test(name + ' has distinct self-contained artwork for every reel symbol', () => {
