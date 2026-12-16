@@ -25,6 +25,7 @@ import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts'
 import { makeM3 } from '../machines/m3.ts';
 import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
+import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound, PAY_MS } from './audio.ts';
@@ -266,7 +267,7 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (cab.lcd) await Promise.all([loadLcdFonts(), loadIllustrations()]);
+  if (cab.lcd) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
   const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
