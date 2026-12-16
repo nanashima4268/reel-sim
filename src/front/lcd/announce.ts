@@ -291,7 +291,12 @@ export interface Title {
   rain: number;
   /** a major impact: white flash, then single black-and-white and hue-turned frames */
   major: boolean;
+  /** seconds at which the sound strikes again: a short push toward the viewer, never a flash */
+  beats?: number[];
 }
+
+/** seconds since the last strike, or -1 before the first */
+export const sinceBeat = (u: number, beats: number[] = []) => beats.reduce((r, b) => (u >= b ? u - b : r), -1);
 
 /** the white flash of an impact, `u` in seconds: one white frame, gone after about 0.15 s (the LCD blends in linear light) */
 export const flashAt = (u: number) => (u < 0 || u > 0.4 ? 0 : clamp(1.25 * Math.exp(-u / 0.035)));
@@ -418,13 +423,15 @@ export class Announce {
     const ink = frame === 4 || frame === 8 ? 1 : 0;
     const shift = frame === 6 || frame === 10 ? 0.86 : 0;
     const alpha = 1 - leave;
-    const shake = this.calm ? 0 : a.major ? 0.016 : 0.006;
-    const sx = shake * fade(u, 0.13) * Math.sin(u * 94);
-    const sy = shake * fade(u, 0.13) * Math.cos(u * 76);
+    const since = this.calm ? -1 : sinceBeat(u, a.beats);
+    const beat = since < 0 ? 0 : fade(since, 0.09);
+    const shake = this.calm ? 0 : (a.major ? 0.016 : 0.006) * fade(u, 0.13) + 0.014 * beat;
+    const sx = shake * Math.sin(u * 94);
+    const sy = shake * Math.cos(u * 76);
     this.field(u, a.palette, { order, alpha, speed: 1 + 2 * fade(u, 0.35), rain: a.rain, shift, ink, ex: 1.25 });
 
     // a slow camera keeps every letter moving even between its own turns
-    const zoom = (1 + 0.012 * Math.min(u, 3)) * (1 + 2.2 * leave);
+    const zoom = (1 + 0.012 * Math.min(u, 3)) * (1 + 2.2 * leave) * (1 + 0.1 * beat);
     const yaw = this.calm ? 0.06 : 0.15 * Math.sin(u * 1.7 + 0.4);
     const roll = 0.035 + 0.025 * Math.sin(u * 1.2);
     const count = a.rows.reduce((n, r) => n + r.text.length, 0);

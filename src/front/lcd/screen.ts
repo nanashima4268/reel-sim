@@ -4,7 +4,7 @@ import { Shards } from './shards.ts';
  * It only shows what main.ts tells it (the Director's decisions and the AT numbers); it decides
  * nothing about the game. Timings are in TIMING (仮値, docs/specs/presentation.md).
  */
-import { Announce, FACES, flashAt, PALETTES, TIER_FACES, type Palette, type Title } from './announce.ts';
+import { Announce, FACES, flashAt, PALETTES, sinceBeat, TIER_FACES, type Palette, type Title } from './announce.ts';
 import { corona, fascia, medallion } from './metal.ts';
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
@@ -34,6 +34,12 @@ export const TIMING = {
   /** the pause before an outcome: the screen goes dark in this time */
   veil: 140,
   rushStep: 500,
+};
+
+/** where the sound of each announcement strikes after the letters have landed, in seconds: the same times as in tools/synth/m2.py */
+const BEATS = {
+  direct: [2.02, 2.44], ceiling: [1.98, 2.7], cz: [1.58, 1.86], czWin: [1.9, 2.28],
+  cont: [1.82, 2.14], add100: [1.92, 2.37], limit: [2.12, 2.52, 3.11],
 };
 
 /**
@@ -706,23 +712,23 @@ export class LcdScreen {
     ];
     switch (o.kind) {
       case 'preWin':
-        if (o.target === 'cz') return { title: { rows: two('鉱脈', '探索', 0.41, FACES.ruby), enter: 'drop', palette: PALETTES.amber, rain: 0, major: true }, sub: 'チャンスゾーン突入' };
+        if (o.target === 'cz') return { title: { rows: two('鉱脈', '探索', 0.41, FACES.ruby), enter: 'drop', palette: PALETTES.amber, rain: 0, major: true, beats: BEATS.cz }, sub: 'チャンスゾーン突入' };
         return o.target === 'ceiling'
-          ? { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold), enter: 'burst', palette: PALETTES.red, rain: 0.25, major: true }, sub: '天井到達' }
-          : { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold, FACES.rainbow), enter: 'slam', palette: PALETTES.violet, rain: 1, major: true }, sub: 'AT直撃' };
+          ? { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold), enter: 'burst', palette: PALETTES.red, rain: 0.25, major: true, beats: BEATS.ceiling }, sub: '天井到達' }
+          : { title: { rows: two('紅玉', 'ラッシュ', 0.45, FACES.gold, FACES.rainbow), enter: 'slam', palette: PALETTES.violet, rain: 1, major: true, beats: BEATS.direct }, sub: 'AT直撃' };
       case 'preGoOn':
         return { title: { rows: one('再掘削！', 0.36, FACES.ruby), enter: 'drop', palette: PALETTES.amber, rain: 0, major: false }, sub: '' };
       case 'czWin':
-        return { title: { rows: two('鉱脈', '発見！', 0.41, FACES.gold), enter: 'slam', palette: PALETTES.red, rain: 0.25, major: true }, sub: '紅玉ラッシュ突入' };
+        return { title: { rows: two('鉱脈', '発見！', 0.41, FACES.gold), enter: 'slam', palette: PALETTES.red, rain: 0.25, major: true, beats: BEATS.czWin }, sub: '紅玉ラッシュ突入' };
       case 'add':
         return {
-          title: { rows: one(`+${o.games}G`, o.games >= 100 ? 0.44 : 0.5, o.tier >= 5 ? FACES.rainbow : FACES.gold), enter: 'slam', palette: o.tier >= 5 ? PALETTES.violet : PALETTES.red, rain: o.tier >= 5 ? 1 : 0, major: o.tier >= 5 },
+          title: { rows: one(`+${o.games}G`, o.games >= 100 ? 0.44 : 0.5, o.tier >= 5 ? FACES.rainbow : FACES.gold), enter: 'slam', palette: o.tier >= 5 ? PALETTES.violet : PALETTES.red, rain: o.tier >= 5 ? 1 : 0, major: o.tier >= 5, beats: o.tier >= 5 ? BEATS.add100 : undefined },
           sub: '',
         };
       case 'cont':
-        return { title: { rows: one('継続！', 0.5, FACES.gold, 0.05), enter: 'spin', palette: PALETTES.red, rain: 0.25, major: true }, sub: `SET ${o.set}` };
+        return { title: { rows: one('継続！', 0.5, FACES.gold, 0.05), enter: 'spin', palette: PALETTES.red, rain: 0.25, major: true, beats: BEATS.cont }, sub: `SET ${o.set}` };
       case 'limit':
-        return { title: { rows: one('完走', 0.62, FACES.rainbow, 0.06), enter: 'burst', palette: PALETTES.violet, rain: 1, major: true }, sub: '有利区間 上限到達' };
+        return { title: { rows: one('完走', 0.62, FACES.rainbow, 0.06), enter: 'burst', palette: PALETTES.violet, rain: 1, major: true, beats: BEATS.limit }, sub: '有利区間 上限到達' };
       default:
         return null;
     }
@@ -743,7 +749,8 @@ export class LcdScreen {
         if (o.kind === 'add' && ot < 20) for (let j = 0; j < 16; j++) this.spawnGem(t, LCD_W / 2, LCD_H * 0.45, GOLD);
         this.announce.title(ot / 1000, (end - ot) / 1000, big.title, TOP);
         this.shards.mesh.renderOrder = TOP + 2;
-        this.shards.update(ot, LCD_W, LCD_H);
+        const beat = this.announce.calm ? -1 : sinceBeat(ot / 1000, big.title.beats);
+        this.shards.update(beat < 0 ? ot : beat * 1000, LCD_W, LCD_H);
         if (end - ot > 200) this.bg.mesh.visible = false; // fully covered
         if (big.sub) {
           const k = easeOut(span(ot, 180, 380)) * span(end - ot, 0, 160);
