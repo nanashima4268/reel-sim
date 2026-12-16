@@ -41,9 +41,10 @@ describe('machine #1', () => {
     expect(games).toEqual(run());
     // Payout and all three stop positions. Updated 2026-12-15 (was 7a72c5de…, baseline b2549a3): a held bonus
     // and a replay no longer line up together (docs/specs/engine.md): 59b39cd5…; then the odds and リーチ目 of
-    // option B, chosen by the user (docs/decisions/0002-m1-numbers.md).
+    // option B, chosen by the user (docs/decisions/0002-m1-numbers.md): b14e9edd…; updated 2026-12-16: new strips,
+    // control and odds, chosen by the user (docs/decisions/0013-m1-real-machine-feel.md).
     expect(createHash('sha256').update(JSON.stringify(games)).digest('hex')).toBe(
-      'b14e9edd5bcae4d69769e5a160feac98c6234c58c8f307c55724aff64d451a0f',
+      'ab87797c724373ace19c3c0da24d13cafb44aa545d730df2a9228852d2a54fb5',
     );
   });
 });
@@ -180,7 +181,7 @@ describe('zero bonus and RT', () => {
 });
 
 import { AtController, atStats, playAt } from '../src/engine/at.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M2_A, M2_B } from '../src/machines/m2-draft.ts';
 
 describe('machine #2 (AT)', () => {
@@ -234,7 +235,7 @@ import { emptyTally, estimateAt, tallyGame } from '../src/engine/estimate-at.ts'
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 
 describe('machine #2 final (前兆, director, estimate)', () => {
-  const cm = new CompiledMachine(makeM2(M2));
+  const cm = new CompiledMachine(makeM2Form(M2));
   const tagOf = cm.spec.lottery.map((e) => e.tag);
   const session = (setting: number, seed: number, games: number) => {
     const m = new Machine(cm, setting, new Rng(seed));
@@ -289,7 +290,7 @@ import { passRate } from '../src/engine/validate.ts';
 
 describe('5号機 regulation profile', () => {
   test('its limits are applied: a long BIG is legal only there, and the old test windows are used', () => {
-    const spec = makeM2(M2);
+    const spec = makeM2Form(M2);
     const long = { ...spec, bb: { ...spec.bb, endWhenPaidOver: 400 } };
     const big = (reg: typeof REG_5) => staticChecks(long, reg).find((c) => c.name === 'BIGの終了枚数')!.ok;
     expect(big(REG_5)).toBe(true);

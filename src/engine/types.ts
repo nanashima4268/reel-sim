@@ -78,6 +78,13 @@ export interface BonusSpec {
   maxGames?: number;
 }
 
+/** A stopping shape: every [reel, row, symbol ids] cell matches (row 0 top, 1 middle, 2 bottom). */
+export interface ShapeSpec {
+  cells: [number, number, string[]][];
+  /** > 0 preferred, < 0 avoided; below 1000 so that it only chooses between stops that win the same */
+  score: number;
+}
+
 export type Priority = 'bonus-first' | 'small-first';
 
 export interface MachineSpec {
@@ -109,6 +116,8 @@ export interface MachineSpec {
    * like a win that does nothing). Wins are never given up for it.
    */
   avoidFakeLines?: boolean;
+  /** per lottery tag: shapes the control steers toward or away from, never at the cost of a win */
+  shapes?: Record<string, ShapeSpec[]>;
   rt?: RtSpec;
   at?: AtSpec;
   art?: ArtSpec;
@@ -130,6 +139,13 @@ export interface AtSpec {
   };
   /** normal games in the zone without AT, then AT starts */
   ceiling: number;
+  /** the ceiling after an AT that ended in its first set */
+  ceilingShort?: number;
+  /**
+   * 規定ゲーム数: after a failed CZ or an AT, the count of normal games at which the next CZ is won is drawn
+   * from `table` as [games, weight][]. `pull` = chance that an AT is followed by an early one (引き戻し).
+   */
+  counts?: { table: [number, number][]; pull?: { chance: PerSetting; games: [number, number][] } };
   /**
    * 前兆: games between winning CZ/AT and its start, as [games, weight][] per route. During them
    * no new CZ/AT is drawn. Omit for an immediate start.

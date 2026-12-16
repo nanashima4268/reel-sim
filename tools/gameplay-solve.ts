@@ -10,12 +10,14 @@
 import { writeFileSync } from 'node:fs';
 import { newStopState, ORDERS, pushStop } from '../src/engine/control.ts';
 import { CompiledMachine } from '../src/engine/machine.ts';
-import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import type { M1Params } from '../src/machines/m1.ts';
-import { M2 } from '../src/machines/m2-final.ts';
 import { type M2Params, makeM2, per } from '../src/machines/m2.ts';
-import { M2_REVIEW } from '../src/machines/review-options.ts';
+import { M1_REVIEW, M2_REVIEW } from '../src/machines/review-options.ts';
 import { run } from './parallel.ts';
+
+/** the machines of 2026-12-15, which these options were built on */
+const M1_PARAMS = M1_REVIEW[1];
+const M2 = M2_REVIEW[1];
 
 // ---------- machine #1
 /** medals in and out of one BIG and one REG (measured: tools/gameplay.ts) */

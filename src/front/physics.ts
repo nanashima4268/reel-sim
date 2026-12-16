@@ -36,6 +36,16 @@ export const DEFAULT_PHYSICS: ReelPhysics = {
   practiceSpeed: 1,
 };
 
+/**
+ * Physics of a reel with `n` symbols. 20 symbols: 400 half-steps, so that a symbol is a whole number of steps, and
+ * (JP2005118263A) braking from full speed: the wider symbols leave no time to slow down within 190 ms.
+ */
+export const physicsFor = (n: number): ReelPhysics =>
+  n === 20 ? { ...DEFAULT_PHYSICS, stepsPerRev: 400, symbols: 20, decelSteps: 1, ringSteps: 2.4 } : { ...DEFAULT_PHYSICS, symbols: n };
+
+/** ms from the button to rest when the reel slides 4 symbols after a press just past a symbol (rule: within 190) */
+export const worstStopMs = (p: ReelPhysics): number => (5 * (p.stepsPerRev / p.symbols) + p.decelSteps) / ((p.rpm / 60000) * p.stepsPerRev);
+
 type Phase = 'stopped' | 'spinning' | 'stopping';
 
 export class ReelMotion {

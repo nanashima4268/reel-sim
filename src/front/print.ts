@@ -98,7 +98,7 @@ function table(g: Pen, pays: PayTable, icons: Map<string, HTMLImageElement>, f: 
   band(g, 45, noteY - 6, 250, 12, '#080a1bee', '#be934a');
   label(g, pays.note, 170, noteY, 8, 238);
 }
-function windows(g: Pen, f: Finish) {
+function windows(g: Pen, f: Finish, lines: number) {
   const { ruby, accent } = f;
   const dark = ruby ? '#210112' : '#031337';
   const trim = ruby ? '#ffbd74' : '#fff3c0';
@@ -109,7 +109,7 @@ function windows(g: Pen, f: Finish) {
   g.fillStyle = gradient(g, 165, 65, [dark + '00', dark, '#060710']);
   g.fillRect(0, 165, 340, 65);
   band(g, 4, 49, 41, 97, '#050516', trim);
-  const marks = ruby ? [105] : [68, 105, 142];
+  const marks = lines === 1 ? [105] : [68, 105, 142];
   for (const y of marks) {
     g.beginPath();
     g.moveTo(289, y);
@@ -122,8 +122,8 @@ function windows(g: Pen, f: Finish) {
     g.stroke();
   }
   band(g, 303, 84, 30, 42, dark + 'ed', trim);
-  label(g, ruby ? '1' : '5', 318, 100, 23, 25, '#ffdc75');
-  label(g, ruby ? 'LINE' : 'LINES', 318, 117, 8, 25);
+  label(g, String(lines), 318, 100, 23, 25, '#ffdc75');
+  label(g, lines === 1 ? 'LINE' : 'LINES', 318, 117, 8, 25);
   if (ruby) {
     nameplate(g, true, 69, 204, 19, 82);
     label(g, 'R U B Y   S H A F T', 69, 220, 6, 84);
@@ -186,7 +186,7 @@ export async function printPanels(s: PanelSizes, pays: PayTable, symbols: Record
   });
   const reel = panel(s.reel, g => {
     backdrop(g,0,230,ruby ? 0.94 : 0.32);
-    windows(g,f);
+    windows(g,f,pays.lines);
     if (ruby) nameplate(g,true,170,18,24,121);
     else {
       band(g,97,9,146,20,'#061844db','#ffedbc');

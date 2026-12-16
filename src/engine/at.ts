@@ -9,8 +9,9 @@ export type PreTarget = 'cz' | 'direct' | 'ceiling';
 export type AtEvent =
   | { type: 'zoneStart' }
   | { type: 'zoneEnd'; reason: 'atEnd' | 'limit' }
-  | { type: 'preStart'; target: PreTarget; games: number }
-  | { type: 'czStart' }
+  /** `count` = won by 規定ゲーム数, not by the role of this game */
+  | { type: 'preStart'; target: PreTarget; games: number; count?: true }
+  | { type: 'czStart'; count?: true }
   | { type: 'czEnd'; success: boolean }
   | { type: 'atStart'; reason: 'cz' | 'direct' | 'ceiling' }
   | { type: 'add'; games: number }
@@ -29,6 +30,11 @@ export class AtController {
   zoneLow = 0;
   /** normal games in the zone since the zone started or the last AT ended */
   ceilingCount = 0;
+  /** the ceiling in force (shorter after an AT that ended in its first set) */
+  ceiling: number;
+  /** 規定ゲーム数: normal games since the last CZ or AT, and the count at which the next CZ is won */
+  countGames = 0;
+  countDue = 0;
   czLeft = 0;
   /** 前兆 games left and what starts after them */
   preLeft = 0;
@@ -51,6 +57,7 @@ export class AtController {
   constructor(cm: CompiledMachine, setting: number, rng: Rng) {
     if (!cm.spec.at) throw new Error('machine has no AT spec');
     this.spec = cm.spec.at;
+    this.ceiling = this.spec.ceiling;
     this.cm = cm;
     this.setting = setting;
     this.rng = rng;
@@ -90,7 +97,8 @@ export class AtController {
       // the zone starts on the game after it ended
       this.inZone = true;
       this.zoneNet = this.zoneLow = 0;
-      this.ceilingCount = 0;
+      this.ceilingCount = this.countGames = 0;
+      if (spec.counts && this.countDue === 0) this.countDue = this.pick(spec.counts.table);
       ev.push({ type: 'zoneStart' });
       const h = spec.high;
       if (h) this.highLeft = this.hit(h.start) ? this.pick(h.games) : 0;
@@ -104,12 +112,16 @@ export class AtController {
     // and 前兆 stand still, or stopping another reel first up to the ceiling would pay over 100%
     const off = spec.leftFirst === true && r.order >= 2 && this.state !== 'at';
     if (this.state === 'normal') {
-      if (!off) this.ceilingCount++;
+      if (!off) {
+        this.ceilingCount++;
+        this.countGames++;
+      }
       const t = tag && !off ? (this.highLeft > 0 ? spec.high!.normal : spec.normal)[tag] : undefined;
       this.tickHigh(off ? undefined : tag);
       if (this.hit(t?.at)) this.win(ev, 'direct');
       else if (this.hit(t?.cz)) this.win(ev, 'cz');
-      else if (!off && this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
+      else if (!off && this.ceilingCount >= this.ceiling) this.win(ev, 'ceiling');
+      else if (!off && spec.counts && this.countGames >= this.countDue) this.win(ev, 'cz', true);
     } else if (this.state === 'pre') {
       if (!off) this.ceilingCount++;
       if (!off && --this.preLeft <= 0) this.launch(ev, this.preTarget);
@@ -121,7 +133,9 @@ export class AtController {
       } else if (this.czLeft <= 0) {
         ev.push({ type: 'czEnd', success: false });
         this.state = 'normal';
-        if (this.ceilingCount >= spec.ceiling) this.win(ev, 'ceiling');
+        this.countGames = 0;
+        if (spec.counts) this.countDue = this.pick(spec.counts.table);
+        if (this.ceilingCount >= this.ceiling) this.win(ev, 'ceiling');
       }
     } else {
       this.atGames++;
@@ -157,21 +171,22 @@ export class AtController {
   }
 
   /** A CZ/AT was won: start it now, or after its 前兆. */
-  private win(ev: AtEvent[], target: PreTarget): void {
+  private win(ev: AtEvent[], target: PreTarget, count = false): void {
     const table = this.spec.pre?.[target];
     const games = table ? this.pick(table) : 0;
-    if (games <= 0) return this.launch(ev, target);
+    const by = count ? { count: true as const } : {};
+    if (games <= 0) return this.launch(ev, target, by);
     this.state = 'pre';
     this.preLeft = games;
     this.preTarget = target;
-    ev.push({ type: 'preStart', target, games });
+    ev.push({ type: 'preStart', target, games, ...by });
   }
 
-  private launch(ev: AtEvent[], target: PreTarget): void {
+  private launch(ev: AtEvent[], target: PreTarget, by: { count?: true } = {}): void {
     if (target !== 'cz') return this.startAt(ev, target);
     this.state = 'cz';
     this.czLeft = this.spec.cz.games;
-    ev.push({ type: 'czStart' });
+    ev.push({ type: 'czStart', ...by });
   }
 
   private startAt(ev: AtEvent[], reason: 'cz' | 'direct' | 'ceiling'): void {
@@ -184,7 +199,12 @@ export class AtController {
   }
 
   private endZone(ev: AtEvent[], reason: 'atEnd' | 'limit'): void {
-    if (this.state === 'at') ev.push({ type: 'atEnd', sets: this.set, games: this.atGames });
+    if (this.state === 'at') {
+      const { ceiling, ceilingShort, counts } = this.spec;
+      ev.push({ type: 'atEnd', sets: this.set, games: this.atGames });
+      this.ceiling = ceilingShort !== undefined && this.set === 1 ? ceilingShort : ceiling;
+      if (counts) this.countDue = this.pick(counts.pull && this.hit(counts.pull.chance) ? counts.pull.games : counts.table);
+    }
     this.state = 'normal';
     this.inZone = false;
     this.czLeft = this.setLeft = this.gapLeft = this.preLeft = this.highLeft = 0;

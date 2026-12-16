@@ -7,13 +7,13 @@ import { CompiledMachine, Machine } from '../engine/machine.ts';
 import { Rng } from '../engine/rng.ts';
 import { makeM1 } from '../machines/m1.ts';
 import { M1_PARAMS } from '../machines/m1-final.ts';
-import { makeM2 } from '../machines/m2.ts';
+import { makeM2Form } from '../machines/m2.ts';
 import { M2 } from '../machines/m2-final.ts';
 import { closeDay, CounterRecorder, type CounterStore, emptyStore } from './counter-data.ts';
 
 /** Play `games[k]` games for day k (index 0 = oldest … last = today) and return saved days + today. */
 export function simulateDays(machine: 'm1' | 'm2', setting: number, seed: number, games: number[], baseDate = Date.UTC(2026, 11, 15, 1, 0)) {
-  const cm = new CompiledMachine(machine === 'm1' ? makeM1(M1_PARAMS) : makeM2(M2));
+  const cm = new CompiledMachine(machine === 'm1' ? makeM1(M1_PARAMS) : makeM2Form(M2));
   const m = new Machine(cm, setting, new Rng(seed));
   const at = machine === 'm2' ? new AtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
   const rng = new Rng((seed ^ 0x13579bdf) >>> 0);

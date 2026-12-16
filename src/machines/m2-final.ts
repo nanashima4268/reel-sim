@@ -1,31 +1,58 @@
-import type { M2Params } from './m2.ts';
-import { M2_A } from './m2-draft.ts';
+import type { M2FormParams } from './m2.ts';
+import { M2_TRIAL_SHOW } from './m2-draft.ts';
 import type { ShowSpec } from '../engine/show.ts';
 
 /**
- * Machine #2 「紅玉坑道」 (RUBY SHAFT): option 2 (継続で伸ばす) of the gameplay review, chosen by the user on
- * 2026-12-15 (docs/decisions/0003-m2-numbers.md; solved by tools/gameplay-solve.ts). Chances are out of 65536 for
- * settings 1..6. Reels, pays and role odds are those of M2_A; bells are never correct with the left
- * reel first, so normal play loses about 50 medals in 31 games.
+ * Machine #2 「紅玉坑道」 (RUBY SHAFT): option B (規定ゲーム数) of the comparison with real machines, chosen by the
+ * user on 2026-12-16 (docs/decisions/0014-m2-real-machine-feel.md). Chances are out of 65536 for settings 1..6.
+ * Strips: replay, bell and (right reel) watermelon repeat every 5 symbols; the left BAR has a cherry right under it
+ * and a watermelon three above, so aiming the BAR shows the role with the first stop.
  */
-export const M2: M2Params = {
-  ...M2_A,
+export const M2: M2FormParams = {
   id: 'm2',
   name: '紅玉坑道',
-  leftMiss: true,
-  // three alike on an inactive line looked like a win that did nothing (docs/specs/engine.md); the 1-medal
-  // role lines up a little more often in this shape, which the order-free bell makes up for
-  avoidFakeLines: true,
-  one: ['BL', 'SU', 'SU'],
-  commonBell: 16.6,
+  reels: [
+    'SU BL RP BR CH XX BL RP SU 7 7 BL RP XX CH 7 BL RP SU XX',
+    'RP BL XX CH XX RP BL CH SU 7 RP BL 7 CH XX RP BL CH SU BR',
+    'RP BL XX SU BR RP BL CH SU XX RP BL 7 SU XX RP BL 7 SU CH',
+  ].map((s) => s.split(' ')),
+  pays: { BL: 9, MISS: 1, CH: 2, SU: 3, CE: 1, SE: 1 },
+  odds: { replay: 7.29, orderBell: 1.8, commonBell: 13.6, cherry: 75, strongCherry: 420, suika: 90, chance: 78, strongChance: 560, zeroBonus: 20 },
+  middleCherry: 4,
+  zb: { bet: 3, one: 30, endWhenPaidOver: 0 },
   at: {
-    zone: {netLimit: 2400, measure: 'low'},
+    zone: { netLimit: 2400, measure: 'low' },
     ceiling: 900,
+    leftFirst: true,
+    pre: {
+      cz: [[2, 12], [5, 23], [8, 25], [12, 20], [18, 12], [28, 8]],
+      direct: [[8, 15], [16, 35], [24, 30], [32, 20]],
+      ceiling: [[4, 40], [8, 60]],
+    },
     normal: {
-      cherry: {cz: [2261, 2254, 2268, 2376, 2526, 2517]},
-      suika: {cz: [4070, 4058, 4082, 4276, 4548, 4530]},
-      chance: {cz: [9948, 9920, 9977, 10453, 11116, 11073]},
-      scherry: {cz: [20349, 20290, 20408, 21381, 22738, 22649], at: [3618, 3824, 4063, 4485, 5012, 5234]},
+      cherry: { cz: [1219, 1159, 1229, 1516, 1779, 2025] },
+      suika: { cz: [1828, 1739, 1843, 2274, 2668, 3037] },
+      chance: { cz: [1219, 1159, 1229, 1516, 1779, 2025] },
+      scherry: { cz: [9141, 8695, 9215, 11371, 13340, 15186], at: [1828, 1913, 2212, 2956, 3735, 4556] },
+      schance: { cz: [10157, 9661, 10239, 12634, 14822, 16873], at: [2031, 2125, 2457, 3285, 4150, 5062] },
+      ccherry: { at: [65536, 65536, 65536, 65536, 65536, 65536] },
+    },
+    high: {
+      up: {
+        cherry: [19661, 20447, 21234, 22020, 22807, 23593],
+        suika: [24904, 25821, 26739, 27656, 28574, 29491],
+        chance: [16384, 17039, 17695, 18350, 19005, 19661],
+      },
+      games: [[20, 50], [30, 30], [50, 20]],
+      start: [13107, 14156, 15204, 16253, 17302, 18350],
+      normal: {
+        cherry: { cz: [4469, 4251, 4505, 5559, 6522, 7424] },
+        suika: { cz: [6094, 5797, 6144, 7580, 8893, 10124] },
+        chance: { cz: [4063, 3865, 4096, 5054, 5929, 6749] },
+        scherry: { cz: [15235, 14492, 15359, 18951, 22233, 25309], at: [4063, 4251, 4915, 6570, 8300, 10124] },
+        schance: { cz: [16251, 15458, 16383, 20214, 23716, 26997], at: [4469, 4676, 5406, 7227, 9131, 11136] },
+        ccherry: { at: [65536, 65536, 65536, 65536, 65536, 65536] },
+      },
     },
     cz: {
       games: 10,
@@ -35,108 +62,62 @@ export const M2: M2Params = {
         common: [3277, 3329, 3382, 3434, 3487, 3539],
         cherry: [32768, 33292, 33817, 34341, 34865, 35389],
         suika: [39322, 39846, 40370, 40894, 41419, 41943],
-        chance: [49152, 49807, 50463, 51118, 51773, 52429],
+        chance: [29491, 30015, 30540, 31064, 31588, 32113],
         scherry: [65536, 65536, 65536, 65536, 65536, 65536],
+        schance: [65536, 65536, 65536, 65536, 65536, 65536],
+        ccherry: [65536, 65536, 65536, 65536, 65536, 65536],
       },
     },
     at: {
       setGames: 50,
-      continue: [46137, 46373, 46609, 46845, 47081, 47317],
+      continue: [44040, 44342, 44643, 44945, 45246, 45548],
       add: {
-        cherry: {chance: [6554, 6816, 7078, 7340, 7602, 7864], table: [[10, 60], [20, 30], [50, 10]]},
-        scherry: {chance: [22938, 23593, 24248, 24904, 25559, 26214], table: [[20, 40], [50, 40], [100, 20]]},
-        suika: {chance: [9175, 9437, 9699, 9961, 10224, 10486], table: [[10, 50], [20, 35], [50, 15]]},
-        chance: {chance: [11141, 11534, 11928, 12321, 12714, 13107], table: [[10, 50], [30, 40], [50, 10]]},
+        cherry: { chance: [6554, 6816, 7078, 7340, 7602, 7864], table: [[10, 60], [20, 30], [50, 10]] },
+        suika: { chance: [9175, 9437, 9699, 9961, 10224, 10486], table: [[10, 50], [20, 35], [50, 15]] },
+        chance: { chance: [5243, 5505, 5767, 6029, 6291, 6554], table: [[10, 60], [30, 30], [50, 10]] },
+        scherry: { chance: [26214, 26870, 27525, 28180, 28836, 29491], table: [[20, 40], [50, 40], [100, 20]] },
+        schance: { chance: [29491, 30147, 30802, 31457, 32113, 32768], table: [[30, 40], [50, 40], [100, 20]] },
+        ccherry: { chance: [65536, 65536, 65536, 65536, 65536, 65536], table: [[200, 1]] },
       },
     },
-    pre: {
-      cz: [[1, 10], [3, 20], [5, 25], [8, 25], [12, 15], [16, 5]],
-      direct: [[8, 15], [16, 35], [24, 30], [32, 20]],
-      ceiling: [[4, 40], [8, 60]],
-    },
-    leftFirst: true,
-    high: {
-      up: {
-        cherry: [16384, 17039, 17695, 18350, 19005, 19661],
-        suika: [22938, 23855, 24773, 25690, 26608, 27525],
-        chance: [32768, 32768, 32768, 32768, 32768, 32768],
-      },
-      games: [[20, 50], [30, 30], [50, 20]],
-      start: [19661, 20972, 22282, 23593, 24904, 26214],
-      normal: {
-        cherry: {cz: [8140, 8116, 8163, 8552, 9095, 9060]},
-        suika: {cz: [12662, 12625, 12698, 13304, 14148, 14093]},
-        chance: {cz: [22610, 22544, 22675, 23757, 25264, 25166], at: [1809, 1912, 2032, 2243, 2506, 2617]},
-        scherry: {cz: [33915, 33817, 34013, 35635, 37896, 37749], at: [9044, 9559, 10159, 11213, 12531, 13086]},
-      },
+    ceilingShort: 500,
+    counts: {
+      table: [[100, 20], [250, 30], [400, 14], [600, 36]],
+      pull: { chance: [6554, 7078, 7602, 8126, 8651, 9175], games: [[8, 40], [16, 40], [28, 20]] },
     },
   },
 };
 
+/** a strong role in the normal state */
+const STRONG = { lose: [160, 50, 50, 400, 100, 90, 50, 42, 16, 0], win: M2_TRIAL_SHOW.lever.normal.scherry.win };
+/** 中段チェリー always wins */
+const CERTAIN = { lose: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0], win: [0, 0, 0, 2, 0, 0, 0, 0, 5, 3] };
+
 /**
  * Presentation-only tables (design: docs/specs/presentation.md). They never change the lottery
  * or the AT; they drive the LCD and are the source for the setting estimate (end screens).
- * Lever rows are weights over LEVER_FX: none, lantern, rock, quake, pick white/blue/yellow/red/gold/rainbow.
+ * Rows not named here are those of the trial options.
  */
 export const M2_SHOW: ShowSpec = {
-  /** fake 前兆 after a weak role that won nothing (chance out of 1), and on any other game */
-  fakePre: { cherry: 0.12, suika: 0.2, chance: 0.3, scherry: 0.45, any: 1 / 650 },
-  /** fake 前兆 lengths (at most 12 games; a real 前兆 can last up to 32) */
-  fakeLength: [[3, 25], [5, 30], [8, 30], [12, 15]],
-  quietFake: 0.3,
-  deepUp: { real: 0.45, fake: 0.12 },
-  rushTitle: { real: [7, 13, 25, 30, 15, 5], fake: [50, 38, 27, 14, 2, 0] },
+  ...M2_TRIAL_SHOW,
+  /** fake 前兆 after a role that won nothing (chance out of 1), and on any other game */
+  fakePre: { cherry: 0.1, suika: 0.16, chance: 0.1, scherry: 0.45, schance: 0.5, ccherry: 0, any: 1 / 700 },
   lever: {
+    // the roles win less often than in the trial options (規定ゲーム数 gives part of the CZ), so their losing rows are calmer
     normal: {
-      weak: { lose: [9600, 300, 40, 10, 40, 10, 11, 5, 1, 0], win: [5000, 1000, 600, 600, 600, 600, 600, 600, 300, 100] },
-      cherry: { lose: [300, 150, 350, 20, 120, 50, 10, 0, 0, 0], win: [150, 80, 250, 60, 120, 100, 100, 80, 40, 20] },
-      suika: { lose: [300, 150, 300, 30, 120, 70, 25, 5, 0, 0], win: [150, 70, 200, 70, 110, 110, 110, 100, 60, 20] },
-      chance: { lose: [200, 100, 150, 250, 120, 100, 60, 20, 0, 0], win: [100, 50, 100, 250, 90, 100, 110, 120, 60, 20] },
-      scherry: { lose: [100, 50, 50, 400, 100, 120, 100, 80, 0, 0], win: [50, 30, 30, 350, 60, 90, 120, 150, 90, 30] },
+      weak: { ...M2_TRIAL_SHOW.lever.normal.weak, lose: [9620, 300, 40, 10, 30, 6, 4, 1, 0, 0] },
+      cherry: { ...M2_TRIAL_SHOW.lever.normal.cherry, lose: [345, 150, 370, 20, 90, 28, 5, 0, 0, 0] },
+      suika: { ...M2_TRIAL_SHOW.lever.normal.suika, lose: [360, 150, 320, 30, 90, 35, 9, 1, 0, 0] },
+      chance: { lose: [390, 120, 250, 80, 90, 35, 9, 1, 0, 0], win: [150, 80, 200, 100, 120, 100, 100, 90, 45, 20] },
+      scherry: STRONG,
+      schance: STRONG,
+      ccherry: CERTAIN,
     },
-    pre: {
-      weak: { lose: [700, 120, 60, 30, 60, 25, 5, 0, 0, 0], win: [600, 120, 70, 50, 70, 45, 25, 15, 4, 1] },
-      cherry: { lose: [250, 150, 300, 40, 130, 80, 40, 10, 0, 0], win: [150, 80, 250, 60, 120, 100, 100, 80, 40, 20] },
-      suika: { lose: [250, 150, 250, 50, 130, 90, 60, 20, 0, 0], win: [150, 70, 200, 70, 110, 110, 110, 100, 60, 20] },
-      chance: { lose: [150, 100, 150, 250, 120, 120, 80, 30, 0, 0], win: [100, 50, 100, 250, 90, 100, 110, 120, 60, 20] },
-      scherry: { lose: [80, 50, 50, 400, 100, 120, 110, 90, 0, 0], win: [50, 30, 30, 350, 60, 90, 120, 150, 90, 30] },
-    },
-    cz: {
-      weak: { lose: [800, 120, 40, 10, 25, 5, 0, 0, 0, 0], win: [300, 100, 80, 80, 100, 100, 100, 80, 40, 20] },
-      cherry: { lose: [300, 100, 200, 100, 150, 100, 50, 0, 0, 0], win: [100, 50, 150, 150, 100, 120, 130, 120, 60, 20] },
-      suika: { lose: [300, 100, 200, 100, 150, 100, 50, 0, 0, 0], win: [100, 50, 150, 150, 100, 120, 130, 120, 60, 20] },
-      chance: { lose: [300, 100, 200, 100, 150, 100, 50, 0, 0, 0], win: [100, 50, 150, 150, 100, 120, 130, 120, 60, 20] },
-      scherry: { lose: [0, 0, 0, 200, 0, 100, 200, 250, 200, 50], win: [0, 0, 0, 200, 0, 100, 200, 250, 200, 50] },
-    },
-    at: {
-      weak: { lose: [930, 50, 10, 0, 10, 0, 0, 0, 0, 0], win: [930, 50, 10, 0, 10, 0, 0, 0, 0, 0] },
-      cherry: { lose: [300, 150, 250, 50, 150, 80, 20, 0, 0, 0], win: [150, 80, 150, 100, 120, 120, 120, 100, 50, 10] },
-      suika: { lose: [300, 150, 250, 50, 150, 80, 20, 0, 0, 0], win: [150, 80, 150, 100, 120, 120, 120, 100, 50, 10] },
-      chance: { lose: [300, 150, 250, 50, 150, 80, 20, 0, 0, 0], win: [150, 80, 150, 100, 120, 120, 120, 100, 50, 10] },
-      scherry: { lose: [200, 100, 150, 150, 150, 150, 100, 0, 0, 0], win: [100, 50, 100, 150, 100, 120, 130, 150, 80, 20] },
-    },
+    pre: { ...M2_TRIAL_SHOW.lever.pre, schance: M2_TRIAL_SHOW.lever.pre.scherry, ccherry: CERTAIN },
+    cz: { ...M2_TRIAL_SHOW.lever.cz, schance: M2_TRIAL_SHOW.lever.cz.scherry, ccherry: CERTAIN },
+    at: { ...M2_TRIAL_SHOW.lever.at, schance: M2_TRIAL_SHOW.lever.at.scherry, ccherry: CERTAIN },
   },
-  ore: { weak: [985, 15, 0], cherry: [300, 600, 100], suika: [300, 600, 100], chance: [200, 400, 400], scherry: [100, 300, 600] },
-  flash: ['chance', 'scherry'],
-  atNotice: { chance: 0.25, rainbowFrom: 100 },
-  judge: { cont: [120, 200, 280, 240, 110, 50], end: [322, 345, 234, 85, 14, 0] },
-  hold: { pre: [400, 1200], cz: [300, 1200], judge: [600, 1500] },
-  sceneGames: 16,
-  scenes: 2,
-  /** 坑口 / 坑道: the second scene is likelier in 高確 */
-  highScene: { low: [75, 25], high: [30, 70] },
-  /**
-   * AT end screens, weights out of 1000 per setting 1..6. `min` = lowest setting the screen allows
-   * (a guarantee shown to the player).
-   */
-  endScreens: [
-    { id: 'default', name: 'いつもの坑夫たち', hint: '示唆なし', min: 1, w: [700, 680, 690, 650, 640, 600] },
-    { id: 'odd', name: '青い原石', hint: '奇数設定を示唆', min: 1, w: [120, 90, 120, 90, 120, 90] },
-    { id: 'even', name: '緑の原石', hint: '偶数設定を示唆', min: 1, w: [90, 120, 90, 120, 90, 120] },
-    { id: 'high', name: '紫の原石', hint: '高設定を示唆', min: 1, w: [90, 90, 80, 100, 100, 110] },
-    { id: 'ge2', name: '銀のトロッコ', hint: '設定2以上確定', min: 2, w: [0, 20, 20, 20, 20, 20] },
-    { id: 'ge4', name: '金のトロッコ', hint: '設定4以上確定', min: 4, w: [0, 0, 0, 20, 20, 25] },
-    { id: 'ge5', name: '虹の結晶', hint: '設定5以上確定', min: 5, w: [0, 0, 0, 0, 10, 15] },
-    { id: 'six', name: '紅玉の王冠', hint: '設定6確定', min: 6, w: [0, 0, 0, 0, 0, 20] },
-  ],
+  ore: { ...M2_TRIAL_SHOW.ore, chance: M2_TRIAL_SHOW.ore.cherry, schance: M2_TRIAL_SHOW.ore.scherry, ccherry: M2_TRIAL_SHOW.ore.scherry },
+  /** the strong roles; the weak ones are told by how they stop */
+  flash: ['scherry', 'schance', 'ccherry'],
 };

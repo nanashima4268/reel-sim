@@ -5,7 +5,6 @@ export const DIM = {
   reelRadius: 125,
   tapeWidth: 66,
   reelPitchX: 80,
-  symbols: 21,
   windowW: 72,
   windowH: 122,
 };
@@ -78,12 +77,12 @@ export const REEL_FRAG = /* glsl */ `
 `;
 
 /** Cylinder surface with explicit UVs: v runs around the circumference from the front, u across the tape. */
-export function reelGeometry(radius: number, width: number, segments = 168): THREE.BufferGeometry {
+export function reelGeometry(radius: number, width: number, symbols: number, segments = symbols * 8): THREE.BufferGeometry {
   const pos: number[] = [];
   const nor: number[] = [];
   const uv: number[] = [];
   const idx: number[] = [];
-  const half = Math.PI / 21; // so that slot 0 is centered at the front
+  const half = Math.PI / symbols; // so that slot 0 is centered at the front
   for (let i = 0; i <= segments; i++) {
     const v = i / segments;
     const phi = v * Math.PI * 2 - half;

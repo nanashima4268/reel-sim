@@ -12,8 +12,8 @@ import { loadSession, machineVersion, type SavedSession } from '../engine/save.t
 import type { MachineSpec } from '../engine/types.ts';
 import { makeM1 } from '../machines/m1.ts';
 import { M1_PARAMS } from '../machines/m1-final.ts';
-import { makeM2 } from '../machines/m2.ts';
-import { M2_A, M2_B } from '../machines/m2-draft.ts';
+import { makeM2, makeM2Form } from '../machines/m2.ts';
+import { M2_A, M2_B, M2_TRIAL_SHOW } from '../machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../machines/m2-final.ts';
 import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
@@ -30,7 +30,7 @@ import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN, type Skin } from './skin.ts';
 import { Sound, PAY_MS } from './audio.ts';
 import type { Scene } from './sound-bank.ts';
-import { DEFAULT_PHYSICS, indexToSlot, ReelMotion, slotToIndex } from './physics.ts';
+import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
@@ -65,12 +65,13 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
     pays: (s) => {
       const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
       return {
+        lines: s.lines.length,
         rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], p('BL')], [['PL', 'PL', 'PL'], p('PL')], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['RP', 'RP', 'RP'], 'REPLAY']],
-        note: '3枚掛け・5ライン・左と中に7かBARが並べばボーナス',
+        note: '3枚掛け・5ライン・スイカがテンパイしてはずれたらボーナス',
       };
     },
   },
-  m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2(M2), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2Form(M2), pays: (s) => m2FormPays(s), skin: M2_SKIN, show: M2_SHOW },
   m3: {
     name: '3号機 狐宵祭（製作中・絵は仮）',
     kind: 'ボーナス＋ART',
@@ -78,18 +79,29 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
     pays: (s) => {
       const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
       return {
+        lines: s.lines.length,
         rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY'], [['RP', 'RP', 'BL'], 'REPLAY']],
         note: '3枚掛け・中段1ライン・ART中はナビに従う',
       };
     },
     skin: M3_SKIN,
   },
-  '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
-  '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_SHOW },
+  '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
+  '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
 };
+function m2FormPays(s: MachineSpec): PayTable {
+  const role = (id: string) => s.roles.find((r) => r.id === id)!;
+  const p = (id: string) => String(role(id).pay);
+  return {
+    lines: s.lines.length,
+    rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['RP', 'RP', 'BR'], p('CE1')], [role('MISS').pattern.map((x) => x ?? ''), p('MISS')], [['RP', 'RP', 'RP'], 'REPLAY']],
+    note: '3枚掛け・5ライン・ナビに従う・ナビなしは左から',
+  };
+}
 function m2Pays(s: MachineSpec): PayTable {
   const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
   return {
+    lines: s.lines.length,
     rows: [[['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', 'CH'], p('SCH')], [['CH', '', ''], p('CH')], [s.roles.find((r) => r.id === 'ONE')!.pattern.map((x) => x ?? ''), p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY']],
     note: s.at?.leftFirst ? '3枚掛け・中段1ライン・ナビに従う・ナビなしは左から' : '3枚掛け・中段1ライン・押し順ベルはナビに従う',
   };
@@ -97,7 +109,7 @@ function m2Pays(s: MachineSpec): PayTable {
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
-const LAMP_AT_LEVER = 0.15; // share of bonuses announced at lever time (rest: after the 3rd stop)
+const LAMP_AT_LEVER = 0.25; // share of bonuses announced at lever time (rest: after the 3rd stop), docs/research/machines.md
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 /** set once the page is about to be replaced: what it would still save belongs to the past */
@@ -259,7 +271,7 @@ async function main() {
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols)));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
-  const cab = await buildCabinet(canvas, tapes, MACHINES[machineKey].pays(spec), skin);
+  const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.medalless = lcdOn;
   const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, (metal, impulse) => sound.impact(metal, impulse)) : null;
@@ -398,14 +410,16 @@ async function main() {
     (window as unknown as { __soundLog?: unknown }).__soundLog = soundLog;
     sound.trace = (cue, t) => soundLog.push({ t, cue });
   }
-  const physics = { ...DEFAULT_PHYSICS };
+  const n = spec.reels[0].length;
+  const base = physicsFor(n);
+  const physics = { ...base };
   try {
-    Object.assign(physics, JSON.parse(store.get('rs.physics') ?? '{}'));
+    Object.assign(physics, JSON.parse(store.get('rs.physics') ?? '{}'), { stepsPerRev: base.stepsPerRev, symbols: n });
+    physics.decelSteps = Math.min(physics.decelSteps, base.decelSteps); // tuned on another machine: more would pass 190 ms
   } catch {
     /* defaults */
   }
   physics.practiceSpeed = 1;
-  const n = spec.reels[0].length;
   const motions = [0, 1, 2].map(() => new ReelMotion(physics, setupRng.int(n)));
 
   let medals = 0;
@@ -963,8 +977,10 @@ async function main() {
         ['scherry', '強チェリー'],
         ['suika', 'スイカ'],
         ['chance', 'チャンス目'],
+        ['schance', '強チャンス目'],
+        ['ccherry', '中段チェリー'],
       ] as const
-    ).map(([tag, name]) => {
+    ).filter(([tag]) => tagOf.includes(tag)).map(([tag, name]) => {
       const k = tally.roles[tag] ?? 0;
       const tr = tally.trials[tag];
       return [name, String(k), frac(k, tally.games), tr && tr.n ? `${tr.cz + tr.at}/${tr.n}（${pct((tr.cz + tr.at) / tr.n)}）` : '-'];
@@ -1192,7 +1208,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   // --- motion tuning
   const knobs: { key: keyof typeof physics; label: string; min: number; max: number; step: number; unit: string }[] = [
     { key: 'accelMs', label: '回り始めの加速', min: 80, max: 900, step: 10, unit: 'ms' },
-    { key: 'decelSteps', label: '止まる前の減速', min: 0, max: 7, step: 0.5, unit: 'step' },
+    { key: 'decelSteps', label: '止まる前の減速', min: 0, max: base.decelSteps, step: 0.5, unit: 'step' },
     { key: 'ringSteps', label: '停止時の揺れ', min: 0, max: 8, step: 0.25, unit: 'step' },
     { key: 'ringPeriodMs', label: '揺れの周期', min: 20, max: 140, step: 2, unit: 'ms' },
     { key: 'ringDecayMs', label: '揺れの収まり', min: 5, max: 80, step: 1, unit: 'ms' },
@@ -1201,14 +1217,14 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   const publishTune = () =>
     tuneStore.set({
       knobs: knobs.map((k) => ({ ...k, value: physics[k.key] as number })),
-      worstMs: (24 + 4 * 24 + physics.decelSteps) / ((physics.rpm / 60000) * physics.stepsPerRev),
+      worstMs: worstStopMs(physics),
       mmPerStep,
     });
   publishTune();
   const tune = (key: string | null, value = 0) => {
     const knob = knobs.find((k) => k.key === key);
     if (knob) (physics[knob.key] as number) = value;
-    else Object.assign(physics, DEFAULT_PHYSICS, { practiceSpeed: physics.practiceSpeed });
+    else Object.assign(physics, base, { practiceSpeed: physics.practiceSpeed });
     const { practiceSpeed: _ps, ...save } = physics;
     store.set('rs.physics', knob ? JSON.stringify(save) : '{}');
     publishTune();

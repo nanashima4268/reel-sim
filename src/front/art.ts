@@ -64,6 +64,8 @@ const canvasOf = (w: number, h: number) => {
 };
 
 export interface PayTable {
+  /** active lines, printed beside the window */
+  lines: number;
   rows: [string[], string][];
   note: string;
 }

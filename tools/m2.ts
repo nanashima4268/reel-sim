@@ -1,11 +1,11 @@
 import { REG_6 } from '../src/engine/regulation.ts';
 import { controlCheck, staticChecks } from '../src/engine/validate.ts';
-import { makeM2 } from '../src/machines/m2.ts';
+import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M2_A, M2_B } from '../src/machines/m2-draft.ts';
 import { M2 } from '../src/machines/m2-final.ts';
 import { passRateParallel, run } from './parallel.ts';
 
-const spec = makeM2(process.argv.includes('B') ? M2_B : process.argv.includes('A') ? M2_A : M2);
+const spec = process.argv.includes('B') ? makeM2(M2_B) : process.argv.includes('A') ? makeM2(M2_A) : makeM2Form(M2);
 for (const c of staticChecks(spec, REG_6)) if (!c.ok || process.argv.includes('-v')) console.log(c.ok ? 'OK ' : 'NG ', c.name, c.detail);
 const t = performance.now();
 const cr = controlCheck(spec, []);
