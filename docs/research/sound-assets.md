@@ -60,31 +60,15 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | `fx-lantern.mp3` | Digital Audio | `phaserUp5.ogg` | 0〜0.310 s | — | +0.2 dB | 4.3 KB | — |
 | `fx-rock.mp3` | Sci-fi Sounds | `explosionCrunch_000.ogg` | 0〜0.780 s | lowpass=f=2500 | +0.9 dB | 9.8 KB | — |
 | `fx-quake.mp3` | Sci-fi Sounds | `lowFrequency_explosion_001.ogg` | 0〜1.000 s | volume=-3dB | +2.8 dB | 12.6 KB | — |
-| `fx-pick.mp3` | Sci-fi Sounds | `impactMetal_000.ogg` | 0〜0.630 s | — | +5.8 dB | 8.3 KB | — |
-| `fx-spark.mp3` | Sci-fi Sounds | `laserRetro_003.ogg` | 0〜0.250 s | — | +0.2 dB | 3.7 KB | — |
 | `fx-ore.mp3` | Sci-fi Sounds | `forceField_002.ogg` | 0〜0.960 s | — | -0.1 dB | 12.0 KB | — |
-| `fx-flash.mp3` | Digital Audio | `powerUp7.ogg` | 0〜0.520 s | — | -0.6 dB | 6.8 KB | — |
-| `el-goon.mp3` | Digital Audio | `phaseJump3.ogg` | 0〜0.440 s | — | -0.5 dB | 5.9 KB | — |
 | `el-fail.mp3` | Digital Audio | `lowDown.ogg` | 0〜0.780 s | — | -0.4 dB | 9.8 KB | — |
 | `el-fail-alt.mp3` | Digital Audio | `zapThreeToneDown.ogg` | 0〜1.330 s | — | -0.6 dB | 16.3 KB | — |
-| `jg-cz.mp3` | Music Jingles | `Hit jingles/jingles_HIT09.ogg` | 0〜0.750 s | — | +3.2 dB | 9.5 KB | — |
-| `jg-win.mp3` | Music Jingles | `Steel jingles/jingles_STEEL03.ogg` | 0〜1.390 s | — | +0.5 dB | 17.2 KB | — |
-| `jg-win-alt.mp3` | Music Jingles | `Hit jingles/jingles_HIT15.ogg` | 0〜1.160 s | — | +3.1 dB | 14.4 KB | — |
-| `jg-at.mp3` | Music Jingles | `Steel jingles/jingles_STEEL01.ogg` | 0〜1.380 s | — | -0.2 dB | 16.9 KB | — |
-| `jg-at-alt.mp3` | Music Jingles | `Sax jingles/jingles_SAX03.ogg` | 0〜1.120 s | — | +9.6 dB | 13.8 KB | — |
-| `jg-hit.mp3` | Music Jingles | `Hit jingles/jingles_HIT11.ogg` | 0〜0.960 s | — | +3.0 dB | 12.0 KB | — |
-| `jg-ceiling.mp3` | Music Jingles | `Sax jingles/jingles_SAX07.ogg` | 0〜1.740 s | — | +9.5 dB | 21.2 KB | — |
-| `el-add.mp3` | Digital Audio | `powerUp10.ogg` | 0〜0.650 s | — | +0.1 dB | 8.3 KB | — |
-| `el-add-alt.mp3` | Digital Audio | `powerUp4.ogg` | 0〜0.550 s | — | +0.8 dB | 7.1 KB | — |
-| `el-add-big.mp3` | Digital Audio | `powerUp3.ogg` | 0〜1.150 s | — | +1.1 dB | 14.1 KB | — |
 | `el-notice.mp3` | Digital Audio | `powerUp11.ogg` | 0〜0.680 s | — | -0.3 dB | 8.6 KB | — |
-| `jg-cont.mp3` | Music Jingles | `Steel jingles/jingles_STEEL14.ogg` | 0〜1.380 s | — | +0.2 dB | 16.9 KB | — |
-| `jg-limit.mp3` | Music Jingles | `Sax jingles/jingles_SAX01.ogg` | 0〜0.890 s | — | +8.5 dB | 11.1 KB | — |
 | `el-nav.mp3` | UI Audio | `switch33.ogg` | 0〜0.300 s | — | +0.9 dB | 4.3 KB | — |
 | `el-nav-alt.mp3` | Digital Audio | `pepSound5.ogg` | 0〜0.620 s | — | +0.0 dB | 8.0 KB | — |
 | `el-confirm.mp3` | UI Audio | `switch12.ogg` | 0〜0.050 s | — | +0.3 dB | 1.3 KB | — |
 
-合計 559 KB（59 ファイル）。
+合計 372 KB（43 ファイル）。
 
 ## 曲（候補。試聴して選んだものだけを残す）
 

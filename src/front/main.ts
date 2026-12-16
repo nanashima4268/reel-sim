@@ -278,14 +278,15 @@ async function main() {
       else if (c.cue === 'pick') sound.fx(`pick${c.tier}`);
       else if (c.cue === 'nav') sound.nav();
       else if (c.cue === 'flash') sound.flash();
+      else if (c.cue === 'hold') sound.hold(c.ms);
       else if (c.cue === 'ore') sound.ore(c.color);
       else if (c.cue === 'notice') sound.leverShow({ fx: 'none', notice: c.tier });
       else if (c.cue === 'judgeColor') sound.leverShow({ fx: 'none', judgeTier: c.tier });
       else if (c.cue === 'stage' && (c.stage === 'pre' || c.stage === 'deep' || c.stage === 'deep2' || c.stage === 'shot')) sound.rumble();
       else if (c.cue === 'result') {
         if (c.kind === 'preFail' || c.kind === 'czFail') sound.fail();
-        else if (c.kind === 'preWin') c.target === 'cz' ? sound.czStart() : sound.atStart();
-        else if (c.kind === 'czWin') sound.atStart();
+        else if (c.kind === 'preWin') c.target === 'cz' ? sound.czStart() : sound.atStart(c.target === 'ceiling');
+        else if (c.kind === 'czWin') sound.win();
         else if (c.kind === 'add') sound.add(c.games ?? 0);
         else if (c.kind === 'cont') sound.cont();
         else if (c.kind === 'preGoOn') sound.goOn();

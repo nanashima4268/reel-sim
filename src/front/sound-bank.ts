@@ -1,5 +1,6 @@
 /**
- * Which sample each cue plays (data only). Files are in public/sounds/ (sources and edits: docs/research/sound-assets.md).
+ * Which sample each cue plays (data only). Files are in public/sounds/ (sources and edits: docs/research/sound-assets.md;
+ * m2-* are synthesized by tools/synth/).
  * SELECTED holds published picks; the sound lab (?soundlab=1 / sound-lab.html) can pick another and stores it in
  * localStorage `rs.soundlab`. A cue whose files fail to load falls back to the synthesized sound in audio.ts.
  */
@@ -55,21 +56,27 @@ export const BANK = {
   'fx.lantern': { bus: 'notice', label: 'レバー予告：ランタン', takes: [[t('fx-lantern', -8)]], voices: 1 },
   'fx.rock': { bus: 'notice', label: 'レバー予告：落石', takes: [[t('fx-rock', -6)]], voices: 1 },
   'fx.quake': { bus: 'notice', label: 'レバー予告：地響き', takes: [[t('fx-quake', -2)]], voices: 1, duck: true },
-  'fx.pick': { bus: 'notice', label: 'レバー予告：つるはし（色で音程が上がる）', takes: [[t('fx-pick', -4), t('fx-spark', -8)]], voices: 1, duck: true },
+  'fx.pick0': { bus: 'notice', label: 'レバー予告：つるはし（白）', takes: [[t('m2-pick0')]], voices: 1, duck: true },
+  'fx.pick1': { bus: 'notice', label: 'レバー予告：つるはし（青）', takes: [[t('m2-pick1')]], voices: 1, duck: true },
+  'fx.pick2': { bus: 'notice', label: 'レバー予告：つるはし（黄）', takes: [[t('m2-pick2')]], voices: 1, duck: true },
+  'fx.pick3': { bus: 'notice', label: 'レバー予告：つるはし（赤）', takes: [[t('m2-pick3')]], voices: 1, duck: true },
+  'fx.pick4': { bus: 'notice', label: 'レバー予告：つるはし（金）', takes: [[t('m2-pick4')]], voices: 1, duck: true },
+  'fx.pick5': { bus: 'notice', label: 'レバー予告：つるはし（虹）', takes: [[t('m2-pick5')]], voices: 1, duck: true },
   ore: { bus: 'notice', label: '第1停止：鉱石ランプ（赤は高い）', takes: [[t('fx-ore', -6)]], voices: 1 },
-  flash: { bus: 'notice', label: '第3停止：紅玉フラッシュ', takes: [[t('fx-flash', -4)]], voices: 1, duck: true },
+  flash: { bus: 'notice', label: '第3停止：紅玉フラッシュ', takes: [[t('m2-flash')]], voices: 1, duck: true },
   rumble: { bus: 'notice', label: '前兆に入る（地鳴り）', takes: [[t('fx-quake', -6, 0.8)]], voices: 1 },
-  goOn: { bus: 'notice', label: '連続演出が続く', takes: [[t('el-goon', -6)]], voices: 1 },
-  fail: { bus: 'notice', label: '失敗（前兆・CZ）', takes: [[t('el-fail', -6)], [t('el-fail-alt', -6)]], voices: 1 },
-  'cz.start': { bus: 'notice', label: 'CZ 開始', takes: [[t('jg-cz', -4)]], voices: 1, duck: true },
-  win: { bus: 'notice', label: '成功（CZ・AT 当選）', takes: [[t('jg-win', -2)], [t('jg-win-alt', -2)]], voices: 1, duck: true },
-  'at.start': { bus: 'notice', label: 'AT 開始', takes: [[t('jg-at', -2), t('jg-hit', -6)], [t('jg-at-alt', -2)]], voices: 1, duck: true },
-  ceiling: { bus: 'notice', label: '天井', takes: [[t('jg-ceiling', -2)]], voices: 1, duck: true },
-  add: { bus: 'notice', label: '上乗せ', takes: [[t('el-add', -4)], [t('el-add-alt', -4)]], voices: 1, duck: true },
-  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('el-add-big', -2), t('jg-hit', -6)]], voices: 1, duck: true },
+  hold: { bus: 'notice', label: '結果の前の消灯（当落で同じ音。曲も止まる）', takes: [[t('m2-hold')]], voices: 1 },
+  goOn: { bus: 'notice', label: '連続演出が続く', takes: [[t('m2-goon')]], voices: 1, duck: true },
+  fail: { bus: 'notice', label: '失敗（前兆・CZ）', takes: [[t('el-fail', -6)], [t('el-fail-alt', -6)]], voices: 1, duck: true },
+  'cz.start': { bus: 'notice', label: 'CZ 開始', takes: [[t('m2-cz')]], voices: 1, duck: true },
+  win: { bus: 'notice', label: 'CZ 成功', takes: [[t('m2-czwin')]], voices: 1, duck: true },
+  'at.start': { bus: 'notice', label: 'AT 開始', takes: [[t('m2-direct')]], voices: 1, duck: true },
+  ceiling: { bus: 'notice', label: '天井', takes: [[t('m2-ceiling')]], voices: 1, duck: true },
+  add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add')]], voices: 1, duck: true },
+  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100')]], voices: 1, duck: true },
   notice: { bus: 'notice', label: 'AT 中の先告知', takes: [[t('el-notice', -4)]], voices: 1, duck: true },
-  cont: { bus: 'notice', label: 'セット継続', takes: [[t('jg-cont', -2)]], voices: 1, duck: true },
-  limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('jg-limit', -2)]], voices: 1, duck: true },
+  cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont')]], voices: 1, duck: true },
+  limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('m2-limit')]], voices: 1, duck: true },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('el-nav', -8)], [t('el-nav-alt', -8)]], voices: 1 },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('el-confirm', -4)]], voices: 1 },
   // --- music (candidates; docs/research/sound-assets.md). 1号機 has music only during bonuses.

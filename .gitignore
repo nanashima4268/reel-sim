@@ -8,3 +8,4 @@ public/sounds/music/*
 !public/sounds/music/b7-suspense.mp3
 !public/sounds/music/b8-pixel-sprinter.mp3
 !public/sounds/music/b10-the-rush.mp3
+__pycache__/
