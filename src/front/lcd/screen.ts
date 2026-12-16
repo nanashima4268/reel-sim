@@ -8,7 +8,8 @@ import { Announce, FACES, flashAt, PALETTES, sinceBeat, TIER_FACES, type Palette
 import { corona, fascia, medallion } from './metal.ts';
 import * as THREE from 'three';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
-import { LCD_RECT, type RubyTheme } from '../art-m2.ts';
+import type { RubyTheme } from '../art-m2.ts';
+import { LCD_RECT } from '../chassis.ts';
 import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
 import { Background, type BgParams, mixRgb, type Rgb, rgb } from './bg.ts';
 import {

@@ -1,5 +1,6 @@
 import type { PayTable } from './art.ts';
 import type { PanelArt, PanelSizes, Skin, SkinTheme } from './skin.ts';
+import { ART_CHASSIS } from './chassis.ts';
 import { MINE_SYMBOLS, SYMBOL_SVG } from './symbols.ts';
 
 /**
@@ -15,6 +16,8 @@ const FONT = '"Hiragino Mincho ProN","Yu Mincho",serif';
 export const M3_SKIN: Skin = {
   id: 'm3',
   layout: 'normal',
+  chassis: ART_CHASSIS,
+  mask: true,
   themes: THEMES,
   symbols: SYMBOLS,
   lamp: 'lantern',
@@ -67,46 +70,60 @@ export const M3_SKIN: Skin = {
       g.fillStyle = '#ffe9c2';
       g.fillText('狐宵祭', x, y);
     };
-    const pay = (g: CanvasRenderingContext2D) => {
-      const rows = Math.ceil(pays.rows.length / 2);
-      const step = (s.pay[1] - 18) / rows;
+    const [, reelH] = s.reel;
+    const [, lowerH] = s.lower;
+    /** pay table strip along the foot of the lower panel */
+    const pay = (g: CanvasRenderingContext2D, y0: number, h: number) => {
+      const rows = Math.ceil(pays.rows.length / 3);
+      const step = (h - 10) / rows;
       g.fillStyle = '#140826e6';
-      g.fillRect(6, 4, 328, s.pay[1] - 8);
+      g.fillRect(6, y0, 328, h);
       pays.rows.forEach(([ids, text], i) => {
-        const x = 10 + Math.floor(i / rows) * 162;
-        const y = 6 + (i % rows) * step;
+        const x = 10 + Math.floor(i / rows) * 109;
+        const y = y0 + 1 + (i % rows) * step;
         ids.forEach((id, k) => {
-          if (id) g.drawImage(icons.get(id)!, x + k * 32, y + (step - 16) / 2, 32, 16);
+          if (id) g.drawImage(icons.get(id)!, x + k * 20, y + (step - 11) / 2, 22, 11);
         });
-        g.font = '700 11px Gauge,sans-serif';
+        g.font = '700 8px Gauge,sans-serif';
         g.fillStyle = '#fff3d8';
-        g.fillText(text, x + 128, y + step / 2, 58);
+        g.fillText(text, x + 83, y + step / 2, 42);
       });
-      g.font = '8px PanelUI,sans-serif';
-      g.fillText(pays.note, 170, s.pay[1] - 9, 300);
+      g.font = '6.5px PanelUI,sans-serif';
+      g.fillText(pays.note, 170, y0 + h - 5, 300);
     };
     return {
-      top: panel(s.top, (g) => (lanterns(g, 18, 9, 9), title(g, 170, s.top[1] * 0.55, 56))),
-      pay: panel(s.pay, pay),
+      // the dark bay around the LCD, where the halves of the mask wait
+      top: panel(s.top, (g) => {
+        g.fillStyle = '#0d0618';
+        g.fillRect(0, 0, 340, s.top[1]);
+        g.strokeStyle = '#8a5a2a';
+        g.lineWidth = 1.5;
+        g.strokeRect(3, 3, 334, s.top[1] - 6);
+      }),
       reel: panel(s.reel, (g) => {
-        lanterns(g, 18, 11, 8);
+        // the windows' centre, measured from the panel's top edge
+        const cy = ART_CHASSIS.panels.reel[1];
+        const row = ART_CHASSIS.windowH * 0.303;
+        lanterns(g, 11, 15, 6);
         g.fillStyle = '#0c0716';
-        g.fillRect(47, 37, 246, 136);
-        // active lines: one mark per row of the window (rows at y 68, 105, 142)
+        g.fillRect(26, cy - 68, 288, 136);
+        // active lines: one mark per row of the window
         g.fillStyle = '#ffe9c2';
-        for (const y of pays.lines === 1 ? [105] : [68, 105, 142]) {
+        for (const y of pays.lines === 1 ? [cy] : [cy - row, cy, cy + row]) {
           g.beginPath();
-          g.moveTo(297, y);
-          g.lineTo(306, y - 5);
-          g.lineTo(306, y + 5);
+          g.moveTo(316, y);
+          g.lineTo(324, y - 5);
+          g.lineTo(324, y + 5);
           g.fill();
         }
-        g.font = '800 20px Gauge,sans-serif';
-        g.fillText(String(pays.lines), 322, 100);
-        g.font = '700 7px Gauge,sans-serif';
-        g.fillText(pays.lines === 1 ? 'LINE' : 'LINES', 322, 115);
+        g.font = '800 11px Gauge,sans-serif';
+        g.fillText(String(pays.lines), 331, cy - 4);
+        g.font = '700 4.5px Gauge,sans-serif';
+        g.fillText(pays.lines === 1 ? 'LINE' : 'LINES', 331, cy + 5);
+        g.fillStyle = '#1a0a2e99';
+        g.fillRect(0, cy + 70, 340, reelH - cy - 70);
       }),
-      lower: panel(s.lower, (g) => title(g, 170, s.lower[1] / 2, 38)),
+      lower: panel(s.lower, (g) => (title(g, 170, (lowerH - 52) / 2, 74), pay(g, lowerH - 56, 52))),
     };
   },
 };

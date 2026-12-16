@@ -38,19 +38,19 @@ test('hopper waits for credit sounds, then feeds falling, spinning rigid bodies 
 test('view controls clamp travel and return to the exact original projection', () => {
   const camera = new PerspectiveCamera(28, 1, 10, 8000);
   const view = new ViewControl();
-  view.aim(camera, -50, 1000, 800);
+  view.aim(camera, -50, 1000, 800, -386);
   const start = camera.matrixWorld.clone();
   expect(camera.position.y).toBeCloseTo(70);
   view.command('tray');
   view.orbit(-2000, 2000);
   view.move(1e6, -1e6);
   view.scale(100);
-  view.aim(camera, -366, 1000, 800);
+  view.aim(camera, -366, 1000, 800, -386);
   expect(view.x).toBe(235);
   expect(view.y).toBe(-20);
   expect(camera.zoom).toBe(5);
   view.command('reset');
-  view.aim(camera, -50, 1000, 800);
+  view.aim(camera, -50, 1000, 800, -386);
   expect(camera.matrixWorld.equals(start)).toBe(true);
   expect(camera.zoom).toBe(1);
   expect(view.tray).toBe(false);
