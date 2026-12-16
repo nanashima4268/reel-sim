@@ -38,7 +38,7 @@ Machine（抽選）── AtController（AT）── Director（演出抽選）�
 
 - ステージの背景と反射は画像を使わず、立体で描く。画像はカットインと終了の記念絵だけ（`public/lcd/` の `crew.webp`・`treasures.webp`。本作用に OpenAI の画像生成で作成。実機の画像の流用なし。読み込めないときは手続き描画で代える）。
 - 全画面の告知とカットインの題字は、玉ねぎ楷書「激」で書いた使用文字だけの画像（`public/lcd/title-glyphs.webp`）から立体にする。**フォント本体はコミットしない。** 文字を足すときは `tools/lcd-title-glyphs.py` と `announce.ts` の文字の並びをそろえる。読み込めないときは従来の帯の告知で代える。
-- それ以外の数字と文は、すべて Reggae One（`public/type/reggaeone.woff2`。液晶で使う文字だけ）。文言を足したら `tools/subset-fonts.py` で抜き出し直す（[print-assets](../research/print-assets.md)）。「+」は星の形なので使わない。決定は [0019](../decisions/0019-m2-lettering.md)、比率の根拠は [文字の計測](../research/lettering.md)。
+- それ以外の数字と文は、すべて Reggae One（`public/type/reggaeone.woff2`。液晶で使う文字だけ）。文言を足したら `tools/subset-fonts.py` で抜き出し直す（[print-assets](../research/print-assets.md)）。「+」は星の形なので使わない。決定は [0020](../decisions/0020-m2-lettering.md)、比率の根拠は [文字の計測](../research/lettering.md)。
 - 背景とナビは配色3案（`RubyTheme`）に追従する。全画面の告知の色は、期待度の色と同じく配色によらず固定。
 
 ## 一撃の見せ方

@@ -1,6 +1,6 @@
 # 3D筐体
 
-範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`door-crystal.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`。
+範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`door-crystal.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`lettering.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`。
 液晶の中身は [presentation](presentation.md)、下皿のメダルは [medals](medals.md)、台上の表示機は [counter](counter.md)、画面の部品は [ui](ui.md)。
 
 ## 守ること
@@ -16,7 +16,7 @@
 - Three.js の生成コードを正本とする。単位 mm、右が +X、上が +Y、手前が +Z。原点は、中央リールの軸を正面板の基準面に投影した点。**台ごとの寸法は `chassis.ts` に持つ**（1号機 `CROWN_CHASSIS`、2号機 `LCD_CHASSIS`、3号機 `ART_CHASSIS`）。
 - 外寸は幅475×高さ810。静止モデルの左右・上下・背面は、各台の寸法と一致する（カウンター・判定球・光のにじみを除く。`tools/cabinet.ts` が頂点で検査する）。幅と高さは中古販売店の概寸を目標にした設計値で、奥行はレバーと皿の突出を含め仮値（[research/cabinet](../research/cabinet.md)）。
 - **1号機は6号機のノーマル機の共通寸法に合わせる**（[決定0017](../decisions/0017-m1-cabinet-of-its-day.md)、根拠は [research/cabinet-normal](../research/cabinet-normal.md)、`test/chassis.test.ts` が幅を検査する）。上端から、天冠の灯体 2〜70、小さいパネル 82〜167（幅283）、リール窓 281〜387、停止ボタン 472、下パネル 516〜677（幅405）。リールは半径107、帯の幅78、x = ±93。奥行きは、後ろ262＋レバーの先まで約133で、約395。
-- **2号機はメダルレスのAT機の共通寸法に合わせる**（[決定0018](../decisions/0018-m2-cabinet-of-its-day.md)、`test/chassis.test.ts` が共通の幅に入ることを検査する）。**液晶がリールを囲む。** 上端から、液晶 119〜406（`LCD_RECT`、358×287）、リールの中心 334、停止ボタン 474、下パネル 508〜673。リールは幅77・間隔90.5・半径105、窓は83×107。奥行きは、後ろ262＋レバーの先まで約133で、約395。
+- **2号機はメダルレスのAT機の共通寸法に合わせる**（[決定0019](../decisions/0019-m2-cabinet-of-its-day.md)、`test/chassis.test.ts` が共通の幅に入ることを検査する）。**液晶がリールを囲む。** 上端から、液晶 119〜406（`LCD_RECT`、358×287）、リールの中心 334、停止ボタン 474、下パネル 508〜673。リールは幅77・間隔90.5・半径105、窓は83×107。奥行きは、後ろ262＋レバーの先まで約133で、約395。
 - **3号機は2009〜2010年の台の並びに合わせる**（[決定0016](../decisions/0016-m3-cabinet-of-its-day.md)、`test/chassis.test.ts` が±5 mmで検査する）。上端から、液晶 35〜190（210×155）、リールの中心 301、停止ボタン 457、下パネル 500〜660。リールは x = ±93、窓は 85×122、3本で271。奥行きは、後ろ268＋レバーの先まで約134で、約400。
 
 ## 部品
@@ -33,6 +33,7 @@
 |仮の液晶（`fox-lcd.ts`）|3号機の仮の絵4枚。起動時に一度だけ送る。ART の告知で面を閉じ、1.5秒後に次の場面で開く|
 |印刷（1号機 `art-m1.ts`、2号機 `art-m2.ts`）|生成した背景に、配色・箔・文字・配当表を合成する。1・2号機に配当表だけの面はなく、1号機のボーナスは小さいパネル、ほかは下パネルの下端に小さく置く|
 |図柄（`symbols*.ts`）|1号機7種（飛翔と曲線。横長の246×100の升に描き、7は幅の9割を使う。3号機は仮に以前の1号機の絵を使う）、2号機7種（面取りした宝石。横長の240×100の升に描く。ブランクは灰色の石で、3号機は以前の絵を借りる）。手描きの SVG を、リールと配当表で共用する|
+|1号機の文字（`lettering.ts`・`art-m1.ts`）|[決定0018](../decisions/0018-m1-lettering.md)。題字と見出しは、1文字ずつ大きさ・高さ・傾きを決め、縁・厚み・金属の面を重ねて描く。見出し・掛け枚数の数字・状態の札・表示器の名前は Shrikhand、配当の数字と注記は太いゴシック。状態の札は地の板を持たず、消灯中も読める明るさにする。根拠は [research/cabinet-type](../research/cabinet-type.md)|
 |機種ごとの見た目（`skin.ts`・`art*.ts`）|1・2号機は配色3案ずつ。3号機は仮の1案|
 
 素材と書体の出典は [print-assets](../research/print-assets.md)。2号機の機種名は、Shippori Mincho B1 の字を1字ずつ大きさを変え、字間を詰めて組む（`art-m2.ts` の `NAME`）。

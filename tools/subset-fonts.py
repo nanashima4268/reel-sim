@@ -1,4 +1,4 @@
-"""Rebuild the five local WOFF2 subsets. See docs/research/print-assets.md."""
+"""Rebuild the local WOFF2 subsets. See docs/research/print-assets.md."""
 from pathlib import Path
 from subprocess import run
 import sys
@@ -13,6 +13,7 @@ for family, chars in {
     # the LCD of machine 2: what its screen says, and the names of the end screens
     'reggaeone': ''.join(sorted(set(''.join(p.read_text() for p in [*Path('src/front/lcd').glob('*.ts'), *Path('src/machines').glob('m2*.ts')])) - set('\n'))) + kana,
     'barlowcondensed': ''.join(map(chr, range(32, 127))) + '¥−＋×',
+    'shrikhand': ''.join(map(chr, range(32, 127))),
 }.items():
     source = Path('out/type') / family
     output = Path('public/type') / family

@@ -2,6 +2,7 @@
 @font-face {font-family:Flight;src:url("/type/delagothicone.woff2") format("woff2");font-display:swap}
 @font-face {font-family:Shaft;src:url("/type/shipporiminchob1.woff2") format("woff2");font-display:swap}
 @font-face {font-family:PanelUI;src:url("/type/bizudpgothic.woff2") format("woff2");font-display:swap}
+@font-face {font-family:Soar;src:url("/type/shrikhand.woff2") format("woff2");font-display:swap}
 @font-face {font-family:Gauge;src:url("/type/barlowcondensed.woff2") format("woff2");font-weight:700;font-display:swap}
 body {--display:Flight}
 body[data-skin=m2] {--display:Shaft}

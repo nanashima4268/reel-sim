@@ -97,7 +97,7 @@ export const CROWN_CHASSIS: Chassis = {
 
 /**
  * Machine #2: the proportions shared by the medalless AT machines of seventeen makers' groups (docs/research/cabinet-medalless.md,
- * docs/decisions/0018-m2-cabinet-of-its-day.md). From the top edge: LCD 119-406 with the windows (280-387) in it,
+ * docs/decisions/0019-m2-cabinet-of-its-day.md). From the top edge: LCD 119-406 with the windows (280-387) in it,
  * stops 474, lower panel 508-673. The front is built by door-crystal.ts.
  */
 export const LCD_CHASSIS: Chassis = {

@@ -36,7 +36,7 @@ test('machine #3 keeps the layout of ART machines of 2009-2010', () => {
   near(2 * c.pitch + c.windowW, 275);
 });
 
-// docs/decisions/0018-m2-cabinet-of-its-day.md: inside the range shared by the makers surveyed
+// docs/decisions/0019-m2-cabinet-of-its-day.md: inside the range shared by the makers surveyed
 test('machine #2 keeps the proportions of medalless AT machines, with the reels inside the screen', () => {
   const c = LCD_CHASSIS;
   const lcd = c.lcd!;
