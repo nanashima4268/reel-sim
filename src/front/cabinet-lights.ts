@@ -45,6 +45,8 @@ const TONE_MS = 4500;
 const CROWN_TONES = { big: [0xffa21f, 0xff3d5c, 0x9a5cff, 0x2f9dff], reg: [0x22c8ff, 0x35e0b0] };
 /** machine #2's crystals blink together on an announcement (docs/research/cabinet-medalless.md: 0.3-0.5 s on real machines) */
 const BLINK_MS = 420;
+const GUIDE_SWELL_MS = 1500;
+const GUIDE_BLINK_MS = 450;
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
 // The input here is the stopped display. A wildcard doesn't light an unrelated symbol.
@@ -172,26 +174,19 @@ export class CabinetLights {
     return out.copy(this.scene).multiplyScalar(level * (1 - this.veil));
   }
 
-  // The instance order follows the lower panel, reel window, upper panel and crown.
-  cell(out: Color, t: number, x: number, calm: boolean) {
-    const idle = calm ? 0.22 : Math.max(0, Math.cos(2 * Math.PI * (t / 1650 - x))) ** 8;
-    out
-      .copy(this.base)
-      .multiplyScalar(0.28 + 1.15 * idle)
-      .addScalar(0.018 + 0.23 * idle);
-    if (!this.effect || !this.strength) return;
-    const u = this.progress;
-    const large = cues[this.effect][2] >= 3;
-    const path = this.effect === 'finish' ? 1 - x : this.effect === 'add' ? Math.abs(x - 0.5) * 2 : x;
-    const sweep = calm ? 0.35 : Math.max(0, 1 - Math.abs(path - (u * 1.5 - 0.2)) * 3);
-    const crest = large && !calm ? Math.max(0, Math.cos(2 * Math.PI * (u * 2 - path))) ** 4 : 0;
-    if (!calm && (this.effect === 'big' || this.effect === 'rush')) this.accent.setHSL((x * 0.74 + u * 1.4) % 1, 1, 0.5);
-    const power = calm ? 0.72 : 0.48 + 0.9 * sweep + 0.68 * crest;
-    const f = this.strength;
-    const white = f * (0.25 * sweep + 0.22 * crest);
-    out
-      .lerp(this.accent, f)
-      .multiplyScalar(1 + (power - 1) * f)
-      .addScalar(white);
+  /**
+   * The side light guides of machine #3 at `x` (0 bottom, 1 top): a low glow in normal play, a slow swell in the
+   * ART, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
+   */
+  guide(out: Color, t: number, x: number, calm: boolean) {
+    const lively = this.mode !== 'normal';
+    const wave = calm ? 0 : Math.cos(2 * Math.PI * (t / GUIDE_SWELL_MS - x * (lively ? 0.8 : 0.3)));
+    out.copy(this.base).multiplyScalar(lively ? 0.6 + 0.3 * wave : 0.2 + 0.03 * wave);
+    if (!this.effect || !this.strength) return out;
+    const weight = cues[this.effect][2];
+    // an ordinary win is the reels' business; the guide only warms a little
+    if (weight < 2) return out.lerp(this.accent, 0.25 * this.strength);
+    const blink = calm || this.effect === 'finish' ? 0.6 : 0.62 + 0.42 * Math.tanh(4 * Math.cos((2 * Math.PI * (t - this.start)) / GUIDE_BLINK_MS));
+    return out.lerp(this.accent, this.strength).multiplyScalar(1 + (blink - 1) * this.strength);
   }
 }
