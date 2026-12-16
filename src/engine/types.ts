@@ -81,7 +81,7 @@ export interface BonusSpec {
 /** A stopping shape: every [reel, row, symbol ids] cell matches (row 0 top, 1 middle, 2 bottom). */
 export interface ShapeSpec {
   cells: [number, number, string[]][];
-  /** > 0 preferred, < 0 avoided; below 1000 so that it only chooses between stops that win the same */
+  /** > 0 preferred, < 0 avoided; below 1000 so that it only chooses between stops that win the same, and below 100 where a bonus can be held */
   score: number;
 }
 
@@ -190,6 +190,11 @@ export interface AtSpec {
 export interface ArtSpec {
   /** RT state in which ART games are counted */
   highRt: string;
+  /**
+   * RT state left only by a missed bell (こぼし目): no navigation is shown in it, because a navigated player
+   * would never miss and never leave it.
+   */
+  waitRt?: string;
   /** games per set */
   setGames: number;
   /** chance the next set follows when a set ends */

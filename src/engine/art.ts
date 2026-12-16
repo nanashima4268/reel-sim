@@ -32,6 +32,8 @@ export class ArtController {
   highLeft = 0;
   preLeft = 0;
   private started = false;
+  /** RT state for the next game */
+  private rt: string;
   readonly spec: ArtSpec;
   readonly cm: CompiledMachine;
   readonly setting: number;
@@ -44,6 +46,7 @@ export class ArtController {
     this.cm = cm;
     this.setting = setting;
     this.rng = rng;
+    this.rt = cm.spec.rt?.initial ?? '';
     this.tagOf = cm.spec.lottery.map((e) => e.tag);
   }
 
@@ -54,12 +57,14 @@ export class ArtController {
   /** Correct stop orders to show for this game (indices into ORDERS), or null for no navigation. */
   nav(entry: number, mode: string): number[] | null {
     if (this.state === 'normal' || this.state === 'pre' || mode !== 'normal') return null;
+    if (this.spec.waitRt !== undefined && this.rt === this.spec.waitRt) return null;
     const orders = this.cm.correctOrders(this.cm.normal, entry);
     return orders && orders.length < ORDERS.length ? orders : null;
   }
 
   after(r: GameResult, m: Machine): ArtEvent[] {
     const ev: ArtEvent[] = [];
+    this.rt = m.rt;
     const sp = this.spec;
     if (r.mode !== 'normal') {
       if (m.mode !== 'normal') return ev;

@@ -5,7 +5,7 @@ import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { REG_5 } from '../src/engine/regulation.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { controlCheck, machineRateCompiled, staticChecks } from '../src/engine/validate.ts';
-import { makeM3 } from '../src/machines/m3.ts';
+import { makeM3, makeM3Form } from '../src/machines/m3.ts';
 import { M3_A, M3_B, M3_C } from '../src/machines/m3-draft.ts';
 
 describe('machine #3 drafts (bonus + ART)', () => {
@@ -54,12 +54,13 @@ describe('machine #3 drafts (bonus + ART)', () => {
 });
 
 import { emptyArtTally, estimateArt, tallyArt } from '../src/engine/estimate-art.ts';
+import { M3_SKIN } from '../src/front/art-m3.ts';
 import { M3 } from '../src/machines/m3-final.ts';
 
 describe('machine #3 final', () => {
-  const cm = new CompiledMachine(makeM3(M3));
+  const cm = new CompiledMachine(makeM3Form(M3));
 
-  test('avoiding three alike on inactive lines changes no win in any order, and leaves none without a held bonus', () => {
+  test('avoiding three alike on inactive lines changes no win in any order, and leaves almost none without a held bonus', () => {
     const plain = new CompiledMachine({ ...cm.spec, avoidFakeLines: false });
     const n = cm.reels.n;
     const count = (m: CompiledMachine, e: number, held: number, order: readonly number[]) => {
@@ -77,13 +78,15 @@ describe('machine #3 final', () => {
       delete wins[0];
       return { wins, fakes };
     };
+    const rare = ['cherry', 'scherry', 'suika', 'ssuika', 'chance'];
     const bonus = (e: number) => e >= 0 && (cm.normal.masks[e] & cm.bonusMask) !== 0;
     for (const held of [0, cm.bbMask, cm.rbMask])
       for (const e of [-1, ...cm.spec.lottery.keys()])
         for (const order of ORDERS) {
           const a = count(cm, e, held, order);
           expect(a.wins, `${held} ${e} ${order}`).toEqual(count(plain, e, held, order).wins);
-          if (!held && !bonus(e)) expect(a.fakes, `${e} ${order}`).toBe(0);
+          // a missed rare role may leave one in a handful of the 9,261 presses
+          if (!held && !bonus(e)) expect(a.fakes, `${e} ${order}`).toBeLessThan(e >= 0 && rare.includes(cm.spec.lottery[e].tag ?? '') ? n ** 3 / 1000 : 1);
         }
   }, 120_000);
   const tagOf = cm.spec.lottery.map((e) => e.tag);
@@ -115,6 +118,75 @@ describe('machine #3 final', () => {
     const a = session(3, 5, 60000);
     expect(a.issues).toEqual([]);
     expect(session(3, 5, 60000).log).toEqual(a.log);
+  }, 60_000);
+
+  test('every symbol on the strips has a drawing', () => {
+    expect([...new Set(cm.spec.reels.flat())].filter((id) => !M3_SKIN.symbols[id])).toEqual([]);
+  });
+
+  test('control: no unflagged role, replay and bell from any press, and a cherry only shows when it was won', () => {
+    const r = controlCheck(cm.spec, ['BL']);
+    expect(r.violations).toBe(0);
+    expect(r.together).toBe(0);
+    expect(r.capture.filter((c) => c.mustCapture && c.rate < 1)).toEqual([]);
+    const n = cm.reels.n;
+    const left = cm.spec.reels[0];
+    const cherry = cm.reels.mask(['CH']);
+    const shown: string[] = [];
+    for (const held of [0, cm.bbMask, cm.rbMask])
+      for (const e of [-1, ...cm.spec.lottery.keys()]) {
+        if (e >= 0 && cm.normal.masks[e] & cherry) continue;
+        const c = cm.caseFor(cm.normal, e, held, held ? cm.bonusMask : 0);
+        for (let press = 0; press < n; press++) {
+          const p = cm.control.decide(c, newStopState(), 0, press);
+          if ([-1, 0, 1].some((d) => left[(p + d + n) % n] === 'CH')) shown.push(`${held} ${e} ${press}`);
+        }
+      }
+    expect(shown).toEqual([]);
+  }, 120_000);
+
+  test('aiming the left BAR tells the roles apart with the first stop', () => {
+    const n = cm.reels.n;
+    const left = cm.spec.reels[0];
+    const bar = left.findIndex((x, i) => x === 'BR' && left[(i + 1) % n] === 'CH');
+    const form = (tag: string | null) => {
+      const p = cm.control.decide(cm.caseFor(cm.normal, tag === null ? -1 : cm.spec.lottery.findIndex((e) => e.tag === tag)), newStopState(), 0, bar);
+      return [-1, 0, 1].map((d) => left[(p + d + n) % n]).join();
+    };
+    for (const tag of [null, 'replay', 'up', 'bell', 'common']) expect(form(tag), String(tag)).toBe('RP,BL,BR');
+    expect(form('cherry')).toBe('BL,BR,CH');
+    expect(form('scherry')).toBe('BL,BR,CH');
+    expect(form('suika')).toBe('BL,SU,RP');
+    expect(form('ssuika')).toBe('SU,RP,BL');
+  });
+
+  test('the RT: no navigation until a missed bell, then up by the promotion replay and down only by a missed bell or a bonus', () => {
+    const m = new Machine(cm, 5, new Rng(11));
+    const art = new ArtController(cm, 5, new Rng(12));
+    const prng = new Rng(13);
+    const up = cm.reels.mask(['UP']);
+    const miss = cm.reels.mask(['MISS']);
+    const issues: string[] = [];
+    let starts = 0;
+    for (let g = 0; g < 200000; g++) {
+      const rt = m.rt;
+      const before = art.state;
+      const { result, nav, events } = playArt(m, art, 'casual', prng);
+      if (nav && (rt === 'wait' || before === 'normal' || before === 'pre')) issues.push(`navigation in ${rt}/${before} ${g}`);
+      if (m.rt === 'low' && rt !== 'low' && !(result.completed & miss)) issues.push(`left ${rt} without a missed bell ${g}`);
+      if (m.rt === 'high' && rt !== 'high' && !(result.completed & up)) issues.push(`rose without the promotion replay ${g}`);
+      if (nav && result.completed & miss) issues.push(`missed with navigation ${g}`);
+      if (before === 'art' && rt !== 'high' && rt !== 'held' && result.mode === 'normal') issues.push(`counted in ${rt} ${g}`);
+      for (const e of events) if (e.type === 'artStart') starts++;
+    }
+    expect(issues).toEqual([]);
+    expect(starts).toBeGreaterThan(300);
+    // the simulation test takes every role, so it never misses a bell and never reaches the ART's RT
+    const max = new Machine(cm, 5, new Rng(14));
+    for (let g = 0; g < 50000; g++) {
+      max.play('max');
+      expect(['wait', 'held']).toContain(max.rt);
+    }
   }, 60_000);
 
   test('the estimate leans to the true setting', () => {

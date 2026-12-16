@@ -22,7 +22,7 @@ import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
 import { M3_SKIN } from './art-m3.ts';
 import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
-import { makeM3 } from '../machines/m3.ts';
+import { makeM3Form } from '../machines/m3.ts';
 import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
@@ -75,20 +75,21 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
   m3: {
     name: '3号機 狐宵祭（製作中・絵は仮）',
     kind: 'ボーナス＋ART',
-    spec: () => makeM3(M3),
-    pays: (s) => {
-      const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
-      return {
-        lines: s.lines.length,
-        rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['SU', 'SU', 'SU'], p('SU')], [['CH', '', ''], p('CH')], [['SU', 'BL', 'SU'], p('ONE')], [['RP', 'RP', 'RP'], 'REPLAY'], [['RP', 'RP', 'BL'], 'REPLAY']],
-        note: '3枚掛け・中段1ライン・ART中はナビに従う',
-      };
-    },
+    spec: () => makeM3Form(M3),
+    pays: (s) => m3Pays(s),
     skin: M3_SKIN,
   },
   '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
   '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
 };
+function m3Pays(s: MachineSpec): PayTable {
+  const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
+  return {
+    lines: s.lines.length,
+    rows: [[['7', '7', '7'], 'BIG BONUS'], [['7', '7', 'BR'], 'REG BONUS'], [['BL', 'BL', 'BL'], `${p('BL')} 押し順`], [['BL', 'BL', 'RP'], p('MISS')], [['SU', 'SU', 'SU'], p('SU')], [['SU', 'BL', 'SU'], p('ONE')], [['CH', '', ''], p('CH')], [['RP', 'RP', 'RP'], 'REPLAY'], [['RP', 'RP', 'BL'], 'REPLAY']],
+    note: '3枚掛け・中段と斜めの3ライン・ART中はナビに従う',
+  };
+}
 function m2FormPays(s: MachineSpec): PayTable {
   const role = (id: string) => s.roles.find((r) => r.id === id)!;
   const p = (id: string) => String(role(id).pay);
@@ -1032,8 +1033,10 @@ async function main() {
           ['BIG', String(bbCount), frac(bbCount, t.games)],
           ['REG', String(rbCount), frac(rbCount, t.games)],
           ['ART初当たり', String(firsts), frac(firsts, atNormalGames)],
-          role('チェリー', 'cherry'),
-          role('スイカ', 'suika'),
+          role('弱チェリー', 'cherry'),
+          role('強チェリー', 'scherry'),
+          role('弱スイカ', 'suika'),
+          role('強スイカ', 'ssuika'),
           role('チャンス目', 'chance'),
         ],
       },

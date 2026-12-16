@@ -35,6 +35,7 @@
 |[regulation](research/regulation.md)|規則・解釈基準・業界の内規|
 |[machines](research/machines.md)|実機の数値の幅、当時の構成|
 |[reels](research/reels.md)|実機の配列・役・出目の計測、1・2号機との差、似すぎの確かめ方|
+|[reels-art](research/reels-art.md)|2009〜2010年のボーナス＋ART機の数値・配列・RT の計測、3号機との差|
 |[presentation](research/presentation.md)、[書体](research/presentation-fonts.md)|液晶・演出の型、書体の候補と権利|
 |[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|

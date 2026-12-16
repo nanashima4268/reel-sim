@@ -3,10 +3,9 @@ import { artStats } from '../src/engine/art.ts';
 import { CompiledMachine } from '../src/engine/machine.ts';
 import { makeM3 } from '../src/machines/m3.ts';
 import { M3_A, M3_B, M3_C } from '../src/machines/m3-draft.ts';
-import { M3 } from '../src/machines/m3-final.ts';
 
 const [key, t1 = '0.97', t6 = '1.10'] = process.argv.slice(2);
-const base = { A: M3_A, B: M3_B, C: M3_C, F: M3 }[key as 'A'];
+const base = { A: M3_A, B: M3_B, C: M3_C }[key as 'A'];
 for (const [s, target] of [[0, Number(t1)], [5, Number(t6)]]) {
   let lo = 0.1;
   let hi = 2.5;

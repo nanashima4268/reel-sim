@@ -5,7 +5,7 @@ import { M2_A, M2_B, M2_TRIAL_SHOW } from '../machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../machines/m2-final.ts';
 import { makeM2, makeM2Form } from '../machines/m2.ts';
 import { M3 } from '../machines/m3-final.ts';
-import { makeM3 } from '../machines/m3.ts';
+import { makeM3Form } from '../machines/m3.ts';
 
 /**
  * The version every machine's saves carry (src/engine/save.ts). The build publishes them as
@@ -15,7 +15,7 @@ import { makeM3 } from '../machines/m3.ts';
 export const machineVersions = (): Record<string, string> => ({
   m1: machineVersion('m1', makeM1(M1_PARAMS)),
   m2: machineVersion('m2', makeM2Form(M2), M2_SHOW),
-  m3: machineVersion('m3', makeM3(M3)),
+  m3: machineVersion('m3', makeM3Form(M3)),
   '2a': machineVersion('2a', makeM2(M2_A), M2_TRIAL_SHOW),
   '2b': machineVersion('2b', makeM2(M2_B), M2_TRIAL_SHOW),
 });

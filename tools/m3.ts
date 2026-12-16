@@ -1,19 +1,20 @@
-// Machine #3 drafts: node tools/m3.ts A|B|C [-v] [trials]
+// Machine #3: node tools/m3.ts F|A|B|C [-c] [-v] [trials]   (F = the machine in play, A-C = the drafts of 2026-12-15)
 import { artStats } from '../src/engine/art.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { REG_5 } from '../src/engine/regulation.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { controlCheck, machineRateCompiled, passRate, staticChecks } from '../src/engine/validate.ts';
-import { makeM3 } from '../src/machines/m3.ts';
+import { makeM3, makeM3Form } from '../src/machines/m3.ts';
+import type { MachineSpec } from '../src/engine/types.ts';
 import { M3_A, M3_B, M3_C } from '../src/machines/m3-draft.ts';
 import { M3 } from '../src/machines/m3-final.ts';
 
 const argv = process.argv.slice(2);
-const params = { A: M3_A, B: M3_B, C: M3_C, F: M3 }[argv[0] as 'A'] ?? M3_B;
+const drafts: Record<string, MachineSpec> = { A: makeM3(M3_A), B: makeM3(M3_B), C: makeM3(M3_C) };
 const trials = Number(argv.find((x) => /^\d+$/.test(x)) ?? 40);
-const spec = makeM3(params);
+const spec = drafts[argv[0]] ?? makeM3Form(M3);
 const cm = new CompiledMachine(spec);
-console.log(params.name);
+console.log(spec.name);
 for (const c of staticChecks(spec, REG_5)) if (!c.ok || argv.includes('-v')) console.log(c.ok ? 'OK ' : 'NG ', c.name, c.detail);
 if (argv.includes('-c')) {
   const cr = controlCheck(spec, ['BL']);
@@ -35,6 +36,6 @@ for (const s of [0, 5]) {
   if (trials) {
     const pm = passRate(cm, REG_5, s, 'max', trials, 10);
     const pr = passRate(cm, REG_5, s, 'random', trials, 20);
-    console.log(`  合格率(厳) 最大 ${p(pm.passSliding, 0)} 適当 ${p(pr.passSliding, 0)}`, pm.failuresSliding, pr.failuresSliding);
+    console.log(`  合格率 連続する全区間 最大 ${p(pm.passSliding)} 適当 ${p(pr.passSliding)} / 区切った区間 最大 ${p(pm.passBlocks)} 適当 ${p(pr.passBlocks)}`, pm.failuresSliding, pr.failuresSliding);
   }
 }
