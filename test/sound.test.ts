@@ -1,7 +1,7 @@
-import { existsSync } from 'node:fs';
+import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SOUND, parseSoundSettings, SOUND_KEY, Sound, stepGain } from '../src/front/audio.ts';
-import { BANK, CUES, SELECTED, filesOf } from '../src/front/sound-bank.ts';
+import { BANK, CUES, effectsOf, fileOf, musicFiles, type MachineNo } from '../src/front/sound-bank.ts';
 
 describe('sound settings (rs.sound)', () => {
   it('falls back to defaults on missing or broken values', () => {
@@ -33,23 +33,53 @@ describe('sound settings (rs.sound)', () => {
 });
 
 describe('sound bank', () => {
-  it('ships only the selected tracks and retains the chosen effect variants', () => {
-    const selected = Object.fromEntries(CUES.flatMap(id => {
-      const take = SELECTED[id];
-      return take === undefined ? [] : [[id, BANK[id].takes[take].map(t => t.file)]];
-    }));
-    expect(selected).toEqual({
-      'bet.medal': ['mech-coin-in'], lever: ['mech-lever'], start: ['el-start'],
-      'pay.medal': ['el-pay-tick-alt'], 'fx.rock': ['fx-rock'],
-      'bgm.pre': ['music/b7-suspense'], 'bgm.big': ['music/b8-pixel-sprinter'],
-      'bgm.at': ['music/b8-pixel-sprinter'], 'bgm.reg': ['music/b10-the-rush'],
-    });
-    expect(filesOf({}).filter(f => f.startsWith('music/'))).toHaveLength(3);
-    for (const file of filesOf({})) expect(existsSync(`public/sounds/${file}.mp3`), file).toBe(true);
+  const machines: MachineNo[] = [1, 2, 3];
+  const shipped = new Set([...machines.flatMap(effectsOf), ...musicFiles()]);
+
+  it('ships only the selected tracks', () => {
+    expect(musicFiles().sort()).toEqual(['music/b10-the-rush', 'music/b7-suspense', 'music/b8-pixel-sprinter']);
   });
-  it('every effect take points at a file in public/sounds', () => {
-    // Only selected music ships. Effect variants are all available.
-    for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) expect(existsSync(`public/sounds/${tk.file}.mp3`), `${id}: ${tk.file}`).toBe(true);
+  it('has every file it needs and no file it does not', () => {
+    const files = readdirSync('public/sounds', { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.mp3'));
+    expect(files.map((f) => f.slice(0, -4)).sort()).toEqual([...shipped].sort());
+  });
+  it('gives each machine its own operation and win sounds', () => {
+    for (const id of ['bet', 'start', 'stop', 'pay', 'payEnd', 'replay'] as const) {
+      const files = machines.map((m) => fileOf(BANK[id].takes[0][0].file, m));
+      expect(new Set(files).size, id).toBe(3);
+    }
+  });
+  it('plays the same stop sound for every reel, so it tells nothing', () => {
+    expect(BANK.stop.takes).toHaveLength(1);
+  });
+});
+
+describe('payout', () => {
+  const make = (machine: MachineNo) => {
+    const sound = new Sound({ get: () => null, set: () => {} });
+    sound.machine = machine;
+    const cues: [id: string, when: number, length?: number][] = [];
+    Object.assign(sound, { play: (id: string, o: { when?: number; length?: number } = {}) => (cues.push([id, o.when ?? 0, o.length]), true) });
+    return { sound, cues };
+  };
+  it('sounds one step per medal and ends on the last one', () => {
+    const { sound, cues } = make(1);
+    sound.pay(8);
+    expect(cues).toEqual([['pay', 0, 0.665], ['payEnd', 0.665, undefined]]);
+  });
+  it('a single medal is only the last one', () => {
+    const { sound, cues } = make(3);
+    sound.pay(1);
+    expect(cues).toEqual([['payEnd', 0, undefined]]);
+  });
+  it('medals past the credit limit fall after the credited ones, or are counted on a medalless machine', () => {
+    const a = make(1);
+    a.sound.pay(14, 10);
+    expect(a.cues.at(-1)![0]).toBe('hopper');
+    expect(a.cues.at(-1)![1]).toBeCloseTo(0.38);
+    const b = make(2);
+    b.sound.pay(9, 3);
+    expect(b.cues.at(-1)).toEqual(['count', 0.9, undefined]);
   });
 });
 
