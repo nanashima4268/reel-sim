@@ -1,5 +1,6 @@
 """Pachinko scenes, kept for a later machine: python3 tools/synth/pachinko.py writes out/synth/*.wav. Not used by the game.
 
+The runs of squeals follow the counts and spacing measured on real machines (docs/research/pachinko-sound.md).
 Times follow the prototype films. reach/miss and button/buttonx share every sample until the result shows.
 """
 
@@ -36,7 +37,8 @@ def win():
     for k in range(3):
         m.turn(4.57 + 0.2 * k, 74 + 3 * k, 0.5)
         m.lock(5.07 + 0.2 * k, 69 + 5 * k, 0.85 + 0.1 * k, 0.9)
-    m.kyus(4.02, 4.54, 98, 98, 4, 0.55, 1.2)
+    m.kyus(2.48, 3.50, 98, 98, 10, 0.5, 1.1)
+    m.kyus(4.02, 4.54, 98, 98, 7, 0.55, 1.1)
     m.lead(5.47, [(0, 76), (0.06, 81), (0.6, 81)], 0.62, 0.32)
     m.rise(5.75, 6.26, 57, 81, 0.75)
     m.bed(6.25, 7.70, 38, 1.0, (1200, 5200), rise=5)
@@ -56,6 +58,7 @@ def win():
         m.bed(a, b, c - 12, 0.7, (1500, 2600))
         t = T(b - a)
         m.a(a, sup(62 + 2 * k + 8 * (t / (b - a)), t, 2600, 3, 0.05) * (1 - 0.3 * np.sin(TAU * 17 * t)), 0.14, 0.3)
+    m.kyus(8.45, 10.52, 98, 98, 20, 0.5, 1.6)  # the long run that quickens while the number spins
     m.rise(9.92, 10.53, 57, 86, 0.8)
     m.glideto(10.02, 10.53, 57, 85, 0.65, 1.6)
     m.cut(10.535)
@@ -81,6 +84,7 @@ def win():
         )
     for b in range(1, 5):
         m.stair(11.85 + B * b - 0.26, 11.85 + B * b - 0.004, P[b], Q[b][0] + 12 if Q[b][0] < 80 else Q[b][0], 0.45)
+    m.kyus(16.10, 17.04, 98, 98, 12, 0.45, 1.1)
     m.land(16.79, 93, 0.5, 0.45)
     m.boom(17.05, 1.0, 0.4)
     m.wall(17.05, 0.25, (50, 57, 62, 66, 69, 74), 0.9)
@@ -130,7 +134,7 @@ def cut():
         mega(m, at, c, h, g, l, 1.3 + g)
         m.bed(at, at + h, c[0] - 12, 0.6 * g, (1200, 900))
         m.swish(at + h - 0.12, 0.36, 0.7 * g)
-        m.kyus(at + 0.80, at + 1.45, l + 12, l + 12, 4, 0.55, 1.2) if g > 1 else None
+        m.kyus(at + 0.78, at + 1.45, l + 12, l + 12, 10, 0.55) if g > 1 else None
         if g > 0.8:
             m.a(
                 at,
@@ -207,7 +211,7 @@ def reach():
     m.land(1.70, 91, 0.48, 0.5)
     m.stair(2.16, 2.495, V[2], 93, 0.65)
     m.land(2.50, 93, 0.42, 0.55)
-    m.kyus(2.94, 3.50, 98, 98, 4, 0.6, 1.3)
+    m.kyus(1.80, 3.50, 98, 98, 17, 0.6, 1.1)
     m.land(3.52, 98, 0.40, 0.55)
     m.rise(3.0, 3.52, 62, 86, 0.5)
     m.boom(3.52, 1.2, 1.07)
@@ -239,6 +243,8 @@ def held():
         m.land(at, G_k, (0.30, 0.45, 0.50)[k], 0.4 + 0.08 * k)
         mega(m, at, c, nx - at - 0.02, g, G_k, 1.2 + g)
         m.bed(at, nx, c[0] - 12, 0.6 * g, (900 + 500 * k, 1500 + 900 * k))
+    m.kyus(2.15, 2.42, 98, 98, 4, 0.45)  # red
+    m.kyus(2.63, 3.41, 98, 98, 12, 0.55)  # gold
     m.kyus(3.72, 4.16, 98, 98, 3, 0.6, 1.2)
     m.land(4.17, 86, 0.40, 0.5)
     m.boom(4.17, 1.0, 1.1)
@@ -295,6 +301,7 @@ def button():
     m.bed(0.20, 1.25, 38, 0.75, (1500, 3000))
     m.land(0.20, 86, 0.62, 0.6)
     m.stair(0.84, 1.235, (55, 62, 67, 71), 91, 0.65)
+    m.kyus(0.40, 1.23, 98, 98, 9, 0.5, 1.1)
     m.land(1.24, 91, 0.55, 0.6)
     m.rise(0.75, 1.24, 62, 86, 0.5)
     mega(m, 1.24, (55, 62, 67, 71, 74), 0.62, 1.1, 91, 1.42)
@@ -334,6 +341,8 @@ def top():
     m.bed(2.32, 3.53, 38, 0.8, (2200, 3000))
     m.lead(2.32, [(0, 74), (0.06, 81), (0.6, 81), (0.64, 86), (1.2, 86)], 1.21, 0.3)
     mega(m, 3.51, (55, 62, 67, 71, 74), 0.87, 1.1, 91, 2.2)
+    m.kyus(2.46, 3.50, 98, 98, 12, 0.5, 1.1)
+    m.kyus(3.60, 4.35, 98, 98, 8, 0.55, 1.1)
     m.land(2.32, 90, 0.75, 0.6)
     m.stair(3.10, 3.505, (55, 62, 67, 71), 91, 0.65)
     m.land(3.51, 91, 0.8, 0.55)
