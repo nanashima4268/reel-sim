@@ -1,5 +1,5 @@
 /**
- * Cabinet sound: CC0 samples (public/sounds, picked in sound-bank.ts) through a small mixer, with synthesized fallbacks.
+ * Cabinet sound: samples (public/sounds, picked in sound-bank.ts) through a small mixer, with synthesized fallbacks.
  * Plan and rules: docs/specs/sound.md. Sound never reads or draws from the game's random streams; variation is
  * deterministic (per reel, round robin) so the same play gives the same sounds.
  *
@@ -201,7 +201,7 @@ export class Sound {
 
   // ------------------------------------------------------------ music
   private scene_: Scene = null;
-  private music: { cue: CueId; file: string; src: AudioBufferSourceNode; gain: GainNode } | null = null;
+  private music: { cue: CueId; file: string; src: AudioBufferSourceNode; gain: GainNode; at: number } | null = null;
   /** the music follows a visible state; null = no music. Safe to call before unlock (starts later). */
   scene(s: Scene) {
     if (s === this.scene_) return;
@@ -237,18 +237,31 @@ export class Sound {
     const buf = await this.fetchBuffer(file.file);
     // the scene may have changed while loading
     if (!buf || req !== this.musicReq) return;
+    // a new track waits for a fanfare / notice that is still sounding (fanfare first, then the music)
+    this.startMusic(ctx, cue, file, buf, Math.max(ctx.currentTime, take === undefined ? this.duckEnd : 0));
+  }
+  private startMusic(ctx: AudioContext, cue: CueId, file: Take, buf: AudioBuffer, t: number) {
     const src = ctx.createBufferSource();
     src.buffer = buf;
     src.loop = true;
     const gain = ctx.createGain();
-    // a new track waits for a fanfare / notice that is still sounding (fanfare first, then the music)
-    const t = Math.max(ctx.currentTime, take === undefined ? this.duckEnd : 0);
     gain.gain.setValueAtTime(0, t);
     gain.gain.linearRampToValueAtTime(db(file.db ?? 0), t + 0.5);
     src.connect(gain).connect(this.bus.music);
     src.start(t);
     this.log(cue, t - ctx.currentTime);
-    this.music = { cue, file: file.file, src, gain };
+    this.music = { cue, file: file.file, src, gain, at: t };
+  }
+  /** a track still waiting for its turn waits for a later sound too, so it begins at its beginning */
+  private postponeMusic() {
+    const m = this.music;
+    if (!this.ctx || !m || m.at <= this.ctx.currentTime || m.at >= this.duckEnd) return;
+    const buf = this.buffers.get(m.file);
+    const file = (BANK[m.cue].takes as Take[][]).flat().find((tk) => tk.file === m.file);
+    if (!buf || !file) return;
+    m.src.stop();
+    m.gain.disconnect();
+    this.startMusic(this.ctx, m.cue, file, buf, this.duckEnd);
   }
 
   // ------------------------------------------------------------ playing
@@ -315,13 +328,34 @@ export class Sound {
 
   /** lower the music while a notice plays (−6 dB, back over 0.4 s; 設計) */
   private duckEnd = 0;
+  /** a result that sounds before this ctx time keeps the music silent instead of only lowering it */
+  private hushEnd = -1;
   private duck(t: number, dur: number) {
     const g = this.duckGain?.gain;
     if (!g) return;
-    this.duckEnd = Math.max(this.duckEnd, t + dur);
+    const end = Math.max(this.duckEnd, t + dur);
+    this.duckEnd = end;
+    this.postponeMusic();
     g.cancelScheduledValues(t);
-    g.setTargetAtTime(0.5, t, 0.02);
-    g.setTargetAtTime(1, t + dur, 0.13);
+    g.setTargetAtTime(t < this.hushEnd ? 0 : 0.5, t, 0.02);
+    g.setTargetAtTime(1, end, 0.13);
+  }
+
+  /**
+   * The screen goes dark before a result: one short sound and the music stops, the same whatever the result is.
+   * The music stays out until the result's own sound ends; with no result sound it comes back by itself.
+   */
+  hold(ms: number) {
+    this.play('hold');
+    const g = this.duckGain?.gain;
+    if (!this.ctx || !g) return;
+    const t = this.ctx.currentTime;
+    // the result cue is sent on a later animation frame, so wait a little past the end of the pause
+    this.hushEnd = t + ms / 1000 + 0.25;
+    this.duckEnd = Math.max(this.duckEnd, this.hushEnd);
+    g.cancelScheduledValues(t);
+    g.setTargetAtTime(0, t, 0.01);
+    g.setTargetAtTime(1, this.duckEnd, 0.13);
   }
 
   /** silence the operation sounds for a while (a presentation tool) */
@@ -518,13 +552,13 @@ export class Sound {
     if (s.judgeTier !== undefined && s.judgeTier >= 0) this.play('notice', { rate: 0.8 + s.judgeTier * 0.08, when: 0.05, log: `judge${s.judgeTier}` });
   }
 
-  /** lever effects. pick tiers 0..5 (白 青 黄 赤 金 虹) rise in pitch; 虹 adds the hit */
+  /** lever effects. pick tiers 0..5 (白 青 黄 赤 金 虹) each have their own sound: higher, longer and fuller */
   fx(kind: string, when = 0) {
     const pick = /^pick(\d)$/.exec(kind);
     if (pick) {
       const tier = Number(pick[1]);
-      if (!this.play('fx.pick', { when, rate: 2 ** (tier / 12 * 2), log: kind })) this.notes([988 * 2 ** (tier / 6)], 0, 0.25, 0.14, 'square');
-      if (tier >= 5) this.play('add.big', { when: when + 0.12 });
+      const cue = `fx.pick${tier}`;
+      if (!(cue in BANK) || !this.play(cue as CueId, { when, log: kind })) this.notes([988 * 2 ** (tier / 6)], 0, 0.25, 0.14, 'square');
     } else if (kind === 'lantern' || kind === 'rock' || kind === 'quake') {
       if (!this.play(`fx.${kind}`, { when })) this.noise(0.3, kind === 'quake' ? 90 : 600, 0.8, 0.7, 'notice', when);
     } else this.log(`fx:${kind}`);

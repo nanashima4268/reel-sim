@@ -1,10 +1,12 @@
-Sound effects in this folder (all CC0 1.0 / public domain) — sources and every edit: docs/research/sound-assets.md
+m2-*.mp3 are original waveform synthesis of this project (tools/synth/, no recordings used), under the repository's license.
+
+The other sound effects in this folder (all CC0 1.0 / public domain) — sources and every edit: docs/research/sound-assets.md
 They are cut, filtered, peak-normalized and converted to mono mp3 from the originals below.
 
 Kenney Vleugels (https://kenney.nl), CC0 1.0 — credit not required but appreciated:
-  Digital Audio      https://kenney.nl/assets/digital-audio     (el-*, fx-lantern, fx-flash)
+  Digital Audio      https://kenney.nl/assets/digital-audio     (el-*, fx-lantern)
   UI Audio           https://kenney.nl/assets/ui-audio          (ui-*, el-stop*, el-pay-tick*, el-nav, el-confirm)
-  Sci-fi Sounds      https://kenney.nl/assets/sci-fi-sounds     (fx-rock, fx-quake, fx-pick, fx-spark, fx-ore)
+  Sci-fi Sounds      https://kenney.nl/assets/sci-fi-sounds     (fx-rock, fx-quake, fx-ore)
   Music Jingles      https://kenney.nl/assets/music-jingles     (jg-*)
 
 Freesound (https://freesound.org), CC0 1.0 — taken from the site's HQ preview files:

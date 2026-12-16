@@ -86,3 +86,42 @@ it('schedules brake samples and drops motor gain in physical stop order', () => 
   expect(targets.get(10.18)).toBe(0);
   expect(end).toBeCloseTo(10.26);
 });
+
+describe('the pause before a result', () => {
+  const make = () => {
+    const sound = new Sound({ get: () => null, set: () => {} });
+    const ctx = { currentTime: 10 };
+    let set: [value: number, time: number][] = [];
+    const gain = {
+      cancelScheduledValues: (at: number) => void (set = set.filter(([, t]) => t < at)),
+      setTargetAtTime: (v: number, t: number) => void set.push([v, t]),
+    };
+    Object.assign(sound, { ctx, duckGain: { gain }, play: () => true });
+    const result = (dur: number) => (sound as unknown as { duck(t: number, d: number): void }).duck(ctx.currentTime, dur);
+    return { sound, ctx, result, music: () => set };
+  };
+
+  it('stops the music until the result sound ends', () => {
+    const { sound, ctx, result, music } = make();
+    sound.hold(700);
+    expect(music()[0]).toEqual([0, 10]);
+    ctx.currentTime = 10.72; // the result comes on a later frame
+    result(2.8);
+    expect(music().map(([v]) => v)).toEqual([0, 0, 1]);
+    expect(music().at(-1)![1]).toBeCloseTo(13.52);
+  });
+
+  it('brings the music back by itself when no result sounds, and later notices only lower it', () => {
+    const { sound, ctx, result, music } = make();
+    sound.hold(700);
+    expect(music().at(-1)![0]).toBe(1);
+    expect(music().at(-1)![1]).toBeCloseTo(10.95);
+    ctx.currentTime = 12;
+    result(1);
+    expect(music().slice(-2).map(([v]) => v)).toEqual([0.5, 1]);
+  });
+});
+
+it('has a sound for each pickaxe colour', () => {
+  for (let k = 0; k <= 5; k++) expect(CUES).toContain(`fx.pick${k}`);
+});
