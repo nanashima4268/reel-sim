@@ -3,18 +3,16 @@
  * The play state is fixed: a saved session (seed 31, hidden setting, even hall) with 300 games of
  * fixed presses is put into localStorage, so the page restores the same state by replaying it.
  *
- *   npx vite --port 5197 --strictPort &
- *   CHROME=<chromium headless shell> node tools/ui-shots.ts <name> [--port 5197] [--legacy]
- *     [--sizes pc,phone,land,small] [--theme 0|1|2] [--only play,data] [--machines m1,m2,m3] [--soft]
+ *   node tools/ui-shots.ts <name> [--port <n>] [--legacy]
+ *     [--sizes pc,phone,land,small] [--theme 0|1|2] [--only play,data] [--machines m1,m2,m3]
  *
  * boxes.json lists where everything is: diff two runs to see whether the layout moved.
  * Writes out/ui/<name>/{m1,m2,m3}-{pc,phone}-<screen>.png. One page per machine and size: each
  * screen is opened by clicking the page's own controls and closed again with Escape; a screen
  * whose control is missing is skipped and listed. --legacy uses the old UI's controls (the
- * out/ui/before set was taken that way, with one fresh page per screen). Renders on the Mac's GPU
- * (about 60 fps); --soft uses the software renderer instead (about 4 fps, any machine).
+ * out/ui/before set was taken that way, with one fresh page per screen). Server and browser: tools/browser.ts.
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { machineVersion } from '../src/engine/save.ts';
 import { makeM1 } from '../src/machines/m1.ts';
@@ -23,6 +21,7 @@ import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 import { makeM3Form } from '../src/machines/m3.ts';
 import { M3 } from '../src/machines/m3-final.ts';
+import { devServer, launch } from './browser.ts';
 
 const VERSION: Record<string, string> = {
   m1: machineVersion('m1', makeM1(M1_PARAMS)),
@@ -31,7 +30,6 @@ const VERSION: Record<string, string> = {
 };
 
 const name = process.argv[2] ?? 'current';
-const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
 const legacy = process.argv.includes('--legacy');
 const dir = `out/ui/${name}`;
 await mkdir(dir, { recursive: true });
@@ -92,7 +90,7 @@ const locate = (page: Page, step: Step) => {
   return page.locator(step).filter({ visible: true }).first();
 };
 
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: process.argv.includes('--soft') ? ['--enable-unsafe-swiftshader'] : ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 const skipped: string[] = [];
 /** position and size of everything the player reads or presses, to tell a change of looks from a change of layout */
 const boxes: Record<string, string[]> = {};
@@ -121,7 +119,7 @@ try {
           },
           { m, log: LOG, notice, theme, ver: VERSION[m] },
         );
-        await page.goto(`http://localhost:${port}/?m=${m}&wait=0`);
+        await page.goto(`${server.origin}/?m=${m}&wait=0`);
         await page.waitForFunction(() => !document.getElementById('loading'));
         await page.waitForTimeout(800);
         return page;
@@ -169,6 +167,7 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }
 await writeFile(`${dir}/boxes.json`, JSON.stringify(boxes, null, 1));
 console.log(`saved to ${dir}${skipped.length ? `; skipped: ${skipped.join(', ')}` : ''}`);

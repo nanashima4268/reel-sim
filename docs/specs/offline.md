@@ -35,7 +35,7 @@
 
 ## 確かめ方
 
-- `npm run build && SW_OFF=1 npx vite build --outDir out/sw-off && CHROME=<パス> node tools/offline-check.ts`：オフラインでの3機種の遊技、更新の時点、2つの画面、撤去、曲の保存。版の違うビルドを差し替えて配る。
+- `npm run build && SW_OFF=1 npx vite build --outDir out/sw-off && node tools/offline-check.ts`：オフラインでの3機種の遊技、更新の時点、2つの画面、撤去、曲の保存。版の違うビルドを差し替えて配る。
 - 開発サーバーではサービスワーカーは動かない。
 
 ## 未検証

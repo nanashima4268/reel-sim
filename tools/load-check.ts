@@ -1,12 +1,13 @@
 /**
  * What a player sees when a file of the build is missing, as happens when a new version is published
  * while a page is open (docs/specs/ui.md). Needs a served build: `npm run build && npx wrangler dev`.
- *   CHROME=<chromium headless shell> node tools/load-check.ts [url]      default http://localhost:8787
+ *   node tools/load-check.ts [url]      default http://localhost:8787
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
+import { launch } from './browser.ts';
 
 const base = process.argv[2] ?? 'http://localhost:8787';
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 let failed = 0;
 const check = (name: string, ok: boolean, got: unknown = '') => {
   if (!ok) failed++;

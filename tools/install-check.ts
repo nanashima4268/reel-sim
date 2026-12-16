@@ -1,14 +1,15 @@
 /**
  * Checks the site as an installable app (docs/specs/ui.md): Chrome's own verdict on the manifest, the
  * guide in 設定, and the machine an app starts with. Needs a served build (`npm run build && npx wrangler dev`).
- *   CHROME=<chromium> node tools/install-check.ts [url]      default http://localhost:8787
+ *   CHROME=<a full Chrome, not the headless shell> node tools/install-check.ts [url]      default http://localhost:8787
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
+import { launch } from './browser.ts';
 
 const base = process.argv[2] ?? 'http://localhost:8787';
 await mkdir('out/app', { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 let failed = 0;
 const check = (name: string, ok: boolean, got: unknown = '') => {
   if (!ok) failed++;

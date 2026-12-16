@@ -1,11 +1,10 @@
 /**
- * Checks machine #2 in the browser (dev server on PORT, default 5198):
+ * Checks machine #2 in the browser (tools/browser.ts):
  *   node tools/session.ts
  * For several AT ends, a session is restored up to the game before the end, that game is played by
  * keyboard, and the page is reloaded. The data screen and the LCD state before and after the reload
- * must match. Shots: out/session/<n>-<id>-{result,end,reload}.png. Set CHROME to a Chromium binary.
+ * must match. Shots: out/session/<n>-<id>-{result,end,reload}.png.
  */
-import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
@@ -15,6 +14,7 @@ import { machineVersion } from '../src/engine/save.ts';
 import { Director } from '../src/engine/show.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+import { devServer, launch } from './browser.ts';
 
 /** the press log up to the game before the first AT end */
 function beforeEnd(seed: number, setting: number): { log: string; games: number; screen: string } {
@@ -43,10 +43,9 @@ function beforeEnd(seed: number, setting: number): { log: string; games: number;
 }
 
 const version = machineVersion('m2', makeM2Form(M2), M2_SHOW);
-const port = process.env.PORT ?? '5198';
 const dir = 'out/session';
 await mkdir(dir, { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-gl=swiftshader', '--enable-unsafe-swiftshader'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 let bad = 0;
 try {
   for (const [n, seed] of [31, 8, 52].entries()) {
@@ -65,7 +64,7 @@ try {
     type W = { __lcdView: { nav: number[] | null; stage: unknown; end: unknown } };
     const saved = () => p.evaluate(() => JSON.parse(localStorage.getItem('rs.session.m2')!).log.length / 6);
     const open = async () => {
-      await p.goto(`http://localhost:${port}/?m=m2&wait=0`);
+      await p.goto(`${server.origin}/?m=m2&wait=0`);
       await p.waitForFunction(() => '__lcdView' in window);
       await p.waitForTimeout(1500);
     };
@@ -111,5 +110,6 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }
 if (bad) process.exitCode = 1;
