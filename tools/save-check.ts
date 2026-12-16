@@ -6,7 +6,7 @@
 import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { M3 } from '../src/machines/m3-final.ts';
-import { makeM3 } from '../src/machines/m3.ts';
+import { makeM3Form } from '../src/machines/m3.ts';
 import { loadSession, machineVersion } from '../src/engine/save.ts';
 
 const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5199';
@@ -24,7 +24,7 @@ try {
   for (const [name, key, save, continues] of [
     ['v1-m1', 'm1', { v: 1, ...base }, false],
     ['v1-m3', 'm3', { v: 1, ...base }, false],
-    ['v2-current-m3', 'm3', { v: 2, ...base, ver: machineVersion('m3', makeM3(M3)), sum }, true],
+    ['v2-current-m3', 'm3', { v: 2, ...base, ver: machineVersion('m3', makeM3Form(M3)), sum }, true],
     ['v2-old', 'm1', { v: 2, ...base, ver: '1-old', sum }, false],
     ['v1-m2', 'm2', { v: 1, ...base }, false],
     ['v2-old-phone', 'm3', { v: 2, ...base, ver: '1-old', sum }, false],

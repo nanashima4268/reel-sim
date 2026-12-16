@@ -1,11 +1,12 @@
 import type { PayTable } from './art.ts';
 import type { PanelArt, PanelSizes, Skin, SkinTheme } from './skin.ts';
-import { SYMBOL_SVG } from './symbols.ts';
+import { MINE_SYMBOLS, SYMBOL_SVG } from './symbols.ts';
 
 /**
  * Machine #3「狐宵祭」: PLACEHOLDER panels (flat dusk sky, lantern rows, lettering) so the machine can be
- * played while its real artwork, LCD and 役モノ are designed (docs/specs/machines.md). Symbols are machine #1's.
+ * played while its real artwork, LCD and 役モノ are designed (docs/specs/machines.md). Symbols are machine #1's, the blank is machine #2's.
  */
+const SYMBOLS = { ...SYMBOL_SVG, XX: MINE_SYMBOLS.XX };
 const THEMES: SkinTheme[] = [
   { id: 'A', name: '宵の紫＋朱', frame: { color: '#5b3a86', metalness: 0.9, roughness: 0.28 }, deck: { color: '#3a2458', metalness: 0.85, roughness: 0.32 }, gem: '#ff5a2a', glow: 0.5 },
 ];
@@ -15,12 +16,12 @@ export const M3_SKIN: Skin = {
   id: 'm3',
   layout: 'normal',
   themes: THEMES,
-  symbols: SYMBOL_SVG,
+  symbols: SYMBOLS,
   lamp: 'lantern',
   async panels(_i, pays: PayTable, s: PanelSizes): Promise<PanelArt> {
     const icons = new Map(
       await Promise.all(
-        Object.entries(SYMBOL_SVG).map(async ([id, svg]) => {
+        Object.entries(SYMBOLS).map(async ([id, svg]) => {
           const img = new Image();
           img.src = 'data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg);
           await img.decode();
@@ -91,6 +92,19 @@ export const M3_SKIN: Skin = {
         lanterns(g, 18, 11, 8);
         g.fillStyle = '#0c0716';
         g.fillRect(47, 37, 246, 136);
+        // active lines: one mark per row of the window (rows at y 68, 105, 142)
+        g.fillStyle = '#ffe9c2';
+        for (const y of pays.lines === 1 ? [105] : [68, 105, 142]) {
+          g.beginPath();
+          g.moveTo(297, y);
+          g.lineTo(306, y - 5);
+          g.lineTo(306, y + 5);
+          g.fill();
+        }
+        g.font = '800 20px Gauge,sans-serif';
+        g.fillText(String(pays.lines), 322, 100);
+        g.font = '700 7px Gauge,sans-serif';
+        g.fillText(pays.lines === 1 ? 'LINE' : 'LINES', 322, 115);
       }),
       lower: panel(s.lower, (g) => title(g, 170, s.lower[1] / 2, 38)),
     };

@@ -32,6 +32,9 @@ export function tallyArt(t: ArtTally, before: string, mode: string, tag: string 
   }
 }
 
+/** tags counted as rare roles; a machine without one simply never shows it */
+const RARE = ['cherry', 'scherry', 'suika', 'ssuika', 'chance'];
+
 /** ART wins by small roles are left out: their chance depends on the hidden 高確. */
 export function estimateArt(spec: MachineSpec, t: ArtTally, prior: number[]): AtEstimate {
   const art = spec.art!;
@@ -40,7 +43,7 @@ export function estimateArt(spec: MachineSpec, t: ArtTally, prior: number[]): At
   const rate = (s: number, match: (roles: string[], tag?: string) => boolean) => spec.lottery.reduce((a, e) => a + (match(e.roles, e.tag) ? e.weights[s] : 0), 0) / 65536;
   const poisson = (s: number, k: number, p: number) => xlog(k, p) - t.games * p;
   const bonus = all.map((s) => poisson(s, t.bb, rate(s, (r) => r.includes('BB'))) + poisson(s, t.rb, rate(s, (r) => r.includes('RB'))));
-  const roles = all.map((s) => ['cherry', 'suika', 'chance'].reduce((a, tag) => a + poisson(s, t.roles[tag] ?? 0, rate(s, (_, g) => g === tag)), 0));
+  const roles = all.map((s) => RARE.reduce((a, tag) => a + poisson(s, t.roles[tag] ?? 0, rate(s, (_, g) => g === tag)), 0));
   const after = all.map((s) =>
     (['BB', 'RB'] as const).reduce((a, b) => {
       const p = art.bonus[b][s] / 65536;

@@ -21,13 +21,13 @@ import { makeM1 } from '../src/machines/m1.ts';
 import { M1_PARAMS } from '../src/machines/m1-final.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
-import { makeM3 } from '../src/machines/m3.ts';
+import { makeM3Form } from '../src/machines/m3.ts';
 import { M3 } from '../src/machines/m3-final.ts';
 
 const VERSION: Record<string, string> = {
   m1: machineVersion('m1', makeM1(M1_PARAMS)),
   m2: machineVersion('m2', makeM2Form(M2), M2_SHOW),
-  m3: machineVersion('m3', makeM3(M3)),
+  m3: machineVersion('m3', makeM3Form(M3)),
 };
 
 const name = process.argv[2] ?? 'current';
