@@ -1,13 +1,12 @@
 import { expect, test } from 'vitest';
-import { ART_CHASSIS, type Chassis, LCD_CHASSIS, PANEL_CHASSIS } from '../src/front/chassis.ts';
-import { DIM } from '../src/front/scene.ts';
+import { ART_CHASSIS, type Chassis, CROWN_CHASSIS, LCD_CHASSIS } from '../src/front/chassis.ts';
 
-const all: [string, Chassis][] = [['panel', PANEL_CHASSIS], ['lcd', LCD_CHASSIS], ['art', ART_CHASSIS]];
+const all: [string, Chassis][] = [['crown', CROWN_CHASSIS], ['lcd', LCD_CHASSIS], ['art', ART_CHASSIS]];
 
 test.each(all)('%s: the box is 810 high and the drums fit in front of its back', (_, c) => {
   expect(c.top - c.bottom).toBe(810);
   // the drum axis sits 6 mm plus one radius behind the front face
-  const drumBack = -(2 * DIM.reelRadius + 6);
+  const drumBack = -(2 * c.reelRadius + 6);
   expect(c.backing[0] + c.backing[1] / 2).toBeLessThanOrEqual(drumBack);
   expect(c.rear).toBeLessThan(c.backing[0]);
 });
@@ -18,7 +17,7 @@ test.each(all)('%s: parts stay inside the box and in order from the top', (_, c)
   expect([...order].sort((a, b) => b - a)).toEqual(order);
   const heights = c.stations.map(([y]) => y);
   expect([...heights].sort((a, b) => a - b)).toEqual(heights);
-  expect(2 * c.pitch + c.windowW).toBeLessThan(340);
+  expect(2 * c.pitch + c.windowW).toBeLessThan(c.panelW);
   expect(c.tapeWidth).toBeLessThan(c.windowW);
 });
 
@@ -35,4 +34,22 @@ test('machine #3 keeps the layout of ART machines of 2009-2010', () => {
   near(c.lcd!.x1 - c.lcd!.x0, 210);
   near(c.lcd!.y1 - c.lcd!.y0, 155);
   near(2 * c.pitch + c.windowW, 275);
+});
+
+// docs/decisions/0017-m1-cabinet-of-its-day.md: inside the range shared by the makers surveyed
+test('machine #1 keeps the proportions of today\'s bonus machines', () => {
+  const c = CROWN_CHASSIS;
+  const fromTop = (y: number) => c.top - y;
+  const within = (value: number, low: number, high: number) => {
+    expect(value).toBeGreaterThanOrEqual(low);
+    expect(value).toBeLessThanOrEqual(high);
+  };
+  within(fromTop(0), 331, 337);
+  within(fromTop(-173 + c.console.lift), 469, 475);
+  within(fromTop(c.panels.lower[1]), 500, 535);
+  within(c.panels.lower[1] - c.panels.lower[0], 155, 173);
+  within(c.panelW, 375, 409);
+  within(2 * c.pitch + c.tapeWidth, 257, 271);
+  within(c.windowH, 105, 110);
+  within(c.console.stops, 51, 53);
 });

@@ -1,6 +1,6 @@
 # 2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し
 
-Issue：[#47](https://github.com/nanashima4268/reel-sim/issues/47)　状態：進行中（素材づくり。共通ファイルの実装は PR #46 の取り込み待ち）
+Issue：[#47](https://github.com/nanashima4268/reel-sim/issues/47)　状態：進行中（段階1。図柄と印刷は gpt-6.3-astra に依頼中）
 
 ## 目的と対象外
 
@@ -10,7 +10,7 @@ Issue：[#47](https://github.com/nanashima4268/reel-sim/issues/47)　状態：�
 ## 前提
 
 - 目標の寸法と光り方は [research/cabinet-medalless](../research/cabinet-medalless.md)。
-- 1号機の作り直し（PR #46）が `chassis.ts`・`cabinet.ts`・`door.ts` を変える。**取り込まれた main から、共通ファイルの実装を始める。** リールの径・パネルの幅・操作台の寸法は、#46 で台ごとに持てるようになる。
+- 1号機の作り直し（PR #46）は取り込み済み。リールの径・パネルの幅・操作台の寸法は、台ごとに持てる。
 - 2号機だけの部品は、1号機と同じく別ファイルに分ける（図柄 `symbols-m2.ts`、外装 `door-crystal.ts`、印刷 `art-m2.ts`）。
 - 液晶の大きさは `LCD_RECT` から `screen.ts` が計算する。窓の位置も同じ所から取り、二重に書かない。
 - 画像と図柄の生成は gpt-6.3-astra に依頼する（ユーザーの指示）。実機の写真は渡さない。

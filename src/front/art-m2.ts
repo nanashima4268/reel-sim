@@ -107,6 +107,6 @@ export const M2_SKIN: Skin = {
   lamp: false,
   async panels(i, pays, s): Promise<PanelArt> {
     const t = RUBY_THEMES[i];
-    return printPanels(s, pays, M2_SYMBOLS, { ruby: true, variant: t.id, accent: t.gem });
+    return printPanels(s, pays, M2_SYMBOLS, { variant: t.id, accent: t.gem });
   },
 };

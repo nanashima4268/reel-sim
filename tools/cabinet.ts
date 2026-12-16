@@ -43,7 +43,8 @@ try {
     await page.goto(`http://localhost:${process.env.PORT ?? 5193}/?m=${m}&seed=${seed}&set=6&wait=0&soundlog=1`, {
       waitUntil: 'commit',
     });
-    await page.waitForFunction(() => '__lcdCanvas' in window);
+    // The first frame, which publishes `cab`, comes after the loading screen has prepared the scene.
+    await page.waitForFunction(() => 'cab' in window && 'stepFrame' in window);
     if (!ui && !portrait) {
       // Compare only the cabinet, keeping the original 800 × 1000 render area.
       await page.addStyleTag({ content: '#ui-root { display: none }' });
@@ -110,13 +111,13 @@ try {
           }
         });
       }
-      return { min, max };
+      return { min, max, box: [cab.chassis.bottom, cab.chassis.rear, cab.chassis.top] };
     });
     console.log(m, extents);
     if (
-      extents.min.some((v, i) => Math.abs(v - [-237.5, -386, -285][i]) > 0.01) ||
+      extents.min.some((v, i) => Math.abs(v - [-237.5, extents.box[0], extents.box[1]][i]) > 0.01) ||
       Math.abs(extents.max[0] - 237.5) > 0.01 ||
-      Math.abs(extents.max[1] - 424) > 0.01
+      Math.abs(extents.max[1] - extents.box[2]) > 0.01
     ) {
       throw new Error('Cabinet exceeds or falls short of the design envelope');
     }
@@ -181,9 +182,10 @@ try {
         take('reflection', 32, 128, 291, -128, 39, 32);
         take('window', -43, 41, 356, 0);
         take('lit', 321, 116, 237, 21, 40, 206);
-        const attr = (s.getObjectByName('DOOR.prisms') as import('three').InstancedMesh).instanceColor!;
-        attr.array.fill(0);
-        attr.needsUpdate = true;
+        // machine #1 has no side lamps
+        const attr = (s.getObjectByName('DOOR.prisms') as import('three').InstancedMesh | undefined)?.instanceColor;
+        attr?.array.fill(0);
+        if (attr) attr.needsUpdate = true;
         take('off', 321, 116, 237, 21, 40, 206);
         cab.tick(0);
         cab.setView('focus');
