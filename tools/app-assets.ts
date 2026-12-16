@@ -1,10 +1,11 @@
 /**
  * Makes the app's icons from public/favicon.svg, the pictures shown when it is installed, and the one
- * shown where its address is shared (docs/specs/ui.md) → public/app/. Needs a server like tools/ui-shots.ts.
- *   CHROME=<chromium> node tools/app-assets.ts [--port 5197] [--icons | --share]      only these; default: all
+ * shown where its address is shared (docs/specs/ui.md) → public/app/. Server and browser: tools/browser.ts.
+ *   node tools/app-assets.ts [--port <n>] [--icons | --share]      only these; default: all
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
+import { devServer, launch } from './browser.ts';
 
 interface Cabinet {
   setInsets(...px: number[]): void;
@@ -12,12 +13,11 @@ interface Cabinet {
   setView(view: string): void;
 }
 
-const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5197';
 const svg = await readFile('public/favicon.svg', 'utf8');
 const bird = svg.match(/<path[^>]*\/>/)![0];
 const ground = svg.match(/<rect[^>]*fill="(#\w+)"/)![1];
 await mkdir('public/app', { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 
 /**
  * The bird reaches 1.23 from its middle (-0.125, 0). Android may cut a maskable icon to a circle of
@@ -44,7 +44,7 @@ if (!only('--icons') && !only('--share')) {
   for (const [file, width, height, scale] of [['phone', 390, 844, 2], ['wide', 1366, 850, 1]] as const) {
     const page = await browser.newPage({ viewport: { width, height }, deviceScaleFactor: scale });
     await page.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-    await page.goto(`http://localhost:${port}/?m=m1&seed=31`, { timeout: 60_000 });
+    await page.goto(`${server.origin}/?m=m1&seed=31`, { timeout: 60_000 });
     await page.waitForFunction(() => !document.getElementById('loading'), undefined, { timeout: 60_000 });
     await page.waitForTimeout(2000);
     await page.screenshot({ path: `public/app/${file}.jpg`, type: 'jpeg', quality: 82 });
@@ -58,7 +58,7 @@ if (!only('--icons')) {
   for (const m of ['m1', 'm2', 'm3']) {
     const page = await browser.newPage({ viewport: { width: 316, height: 760 }, deviceScaleFactor: 2 });
     await page.addInitScript(() => localStorage.setItem('rs.notice', '1'));
-    await page.goto(`http://localhost:${port}/?m=${m}&seed=31`, { timeout: 60_000 });
+    await page.goto(`${server.origin}/?m=${m}&seed=31`, { timeout: 60_000 });
     await ready(page);
     await page.addStyleTag({ content: 'body > :not(#view) { visibility: hidden !important }' });
     await page.waitForTimeout(1500);
@@ -73,7 +73,7 @@ if (!only('--icons')) {
     await page.close();
   }
   const page = await browser.newPage({ viewport: { width: 1200, height: 630 } });
-  await page.goto(`http://localhost:${port}/404.html`); // same origin as the typeface
+  await page.goto(`${server.origin}/404.html`); // same origin as the typeface
   await page.setContent(`<style>
     @font-face { font-family: Name; src: url(/type/bizudpgothic.woff2) }
     * { margin: 0 }
@@ -89,3 +89,4 @@ if (!only('--icons')) {
   await page.screenshot({ path: 'public/app/share.jpg', type: 'jpeg', quality: 85 });
 }
 await browser.close();
+await server.close();
