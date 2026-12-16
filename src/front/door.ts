@@ -4,8 +4,9 @@ import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeom
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roundedRect } from './scene.ts';
 import { moulding } from './fittings.ts';
+import type { Chassis } from './chassis.ts';
 
-export const envelope = { width: 475, top: 424, bottom: -386, rear: -285, skin: 18 };
+const WIDTH = 475;
 
 type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
 
@@ -63,9 +64,9 @@ function prism(sides: number) {
   return g;
 }
 
-export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
+export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: Chassis) {
   const { chrome, graphite, black, brass, frame, lens } = finish;
-  const { top, bottom, rear, skin, width } = envelope;
+  const { top, bottom, rear, skin, stations } = chassis;
   // Batch the stationary castings by finish, leaving moving and luminous parts separate.
   const batches = new Map<T.Material, T.BufferGeometry[]>();
   function add(g: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) {
@@ -110,7 +111,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     box(graphite,3,h-12,6,sign*230,mid,front-6,1);
     // A folded door return, hinge barrels on the left stile only.
     if (sign < 0)
-      for (const y of [-278, 44, 315]) {
+      for (const y of chassis.hinges) {
         add(new T.CylinderGeometry(5, 5, 62, 16), graphite, -231, y, -43);
         for (const dy of [-23, 23]) add(new T.CylinderGeometry(5.4, 5.4, 3, 16), chrome, -231, y + dy, -43);
       }
@@ -126,7 +127,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
         [1, -20],
         [1, -66],
         [0, -66],
-      ]),
+      ], stations),
       frame,
     );
     add(
@@ -137,7 +138,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
         [0.23, -2],
         [0.29, -6],
         [0.14, -12],
-      ]),
+      ], stations),
       chrome,
     );
     add(
@@ -146,7 +147,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
         [0.28, -2],
         [0.31, -2],
         [0.33, -6],
-      ]),
+      ], stations),
       brass,
     );
     add(
@@ -156,23 +157,23 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
         [0.94, -6],
         [1, -20],
         [0.93, -15],
-      ]),
+      ], stations),
       chrome,
     );
   }
-  box(black, 362, 155, 24, 0, -259, -6);
-  box(frame, width - 8, 32, 102, 0, top - 16, 2, 11);
-  box(chrome, 424, 4, 20, 0, 395, 41);
-  box(black, 413, 22, 9, 0, 408, 52, 4);
+  box(black, 362, chassis.apron[0], 24, 0, chassis.apron[1], -6);
+  box(frame, WIDTH - 8, 32, 102, 0, top - 16, 2, 11);
+  box(chrome, 424, 4, 20, 0, top - 29, 41);
+  box(black, 413, 22, 9, 0, top - 16, 52, 4);
   // Two perforated speaker masks framing the central pilot light.
   for (const s of [-1, 1]) {
-    box(frame, 109, 41, 42, s * 164, 402, 54, 9);
-    box(chrome, 101, 34, 12, s * 164, 402, 73, 5);
-    box(black, 97, 30, 9, s * 164, 402, 77, 4);
+    box(frame, 109, 41, 42, s * 164, top - 22, 54, 9);
+    box(chrome, 101, 34, 12, s * 164, top - 22, 73, 5);
+    box(black, 97, 30, 9, s * 164, top - 22, 77, 4);
     for (let i = 0; i < 11; i++) {
       const fin = new RoundedBoxGeometry(4, 26, 7, 1, 1.5);
       fin.rotateZ(s * 0.28);
-      add(fin, graphite, s * (124 + i * 8), 402, 83);
+      add(fin, graphite, s * (124 + i * 8), top - 22, 83);
     }
   }
   const cells: T.Matrix4[] = [];
@@ -185,14 +186,10 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
     );
   };
   for (const s of [-1, 1]) {
-    for (const [y, z, n, pitch] of [
-      [-267, 36, 4, 22],
-      [0, 43, 8, 24],
-      [251, 57, 10, 25],
-    ]) {
+    for (const [bank, [y, z, n, pitch]] of chassis.banks.entries()) {
       const height = n * pitch + 10;
       const x = s * 206;
-      const w = lcd && y === 0 ? 22 : lcd ? 34 : 30;
+      const w = lcd && bank === 1 ? 22 : lcd ? 34 : 30;
       box(chrome, w + 10, height, 18, x, y, z - 11, 7);
       box(black, w + 6, height - 4, 11, x, y, z - 4, 5);
       box(lens, w + 4, height - 5, 12, x, y, z + 4, 5);
@@ -207,8 +204,8 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean) {
         }
       }
     }
-    for (let i = 0; i < 9; i++) cell(s * (6 + i * 11), 408, 57, 5.5, 9);
-    box(lens, 101, 21, 7, s * 51, 408, 61, 3);
+    for (let i = 0; i < 9; i++) cell(s * (6 + i * 11), top - 16, 57, 5.5, 9);
+    box(lens, 101, 21, 7, s * 51, top - 16, 61, 3);
   }
   for (const [mat, parts] of batches) {
     const mesh = new T.Mesh(mergeGeometries(parts), mat);

@@ -1,5 +1,4 @@
 import * as T from 'three';
-import { envelope } from './door.ts';
 import { Hopper, ready, TRAY_LIMIT } from './hopper.ts';
 import { MedalBalance, SCOOP } from './medal-balance.ts';
 import { blank, struckSteel } from './mint.ts';
@@ -33,7 +32,7 @@ function contactShadows() {
   return shadow;
 }
 
-export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onHit']>) {
+export async function createTray(scene: T.Scene, floor: number, impact: NonNullable<Hopper['onHit']>) {
   await ready;
   Hopper.rehearse();
   const hopper = new Hopper();
@@ -54,7 +53,7 @@ export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onH
     for (const coin of removed.slice(0, SCOOP)) {
       const p = coin.translation(), q = coin.rotation();
       lifted.push({
-        position: new T.Vector3(p.x * 10, p.y * 10 + envelope.bottom, p.z * 10),
+        position: new T.Vector3(p.x * 10, p.y * 10 + floor, p.z * 10),
         rotation: new T.Quaternion(q.x, q.y, q.z, q.w),
       });
     }
@@ -129,7 +128,7 @@ export async function createTray(scene: T.Scene, impact: NonNullable<Hopper['onH
         rotation.slerp(saved.q, 1 - hopper.fraction);
       }
       pose.position.copy(location).multiplyScalar(10);
-      pose.position.y += envelope.bottom;
+      pose.position.y += floor;
       pose.quaternion.copy(rotation);
       pose.updateMatrix();
       mesh.setMatrixAt(i, pose.matrix);

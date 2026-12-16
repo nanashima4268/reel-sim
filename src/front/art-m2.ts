@@ -3,6 +3,7 @@
  * drawn on canvases and as SVG.
  */
 import { printPanels } from './print.ts';
+import { LCD_CHASSIS } from './chassis.ts';
 import type { PanelArt, Skin, SkinTheme } from './skin.ts';
 import { MINE_SYMBOLS as M2_SYMBOLS } from './symbols.ts';
 
@@ -97,12 +98,10 @@ export function gem(g: CanvasRenderingContext2D, x: number, y: number, r: number
   g.restore();
 }
 
-/** LCD rectangle inside the top area, in millimetres of the cabinet (x centred, y up) */
-export const LCD_RECT = { x0: -156, x1: 156, y0: 134, y1: 350 };
-
 export const M2_SKIN: Skin = {
   id: 'm2',
   layout: 'lcd',
+  chassis: LCD_CHASSIS,
   themes: RUBY_THEMES,
   symbols: M2_SYMBOLS,
   lamp: false,
