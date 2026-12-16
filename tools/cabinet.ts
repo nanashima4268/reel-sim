@@ -43,7 +43,8 @@ try {
     await page.goto(`http://localhost:${process.env.PORT ?? 5193}/?m=${m}&seed=${seed}&set=6&wait=0&soundlog=1`, {
       waitUntil: 'commit',
     });
-    await page.waitForFunction(() => '__lcdCanvas' in window);
+    // The first frame, which publishes `cab`, comes after the loading screen has prepared the scene.
+    await page.waitForFunction(() => 'cab' in window && 'stepFrame' in window);
     if (!ui && !portrait) {
       // Compare only the cabinet, keeping the original 800 × 1000 render area.
       await page.addStyleTag({ content: '#ui-root { display: none }' });
