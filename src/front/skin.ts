@@ -1,6 +1,7 @@
 import { type PayTable, THEMES } from './art.ts';
 import { printPanels } from './print.ts';
 import { SYMBOL_SVG } from './symbols.ts';
+import { type Chassis, PANEL_CHASSIS } from './chassis.ts';
 
 /** Material settings every theme gives the cabinet. */
 export interface SkinTheme {
@@ -38,6 +39,9 @@ export interface PanelArt {
 export interface Skin {
   id: string;
   layout: 'normal' | 'lcd';
+  chassis: Chassis;
+  /** the fox mask that closes over the LCD */
+  mask?: boolean;
   themes: SkinTheme[];
   symbols: Record<string, string>;
   /** the bonus lamp: machine #1's swallow, or a plain lantern (machine #3's placeholder) */
@@ -48,6 +52,7 @@ export interface Skin {
 export const M1_SKIN: Skin = {
   id: 'm1',
   layout: 'normal',
+  chassis: PANEL_CHASSIS,
   themes: THEMES,
   symbols: SYMBOL_SVG,
   lamp: true,

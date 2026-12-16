@@ -20,6 +20,7 @@ import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
 import { M3_SKIN } from './art-m3.ts';
+import { FoxLcd } from './fox-lcd.ts';
 import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
 import { makeM3Form } from '../machines/m3.ts';
@@ -32,7 +33,7 @@ import { Sound, PAY_MS } from './audio.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
-import { buildCounter } from './counter.ts';
+import { buildCounter, MOUNT } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
 import { CounterPrinter } from './counter-paint.ts';
@@ -275,13 +276,14 @@ async function main() {
   const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.medalless = lcdOn;
-  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, (metal, impulse) => sound.impact(metal, impulse)) : null;
+  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, (metal, impulse) => sound.impact(metal, impulse)) : null;
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (cab.lcd) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
-  const lcd = cab.lcd ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
+  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
+  const foxLcd = cab.mask ? new FoxLcd(cab) : null;
+  const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
     // the LCD's cues (docs/specs/presentation.md) → sounds (docs/specs/sound.md)
@@ -350,8 +352,12 @@ async function main() {
   const ctrNumber = machineNo(machineKey);
   const ctrDays = () => [ctrRec.today, ...ctrStore.days];
   // the full view grows upward to include the counter; the counter view frames its face
-  cab.setFrame('full', [500, ctr.top + 25 + 455, (ctr.top + 25 - 455) / 2]);
-  cab.setFrame('counter', [560, 300, ctr.center.y]);
+  // the counter stands on the cabinet's top edge
+  const ctrLift = cab.chassis.top - MOUNT.y;
+  ctr.group.position.y += ctrLift;
+  const [fullTop, fullBottom] = [ctr.top + ctrLift + 25, cab.chassis.bottom - 69];
+  cab.setFrame('full', [500, fullTop - fullBottom, (fullTop + fullBottom) / 2]);
+  cab.setFrame('counter', [560, 300, ctr.center.y + ctrLift]);
   const ctrModel = (now: number): LcdModel => ({
     type: isAt ? 'at' : 'normal',
     name: ctrName,
@@ -520,11 +526,11 @@ async function main() {
       v.set(x, y, 0).project(cab.camera);
       return [rect.left + ((v.x + 1) / 2) * rect.width, rect.top + ((1 - v.y) / 2) * rect.height];
     };
-    const [l] = px(-36, 61);
-    const [r] = px(36, 61);
+    const [l] = px(-cab.chassis.windowW / 2, 61);
+    const [r] = px(cab.chassis.windowW / 2, 61);
     const size = Math.round(Math.min(64, (r - l) * 0.75, Math.max(28, px(0, 61)[1] - 8)));
     el.querySelectorAll('b').forEach((b, i) => {
-      const [x, y] = px((i - 1) * 80, 61);
+      const [x, y] = px((i - 1) * cab.chassis.pitch, 61);
       Object.assign(b.style, { left: `${x}px`, top: `${y - 4}px`, width: `${size}px`, height: `${size}px`, fontSize: `${Math.round(size * 0.62)}px` });
       b.textContent = String(navNow![i]);
       b.classList.toggle('done', stopped[i]);
@@ -538,6 +544,7 @@ async function main() {
     for (const e of evs) {
       if (!restoring) {
         const now = performance.now();
+        if (e.type === 'artReveal') foxLcd?.announce(now);
         if (e.type === 'artReveal' || e.type === 'artStart') cab.lights.play('rush', now);
         else if (e.type === 'setStart') cab.lights.play('cont', now);
         else if (e.type === 'add') cab.lights.play('add', now);
@@ -1238,7 +1245,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   let insetTo = inset;
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const refit = () => {
-    insetTo = clearInsets(canvas.clientWidth, canvas.clientHeight, viewMode === 'focus' && !lcdOn);
+    insetTo = clearInsets(canvas.clientWidth, canvas.clientHeight, viewMode === 'focus' && !cab.lcd);
     if (calm.matches || inset.every((v) => v === 0)) glide(1);
   };
   const glide = (k: number) => {
@@ -1279,7 +1286,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     });
   }
   const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
-  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __cab: cab, __pace: pace }); // for automated checks
+  Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __foxLcd: foxLcd, __cab: cab, __pace: pace }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
     [cab.leverHit, cab.betButton, ...cab.stopButtons, ...cab.reels].map((o) => {
@@ -1360,6 +1367,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
+    foxLcd?.tick(t, art?.state === 'prep' || art?.state === 'art' ? art.state : 'normal');
     if (!lcd) {
       cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg'
         : art?.state === 'prep' || art?.state === 'art' ? 'rush' : 'normal';

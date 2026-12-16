@@ -1,16 +1,9 @@
 import * as THREE from 'three';
 
-// Door sections: height, outside edge, front projection. Original design, mm.
-const stations = [
-  [-386, 228, 65], [-374, 237.5, 84], [-333, 237.5, 72], [-313, 233, 41],
-  [-226, 233, 40], [-210, 237.5, 84], [-192, 237.5, 97], [-153, 237.5, 94],
-  [-126, 234, 61], [-102, 232, 45], [99, 232, 44], [119, 237.5, 57],
-  [378, 237.5, 57], [399, 234, 56], [416, 222, 44],
-];
-
-// Sweep a closed cross-section up the door. Duplicate the corners across
-// facets to keep the long specular ridges sharp, smooth along the height.
-export function moulding(side: number, section: number[][]) {
+// Sweep a closed cross-section up the door sections (height, outside edge, front projection).
+// Duplicate the corners across facets to keep the long
+// specular ridges sharp, smooth along the height.
+export function moulding(side: number, section: number[][], stations: [number, number, number][]) {
   const positions: number[] = [];
   const indices: number[] = [];
   for (let i = 0; i < section.length; i++) {

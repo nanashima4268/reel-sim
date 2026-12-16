@@ -48,8 +48,8 @@ export class ViewControl {
     this.pitch = clamp(this.pitch + dy * 0.005, -0.23, 1.05);
   }
 
-  aim(camera: PerspectiveCamera, cy: number, d: number, height: number) {
-    const y = clamp(cy + this.y, -386, 650);
+  aim(camera: PerspectiveCamera, cy: number, d: number, height: number, floor: number) {
+    const y = clamp(cy + this.y, floor, 650);
     this.y = y - cy;
     const z = this.tray ? 76 : 0;
     const radius = d * Math.hypot(1, 0.12);
