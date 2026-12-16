@@ -2,8 +2,10 @@
 
 - `public/panels/ruby-lower.webp`（1962×790）・`ruby-sign.webp`（2160×570）は、2号機の下パネルと題字の板の背景。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（個別のモデル名は表示されなかった）。参照に渡したのは、同じく生成した本作の以前の背景と `public/lcd/crew.webp` だけ。cwebp -q 90。題字・配当・注意書きは `src/front/art-m2.ts` で合成する。
 - `public/panels/swallow-lower.webp`（1620×644）・`swallow-reel.webp`（1540×904）・`swallow-sign.webp`（1981×595）は、1号機のパネルの背景。2026-12-16 に gpt-6.2-sol へ依頼し、OpenAI の画像生成で作成（個別のモデル名は表示されなかった）。画風と題材の参照に渡したのは、同じく生成した本作の以前の背景だけ。cwebp -q 90。文字・配当・枠は `src/front/art-m1.ts` で合成する。
+- `public/panels/fox-lower.webp`・`fox-reel.webp`・`fox-bay.webp`・`fox-mask.webp` は、3号機の下パネル・リールの面・液晶の両脇・狐面の板の絵。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（個別のモデル名は表示されなかった）。下パネルは参照画像なし、ほかはその下パネルだけを参照に渡した。狐面の板は、生成した正面の面を左右対称にそろえ、明るさから光の通しやすさ（透明度）を計算して合成した。題字・配当・札・窓は `src/front/art-m3.ts` で合成する。
+- `public/lcd/fox-street.webp`・`fox-forest.webp`・`fox-stage.webp`（1120×840）は3号機の液晶の背景。作り方は上の3号機の絵と同じ。
 - 上の背景に、実在機の写真やロゴは使っていない。
-- `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols.ts` が3号機が仮に使う8種の原画。リールと配当表で共用し、文字もパスで描画する。
+- `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols-m3.ts` が3号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）の原画。リールと配当表で共用し、文字もパスで描画する。
 - 書体は [Google Fonts](https://github.com/google/fonts/tree/main/ofl) の各 ofl フォルダから取得。SIL OFL 1.1。下記の書体は配布元の著作権表示・許諾文を public/type/ の同名 .txt に同梱。使用版に予約名指定なし。
 
 |フォルダ・出力名|原本|使用先|WOFF2 バイト|
@@ -14,5 +16,7 @@
 |bizudpgothic|BIZUDPGothic-Regular.ttf|UI・配当・カウンター|101128|
 |barlowcondensed|BarlowCondensed-Bold.ttf|計器・カウンター・押しボタン|14016|
 |shrikhand|Shrikhand-Regular.ttf（2026-12-17 取得）|1号機の題字・見出し・札・表示器の名前|10436|
+|yujiboku|YujiBoku-Regular.ttf（2026-12-17 取得）|3号機の題字|27324|
+|pottaone|PottaOne-Regular.ttf（2026-12-17 取得）|3号機の札・告知の窓・組み合わせの帯|17000|
 
 各原本と OFL.txt を out/type/ にフォルダ名.ttf とフォルダ名.txt で置き、fonttools と brotli のある環境で `python3 tools/subset-fonts.py` を実行する。カウンターの数字は旧 ExtraBold Italic から共通の Bold に変更。旧3ファイルの全文字を新ファイルに含むことを fontTools の cmap で照合。カウンター専用の M PLUS Rounded 1c Black と BIZ UDPゴシック Bold は public/fonts/README.txt と tools/counter-fonts.py を参照。

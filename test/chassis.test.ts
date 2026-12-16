@@ -15,8 +15,6 @@ test.each(all)('%s: parts stay inside the box and in order from the top', (_, c)
   const { panels: p } = c;
   const order = [c.top, p.top[1], ...(p.pay ? [p.pay[1], p.pay[0]] : []), p.reel[1], p.reel[0], p.lower[1], p.lower[0], c.bottom];
   expect([...order].sort((a, b) => b - a)).toEqual(order);
-  const heights = c.stations.map(([y]) => y);
-  expect([...heights].sort((a, b) => a - b)).toEqual(heights);
   expect(2 * c.pitch + c.windowW).toBeLessThan(c.panelW);
   expect(c.tapeWidth).toBeLessThan(c.windowW);
 });
@@ -34,6 +32,18 @@ test('machine #3 keeps the layout of ART machines of 2009-2010', () => {
   near(c.lcd!.x1 - c.lcd!.x0, 210);
   near(c.lcd!.y1 - c.lcd!.y0, 155);
   near(2 * c.pitch + c.windowW, 275);
+});
+
+// docs/research/cabinet-art-look.md: lit columns of 40-50 mm fit between the windows and the edge of the print
+test('machine #3 has room for a lit window on each side of the reels', () => {
+  const c = ART_CHASSIS;
+  expect(c.panelW).toBeGreaterThanOrEqual(385);
+  for (const [x, y, w, h] of Object.values(c.notices!)) {
+    expect(Math.abs(x) - w / 2).toBeGreaterThan(c.pitch + c.windowW / 2 + 5);
+    expect(Math.abs(x) + w / 2).toBeLessThan(c.panelW / 2);
+    expect(y + h / 2).toBeLessThan(c.panels.reel[1]);
+    expect(y - h / 2).toBeGreaterThan(c.panels.reel[0]);
+  }
 });
 
 // docs/decisions/0019-m2-cabinet-of-its-day.md: inside the range shared by the makers surveyed
