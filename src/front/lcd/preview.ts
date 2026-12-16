@@ -59,6 +59,7 @@ const CASES: Case[] = [
   { name: 'at-notice', f: atF({ nav: null }), ev: [L(400, { fx: 'pick3', notice: 3 })] },
   { name: 'at-add50', f: atF({ setLeft: 87 }), ev: [A(400, { kind: 'add', games: 50, tier: 3 })] },
   { name: 'at-add100', f: atF({ setLeft: 137 }), ev: [A(400, { kind: 'add', games: 100, tier: 5 })] },
+  { name: 'at-wide', f: atF({ set: 12, setLeft: 237, net: 2138 }) },
   { name: 'at-judge3', f: atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), ev: [L(600, { judgeTier: 3 })] },
   { name: 'at-cont', f: atF({ set: 3, setLeft: 50 }), ev: [A(400, { kind: 'cont', set: 3, hold: 0 })] },
   { name: 'limit', f: atF({}), ev: [A(400, { kind: 'limit', screen: null })] },

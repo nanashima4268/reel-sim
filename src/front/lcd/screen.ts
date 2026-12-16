@@ -13,7 +13,7 @@ import type { RubyTheme } from '../art-m2.ts';
 import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
 import { Background, type BgParams, mixRgb, type Rgb, rgb } from './bg.ts';
 import {
-  clamp01, easeIn, easeOut, gemTexture, glowTexture, NUM_FONT, paint, pop, Quad, RAINBOW, span, TextQuad,
+  clamp01, easeIn, easeOut, gemTexture, glowTexture, paint, pop, Quad, RAINBOW, span, TextQuad,
   type TextStyle, TIER_COLORS, visualRng,
 } from './draw.ts';
 
@@ -100,21 +100,27 @@ const TIER_FIELDS: Palette[] = [
 /** draw order of the announcements: above the HUD */
 const TOP = 120;
 /** corner plates behind the numbers of an AT and a CZ */
-const CORNER = { w: 440, h: 92 };
+const CORNER = { w: 484, h: 92 };
 const GOLD: [string, string, string] = ['#fff4c4', '#ffb000', '#7a4a00'];
 /** the number to press next, and the ones after it: three quarters as tall (docs/research/cabinet-medalless.md) */
-const NAV_NEXT: TextStyle = { size: 180, fill: ['#fff3b0', '#ff9a10'], strokes: [['#7a0a12', 0.035], ['#ffffff', 0.028], ['#1a0306', 0.035]], font: NUM_FONT, weight: 800, glow: '#ff5a18' };
-const NAV_REST: TextStyle = { size: 128, fill: ['#ffffff', '#aeb6c6'], strokes: [['#1a1c26', 0.05], ['#dfe4ee', 0.02]], font: NUM_FONT, weight: 800 };
+const NAV_NEXT: TextStyle = { size: 168, fill: ['#fff3b0', '#ff9a10'], strokes: [['#5a0610', 0.03], ['#ffffff', 0.022], ['#1a0306', 0.03]], depth: ['#3a0408', 0.07], glow: '#ff5a18' };
+const NAV_REST: TextStyle = { size: 119, fill: ['#ffffff', '#aeb6c6'], strokes: [['#1a1c26', 0.035], ['#dfe4ee', 0.02]], depth: ['#14161e', 0.05] };
+/** units and the words beside a number are about two thirds of the figures (docs/research/lettering.md) */
+const UNIT = { chars: 'G枚SET残り準備獲得 ', scale: 0.64 };
+const INK = '#1c0508';
+const figures = (size: number, fill: [string, string], glow?: string): TextStyle => ({ size, fill, strokes: [[INK, 0.055]], depth: [INK, 0.05], small: UNIT, glow });
 
 /** the cut-in picture covers the whole screen, with room to lean and to push in */
 const CUT_W = LCD_W * 1.1;
 const CUT_H = (CUT_W * 570) / 960;
 const CUT_WORDS = ['掘削', '掘削', '強掘削', '強掘削', '共鳴', '共鳴'];
 
+// small words get one dark edge: a second, white one fills the gaps inside a kanji
 const style = (size: number, fill: TextStyle['fill'], outer = '#ffffff', inner = '#1a0004', glow?: string): TextStyle => ({
   size,
   fill,
-  strokes: [[inner, 0.1], [outer, 0.07]],
+  strokes: size < 80 ? [[inner, 0.06]] : [[inner, 0.05], [outer, 0.035]],
+  depth: [inner, 0.06],
   glow,
 });
 const tierStyle = (size: number, tier: number): TextStyle =>
@@ -175,12 +181,11 @@ export class LcdScreen {
   private iron = new Quad(null, LCD_W, LCD_H);
   private rim = new Quad(null, LCD_W, LCD_H, true);
   private bandBack = new Quad(null, BAND.w, BAND.h);
-  private band = new TextQuad({ size: 30, fill: '#ffe9c0', strokes: [['#1a0508', 0.12]], weight: 800 });
+  private band = new TextQuad({ size: 31, fill: ['#fff2cc', '#e0a64a'], strokes: [['#1a0508', 0.07]] });
   private deskVeil = new Quad(null, LCD_W, LCD_H);
-  private setText = new TextQuad({ size: 40, fill: ['#ffffff', '#ffd27a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
-  private leftLabel = new TextQuad(style(30, '#ffffff', '#000000', '#000000'));
-  private leftNum = new TextQuad({ size: 62, fill: ['#ffffff', '#ffe08a'], strokes: [['#3a1000', 0.1], ['#ffffff', 0.04]], font: NUM_FONT, weight: 800, glow: '#ff9a00' });
-  private netText = new TextQuad({ size: 62, fill: ['#fff6d0', '#ffc94a'], strokes: [['#2a0a00', 0.12]], font: NUM_FONT, weight: 800 });
+  private setText = new TextQuad(figures(46, ['#ffffff', '#ffd27a']));
+  private leftNum = new TextQuad(figures(68, ['#ffffff', '#ffd98a'], '#ff9a00'));
+  private netText = new TextQuad(figures(62, ['#fff6d0', '#ffc94a']));
   private judgeTitle = new TextQuad(style(46, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
   private rushTitle = new TextQuad(style(64, '#ffffff'));
   private dots = [0, 1, 2].map(() => new Quad(null, 34, 34));
@@ -190,7 +195,7 @@ export class LcdScreen {
   private stones = STONES.map(() => new Quad(null, 70, 70));
   private stoneGlow = STONES.map(() => new Quad(null, 150, 150, true));
   private czLabel = new TextQuad(style(44, ['#ffd0d6', '#ff4058'], '#ffffff', '#3a0008', '#ff2040'));
-  private czLeft = new TextQuad({ size: 64, fill: ['#ffffff', '#ffd0d6'], strokes: [['#3a0008', 0.12]], font: NUM_FONT, weight: 800 });
+  private czLeft = new TextQuad(figures(68, ['#ffffff', '#ffc0c8'], '#ff2040'));
   private shards = new Shards();
   private announce: Announce;
   private veil = new Quad(null, LCD_W, STAGE_H);
@@ -208,8 +213,8 @@ export class LcdScreen {
   private burst = new Quad(null, 1400, 1400, true);
   private endPanel = new Quad(null, LCD_W, STAGE_H);
   private endTitle = new TextQuad(style(64, ['#fff2b8', '#e0a020'], '#ffffff', '#3a1400', '#ffb000'));
-  private endLine = new TextQuad({ size: 56, fill: '#ffffff', strokes: [['#1a0004', 0.12]], font: NUM_FONT, weight: 800 });
-  private endNet = new TextQuad({ size: 120, fill: ['#fff6d0', '#ffc94a'], strokes: [['#2a0a00', 0.1], ['#ffffff', 0.04]], font: NUM_FONT, weight: 800, glow: '#ff9a00' });
+  private endLine = new TextQuad({ ...figures(62, ['#ffffff', '#d8d4dc']), small: { chars: 'SETG ', scale: 0.64 } });
+  private endNet = new TextQuad(figures(128, ['#fff6d0', '#ffc94a'], '#ff9a00'));
   private endName = new TextQuad(style(40, '#ffffff', '#000000', '#000000'));
   private endGem = new Quad(null, 300, 300);
   private endArt = new Map<string, THREE.Texture>();
@@ -236,7 +241,7 @@ export class LcdScreen {
     });
     const order: Quad[] = [
       this.lanternGlow, this.lantern, this.cutGlow, this.pick, this.pickText,
-      ...this.corners, this.stageName, this.setText, this.leftLabel, this.leftNum, this.judgeTitle, ...this.dots,
+      ...this.corners, this.stageName, this.setText, this.leftNum, this.judgeTitle, ...this.dots,
       this.rushTitle, this.czLabel, this.czLeft, this.netText, this.endPanel, this.endGlow, this.endGem, this.endTitle, this.endLine, this.endNet,
       this.endName, ...this.rays, this.bannerBack, this.burst, this.banner, this.bannerSub,
     ];
@@ -739,7 +744,7 @@ export class LcdScreen {
   private drawCz(_t: number, v: LcdFrame) {
     this.plates();
     this.czLabel.set('鉱脈探索').at(28 + this.czLabel.w / 2 - 22, 42);
-    this.czLeft.set(`残り ${v.czLeft}G`).at(LCD_W - 26 - this.czLeft.w / 2 + 32, 43);
+    this.czLeft.set(`残り ${v.czLeft}G`).at(LCD_W + 22 - this.czLeft.w / 2, 45);
   }
 
   private plates() {
@@ -751,10 +756,9 @@ export class LcdScreen {
     const s = v.stage as Extract<Stage, { kind: 'at' }>;
     this.plates();
     const left = v.gapLeft > 0 ? v.gapLeft : v.setLeft;
-    this.leftLabel.set(v.gapLeft > 0 ? '準備' : '残り').at(52, 48);
-    this.leftNum.set(`${left}G`).at(84 + this.leftNum.w / 2 - 31, 43);
-    this.setText.set(`SET ${v.set}`).at(330, 46);
-    this.netText.set(`+${Math.max(0, v.net)}枚`).at(LCD_W - 20 - this.netText.w / 2 + 31, 43);
+    this.leftNum.set(`${v.gapLeft > 0 ? '準備' : '残り'} ${left}G`).at(this.leftNum.w / 2 - 22, 45);
+    this.setText.set(`SET ${v.set}`).at(CORNER.w - 12 - this.setText.w / 2, 48);
+    this.netText.set(`獲得 ${Math.max(0, v.net)}枚`).at(LCD_W + 16 - this.netText.w / 2, 45);
     if (s.judge) {
       this.judgeTitle.set('継続ジャッジ').at(LCD_W / 2, 132, 1 + 0.03 * Math.sin(t / 120));
       for (let i = 0; i < 3; i++) {
@@ -878,7 +882,7 @@ export class LcdScreen {
           break;
         case 'add':
           main = `+${o.games}G`;
-          st = { ...tierStyle(170, o.tier), font: NUM_FONT, weight: 800 };
+          st = { ...tierStyle(190, o.tier), small: UNIT };
           burst = o.tier >= 5 ? '#ffffff' : '#ffcf5a';
           if (ot < 20 && ot >= 0) for (let i = 0; i < 16; i++) this.spawnGem(t, LCD_W / 2, STAGE_H * 0.45, GOLD);
           break;
@@ -923,7 +927,7 @@ export class LcdScreen {
     const lx = 322;
     this.endTitle.set('RESULT').at(lx, 84);
     this.endLine.set(`${e.sets} SET    ${e.games} G`).at(lx, 190);
-    this.endNet.set(`+${Math.max(0, e.net)}枚`).at(lx, 322);
+    this.endNet.set(`獲得 ${Math.max(0, e.net)}枚`).at(lx, 322);
     const [ax, cy] = [914, STAGE_H * 0.44];
     const key = `${e.id}:${this.theme.id}`;
     let tex = this.endArt.get(key);

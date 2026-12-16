@@ -106,37 +106,62 @@ const WASH: Record<string, [GlobalCompositeOperation, string][]> = {
   C: [['hue', '#e0307a8c'], ['soft-light', '#ffd0e866']],
 };
 
-/** the machine's name in gold and ruby, over a dark halo that keeps it off the picture */
-function title(g: Pen, x: number, y: number, size: number, width: number) {
-  const name = '紅玉坑道';
+/**
+ * The machine's name as cut letters: the first stands largest and the rest step around it, close enough to
+ * touch, the way most name plates are lettered (docs/research/lettering.md). `width` is the width of the name.
+ */
+const NAME: [string, number, number][] = [['紅', 1.2, 0.02], ['玉', 0.9, 0.09], ['坑', 1.04, -0.02], ['道', 0.96, 0.07]];
+function title(g: Pen, x: number, y: number, width: number) {
+  const tight = 0.93;
+  const em = width / NAME.reduce((n, [, k]) => n + k * tight, 0);
   g.save();
-  g.translate(x, y);
-  g.font = `400 ${size}px Shaft, sans-serif`;
+  g.translate(x - width / 2, y);
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.scale(width / g.measureText(name).width, 1);
   g.lineJoin = 'round';
-  const edge = (color: string | CanvasGradient, weight: number, lift = 0) => {
-    g.strokeStyle = color;
-    g.lineWidth = size * weight;
-    g.strokeText(name, 0, size * lift);
+  const each = (paint: (c: string, size: number) => void) => {
+    let at = 0;
+    for (const [c, k, drop] of NAME) {
+      g.save();
+      g.translate(at + (k * tight * em) / 2, drop * em);
+      g.font = `400 ${k * em}px Shaft, serif`;
+      paint(c, k * em);
+      g.restore();
+      at += k * tight * em;
+    }
   };
+  const edge = (color: string | CanvasGradient, weight: number, lift = 0) => each((c) => {
+    g.strokeStyle = color;
+    g.lineWidth = em * weight;
+    g.strokeText(c, 0, em * lift);
+  });
   g.save();
   g.shadowColor = '#ff2038';
-  g.shadowBlur = size * 1.2;
+  g.shadowBlur = em * 1.2;
   edge('#160007', 0.3, 0.05);
   g.restore();
-  edge(gradient(g, -size / 2, size, gold), 0.2);
-  edge('#2a0009', 0.11);
-  g.fillStyle = gradient(g, -size / 2, size, ['#fffbe0', '#ffd25a', '#fff2bd', '#ff8a3c', '#e8142e']);
-  g.fillText(name, 0, 0);
+  edge(gradient(g, -em * 0.6, em * 1.2, gold), 0.2);
+  edge('#2a0009', 0.12);
+  each((c, size) => {
+    g.fillStyle = gradient(g, -size / 2, size, ['#fffbe0', '#ffd25a', '#fff2bd', '#ff8a3c', '#e8142e']);
+    g.fillText(c, 0, 0);
+  });
   g.restore();
 }
 
-function spaced(g: Pen, text: string, x: number, y: number, size: number, gap: number, color: string) {
+/** the name in Latin capitals under it, in the same face */
+function latin(g: Pen, x: number, y: number, size: number, gap: number) {
   g.save();
   g.letterSpacing = `${gap}px`;
-  label(g, text, x + gap / 2, y, size, 400, color);
+  g.font = `400 ${size}px Shaft, serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.lineJoin = 'round';
+  g.strokeStyle = '#160007';
+  g.lineWidth = size * 0.3;
+  g.strokeText('RUBY SHAFT', x + gap / 2, y);
+  g.fillStyle = '#ffe2b0';
+  g.fillText('RUBY SHAFT', x + gap / 2, y);
   g.restore();
 }
 
@@ -186,14 +211,14 @@ async function panels(theme: number, pays: PayTable, size: PanelSizes): Promise<
   const [, lh] = size.lower;
   return {
     top: panel(size.top, 6, plate, (g) => {
-      title(g, tw / 2, th * 0.44, 31, 138);
-      spaced(g, 'RUBY SHAFT', tw / 2, th * 0.84, 5.6, 2.6, '#ffe2b0');
+      title(g, tw / 2, th * 0.4, 124);
+      latin(g, tw / 2, th * 0.8, 5.4, 2);
     }),
     // the screen takes the place of the print around the reels
     reel: document.createElement('canvas'),
     lower: panel(size.lower, 5, mine, (g) => {
-      title(g, 116, 54, 56, 202);
-      spaced(g, 'RUBY SHAFT', 116, 94, 8.6, 5.4, '#ffe2b0');
+      title(g, 116, 50, 206);
+      latin(g, 116, 95, 9, 4.4);
       paytable(g, pays, icons, 13, lh - 46);
       label(g, pays.note, 118, lh - 14.5, 4, 206, '#e9d3bd');
       label(g, '長時間、同じ光を見続けないでください', 118, lh - 8, 3, 206, '#bfa497');
