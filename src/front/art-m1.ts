@@ -1,6 +1,7 @@
 /** Printed panels and plates of machine #1 「ラッキースワロー」. Original artwork; millimetre coordinates. */
 import { type PayTable, THEMES } from './art.ts';
 import { CROWN_CHASSIS } from './chassis.ts';
+import { lettering } from './lettering.ts';
 import { band, gold, gradient, image, label, type Pen } from './print.ts';
 import type { Skin } from './skin.ts';
 import { M1_SYMBOLS } from './symbols-m1.ts';
@@ -13,31 +14,52 @@ const WASH: Record<string, [GlobalCompositeOperation, string][]> = {
 };
 const INK: Record<string, string> = { A: '#06123a', B: '#0b0628', C: '#4a0a35' };
 
-function title(g: Pen, x: number, y: number, size: number, width: number) {
-  const name = 'ラッキースワロー';
-  g.save();
-  g.translate(x, y);
-  g.rotate(-0.055);
-  g.transform(1, 0, -0.14, 1, 0, 0);
-  g.font = `400 ${size}px Flight, sans-serif`;
+const GOLD: [number, string][] = [[0, '#fff0a0'], [0.3, '#ffcc33'], [0.5, '#ee8a0c'], [0.54, '#7a2c02'], [0.6, '#f5ad1e'], [0.82, '#ffdf6a'], [1, '#e57c0a']];
+const CHROME: [number, string][] = [[0, '#2f8cf0'], [0.36, '#b9e0ff'], [0.5, '#f4fbff'], [0.54, '#33203a'], [0.64, '#a8633f'], [0.82, '#f2cfa0'], [1, '#fff3e0']];
+const ROSE: [number, string][] = [[0, '#ffe3ef'], [0.36, '#ff7fb5'], [0.5, '#f0509a'], [0.54, '#7a0f45'], [0.62, '#f0448f'], [0.84, '#ffb3d2'], [1, '#ff6aa8']];
+
+/** faces and sides of the title's two words, for each theme */
+const TITLE: Record<string, { big: [number, string][]; bigSide: [string, string]; small: [number, string][]; smallSide: [string, string] }> = {
+  A: { big: GOLD, bigSide: ['#4a0612', '#b3121e'], small: CHROME, smallSide: ['#0a1a5a', '#1b48c8'] },
+  B: { big: GOLD, bigSide: ['#150a4a', '#3b2fa8'], small: CHROME, smallSide: ['#150a4a', '#3b2fa8'] },
+  C: { big: ROSE, bigSide: ['#4a0a35', '#b81e70'], small: GOLD, smallSide: ['#123d12', '#2f8a2a'] },
+};
+
+/** "LUCKY" laid over a large "SWALLOW" whose outer letters spread like wings; the name in kana below */
+function title(g: Pen, w: number, h: number, theme: string) {
+  const { big, bigSide, small, smallSide } = TITLE[theme];
+  const ink = '#080418';
+  const out = (u: number) => Math.abs(u - 0.5) * 2;
+  lettering(g, 'SWALLOW', {
+    x: w / 2 + 4, y: h * 0.745, w: 348, h: 51, font: 'Soar', face: big, side: bigSide, depth: 6, ink, outline: 0.13, rim: 0.075,
+    size: (u) => 1 + 0.3 * out(u) ** 1.6, lift: (u) => 0.16 - 0.2 * out(u) ** 2 + u * 0.1, turn: (u) => (0.5 - u) * 0.06,
+  });
+  lettering(g, 'LUCKY', {
+    x: 86, y: h * 0.385, w: 118, h: 21, font: 'Soar', face: small, side: smallSide, depth: 2.5, ink, outline: 0.17, rim: 0.075,
+    lift: (u) => u * 0.35,
+  });
+  g.font = '400 10.5px Flight, sans-serif';
   g.textAlign = 'center';
   g.textBaseline = 'middle';
-  g.scale(width / g.measureText(name).width, 1);
   g.lineJoin = 'round';
-  const edge = (color: string | CanvasGradient, weight: number, lift = 0) => {
-    g.strokeStyle = color;
-    g.lineWidth = size * weight;
-    g.strokeText(name, 0, size * lift);
-  };
-  edge('#05061a', 0.34, 0.06);
-  edge(gradient(g, -size / 2, size, gold), 0.24);
-  edge('#5a0712', 0.12);
-  g.fillStyle = gradient(g, -size / 2, size, ['#fff8d8', '#ffdf4a', '#ff9d1c', '#f2331f', '#b80d20']);
-  g.fillText(name, 0, 0);
-  g.restore();
+  g.strokeStyle = ink;
+  g.lineWidth = 3.6;
+  g.strokeText('ラッキースワロー', w / 2 + 122, h * 0.8);
+  g.fillStyle = '#ffffff';
+  g.fillText('ラッキースワロー', w / 2 + 122, h * 0.8);
 }
 
-/** one status plate: a round numbered badge for the bet, a pill for the rest */
+function word(g: Pen, text: string, x: number, y: number, size: number, color: string) {
+  g.font = `400 ${size}px Soar, sans-serif`;
+  g.textAlign = 'center';
+  g.textBaseline = 'middle';
+  g.fillStyle = color;
+  g.fillText(text, x, y);
+}
+
+const BET_COLOR: Record<string, string> = { '3BET': '#ff5a4a', '2BET': '#ffb52e', '1BET': '#3fa0ff' };
+
+/** one status plate: a coloured figure for the bet, a word for the rest, outlined straight on the print */
 function plate(name: string): HTMLCanvasElement {
   const bet = name.endsWith('BET');
   const c = document.createElement('canvas');
@@ -46,19 +68,19 @@ function plate(name: string): HTMLCanvasElement {
   const g = c.getContext('2d')!;
   g.scale(8, 8);
   const [w, h] = [c.width / 8, c.height / 8];
-  g.beginPath();
-  if (bet) g.arc(15, 15, 13.4, 0, Math.PI * 2);
-  else g.roundRect(1, 1, w - 2, h - 2, 8);
-  g.fillStyle = bet ? gradient(g, 0, h, ['#ffffff', '#e4ecff']) : gradient(g, 0, h, ['#f4fbff', '#cfe0ff']);
-  g.fill();
-  g.lineWidth = 1.6;
-  g.strokeStyle = '#ffffff';
-  g.stroke();
+  const text = bet ? name[0] : name;
+  g.font = `400 ${bet ? 23 : 10.5}px Soar, sans-serif`;
   g.textAlign = 'center';
-  g.textBaseline = 'middle';
-  g.fillStyle = '#0a1238';
-  g.font = bet ? '400 18px Flight, Gauge, sans-serif' : '700 13px Gauge, PanelUI, sans-serif';
-  g.fillText(bet ? name[0] : name, w / 2, h / 2 + 0.8, w - 7);
+  g.lineJoin = 'round';
+  const m = g.measureText(text);
+  const y = h / 2 + (m.actualBoundingBoxAscent - m.actualBoundingBoxDescent) / 2;
+  for (const [color, width] of bet ? [['#fff3c0', 6], ['#0a0620', 2.4]] as const : [['#ffd971', 4.6], ['#0a0620', 3]] as const) {
+    g.strokeStyle = color;
+    g.lineWidth = width;
+    g.strokeText(text, w / 2, y, w - 5);
+  }
+  g.fillStyle = BET_COLOR[name] ?? '#ffffff';
+  g.fillText(text, w / 2, y, w - 5);
   return c;
 }
 
@@ -100,18 +122,10 @@ export const M1_SKIN: Skin = {
     const cell = (g: Pen, k: string, x: number, y: number, w: number) => g.drawImage(icons.get(k)!, x, y, w, (w * 100) / 246);
 
     const top = panel(s.top, sign, (g, w) => {
-      g.font = '400 13px Flight, sans-serif';
-      g.textAlign = 'center';
-      g.textBaseline = 'middle';
-      g.lineJoin = 'round';
-      g.strokeStyle = '#2b0410';
-      g.lineWidth = 3.4;
-      g.strokeText('BIG BONUS', w / 2, 13);
-      g.fillStyle = gradient(g, 5, 16, ['#fffbdc', '#ffd84a', '#ff9a1f']);
-      g.fillText('BIG BONUS', w / 2, 13);
+      lettering(g, 'BIG BONUS', { x: w / 2, y: 19.5, w: 128, h: 12.5, font: 'Soar', face: GOLD, side: ['#5a0612', '#a01020'], depth: 1.2, ink: '#1c0208', outline: 0.11, rim: 0.03 });
       for (let n = 0; n < 3; n++) cell(g, '7', w / 2 - 117 + n * 79, 22, 76);
       band(g, w / 2 - 92, 60, 184, 18, '#14061cee', '#ffdf8f');
-      label(g, 'REG BONUS', w / 2 - 60, 69.5, 10, 54, '#ffe38a');
+      lettering(g, 'REG BONUS', { x: w / 2 - 59, y: 72.5, w: 56, h: 7, font: 'Soar', face: [[0, '#fff3c0'], [1, '#ffc94a']], side: ['#1c0208', '#1c0208'], depth: 0, ink: '#1c0208', outline: 0.05, rim: 0 });
       ['7', '7', 'BR'].forEach((k, n) => cell(g, k, w / 2 - 26 + n * 37, 62, 35));
     });
 
@@ -144,15 +158,15 @@ export const M1_SKIN: Skin = {
           g.fillStyle = '#ffe38a';
           g.fill();
         }
-      label(g, `${pays.lines} LINES`, w / 2 - 166, 206, 8, 40, '#ffe9a8');
-      label(g, 'LUCKY SWALLOW', w / 2 + 166, 206, 7, 46, '#ffe9a8');
+      word(g, `${pays.lines} LINES`, w / 2 - 166, 206, 7.5, '#ffe9a8');
+      word(g, 'Lucky Swallow', w / 2 + 164, 206, 5.4, '#ffe9a8');
     });
 
     const lower = panel(s.lower, sky, (g, w, h) => {
-      title(g, w * 0.53, h * 0.55, 60, w * 0.83);
+      title(g, w, h, id);
       const small = pays.rows.filter(([, text]) => !text.includes('BONUS'));
       band(g, 12, h - 24, w - 24, 18, ink + 'ee', '#ffdf8f');
-      label(g, pays.note, w / 2, h - 30, 7, 260, '#fff6d6');
+      label(g, pays.note, 116, h - 28.5, 6, 200, '#fff6d6');
       const step = (w - 24) / small.length;
       small.forEach(([ids, text], n) => {
         const x = 12 + step * n;

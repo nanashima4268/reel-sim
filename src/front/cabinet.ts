@@ -356,7 +356,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   for (const [name, [x, y, w, h]] of Object.entries(ch.status)) {
     const tex = new THREE.CanvasTexture((skin.plate ?? plate)(name));
     tex.colorSpace = THREE.SRGBColorSpace;
-    const m = new THREE.MeshBasicMaterial({ map: tex, color: '#333333', toneMapped: false, transparent: !!skin.plate });
+    const m = new THREE.MeshBasicMaterial({ map: tex, color: skin.plate ? '#a0a2ac' : '#333333', toneMapped: false, transparent: !!skin.plate });
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry(w, h), m);
     mesh.position.set(x, y, 6);
     scene.add(mesh);
@@ -373,7 +373,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const disp = (d: SegmentDisplay, x: number, w: number, label: string) => {
     const m = new THREE.Mesh(new THREE.PlaneGeometry(w, 21 * ds), new THREE.MeshBasicMaterial({ map: d.texture, toneMapped: false }));
     m.position.set(x, dy - 5 * ds, 8.2);
-    const name = legend(label, w, 6);
+    const name = crown ? legend(label, w + 8, 6, '#ffe39a', '1em Soar') : legend(label, w, 6);
     name.position.set(x, dy + 11 * ds, 8.3);
     scene.add(m, name);
     return m;

@@ -1,6 +1,6 @@
 # 3D筐体
 
-範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`。
+範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`fittings.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`lettering.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`。
 液晶の中身は [presentation](presentation.md)、下皿のメダルは [medals](medals.md)、台上の表示機は [counter](counter.md)、画面の部品は [ui](ui.md)。
 
 ## 守ること
@@ -32,6 +32,7 @@
 |仮の液晶（`fox-lcd.ts`）|3号機の仮の絵4枚。起動時に一度だけ送る。ART の告知で面を閉じ、1.5秒後に次の場面で開く|
 |印刷（1号機 `art-m1.ts`、2号機 `print.ts`）|生成した背景に、配色・箔・文字・配当表を合成する。1号機に配当表だけの面はなく、ボーナスは小さいパネル、小役は下パネルの下端に置く|
 |図柄（`symbols*.ts`）|1号機7種（飛翔と曲線。横長の246×100の升に描き、7は幅の9割を使う。3号機は仮に以前の1号機の絵を使う）、2号機7種（結晶と多面体。ブランクは灰色の岩）。手描きの SVG を、リールと配当表で共用する|
+|1号機の文字（`lettering.ts`・`art-m1.ts`）|[決定0018](../decisions/0018-m1-lettering.md)。題字と見出しは、1文字ずつ大きさ・高さ・傾きを決め、縁・厚み・金属の面を重ねて描く。見出し・掛け枚数の数字・状態の札・表示器の名前は Shrikhand、配当の数字と注記は太いゴシック。状態の札は地の板を持たず、消灯中も読める明るさにする。根拠は [research/cabinet-type](../research/cabinet-type.md)|
 |機種ごとの見た目（`skin.ts`・`art*.ts`）|1・2号機は配色3案ずつ。3号機は仮の1案|
 
 素材と書体の出典は [print-assets](../research/print-assets.md)。
