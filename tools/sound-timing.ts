@@ -1,15 +1,15 @@
 /**
  * Records when each sound cue fires relative to the input or reel event before it.
- * Needs the dev server on port 5196 (npm run dev -- --port 5196 --strictPort).
+ * Server and browser: tools/browser.ts.
  *   node tools/sound-timing.ts <label> [--wait]
  * Writes out/sound/<label>.md (gitignored). --wait keeps the 4.1 s wait and pulls the lever early.
  */
-import { chromium, type Page } from '@playwright/test';
+import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
+import { devServer, launch } from './browser.ts';
 
 const label = process.argv[2] ?? 'current';
 const withWait = process.argv.includes('--wait');
-const PORT = Number(process.env.PORT ?? 5196);
 type Entry = { t: number; cue: string };
 
 const play = async (page: Page, games: number) => {
@@ -66,14 +66,14 @@ const firstGame = (log: Entry[]) => {
 };
 
 await mkdir('out/sound', { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--autoplay-policy=no-user-gesture-required', ...(process.env.GPU ? ['--use-angle=metal', '--ignore-gpu-blocklist', '--enable-gpu'] : ['--enable-unsafe-swiftshader'])] });
+const [server, browser] = await Promise.all([devServer(), launch(['--autoplay-policy=no-user-gesture-required'])]);
 let md = `# 音の鳴る時点：${label}（${new Date().toISOString()}、${withWait ? 'ウェイトあり・早めにレバー' : 'wait=0'}）\n`;
 try {
   for (const m of ['m1', 'm2', 'm3']) {
     const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
     page.on('pageerror', console.error);
     await page.addInitScript(() => localStorage.clear());
-    await page.goto(`http://localhost:${PORT}/?m=${m}&seed=31&set=6&wait=${withWait ? 4.1 : 0}&soundlog=1`);
+    await page.goto(`${server.origin}/?m=${m}&seed=31&set=6&wait=${withWait ? 4.1 : 0}&soundlog=1`);
     await page.waitForFunction(() => '__soundLog' in window);
     await page.click('#notice-ok').catch(() => {});
     await play(page, 12);
@@ -83,6 +83,7 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }
 await writeFile(`out/sound/${label}.md`, md);
 console.log(md);

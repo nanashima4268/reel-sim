@@ -1,12 +1,13 @@
 /**
  * Checks the service worker (docs/specs/offline.md): playing without a network, when a new version
  * takes over, and its emergency removal. Serves dist/ itself and publishes altered copies of it.
- *   npm run build && SW_OFF=1 npx vite build --outDir out/sw-off && CHROME=<chromium> node tools/offline-check.ts
+ *   npm run build && SW_OFF=1 npx vite build --outDir out/sw-off && node tools/offline-check.ts
  */
-import { chromium, type BrowserContext, type Page } from '@playwright/test';
+import type { BrowserContext, Page } from '@playwright/test';
 import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
+import { launch } from './browser.ts';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let site = 'dist';
@@ -45,7 +46,7 @@ const check = (name: string, ok: boolean, got: unknown = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${JSON.stringify(got)}`}`);
 };
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--use-angle=metal', '--enable-gpu', '--ignore-gpu-blocklist'] });
+const browser = await launch();
 const ready = (p: Page) => p.waitForFunction(() => !document.getElementById('loading'), undefined, { timeout: 60_000 });
 const visitor = async () => {
   const c = await browser.newContext({ viewport: { width: 1366, height: 850 } });

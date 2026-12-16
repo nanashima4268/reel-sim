@@ -197,8 +197,8 @@ CZ「鉱脈探索」                              AT「紅玉ラッシュ」
 
 - `npm test`（`test/show.test.ts`）：演出の有無で出玉が変わらない、同じ種で同じ演出の列、`peek` と実際の一致、ナビと確定演出の条件。
 - `node tools/show-report.ts`：期待度と1日あたりの回数。目標外か色の逆転で失敗する。演出の表を変えたら必ず実行する。
-- `PORT=<番号> node tools/lcd.ts <名前> [--cabinet|--motion|--play]`：固定の場面を `out/lcd/<名前>/` に撮り、合図を `cues.txt` に書く。`THEME=0〜2` で配色。**見た目だけの変更なら、変更前後で `cues.txt` が一致する。**
-- `node tools/lcd-perf.ts "<Chrome のパス>"`：描画時間。`SCENE=title` で全画面の告知を測る。ソフトウェア描画の値は参考にならない。
+- `node tools/lcd.ts <名前> [--cabinet|--motion|--play]`：固定の場面を `out/lcd/<名前>/` に撮り、合図を `cues.txt` に書く。`THEME=0〜2` で配色。**見た目だけの変更なら、変更前後で `cues.txt` が一致する。**
+- `node tools/lcd-perf.ts`：描画時間。`SCENE=title` で全画面の告知を測る。結果の `gpu` を見る。ソフトウェア描画の値は参考にならない。
 
 ## 未検証
 

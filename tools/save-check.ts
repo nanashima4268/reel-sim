@@ -1,17 +1,16 @@
 /**
- * Saved sessions of another version in the browser (docs/specs/engine.md). Needs a dev server:
- *   CHROME=<chromium headless shell> node tools/save-check.ts [--port 5199]
+ * Saved sessions of another version in the browser (docs/specs/engine.md). Server and browser: tools/browser.ts.
+ *   node tools/save-check.ts [--port <n>]
  * Shots: out/save/*.png
  */
-import { chromium } from '@playwright/test';
 import { mkdir } from 'node:fs/promises';
 import { M3 } from '../src/machines/m3-final.ts';
 import { makeM3Form } from '../src/machines/m3.ts';
 import { loadSession, machineVersion } from '../src/engine/save.ts';
+import { devServer, launch } from './browser.ts';
 
-const port = process.argv.includes('--port') ? process.argv[process.argv.indexOf('--port') + 1] : '5199';
 await mkdir('out/save', { recursive: true });
-const browser = await chromium.launch({ executablePath: process.env.CHROME, args: ['--enable-unsafe-swiftshader'] });
+const [server, browser] = await Promise.all([devServer(), launch()]);
 let failed = 0;
 const check = (name: string, ok: boolean, got?: unknown) => {
   if (!ok) failed++;
@@ -40,7 +39,7 @@ try {
       localStorage.setItem(sk, s);
     }, [sk, JSON.stringify(save)] as const);
     const open = async () => {
-      await p.goto(`http://localhost:${port}/?m=${key}&wait=0`);
+      await p.goto(`${server.origin}/?m=${key}&wait=0`);
       await p.waitForFunction(() => !document.getElementById('loading'));
       await p.waitForTimeout(500);
     };
@@ -78,5 +77,6 @@ try {
   }
 } finally {
   await browser.close();
+  await server.close();
 }
 if (failed) process.exitCode = 1;

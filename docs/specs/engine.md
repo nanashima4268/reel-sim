@@ -60,4 +60,4 @@ AT と演出は `AtController.peek` で、そのゲームの出来事をレバ�
 
 - `npm test`：`engine`・`art*`・`session`（復元の一致、推測の確からしさ）・`save`・`gameplay`（同時表示と偽の並び）。
 - `node tools/validate.ts [ゲーム数] [試験回数]`、`node tools/m2.ts [試験回数]`、`node tools/m3.ts F -c [試験回数]`。
-- `node tools/session.ts`（復元の前後で液晶とデータ画面が一致するか）、`node tools/save-check.ts`（版違いの保存）。どちらも開発サーバーと `CHROME` が要る。
+- `node tools/session.ts`（復元の前後で液晶とデータ画面が一致するか）、`node tools/save-check.ts`（版違いの保存）。どちらも開発サーバーとブラウザは自分で用意する。
