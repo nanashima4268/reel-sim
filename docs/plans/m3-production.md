@@ -5,13 +5,16 @@ Issue：[#2](https://github.com/nanashima4268/reel-sim/issues/2)（段階ごと�
 ## 目的と対象外
 
 今は文字と仮の絵で遊べる3号機（`?m=m3`）に、本番の図柄・パネル・液晶・役モノ・演出・音を付ける。
-対象外：抽選・ART・出玉の数値（決定済み）。1・2号機の見た目。
+対象外：1・2号機の見た目。抽選・役・ART・出玉の数値は決定 [0015](../decisions/0015-m3-real-machine-feel.md) の台を前提にし、この計画の中では変えない。試し打ちの感想で変えるときは、別の作業として先に済ませる。
 
 ## 前提
 
 - 読む仕様：[machines](../specs/machines.md) の3号機、[presentation](../specs/presentation.md)、[cabinet](../specs/cabinet.md)、[sound](../specs/sound.md)、[counter](../specs/counter.md)。
 - 決定 [0004](../decisions/0004-m3-concept.md)：2010年前後、中型液晶＋動く役モノ、狐面の夜祭り（紫×朱）、継続の対決＋上乗せ。
-- 当時の構成は [research/machines](../research/machines.md) の「2010年前後の構成」。型だけを使い、機種の意匠・名称・演出は使わない。
+- 決定 [0015](../decisions/0015-m3-real-machine-feel.md)：変則3ライン、9枚ベル、スイカとチェリーの強弱。新しく必要な図柄はブランク（`XX`）1種類で、今は2号機の石を借りている。
+- 演出に使える抽選の印（`tag`）は `src/machines/m3.ts` にある。強弱は形で分かるので、期待度の差に使える。
+- ART の準備の始め（RT `wait`）は、当選していてもナビが出ない（平均8ゲーム、90%は16ゲーム以内）。この間の見せ方を設計に入れる。
+- 当時の構成は [research/machines](../research/machines.md) の「2010年前後の構成」と [research/reels-art](../research/reels-art.md)。型だけを使い、機種の意匠・名称・演出は使わない。
 - 演出を付けても、同じ種の停止・払い出し・ART の出来事が変わらない。演出の表を足すと保存の版が変わる（[engine](../specs/engine.md)）。
 - 外部素材は1件ずつ許可を取る。
 
@@ -30,7 +33,7 @@ Issue：[#2](https://github.com/nanashima4268/reel-sim/issues/2)（段階ごと�
 
 ## 進み具合
 
-- 済み：規則、方式、数値、仮の絵で遊べる状態、設定推測、データ画面。
+- 済み：規則、方式、実機に共通する作りに合わせた配列・役・数値（0015）、仮の絵で遊べる状態、設定推測、データ画面。
 - 次：段階1の設計。
 
 ## 分かったことと途中の決定
