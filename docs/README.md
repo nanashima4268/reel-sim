@@ -21,6 +21,7 @@
 
 |文書|内容|
 |---|---|
+|[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
 |[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
 |[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 
