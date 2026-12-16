@@ -27,9 +27,12 @@ test('announcement overrides a regular payout, while reel illumination resets on
   const bottom = reels.sym.map((s) => (s.indexOf(reels.pattern[reels.roleIndex.get('PL')!][0]) - 1 + reels.n) % reels.n);
   lights.win(reels, bottom, reels.mask(['PL']), 100);
   lights.frame(410, theme, lamps, false);
-  lights.cell(color, 410, 0, false);
+  lights.guide(color, 410, 0, false);
+  const regular = new CabinetLights();
+  regular.win(reels, bottom, reels.mask(['PL']), 100);
+  regular.frame(410, theme, leds(), false);
   const other = new Color();
-  lights.cell(other, 410, 0.5, false);
+  regular.guide(other, 410, 0, false);
   expect(color.equals(other)).toBe(false);
   for (const l of lamps) expect(l.rowLight.z).toBeGreaterThan(l.rowLight.y);
   lights.spin();
@@ -43,7 +46,7 @@ test('LCD hold cannot reveal the outcome and the result fades back to the theme'
   const sample = (state: CabinetLights, t: number) => {
     state.frame(t, theme, leds(), false);
     const c = new Color();
-    state.cell(c, t, 0.25, false);
+    state.guide(c, t, 0.25, false);
     return c;
   };
   lights.lcd({ cue: 'hold', ms: 500 }, 0);

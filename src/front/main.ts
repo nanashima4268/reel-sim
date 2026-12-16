@@ -242,6 +242,7 @@ async function main() {
   const typeReady = Promise.allSettled([
     document.fonts.load(skin.layout === 'lcd' ? '32px Shaft' : '32px Flight'),
     ...(skin.layout === 'crown' ? [document.fonts.load('32px Soar')] : []),
+    ...(skin.layout === 'shrine' ? [document.fonts.load('32px Matsuri', '狐'), document.fonts.load('32px Omatsuri', '大')] : []),
     document.fonts.load('700 24px Gauge'),
     document.fonts.load('16px PanelUI'),
   ]);
@@ -1259,7 +1260,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
 
   // --- frame loop (no per-frame allocations: cached colours, change-only updates)
-  // machine #1's plates are printed words: they stay readable unlit
+  // machine #1's plates are printed words: they stay readable unlit. Machine #3's tags have colours of their own
   const C_OFF = new THREE.Color(skin.layout === 'crown' ? '#a0a2ac' : '#727584');
   const C_WHITE = new THREE.Color('#ffffff');
   const C_BLUE = new THREE.Color('#4fa3ff');
@@ -1271,7 +1272,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   const setPlate = (k: string, on: boolean, c: THREE.Color) => {
     if (plateState[k] === on) return;
     plateState[k] = on;
-    cab.lamps[k].color.copy(on ? c : C_OFF);
+    cab.lamps[k].color.copy(!on ? C_OFF : skin.layout === 'shrine' ? C_WHITE : c);
   };
   let toastShown = false;
   let fpsShown = '';
@@ -1385,7 +1386,9 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg'
         : art?.state === 'prep' || art?.state === 'art' ? 'rush' : 'normal';
     }
-    cab.lamp.emissiveIntensity = lampOn ? (skin.layout === 'crown' ? 3.4 : 3.2 + 0.4 * Math.sin(t / 90)) : 0;
+    cab.lamp.emissiveIntensity = lampOn ? 3.4 : 0;
+    cab.notices?.set('bonus', lampOn || machine.mode !== 'normal');
+    cab.notices?.set('art', art?.state === 'prep' || art?.state === 'art');
     cab.tick(t);
     autoTick(t);
     cab.lever.rotation.x = leverAngle(t - leverKick);

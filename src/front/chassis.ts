@@ -25,15 +25,10 @@ export interface Chassis {
   topZ: number;
   /** printed panels [bottom, top]; without `pay` the upper panel reaches down to the reel panel */
   panels: { top: [number, number]; pay: [number, number] | null; reel: [number, number]; lower: [number, number] };
-  /** y of the bars between the panels, and of the trims above and below the lower panel */
-  bars: number[];
+  /** y of the trims above and below the lower panel */
   trims: [number, number];
   /** screen opening, or null for a machine without an LCD */
   lcd: { x0: number; x1: number; y0: number; y1: number } | null;
-  /** side mouldings: [y, outside edge, front projection] */
-  stations: [number, number, number][];
-  /** side lamps from the bottom: [centre y, z, cells, pitch] */
-  banks: [number, number, number, number][];
   hinges: number[];
   /** black backing of the lower panel [height, centre y] */
   apron: [number, number];
@@ -41,6 +36,8 @@ export interface Chassis {
   displays: { y: number; scale: number; x: [number, number, number]; plate: [number, number] };
   /** status plates: centre x and y, width and height */
   status: Record<string, [x: number, y: number, w: number, h: number]>;
+  /** windows beside the reels that light up on an announcement: centre x and y, width and height */
+  notices?: Record<'art' | 'bonus', [x: number, y: number, w: number, h: number]>;
   /** bonus lamp: x, y and size */
   lamp: [x: number, y: number, size: number];
   /** how far the whole console is raised, the depth of its top, the length of the lever, half its width, the lock's x and the pitch of the stops */
@@ -49,10 +46,6 @@ export interface Chassis {
   focus: [number, number, number];
   aim: [number, number, number];
 }
-
-/** six plates in one column left of the windows */
-const column = (x: number, w: number): Chassis['status'] =>
-  Object.fromEntries(['1BET', '2BET', '3BET', 'REPLAY', 'START', 'WAIT'].map((name, i) => [name, [x, 48 - i * 16, w, 11.5]]));
 
 /**
  * Machine #1: the proportions shared by the medal machines of seven makers since 2020 (docs/research/cabinet-normal.md,
@@ -73,11 +66,8 @@ export const CROWN_CHASSIS: Chassis = {
   panelW: 385,
   topZ: 56,
   panels: { top: [167, 252], pay: null, reel: [-80, 146], lower: [-343, -182] },
-  bars: [],
   trims: [-177, -348],
   lcd: null,
-  stations: [],
-  banks: [],
   hinges: [-380, 0, 250],
   apron: [190, -262],
   displays: { y: -67, scale: 0.62, x: [-72, 72, 0], plate: [0, 222] },
@@ -114,11 +104,8 @@ export const LCD_CHASSIS: Chassis = {
   panelW: 374,
   topZ: 60,
   panels: { top: [232, 288], pay: null, reel: [LCD_RECT.y0, LCD_RECT.y1], lower: [-339, -174] },
-  bars: [],
   trims: [-168, -345],
   lcd: LCD_RECT,
-  stations: [],
-  banks: [],
   hinges: [-380, 0, 250],
   apron: [188, -256],
   // on the console top, left of MAX BET (its own coordinates)
@@ -146,25 +133,25 @@ export const ART_CHASSIS: Chassis = {
   tapeWidth: 78,
   windowW: 85,
   windowH: 122,
-  panelW: 340,
+  panelW: 392,
   topZ: -2,
-  panels: { top: [99, 276], pay: null, reel: [-113, 90], lower: [-359, -199] },
-  bars: [94.5, -117],
+  panels: { top: [99, 276], pay: null, reel: [-113, 97], lower: [-359, -199] },
   trims: [-193, -364],
   lcd: { x0: -105, x1: 105, y0: 111, y1: 266 },
-  stations: [
-    [-509, 228, 65], [-497, 237.5, 84], [-392, 237.5, 72], [-370, 233, 41],
-    [-209, 233, 40], [-193, 237.5, 50], [-175, 237.5, 57], [-136, 237.5, 54],
-    [-109, 234, 48], [-82, 232, 45], [66, 232, 44], [86, 237.5, 57],
-    [255, 237.5, 57], [276, 234, 56], [293, 222, 44],
-  ],
-  banks: [[-288, 36, 6, 22], [-8, 43, 5, 24], [170, 57, 6, 25]],
   hinges: [-400, 0, 215],
   apron: [190, -281],
-  displays: { y: -86.5, scale: 0.8, x: [-23, 19, 75], plate: [35, 166] },
-  status: column(-155, 24),
-  lamp: [-88, -87, 18],
-  console: { lift: 17, depth: 0.62, arm: 44, half: 190, lock: 143, stops: 54 },
-  focus: [430, 486, 60],
+  displays: { y: -88, scale: 0.8, x: [-58, 58, 0], plate: [0, 160] },
+  status: {
+    '3BET': [-168.5, -8, 40, 19],
+    '2BET': [-168.5, -30, 40, 19],
+    '1BET': [-168.5, -52, 40, 19],
+    START: [-112, -88, 40, 11],
+    REPLAY: [112, -81, 46, 11],
+    WAIT: [112, -95, 46, 11],
+  },
+  notices: { art: [-168.5, 36, 52, 62], bonus: [168.5, 0, 48, 124] },
+  lamp: [0, 0, 1],
+  console: { lift: 17, depth: 0.62, arm: 44, half: 225, lock: 200, stops: 51 },
+  focus: [446, 486, 60],
   aim: [296, 300, -48],
 };

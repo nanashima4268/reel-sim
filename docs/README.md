@@ -41,6 +41,7 @@
 |[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
+|[cabinet-art-look](research/cabinet-art-look.md)|2009〜2010年のART機の図柄・盤面・文字・液晶・役モノ・光の計測、3号機との差|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|

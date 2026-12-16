@@ -3,7 +3,9 @@ import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { LOWER_W, makeCrownDoor, SIGN_W } from './door-crown.ts';
 import { makeCrystalDoor, medallessDeck, PLATE_W, RUBY_LOWER_W } from './door-crystal.ts';
-import { casting, makeDoor } from './door.ts';
+import { casting } from './door.ts';
+import { makeShrineDoor, SHRINE_LOWER_W } from './door-shrine.ts';
+import { Notices } from './notices.ts';
 import { turned, legend } from './fittings.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
@@ -56,6 +58,8 @@ export interface Cabinet {
   lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void; inView: () => boolean } | null;
   /** the two halves of the fox mask beside the LCD (machine #3) */
   mask: FoxMask | null;
+  /** the windows beside the reels that repeat an announcement (machine #3) */
+  notices: Notices | null;
   chassis: Chassis;
   lights: CabinetLights;
   /** draw the whole scene once, also what the camera doesn't see, so that nothing is built during play */
@@ -134,7 +138,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   /** machine #1's front: a lit crown and a small sign that stand out above the reels */
   const crown = skin.layout === 'crown';
   const topW = crown ? SIGN_W : isLcd ? PLATE_W : ch.panelW;
-  const lowerW = crown ? LOWER_W : isLcd ? RUBY_LOWER_W : ch.panelW;
+  const lowerW = crown ? LOWER_W : isLcd ? RUBY_LOWER_W : SHRINE_LOWER_W;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
@@ -315,21 +319,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const finish = { chrome, graphite, black, brass, frame: frameMat, lens };
   const crownDoor = crown ? makeCrownDoor(scene, finish, ch) : null;
   const crystalDoor = isLcd ? makeCrystalDoor(scene, finish, ch) : null;
-  const illuminate = crownDoor?.update ?? crystalDoor?.update ?? makeDoor(scene, finish, ch);
+  const shrineDoor = skin.layout === 'shrine' ? makeShrineDoor(scene, finish, ch) : null;
+  const illuminate = crownDoor?.update ?? crystalDoor?.update ?? shrineDoor!.update;
   let gemColor = new THREE.Color();
   const mtx = new THREE.Matrix4();
-  for (const y of ch.bars) {
-    const bar = new THREE.Mesh(new THREE.BoxGeometry(ch.panelW + 20, 8, 14), frameMat);
-    bar.position.set(0, y, 2);
-    bar.name = 'PRINT.separator';
-    scene.add(bar);
-  }
-
   // --- lamp: swallow
   const lampMat = new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: new THREE.Color('#ffb000'), emissiveIntensity: 0, metalness: 0.1, roughness: 0.25, transparent: true, opacity: 0.95 });
   const sw = new THREE.Shape();
-  if (skin.lamp === 'lantern') sw.absellipse(0, 0, 0.72, 0.95, 0, Math.PI * 2, false, 0);
-  else swallowPath(sw);
+  swallowPath(sw);
   // machine #1's lamp sinks into the print until it is lit
   if (crown) Object.assign(lampMat, { opacity: LAMP_OFF, roughness: 0.6, envMapIntensity: 0.1 }).color.set('#060c38');
   if (crown) lampMat.emissive.set('#d86a00');
@@ -359,14 +356,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     halo.position.set(ch.lamp[0], ch.lamp[1] - 4, 10);
     scene.add(halo);
   }
-  if (skin.lamp && !crown) {
-    const backing = new THREE.Mesh(lamp.geometry, brass);
-    backing.name = 'LAMP.rim';
-    backing.scale.set(ch.lamp[2] + 2, ch.lamp[2] + 2, 8);
-    backing.rotation.copy(lamp.rotation);
-    backing.position.copy(lamp.position).setZ(4);
-    scene.add(backing);
-  }
+  const notices = ch.notices && skin.notice ? new Notices(scene, ch.notices, skin.notice) : null;
 
   // --- status lamps left of the windows; machine #2 has them and its displays on the console top
   const panelSide = isLcd ? new THREE.Group() : scene;
@@ -705,6 +695,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     gemColor = new THREE.Color(t.gem);
     crownDoor?.resin.color.set(t.resin ?? t.gem);
     crystalDoor?.resin.color.set(t.resin ?? t.gem);
+    shrineDoor?.resin.color.set(t.resin ?? t.gem);
     for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow * 0.84;
     // the name plate leans back under the hall's lights: keep them off the gold
     if (isLcd) Object.assign(panels.top.mat, { envMapIntensity: 0.06, clearcoat: 0.05, roughness: 0.55, specularIntensity: 0.25 });
@@ -767,6 +758,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     }
     lights.frame(t, gemColor, reelUniforms, calm.matches);
     illuminate(t, lights, calm.matches);
+    notices?.tick(t);
     if (halo) {
       const on = lampMat.emissiveIntensity > 0;
       halo.material.opacity = on ? 0.6 : 0;
@@ -785,5 +777,5 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     for (const o of culled) o.frustumCulled = true;
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, chassis: ch, lights, prepare, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, prepare, tick };
 }

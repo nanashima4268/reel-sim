@@ -33,13 +33,13 @@ export interface PanelArt {
 
 /**
  * Everything that makes a cabinet one machine's: artwork, colour schemes and layout.
- * - normal: printed top panel and pay panel above the reels
  * - crown: a lit crown over a small sign, for machine #1 (door-crown.ts)
- * - lcd: a large LCD above the reels, the pay table moves to the lower panel (AT machines)
+ * - lcd: a screen that surrounds the reels, for machine #2 (door-crystal.ts)
+ * - shrine: an LCD above the reels with a moving mask, for machine #3 (door-shrine.ts)
  */
 export interface Skin {
   id: string;
-  layout: 'normal' | 'crown' | 'lcd';
+  layout: 'crown' | 'lcd' | 'shrine';
   chassis: Chassis;
   /** the fox mask that closes over the LCD */
   mask?: boolean;
@@ -49,7 +49,9 @@ export interface Skin {
   cell?: [number, number];
   /** artwork of the status plates; without it they are plain text */
   plate?: (name: string) => HTMLCanvasElement;
-  /** the bonus lamp: machine #1's swallow, or a plain lantern (machine #3's placeholder) */
-  lamp: boolean | 'lantern';
+  /** the bonus lamp of machine #1 */
+  lamp: boolean;
+  /** artwork of the windows that light up on an announcement (chassis.notices) */
+  notice?: (name: 'art' | 'bonus') => HTMLCanvasElement;
   panels(theme: number, pays: PayTable, size: PanelSizes): Promise<PanelArt>;
 }
