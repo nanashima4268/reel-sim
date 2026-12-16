@@ -122,17 +122,6 @@ describe('the pause before a result', () => {
   });
 });
 
-it('gives the rainbow band its own sound, and the other colours the shared one', () => {
-  const sound = new Sound({ get: () => null, set: () => {} });
-  const played: string[] = [];
-  Object.assign(sound, { play: (id: string) => (played.push(id), true) });
-  sound.leverShow({ fx: 'none', notice: 3 });
-  sound.leverShow({ fx: 'none', notice: 5 });
-  sound.leverShow({ fx: 'none', judgeTier: 4 });
-  sound.leverShow({ fx: 'none', judgeTier: 5 });
-  expect(played).toEqual(['notice', 'notice.rainbow', 'notice', 'notice.rainbow']);
-});
-
 it('has a sound for each pickaxe colour', () => {
   for (let k = 0; k <= 5; k++) expect(CUES).toContain(`fx.pick${k}`);
 });

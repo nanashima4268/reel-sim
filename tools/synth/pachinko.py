@@ -5,6 +5,8 @@ Times follow the prototype films. reach/miss and button/buttonx share every samp
 
 from engine import *
 
+TAIL = 0.35  # the ending fades out over this much more time
+
 
 def mega(m, at, ch, hold, g=1.0, lead=None, L=2.4):
     m.boom(at, 1.05 * g, L)
@@ -16,15 +18,8 @@ def mega(m, at, ch, hold, g=1.0, lead=None, L=2.4):
 D_, F_, G_, A_ = (50, 57, 62, 65), (53, 60, 65, 69), (55, 62, 67, 71), (57, 64, 69, 74)
 
 
-def shut(m, y, tail=1.0):  # cut dead where the last held sound is still at full level; the room stays
-    h = 480
-    e = 10 * np.log10(np.add.reduceat((y**2).mean(0), np.arange(0, y.shape[1], h))[:-1] / h + 1e-12)
-    last = np.where(e > np.quantile(e[-120:], 0.8) - 4)[0][-1]
-    return close(m, y, last * h / SR, tail)
-
-
 def win():
-    m = W(17.3)
+    m = W(17.3 + TAIL)
     m.drone(0, 0.95, 26, 0.35)
     m.rise(0.10, 0.94, 50, 74, 0.8)
     m.stair(0.30, 0.94, D_, 81, 0.7)
@@ -89,11 +84,11 @@ def win():
     m.land(16.79, 93, 0.5, 0.45)
     m.boom(17.05, 1.0, 0.4)
     m.wall(17.05, 0.25, (50, 57, 62, 66, 69, 74), 0.9)
-    wr('win', shut(m, m.mix(-9.5)))
+    wr('win', m.mix(-9.5), 0.03 + TAIL)
 
 
 def alert():
-    m = W(6.4)
+    m = W(6.4 + TAIL)
     m.drone(0, 0.56, 33, 0.16)
     m.off(0.55, 0.7)
     m.drone(0.60, 1.45, 28, 0.35)
@@ -117,11 +112,11 @@ def alert():
     m.rise(4.45, 5.28, 53, 84, 0.9)
     m.boom(5.28, 0.7, 0.9)
     m.drone(5.3, 6.4, 33, 0.12)
-    wr('alert', shut(m, m.mix(-10)))
+    wr('alert', m.mix(-10), 0.05 + TAIL)
 
 
 def cut():
-    m = W(6.2)
+    m = W(6.2 + TAIL)
     m.drone(0, 6.2, 33, 0.10)
     for at, c, h, g, l in (
         (0.60, (57, 64, 69), 1.22, 0.62, 76),
@@ -149,7 +144,7 @@ def cut():
                 0.5,
             )
     m.boom(5.74, 0.6, 0.45)
-    wr('cut', shut(m, m.mix(-10)))
+    wr('cut', m.mix(-10), 0.03 + TAIL)
 
 
 def reach():
@@ -198,7 +193,7 @@ def reach():
         m.boom(x, 0.16, 0.33, 700)
     A = m.mix(-10.5)
     A[:, -96:] *= np.linspace(1, 0, 96)
-    m = W(4.6)
+    m = W(4.6 + TAIL)
     mega(m, 0, (50, 57, 62, 66, 69), 0.92, 1.2, 86, 3.2)
     V = ((53, 60, 65, 69, 72), (55, 62, 67, 71, 74), (57, 64, 69, 73, 76))
     m.drums(0.90, 3.48, 0.1, 0.75, (0, 4, 8, 12), (4, 12))
@@ -217,7 +212,8 @@ def reach():
     m.rise(3.0, 3.52, 62, 86, 0.5)
     m.boom(3.52, 1.2, 1.07)
     m.wall(3.52, 0.42, (50, 57, 62, 66, 69, 74), 1.0, (9000, 4000))
-    wr('reach', np.concatenate([A, shut(m, m.mix(-9.5))], 1))
+    B = m.mix(-9.5)
+    wr('reach', np.concatenate([A, B], 1), 0.05 + TAIL)
     m = W(3.6)
     m.off(0, 1.0)
     m.boom(0, 0.6, 1.3, 1800)
@@ -230,7 +226,7 @@ def reach():
 
 
 def held():
-    m = W(5.3)
+    m = W(5.3 + TAIL)
     m.drone(0, 5.3, 33, 0.10)
     m.lock(0.60, 81, 0.75, 0.5)
     m.lead(0.62, [(0, 81), (0.05, 88), (0.25, 88)], 0.28, 0.28)
@@ -247,11 +243,11 @@ def held():
     m.land(4.17, 86, 0.40, 0.5)
     m.boom(4.17, 1.0, 1.1)
     m.wall(4.17, 0.42, (50, 57, 62, 66, 69, 74), 0.95)
-    wr('held', shut(m, m.mix(-10.5)))
+    wr('held', m.mix(-10.5), 0.1 + TAIL)
 
 
 def promo():
-    m = W(3.2)
+    m = W(3.2 + TAIL)
     m.drone(0, 0.6, 33, 0.2)
     m.swish(0.35, 0.3, 0.5)
     for k, at in enumerate((0.60, 0.76, 0.92)):
@@ -269,7 +265,7 @@ def promo():
     m.turn(2.27, 86, 0.5)
     m.boom(2.62, 1.05, 0.58)
     m.wall(2.62, 0.34, (57, 64, 69, 73, 76, 81), 1.0)
-    wr('promo', shut(m, m.mix(-10)))
+    wr('promo', m.mix(-10), 0.05 + TAIL)
 
 
 def button():
@@ -291,7 +287,7 @@ def button():
     charge(m)
     A = m.mix(-10.5)
     A[:, -48:] *= np.linspace(1, 0, 48)
-    m = W(2.66)
+    m = W(2.66 + TAIL)
     for k, (at, c) in enumerate(((0, (50, 57, 62)), (0.10, (53, 60, 65)), (0.20, (50, 57, 62, 66, 69)))):
         m.boom(at, 0.8 + 0.15 * k, (0.6, 0.6, 2.4)[k])
         m.wall(at, (0.1, 0.1, 1.05)[k], c, 0.95, (9000, 4000), 8)
@@ -302,7 +298,7 @@ def button():
     m.land(1.24, 91, 0.55, 0.6)
     m.rise(0.75, 1.24, 62, 86, 0.5)
     mega(m, 1.24, (55, 62, 67, 71, 74), 0.62, 1.1, 91, 1.42)
-    wr('button', np.concatenate([A, shut(m, m.mix(-9.5))], 1))
+    wr('button', np.concatenate([A, m.mix(-9.5)], 1), 0.08 + TAIL)
     m = W(1.66)
     m.off(0, 0.9)
     t = T(1.2)
@@ -315,7 +311,7 @@ def button():
 
 
 def top():
-    m = W(5.2)
+    m = W(5.2 + TAIL)
     m.drone(0, 0.7, 31, 0.2)
     m.boom(0.70, 0.8, 1.5)
     m.bed(0.70, 2.2, 38, 0.85, (900, 5000), rise=7)
@@ -347,7 +343,7 @@ def top():
     m.bed(3.51, 4.38, 43, 0.7, (1800, 3500))
     m.boom(4.36, 1.1, 0.8)
     m.wall(4.36, 0.45, (50, 57, 62, 66, 69, 74), 1.0)
-    wr('top', shut(m, m.mix(-9.5)))
+    wr('top', m.mix(-9.5), 0.1 + TAIL)
 
 
 if __name__ == '__main__':

@@ -75,7 +75,6 @@ export const BANK = {
   add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add')]], voices: 1, duck: true },
   'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100')]], voices: 1, duck: true },
   notice: { bus: 'notice', label: 'AT 中の先告知', takes: [[t('el-notice', -4)]], voices: 1, duck: true },
-  'notice.rainbow': { bus: 'notice', label: 'AT 中の先告知・継続ジャッジ（虹）', takes: [[t('m2-rainbow')]], voices: 1, duck: true },
   cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont')]], voices: 1, duck: true },
   limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('m2-limit')]], voices: 1, duck: true },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('el-nav', -8)], [t('el-nav-alt', -8)]], voices: 1 },
