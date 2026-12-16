@@ -14,11 +14,15 @@ export interface Chassis {
   skin: number;
   /** centre and depth of the dark sheet behind the drums */
   backing: [z: number, depth: number];
-  /** reels: distance between centres, and the width of one tape, of one window and the panel's window height */
+  /** reels: drum radius, distance between centres, and the width of one tape, of one window and the panel's window height */
+  reelRadius: number;
   pitch: number;
   tapeWidth: number;
   windowW: number;
   windowH: number;
+  /** width of the printed panels, and how far the upper one stands out */
+  panelW: number;
+  topZ: number;
   /** printed panels [bottom, top]; without `pay` the upper panel reaches down to the reel panel */
   panels: { top: [number, number]; pay: [number, number] | null; reel: [number, number]; lower: [number, number] };
   /** y of the bars between the panels, and of the trims above and below the lower panel */
@@ -33,18 +37,22 @@ export interface Chassis {
   hinges: number[];
   /** black backing of the lower panel [height, centre y] */
   apron: [number, number];
-  /** 7-segment displays: centre y and scale */
-  displays: [y: number, scale: number];
-  /** status plates left of the windows: centre x and width */
-  status: [x: number, width: number];
-  /** bonus lamp: y and size */
-  lamp: [y: number, size: number];
-  /** how far the whole console is raised, the depth of its top and the length of the lever */
-  console: { lift: number; depth: number; arm: number };
+  /** 7-segment displays: centre y and scale, centre x of credit, payout and games, and the plate behind them [centre x, width] */
+  displays: { y: number; scale: number; x: [number, number, number]; plate: [number, number] };
+  /** status plates: centre x and y, width and height */
+  status: Record<string, [x: number, y: number, w: number, h: number]>;
+  /** bonus lamp: x, y and size */
+  lamp: [x: number, y: number, size: number];
+  /** how far the whole console is raised, the depth of its top, the length of the lever, half its width, the lock's x and the pitch of the stops */
+  console: { lift: number; depth: number; arm: number; half: number; lock: number; stops: number };
   /** camera framings [width, height, centre y] */
   focus: [number, number, number];
   aim: [number, number, number];
 }
+
+/** six plates in one column left of the windows */
+const column = (x: number, w: number): Chassis['status'] =>
+  Object.fromEntries(['1BET', '2BET', '3BET', 'REPLAY', 'START', 'WAIT'].map((name, i) => [name, [x, 48 - i * 16, w, 11.5]]));
 
 const STANDARD: Chassis = {
   top: 424,
@@ -52,10 +60,13 @@ const STANDARD: Chassis = {
   rear: -285,
   skin: 18,
   backing: [-276, 10],
+  reelRadius: 125,
   pitch: 80,
   tapeWidth: 66,
   windowW: 72,
   windowH: 122,
+  panelW: 340,
+  topZ: -2,
   panels: { top: [240, 400], pay: [112, 234], reel: [-125, 105], lower: [-315, -223] },
   bars: [237, 109, -129],
   trims: [-211, -317],
@@ -69,16 +80,54 @@ const STANDARD: Chassis = {
   banks: [[-267, 36, 4, 22], [0, 43, 8, 24], [251, 57, 10, 25]],
   hinges: [-278, 44, 315],
   apron: [155, -259],
-  displays: [-101, 1],
-  status: [-145, 36],
-  lamp: [-103, 26],
-  console: { lift: 0, depth: 1, arm: 59 },
+  displays: { y: -101, scale: 1, x: [-23, 19, 75], plate: [35, 166] },
+  status: column(-145, 36),
+  lamp: [-88, -103, 26],
+  console: { lift: 0, depth: 1, arm: 59, half: 190, lock: 143, stops: 54 },
   focus: [438, 407, -50],
   aim: [256, 318, -58],
 };
 
-/** machine #1: four printed panels */
-export const PANEL_CHASSIS = STANDARD;
+/**
+ * Machine #1: the proportions shared by the medal machines of seven makers since 2020 (docs/research/cabinet-normal.md,
+ * docs/decisions/0017-m1-cabinet-of-its-day.md). From the top edge: crown light 2-72, small sign 82-167,
+ * windows 281-387, stops 472, lower panel 516-677. The front is built by door-crown.ts.
+ */
+export const CROWN_CHASSIS: Chassis = {
+  top: 334,
+  bottom: -476,
+  rear: -262,
+  skin: 8,
+  backing: [-250, 2],
+  reelRadius: 107,
+  pitch: 93,
+  tapeWidth: 78,
+  windowW: 84,
+  windowH: 106,
+  panelW: 385,
+  topZ: 56,
+  panels: { top: [167, 252], pay: null, reel: [-80, 146], lower: [-343, -182] },
+  bars: [],
+  trims: [-177, -348],
+  lcd: null,
+  stations: [],
+  banks: [],
+  hinges: [-380, 0, 250],
+  apron: [190, -262],
+  displays: { y: -67, scale: 0.62, x: [-72, 72, 0], plate: [0, 222] },
+  status: {
+    '3BET': [-166, 34, 30, 30],
+    '2BET': [-166, 0, 30, 30],
+    '1BET': [-166, -34, 30, 30],
+    START: [166, 34, 46, 18],
+    REPLAY: [166, 0, 46, 18],
+    WAIT: [166, -34, 46, 18],
+  },
+  lamp: [0, 99, 31],
+  console: { lift: 35, depth: 0.62, arm: 44, half: 225, lock: 200, stops: 52 },
+  focus: [440, 407, -15],
+  aim: [276, 318, -23],
+};
 
 /** machine #2: a large LCD above the reels, close view with the whole screen in frame */
 export const LCD_CHASSIS: Chassis = { ...STANDARD, bars: [109, -129], lcd: LCD_RECT, focus: [414, 662, 68] };
@@ -94,10 +143,13 @@ export const ART_CHASSIS: Chassis = {
   rear: -268,
   skin: 8,
   backing: [-258, 2],
+  reelRadius: 125,
   pitch: 93,
   tapeWidth: 78,
   windowW: 85,
   windowH: 122,
+  panelW: 340,
+  topZ: -2,
   panels: { top: [99, 276], pay: null, reel: [-113, 90], lower: [-359, -199] },
   bars: [94.5, -117],
   trims: [-193, -364],
@@ -111,10 +163,10 @@ export const ART_CHASSIS: Chassis = {
   banks: [[-288, 36, 6, 22], [-8, 43, 5, 24], [170, 57, 6, 25]],
   hinges: [-400, 0, 215],
   apron: [190, -281],
-  displays: [-86.5, 0.8],
-  status: [-155, 24],
-  lamp: [-87, 18],
-  console: { lift: 17, depth: 0.62, arm: 44 },
+  displays: { y: -86.5, scale: 0.8, x: [-23, 19, 75], plate: [35, 166] },
+  status: column(-155, 24),
+  lamp: [-88, -87, 18],
+  console: { lift: 17, depth: 0.62, arm: 44, half: 190, lock: 143, stops: 54 },
   focus: [430, 486, 60],
   aim: [296, 300, -48],
 };

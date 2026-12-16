@@ -8,7 +8,7 @@ import type { Chassis } from './chassis.ts';
 
 const WIDTH = 475;
 
-type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
+export type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
 
 // Section normal to the z axis. Rounded corners on both the outline and the lip.
 export function casting(path: T.Shape, depth: number, radius: number, mat: T.Material, curveSegments = 12) {
@@ -64,19 +64,32 @@ function prism(sides: number) {
   return g;
 }
 
-export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: Chassis) {
-  const { chrome, graphite, black, brass, frame, lens } = finish;
-  const { top, bottom, rear, skin, stations } = chassis;
-  // Batch the stationary castings by finish, leaving moving and luminous parts separate.
+/** Batch the stationary castings by finish, leaving moving and luminous parts separate. */
+export function castings(finish: Finish) {
   const batches = new Map<T.Material, T.BufferGeometry[]>();
-  function add(g: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) {
+  const add = (g: T.BufferGeometry, mat: T.Material, x = 0, y = 0, z = 0) => {
     if (!batches.has(mat)) batches.set(mat, []);
     g.translate(x, y, z);
     g.deleteAttribute('uv');
     batches.get(mat)!.push(g.index ? g.toNonIndexed() : g);
-  }
+  };
   const box = (mat: T.Material, w: number, h: number, d: number, x: number, y: number, z: number, r = 2) =>
     add(new RoundedBoxGeometry(w, h, d, 2, r), mat, x, y, z);
+  const mount = (scene: T.Scene) => {
+    for (const [mat, parts] of batches) {
+      const mesh = new T.Mesh(mergeGeometries(parts), mat);
+      mesh.name = 'DOOR.' + Object.keys(finish).find((k) => finish[k as keyof Finish] === mat);
+      scene.add(mesh);
+      parts.forEach((g) => g.dispose());
+    }
+  };
+  return { add, box, mount };
+}
+type Castings = ReturnType<typeof castings>;
+
+/** The box behind the door: back, side walls with their carry cups, door return and hinges. */
+export function shell({ add, box }: Castings, { chrome, graphite, black, frame }: Finish, chassis: Chassis) {
+  const { top, bottom, rear, skin } = chassis;
   const mid = (top + bottom) / 2,
     h = top - bottom;
   const front = -47,
@@ -115,6 +128,16 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: 
         add(new T.CylinderGeometry(5, 5, 62, 16), graphite, -231, y, -43);
         for (const dy of [-23, 23]) add(new T.CylinderGeometry(5.4, 5.4, 3, 16), chrome, -231, y + dy, -43);
       }
+  }
+}
+
+export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: Chassis) {
+  const { chrome, graphite, black, brass, frame, lens } = finish;
+  const { top, stations } = chassis;
+  const batch = castings(finish);
+  const { add, box } = batch;
+  shell(batch, finish, chassis);
+  for (const sign of [-1, 1]) {
     add(
       moulding(sign, [
         [0, -51],
@@ -207,12 +230,7 @@ export function makeDoor(scene: T.Scene, finish: Finish, lcd: boolean, chassis: 
     for (let i = 0; i < 9; i++) cell(s * (6 + i * 11), top - 16, 57, 5.5, 9);
     box(lens, 101, 21, 7, s * 51, top - 16, 61, 3);
   }
-  for (const [mat, parts] of batches) {
-    const mesh = new T.Mesh(mergeGeometries(parts), mat);
-    mesh.name = 'DOOR.' + Object.keys(finish).find((k) => finish[k as keyof Finish] === mat);
-    scene.add(mesh);
-    parts.forEach((g) => g.dispose());
-  }
+  batch.mount(scene);
   // Instance and vertex colours carry LED power and extraction efficiency.
   // Keep the silver reflector visible even at zero current.
   const reflector = new T.MeshStandardMaterial({

@@ -1,7 +1,5 @@
-import { type PayTable, THEMES } from './art.ts';
-import { printPanels } from './print.ts';
-import { SYMBOL_SVG } from './symbols.ts';
-import { type Chassis, PANEL_CHASSIS } from './chassis.ts';
+import type { PayTable } from './art.ts';
+import type { Chassis } from './chassis.ts';
 
 /** Material settings every theme gives the cabinet. */
 export interface SkinTheme {
@@ -11,6 +9,8 @@ export interface SkinTheme {
   deck: { color: string; metalness: number; roughness: number };
   /** LED lens colour */
   gem: string;
+  /** the crown's coloured resin, where a machine has one */
+  resin?: string;
   /** backlight strength of printed panels */
   glow: number;
 }
@@ -33,31 +33,23 @@ export interface PanelArt {
 
 /**
  * Everything that makes a cabinet one machine's: artwork, colour schemes and layout.
- * - normal: printed top panel and pay panel above the reels (normal machines)
+ * - normal: printed top panel and pay panel above the reels
+ * - crown: a lit crown over a small sign, for machine #1 (door-crown.ts)
  * - lcd: a large LCD above the reels, the pay table moves to the lower panel (AT machines)
  */
 export interface Skin {
   id: string;
-  layout: 'normal' | 'lcd';
+  layout: 'normal' | 'crown' | 'lcd';
   chassis: Chassis;
   /** the fox mask that closes over the LCD */
   mask?: boolean;
   themes: SkinTheme[];
   symbols: Record<string, string>;
+  /** pixels of one printed symbol, in the proportions of the reel's cell (default 360 x 180) */
+  cell?: [number, number];
+  /** artwork of the status plates; without it they are plain text */
+  plate?: (name: string) => HTMLCanvasElement;
   /** the bonus lamp: machine #1's swallow, or a plain lantern (machine #3's placeholder) */
   lamp: boolean | 'lantern';
   panels(theme: number, pays: PayTable, size: PanelSizes): Promise<PanelArt>;
 }
-
-export const M1_SKIN: Skin = {
-  id: 'm1',
-  layout: 'normal',
-  chassis: PANEL_CHASSIS,
-  themes: THEMES,
-  symbols: SYMBOL_SVG,
-  lamp: true,
-  async panels(i, pays, s) {
-    const t = THEMES[i];
-    return printPanels(s, pays, SYMBOL_SVG, { ruby: false, variant: t.id, accent: t.gem });
-  },
-};
