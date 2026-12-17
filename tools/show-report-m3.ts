@@ -22,7 +22,7 @@ const DAY = 8000;
 export const TARGET: Record<string, [number, number]> = {
   'normal:mask0': [0.05, 0.1], 'normal:mask1': [0.1, 0.2], 'normal:mask2': [0.2, 0.35], 'normal:mask3': [0.4, 0.6], 'normal:mask4': [0.7, 0.9], 'normal:mask5': [1, 1],
   'title:0': [0.08, 0.15], 'title:1': [0.15, 0.25], 'title:2': [0.3, 0.45], 'title:3': [0.5, 0.65], 'title:4': [0.75, 0.9], 'title:5': [1, 1],
-  'judge:0': [0.25, 0.35], 'judge:1': [0.35, 0.5], 'judge:2': [0.5, 0.65], 'judge:3': [0.65, 0.8], 'judge:4': [0.85, 0.95], 'judge:5': [1, 1],
+  'judge:0': [0.22, 0.35], 'judge:1': [0.35, 0.5], 'judge:2': [0.5, 0.65], 'judge:3': [0.65, 0.8], 'judge:4': [0.85, 0.95], 'judge:5': [1, 1],
   'pre:enter': [0.28, 0.38], 'pre:deep2': [0.55, 0.75], 'pre:quiet': [0, 0], 'pre:long': [1, 1],
   'step:none': [0.15, 0.35], 'step:half': [0.45, 0.55], 'step:gap': [0.75, 0.85],
   'fires:3': [1, 1],
