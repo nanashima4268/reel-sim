@@ -5,7 +5,8 @@
  *   --view focus          comma-separated: focus, aim, full, counter, side, tray, or a camera x/y/z/tx/ty/tz (mm)
  *   --play "Space +1500 1 2 3 +3000"
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
- *                         switch auto play, shot:<label> for pictures on the way. Time passes as fast as it can be drawn
+ *                         switch auto play, shot:<label> for pictures on the way, down:<key> and up:<key> to hold a key
+ *                         and let it go. Time passes as fast as it can be drawn
  *   --base <git ref>      also takes the same pictures of that commit (once; they are kept) and compares, exit code 1 if any differ:
  *                         <machine>-<label>.diff.png shows before, after, and the difference
  *   --page                the whole page with its controls instead of the cabinet alone
@@ -219,6 +220,10 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
           const bridge = '/src/ui/bridge.ts';
           (await import(/* @vite-ignore */ bridge)).actions.toggleAuto();
         });
+      } else if (step.startsWith('down:') || step.startsWith('up:')) {
+        const [how, key] = step.split(':');
+        await (how === 'down' ? page.keyboard.down(key) : page.keyboard.up(key));
+        await pass(page, 1000 / 60);
       } else {
         await page.keyboard.press(step);
         await pass(page, 1000 / 60);

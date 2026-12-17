@@ -500,7 +500,23 @@ async function main() {
   let curPresses = '';
   let restoring = false;
   let offset = stored.offset;
-  const pressed = new Map<THREE.Object3D, number>();
+  /**
+   * The stop buttons, BET and the lever as the player holds them (docs/specs/cabinet.md): when each went down, how long
+   * it was held (Infinity while still held) and what holds it (a key or a pointer; none for auto play and the UI lever,
+   * which are let go at once).
+   */
+  type Part = 0 | 1 | 2 | 'bet' | 'lever';
+  const parts = new Map<Part, { at: number; held: number; by?: string }>();
+  const grab = (part: Part, t: number, by?: string) => parts.set(part, { at: t, held: by ? Infinity : part === 'lever' ? 54 : 64, by });
+  const letGo = (by: string, t: number) => {
+    for (const [part, p] of parts) {
+      if (p.by !== by || p.held !== Infinity) continue;
+      p.held = Math.max(0, t - p.at);
+      if (part !== 'lever') sound.release(part === 'bet' ? 1 : part);
+    }
+  };
+  /** a stop button other than `i` is held down: the machine takes no other stop meanwhile */
+  const holding = (i: number) => ([0, 1, 2] as const).some((j) => j !== i && parts.get(j)?.held === Infinity);
 
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
@@ -675,10 +691,7 @@ async function main() {
     return true;
   };
 
-  const press = (obj: THREE.Object3D, now: number) => {
-    const cap = obj.getObjectByName('cap');
-    if (cap) pressed.set(cap, now);
-  };
+
 
   /** bet + lever: draws the lottery. Returns false if no medals could be bet. */
   const startGame = () => {
@@ -737,13 +750,14 @@ async function main() {
     // both start out empty at their new size
     drawnAt = lcdAt = 0;
   };
-  const lever = (t: number) => {
+  const lever = (t: number, by?: string) => {
     sound.unlock();
     if (state !== 'idle' || frozen) return;
     if (!startGame()) return;
     sound.mark('lever', t);
     sound.lever();
     leverKick = t;
+    grab('lever', performance.now(), by);
     physics.practiceSpeed = prefs.get().speed;
     setQuality(pace.lever());
     const startAt = Math.max(t, lastStart + waitMs);
@@ -785,15 +799,22 @@ async function main() {
   /** stop buttons work once every still-spinning reel has reached constant speed */
   const spinReady = (t: number) => motions.every((x) => x.phase !== 'spinning' || x.isConstant(t));
 
-  const stop = (i: number, t: number) => {
+  /** `by`: the key or pointer that holds the button down */
+  const stop = (i: number, t: number, by?: string) => {
     sound.unlock();
     if (state === 'idle' && betPlaced === 0 && i !== 1) return cabinetVolume(i === 2 ? 1 : -1);
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
     if (!spinReady(t)) return;
+    // while another stop button is held, this one goes down but stops nothing
+    if (holding(i)) {
+      sound.button(i, '', !!by);
+      grab(i as Part, performance.now(), by);
+      return;
+    }
     sound.mark(`press${i}`, t);
-    sound.stop(i);
-    press(cab.stopButtons[i], performance.now());
+    sound.stop(i, !!by);
+    grab(i as Part, performance.now(), by);
     const pressSlot = m.pressSlot(t);
     const pressIndex = slotToIndex(pressSlot, n);
     const q = machine.stopReel(i, pressIndex);
@@ -980,12 +1001,12 @@ async function main() {
   // --- input
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const targets: { obj: THREE.Object3D; act: (t: number) => void }[] = [
-    ...cab.stopButtons.map((g, i) => ({ obj: g, act: (t: number) => stop(i, t) })),
+  const targets: { obj: THREE.Object3D; act: (t: number, by?: string) => void }[] = [
+    ...cab.stopButtons.map((g, i) => ({ obj: g, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.leverHit, act: lever },
     // tapping a reel window also stops that reel (handy while the tuning panel covers the buttons)
-    ...cab.reels.map((r, i) => ({ obj: r, act: (t: number) => stop(i, t) })),
-    { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), press(cab.betButton, performance.now())) },
+    ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
+    { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -1008,17 +1029,22 @@ async function main() {
       if (state !== 'spinning' && cab.reels.some(r => r === obj)) return false;
       return ray.intersectObject(obj,true).length > 0;
     });
-    return target ? () => target.act(t) : undefined;
+    return target ? () => target.act(t, 'pointer:' + e.pointerId) : undefined;
   }, () => state === 'spinning', () => viewMode === 'aim');
+  window.addEventListener('keyup', (e) => letGo('key:' + e.key.toLowerCase(), performance.now()));
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => letGo('pointer:' + e.pointerId, performance.now()));
+  // a key let go while the page has no focus never arrives
+  window.addEventListener('blur', () => { for (const p of parts.values()) if (p.by) letGo(p.by, performance.now()); });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
-    if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);
-    else if (k === 'j' || k === '1' || k === 'arrowleft') stop(0, t);
-    else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t);
-    else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t);
-    else if (k === 'b') (sound.unlock(), placeBet(), press(cab.betButton, performance.now()));
+    const by = 'key:' + k;
+    if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t, by);
+    else if (k === 'j' || k === '1' || k === 'arrowleft') stop(0, t, by);
+    else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t, by);
+    else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t, by);
+    else if (k === 'b') (sound.unlock(), placeBet(), grab('bet', performance.now()));
     else if (k in COUNTER_KEYS) counterPress(COUNTER_KEYS[k]);
     else return;
     e.preventDefault();
@@ -1456,13 +1482,14 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.notices?.set('art', foxDir ? artShown : art?.state === 'prep' || art?.state === 'art');
     cab.tick(t);
     autoTick(t);
-    cab.lever.rotation.x = leverAngle(t - leverKick);
-    for (const [cap, start] of pressed) {
-      cap.position.z = capHeight(t - start);
-      if (t > start && cap.position.z === 5) pressed.delete(cap);
+    for (const [part, p] of parts) {
+      if (part === 'lever') cab.lever.rotation.x = leverAngle(t - p.at, p.held);
+      else (part === 'bet' ? cab.betButton : cab.stopButtons[part]).getObjectByName('cap')!.position.z = capHeight(t - p.at, p.held);
+      if (t - p.at > p.held + 200) parts.delete(part);
     }
+    if (!parts.has('lever')) cab.lever.rotation.x = 0;
     ctrFrame(t);
-    const resting = (state === 'idle' || state === 'waiting') && !pressed.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
     if (!resting) restingSince = t;
     if (!resting || t - drawnAt >= IDLE_MS) {
       cab.renderer.render(cab.scene, cab.camera);

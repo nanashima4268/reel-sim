@@ -414,17 +414,23 @@ export class Sound {
   }
 
   // ------------------------------------------------------------ operation
-  bet() {
+  /** `held`: the player still holds it; `release` sounds when it is let go */
+  bet(held = false) {
     // the next game has begun: a payout that still runs must not cover it
     this.cut('pay', 'payEnd', 'count', 'replay');
     if (!this.play('bet')) this.tone(1175, 0.12, 0.2, 'op', 'square');
-    this.button(1);
+    this.button(1, '', held);
   }
 
-  /** a button goes down and comes back */
-  private button(variant: number, log = '') {
+  /** a button goes down, and comes back after HELD_S unless the player holds it (then `release`) */
+  button(variant: number, log = '', held = false) {
     this.play('press', { variant, log });
-    this.play('release', { variant, when: HELD_S, log: '' });
+    if (!held) this.play('release', { variant, when: HELD_S, log: '' });
+  }
+
+  /** a held button is let go */
+  release(variant: number) {
+    this.play('release', { variant, log: '' });
   }
 
   /** the lever itself (mechanical). The start sound waits for the reels (spinStart). */
@@ -456,9 +462,9 @@ export class Sound {
   }
 
   /** stop button pressed (electronic sound and the button's own click) */
-  stop(reel = 0) {
+  stop(reel = 0, held = false) {
     if (!this.play('stop', { log: `stop${reel}` })) this.tone(1320, 0.05, 0.3, 'op', 'square');
-    this.button(reel, `press${reel}`);
+    this.button(reel, `press${reel}`, held);
   }
 
   /** a reel came to rest (brake click) */
