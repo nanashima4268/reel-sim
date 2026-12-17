@@ -103,15 +103,20 @@ export function mouldedABS() {
       'varying vec3 vPart;\n' +
       shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPart = position;');
     shader.fragmentShader =
-      'varying vec3 vPart;\n' +
+      'varying vec3 vPart;\nfloat grainHash(vec2 p) { vec3 p3 = fract(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n' +
       shader.fragmentShader.replace(
         '#include <roughnessmap_fragment>',
         `
       #include <roughnessmap_fragment>
-      vec3 grain = fract(floor(vPart * 2.5) * vec3(0.1031,0.11369,0.13787));
-      grain += dot(grain, grain.yzx + 19.19);
-      float noiseValue = fract((grain.x + grain.y) * grain.z);
-      roughnessFactor += (noiseValue - 0.5) * 0.16 * (1.0 - smoothstep(0.15,0.8,length(fwidth(vPart))));
+      // value noise on a 0.4 mm lattice, blended between lattice points so close views show soft pits
+      // rather than square cells. 2D in the face's own plane (from its derivatives): four lookups.
+      vec3 across = abs(cross(dFdx(vPart), dFdy(vPart)));
+      vec2 q = (across.z >= max(across.x, across.y) ? vPart.xy : across.y >= across.x ? vPart.xz : vPart.yz) * 2.5;
+      vec2 cell = floor(q), f = fract(q);
+      f = f * f * (3.0 - 2.0 * f);
+      #define GRAIN(o) grainHash(cell + o)
+      float noiseValue = mix(mix(GRAIN(vec2(0,0)), GRAIN(vec2(1,0)), f.x), mix(GRAIN(vec2(0,1)), GRAIN(vec2(1,1)), f.x), f.y);
+      roughnessFactor += (noiseValue - 0.5) * 0.22 * (1.0 - smoothstep(0.15,0.8,length(fwidth(vPart))));
     `,
       );
   };
