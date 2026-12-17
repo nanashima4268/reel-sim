@@ -157,7 +157,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   // metal-flake paint under a clear coat: lit mostly by diffusion, so a face turned to the player is not a
   // mirror of the player (decision 0023). The themes' metalness is that of the flakes.
   const frameMat = new THREE.MeshPhysicalMaterial({ color: '#ddd', clearcoat: 0.6, clearcoatRoughness: 0.06 });
-  const PAINT = 0.3;
+  // a theme at metalness 1 is plating, not paint: it stays a mirror
+  const paint = (metalness: number) => (metalness >= 1 ? 1 : metalness * 0.3);
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
   const black = mouldedABS();
 
@@ -699,10 +700,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const setTheme = async (i: number) => {
     const t = skin.themes[i];
     frameMat.color.set(t.frame.color);
-    frameMat.metalness = t.frame.metalness * PAINT;
+    frameMat.metalness = paint(t.frame.metalness);
     frameMat.roughness = t.frame.roughness;
     deckMat.color.set(t.deck.color).multiplyScalar(0.52);
-    deckMat.metalness = t.deck.metalness * PAINT;
+    deckMat.metalness = paint(t.deck.metalness);
     deckMat.roughness = Math.max(0.32, t.deck.roughness);
     gemColor = new THREE.Color(t.gem);
     crownDoor?.resin.color.set(t.resin ?? t.gem);

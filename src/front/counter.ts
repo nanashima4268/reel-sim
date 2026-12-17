@@ -142,7 +142,7 @@ export function buildCounter(): CounterRig {
   head.add(glass);
 
   // call button: milky chamfered cap standing 5 mm proud, lit from behind
-  const callMat = new THREE.MeshPhysicalMaterial({ color: '#e8edf5', emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.35, roughness: 0.4, clearcoat: 0.6, sheen: 0.3 });
+  const callMat = new THREE.MeshPhysicalMaterial({ color: '#e8edf5', emissive: new THREE.Color('#ffffff'), emissiveIntensity: 0.35, roughness: 0.4, clearcoat: 0.6 });
   const callGeo = new THREE.ExtrudeGeometry(chamfer(CALL_RECT.w, CALL_RECT.h, 5), { depth: 4, bevelEnabled: true, bevelThickness: 1, bevelSize: 1, bevelSegments: 2 });
   const call = new THREE.Group();
   call.name = 'CTR.call';
