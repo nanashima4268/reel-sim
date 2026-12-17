@@ -17,11 +17,12 @@
 |`at.ts`（`AtController`）|有利区間、CZ、AT、天井（短縮を含む）、規定ゲーム数、引き戻し、上乗せ、準備中、見えない高確。2号機で使う|
 |`art.ts`（`ArtController`）|ボーナス＋ART。状態は normal・pre（前兆）・prep（当選済みで昇格待ち、ゲーム数は減らない）・art。3号機で使う|
 |`show.ts`（`Director`）|演出の抽選。[presentation](presentation.md)|
+|`show-m3.ts`（`FoxDirector`）|3号機の演出の抽選。[presentation-m3](presentation-m3.md)|
 |`estimate*.ts`|設定推測（事後確率）|
 |`regulation.ts`・`validate.ts`|規則の値（`REG_5`・`REG_6`）、静的検査、制御の総当たり、型式試験の模擬|
 |`save.ts`|セッションの保存と版|
 
-AT と演出は `AtController.peek` で、そのゲームの出来事をレバー時に先読みできる。複製した状態と乱数列を使うので、元の状態は変わらない。有利区間の上限による終了は払い出しで決まるため、予測しない。
+AT と演出は `AtController.peek` で、そのゲームの出来事をレバー時に先読みできる。複製した状態と乱数列を使うので、元の状態は変わらない。有利区間の上限による終了は払い出しで決まるため、予測しない。`ArtController.peek` も同じ作りで、ART の当選・上乗せ・セットの終わりを返す。RT の移動（ART の開始、準備中への戻り）は停止で決まるため、返さない。
 
 ## 停止制御
 

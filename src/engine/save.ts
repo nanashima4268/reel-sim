@@ -1,4 +1,5 @@
 import type { ShowSpec } from './show.ts';
+import type { FoxShowSpec } from './show-m3.ts';
 import type { MachineSpec } from './types.ts';
 
 /**
@@ -33,7 +34,8 @@ function fnv(s: string, h: number): number {
 }
 
 /** The version of a machine: every number, strip and table that decides what a press log replays to. */
-export function machineVersion(key: string, spec: MachineSpec, show?: ShowSpec): string {
+/** `show`: the presentation tables, which decide what a replayed session shows (and what the setting estimate reads) */
+export function machineVersion(key: string, spec: MachineSpec, show?: ShowSpec | FoxShowSpec): string {
   const s = JSON.stringify([spec, show ?? null], (k, v) => (TEXT_KEYS.has(k) ? undefined : v));
   const hex = (n: number) => n.toString(16).padStart(8, '0');
   return `${ENGINE_REV[key] ?? 1}-${hex(fnv(s, 0x811c9dc5))}${hex(fnv(s, 0x9e3779b9))}`;
