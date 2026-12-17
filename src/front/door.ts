@@ -12,7 +12,17 @@ export type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' 
  * normals across folds gentler than 40 degrees, keep the square corners sharp.
  */
 export function rounded<G extends T.BufferGeometry>(geometry: G): G {
-  return toCreasedNormals(geometry, (40 * Math.PI) / 180) as G;
+  const flat = geometry.index ? null : (geometry.getAttribute('normal')?.array.slice() as Float32Array | undefined);
+  const result = toCreasedNormals(geometry, (40 * Math.PI) / 180) as G;
+  // An extrusion's caps (group 0) stay flat: their long fan triangles would otherwise
+  // carry the bevel's normals across the whole face in streaks.
+  const caps = result.groups.find((g) => g.materialIndex === 0);
+  if (flat && caps && result.getAttribute('normal').array.length === flat.length) {
+    const normal = result.getAttribute('normal');
+    (normal.array as Float32Array).set(flat.subarray(caps.start * 3, (caps.start + caps.count) * 3), caps.start * 3);
+    normal.needsUpdate = true;
+  }
+  return result;
 }
 
 // Section normal to the z axis. Rounded corners on both the outline and the lip.

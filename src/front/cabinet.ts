@@ -171,8 +171,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     parent.add(mesh);
     return mesh;
   };
+  // gilt: a plated mirror like the chrome, so it shows the hall's lights and darks rather than one flat yellow
   const brass = new THREE.MeshStandardMaterial({
-    color: '#fac575', metalness: 0.88, roughness: 0.22, emissive: '#48260c',
+    color: '#f4c66e', metalness: 1, roughness: 0.2, emissive: '#30190a',
   });
   // --- reels
   const R = ch.reelRadius;
@@ -679,7 +680,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const y = ch.bottom + 66 + gap / 2;
     block('KICK.panel', graphite, lowerW + 32, gap, 30, 0, y, 8, 4);
     block('KICK.sill', frameMat, lowerW + 16, 9, 12, 0, y + gap / 2 - 8, 22, 4);
-    const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(1.7, 10), new THREE.MeshBasicMaterial({ color: 0x050507 }), 2 * 7 * 18);
+    const holes = new THREE.InstancedMesh(new THREE.CircleGeometry(1.7, 10), new THREE.MeshBasicMaterial({ color: 0x0b0b0e }), 2 * 7 * 18);
     holes.name = 'KICK.speaker';
     for (let i = 0; i < holes.count; i++) {
       const col = Math.floor((i % 126) / 7), row = i % 7;
