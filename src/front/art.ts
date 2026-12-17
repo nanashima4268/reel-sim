@@ -1,6 +1,12 @@
 /** Printed panel artwork for "ラッキースワロー", drawn on canvases. Original artwork. */
 
 
+/**
+ * Canvas pixels per millimetre of the big printed panels: lettering, symbols and rules are drawn
+ * from code at this density; the painted backgrounds keep their own resolution.
+ */
+export const PRINT_DENSITY = 6;
+
 export interface Theme {
   id: string;
   name: string;

@@ -11,6 +11,9 @@
  *   --page                the whole page with its controls instead of the cabinet alone
  *   --size 800x1000       --theme 0      --query "seed=31&set=6&wait=0"
  *   --eval "<js>"         prints the value of an expression at the end; `cab` is the cabinet
+ *   --before "<js>"       runs before the steps and pictures, e.g. to switch a light off; `cab` and `THREE` are there
+ *   --time                also times 61 drawings of the last view with the real clock, read back to one pixel
+ *                         (median and 95th percentile in ms); the base commit is timed the same way
  *   --port <n>            uses a running dev server instead of starting one
  * The page's clock stands still except during the steps (hold()), so lights and effects are at the same point each time.
  */
@@ -36,6 +39,8 @@ const { values: opt, positionals } = parseArgs({
     theme: { type: 'string', default: '0' },
     query: { type: 'string', default: 'seed=31&set=6&wait=0' },
     eval: { type: 'string' },
+    before: { type: 'string' },
+    time: { type: 'boolean', default: false },
     port: { type: 'string' },
   },
 });
@@ -68,6 +73,7 @@ function hold() {
     }
     static now = () => started + now;
   } as DateConstructor;
+  (window as unknown as { __clock: () => number }).__clock = performance.now.bind(performance);
   performance.now = () => now;
   Object.defineProperty(Event.prototype, 'timeStamp', { get: () => now });
   let random = 1;
@@ -132,6 +138,13 @@ function hold() {
 }
 
 type Pictures = Map<string, Buffer>;
+/** all at once, or one after another when timing, so that the pages do not share the GPU */
+async function each<T, R>(items: T[], f: (item: T) => Promise<R>): Promise<R[]> {
+  if (!opt.time) return Promise.all(items.map(f));
+  const out: R[] = [];
+  for (const item of items) out.push(await f(item));
+  return out;
+}
 const pass = (page: Page, ms: number) => page.evaluate((ms) => (window as unknown as Held).__pass(ms), ms);
 
 async function shoot(browser: Browser, origin: string, machine: string, who: string): Promise<Pictures> {
@@ -151,6 +164,16 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
     if (!(await page.evaluate(() => '__cab' in window))) throw Error(`${who}: this version is too old for this tool (no window.__cab); is the branch behind origin?`);
     if (!opt.page) await page.addStyleTag({ content: '#ui-root, #toast, #nav { display: none !important }' });
     await pass(page, 1000);
+    if (opt.before) {
+      await page.evaluate(async (code) => {
+        // the page's own copy of three, through a module of the page that exports it
+        const bridge = '/src/front/three-for-tools.ts';
+        const { THREE } = await import(/* @vite-ignore */ bridge);
+        Object.assign(window, { cab: (window as unknown as Held).__cab, THREE });
+        await (0, eval)(`(async () => { ${code}\n})()`);
+      }, opt.before);
+      await pass(page, 50);
+    }
 
     const pictures: Pictures = new Map();
     const take = async (label: string) => {
@@ -198,6 +221,23 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
       }
     }
     await take('');
+    if (opt.time) {
+      const t = await page.evaluate(() => {
+        const { renderer, scene, camera } = (window as unknown as Held).__cab;
+        const clock = (window as unknown as { __clock: () => number }).__clock;
+        const gl = renderer.getContext();
+        const times: number[] = [];
+        for (let i = 0; i < 64; i++) {
+          const start = clock();
+          renderer.render(scene, camera);
+          gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4));
+          if (i >= 3) times.push(clock() - start);
+        }
+        times.sort((a, b) => a - b);
+        return { median: +times[30].toFixed(2), p95: +times[57].toFixed(2), calls: renderer.info.render.calls, triangles: renderer.info.render.triangles };
+      });
+      console.log(who, 'time', JSON.stringify(t));
+    }
     if (opt.eval) {
       const value = await page.evaluate((code) => {
         Object.assign(window, { cab: (window as unknown as Held).__cab });
@@ -262,13 +302,13 @@ async function shootCommit(browser: Browser, ref: string): Promise<Pictures> {
     symlinkSync(`${process.cwd()}/node_modules`, `${root}/node_modules`);
     const server = await startServer({ root, configFile: `${root}/vite.config.ts`, cacheDir: `${root}/.vite`, server: { fs: { strict: false } } });
     try {
-      await Promise.all(missing.map(async (m) => {
+      await each(missing, async (m) => {
         const pictures = await shoot(browser, server.origin, m, `${m} (${ref})`);
         if (process.exitCode) return; // a page that failed is not kept
         mkdirSync(`${kept}/${m}.part`, { recursive: true });
         for (const [name, png] of pictures) await writeFile(`${kept}/${m}.part/${name}.png`, png);
         renameSync(`${kept}/${m}.part`, `${kept}/${m}`);
-      }));
+      });
     } finally {
       await server.close();
       rmSync(root, { recursive: true, force: true });
@@ -283,10 +323,10 @@ const t0 = performance.now();
 const machines = opt.machines.split(',');
 const [server, browser] = await Promise.all([devServer(), launch()]);
 try {
-  const [now, base] = await Promise.all([
-    Promise.all(machines.map((m) => shoot(browser, server.origin, m, m))).then((all) => new Map(all.flatMap((p) => [...p]))),
-    opt.base ? shootCommit(browser, opt.base) : null,
-  ]);
+  const current = () => each(machines, (m) => shoot(browser, server.origin, m, m)).then((all) => new Map(all.flatMap((p) => [...p])));
+  const [now, base] = opt.time
+    ? [await current(), opt.base ? await shootCommit(browser, opt.base) : null]
+    : await Promise.all([current(), opt.base ? shootCommit(browser, opt.base) : null]);
   rmSync(dir, { recursive: true, force: true });
   mkdirSync(dir, { recursive: true });
   const page = base && (await browser.newPage());

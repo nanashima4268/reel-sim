@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
-import { casting, castings, type Finish, shell } from './door.ts';
+import { casting, castings, rounded, type Finish, shell } from './door.ts';
 import { legend, turned } from './fittings.ts';
 import { roundedRect } from './scene.ts';
 
@@ -151,17 +151,21 @@ function crystal(strip: T.DataTexture) {
 
 /** Perforated sheet: one punched picture, no holes in the geometry. */
 function sheet() {
+  // staggered round holes, 1.85 mm across at 3.6 mm rows: the tile keeps the millimetre's aspect (3.6 x 6.24 mm)
+  const W = 111, H = 64;
   const c = document.createElement('canvas');
-  c.width = c.height = 64;
+  c.width = W;
+  c.height = H;
   const g = c.getContext('2d')!;
   g.fillStyle = '#2b2d34';
-  g.fillRect(0, 0, 64, 64);
-  for (const [x, y] of [[0, 0], [64, 0], [0, 64], [64, 64], [32, 32]]) {
+  g.fillRect(0, 0, W, H);
+  for (const [x, y] of [[0, 0], [W, 0], [0, H], [W, H], [W / 2, H / 2]]) {
     g.fillStyle = '#6a6e79';
     g.beginPath();
     g.arc(x, y + 2, 17, 0, 7);
     g.fill();
-    g.fillStyle = '#020203';
+    // the dark backing behind the sheet, not a void
+    g.fillStyle = '#0b0b0e';
     g.beginPath();
     g.arc(x, y, 16.5, 0, 7);
     g.fill();
@@ -169,8 +173,8 @@ function sheet() {
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;
   map.wrapS = map.wrapT = T.RepeatWrapping;
-  // shape UVs are in millimetres: one tile is 6 x 3.6 mm
-  map.repeat.set(1 / 6, 1 / 3.6);
+  // shape UVs are in millimetres
+  map.repeat.set(1 / 6.24, 1 / 3.6);
   map.anisotropy = 8;
   return new T.MeshStandardMaterial({ map, roughness: 0.42, metalness: 0.35, envMapIntensity: 0.5 });
 }
@@ -201,7 +205,7 @@ export function makeCrystalDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   head.lineTo(6, eaves - 5);
   head.lineTo(-50, eaves - 5);
   head.closePath();
-  const body = new T.ExtrudeGeometry(head, { depth: 459, bevelSize: 2, bevelThickness: 5, bevelSegments: 3 });
+  const body = rounded(new T.ExtrudeGeometry(head, { depth: 459, bevelSize: 2, bevelThickness: 5, bevelSegments: 3 }));
   body.rotateY(-Math.PI / 2);
   add(body, frame, 229.5);
   // name plate

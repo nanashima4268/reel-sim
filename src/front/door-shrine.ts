@@ -69,7 +69,8 @@ export function makeShrineDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   add(roof, frame, 0, 0, 38);
   add(casting(gable(150, bayHigh - 3, 23, 2.4), 3, 0.8, brass, 20).geometry, brass, 0, 0, 60);
   add(casting(gable(146, bayHigh - 10, 22, 1.6), 1.5, 0.5, brass, 20).geometry, brass, 0, 0, 59);
-  const boss = new T.CylinderGeometry(9, 9, 4, 32);
+  // a low domed boss with a rounded rim, so the gilt carries a highlight across it
+  const boss = new T.LatheGeometry([[9, -2], [9, 1.8], [8.2, 3], [6, 4.1], [3, 4.8], [0, 5]].map(([r, z]) => new T.Vector2(r, z)), 48);
   boss.rotateX(Math.PI / 2);
   add(boss, brass, 0, bayHigh + 9, 61);
 

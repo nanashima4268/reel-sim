@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
-import { casting, castings, type Finish, shell } from './door.ts';
+import { casting, castings, rounded, type Finish, shell } from './door.ts';
 import { roundedRect } from './scene.ts';
 
 /** openings of the small sign and of the lower panel, in mm */
@@ -46,7 +46,7 @@ export function makeCrownDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   head.lineTo(10, reelHigh + 2);
   head.lineTo(-50, reelHigh + 2);
   head.closePath();
-  const body = new T.ExtrudeGeometry(head, { depth: 463, bevelSize: 2, bevelThickness: 4, bevelSegments: 3 });
+  const body = rounded(new T.ExtrudeGeometry(head, { depth: 463, bevelSize: 2, bevelThickness: 4, bevelSegments: 3 }));
   body.rotateY(-Math.PI / 2);
   add(body, frame, 231.5);
 

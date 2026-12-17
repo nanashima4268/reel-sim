@@ -1,5 +1,5 @@
 /** Printed panels, plates and lit windows of machine #3 「狐宵祭」. Original artwork; millimetre coordinates. */
-import type { PayTable } from './art.ts';
+import { type PayTable, PRINT_DENSITY } from './art.ts';
 import { ART_CHASSIS } from './chassis.ts';
 import { lettering } from './lettering.ts';
 import { band, image, label, type Pen } from './print.ts';
@@ -157,7 +157,7 @@ export const M3_SKIN: Skin = {
     const icons = new Map(await Promise.all(Object.entries(M3_SYMBOLS).map(async ([k, svg]) =>
       [k, await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))] as const)));
     const panel = ([w, h]: Vec, art: HTMLImageElement, paint?: (g: Pen, w: number, h: number) => void) => {
-      const [c, g] = sheet(w, h, 4);
+      const [c, g] = sheet(w, h, PRINT_DENSITY);
       const k = Math.max(w / art.width, h / art.height);
       g.drawImage(art, (w - art.width * k) / 2, (h - art.height * k) / 2, art.width * k, art.height * k);
       paint?.(g, w, h);

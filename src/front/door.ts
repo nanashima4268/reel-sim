@@ -1,21 +1,40 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { roundedRect } from './scene.ts';
 import type { Chassis } from './chassis.ts';
 
 export type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
 
+/**
+ * An extrusion shades each facet flat, so a rounded edge mirrors the room in steps. Real plated and
+ * moulded edges sweep one highlight across the round (docs/research/graphics-fidelity.md): share the
+ * normals across folds gentler than 40 degrees, keep the square corners sharp.
+ */
+export function rounded<G extends T.BufferGeometry>(geometry: G): G {
+  const flat = geometry.index ? null : (geometry.getAttribute('normal')?.array.slice() as Float32Array | undefined);
+  const result = toCreasedNormals(geometry, (40 * Math.PI) / 180) as G;
+  // An extrusion's caps (group 0) stay flat: their long fan triangles would otherwise
+  // carry the bevel's normals across the whole face in streaks.
+  const caps = result.groups.find((g) => g.materialIndex === 0);
+  if (flat && caps && result.getAttribute('normal').array.length === flat.length) {
+    const normal = result.getAttribute('normal');
+    (normal.array as Float32Array).set(flat.subarray(caps.start * 3, (caps.start + caps.count) * 3), caps.start * 3);
+    normal.needsUpdate = true;
+  }
+  return result;
+}
+
 // Section normal to the z axis. Rounded corners on both the outline and the lip.
-export function casting(path: T.Shape, depth: number, radius: number, mat: T.Material, curveSegments = 12) {
+export function casting(path: T.Shape, depth: number, radius: number, mat: T.Material, curveSegments = 12, bevelSegments = 3) {
   return new T.Mesh(
-    new T.ExtrudeGeometry(path, {
+    rounded(new T.ExtrudeGeometry(path, {
       depth,
       bevelThickness: radius,
       bevelSize: radius,
-      bevelSegments: 3,
+      bevelSegments,
       curveSegments,
-    }),
+    })),
     mat,
   );
 }
@@ -58,7 +77,7 @@ export function shell({ add, box }: Castings, { chrome, graphite, black, frame }
     const handle = new T.Path();
     roundedRect(handle, -49, 60, 98, 29, 10);
     side.holes.push(handle);
-    const wall = new T.ExtrudeGeometry(side, { depth: 14, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 });
+    const wall = rounded(new T.ExtrudeGeometry(side, { depth: 14, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 }));
     wall.rotateY((sign * Math.PI) / 2);
     add(wall, graphite, sign * 214, mid, (front + back) / 2);
     box(black, 5, 39, 108, sign * 211, mid + 74, (front + back) / 2);
