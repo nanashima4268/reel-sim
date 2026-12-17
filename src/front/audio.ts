@@ -5,7 +5,7 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
-import { BANK, CUES, SELECTED, SCENE_CUE, type Bus, type CueId, type Scene, type Take } from './sound-bank.ts';
+import { BANK, SELECTED, SCENE_CUE, effectsOf, fileOf, type Bus, type CueDef, type CueId, type MachineNo, type Scene, type Take } from './sound-bank.ts';
 
 // ---------------------------------------------------------------- settings (shared with the settings UI)
 export const SOUND_KEY = 'rs.sound';
@@ -36,8 +36,15 @@ const db = (d: number) => 10 ** (d / 20);
 /** bus levels (dB, 仮値) and the hall cap */
 const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music: -8 };
 const HALL_CAP_DB = -3;
-/** ms between payout ticks (approximate, see docs/research/medals.md) */
-export const PAY_MS = { medal: 90, credit: 55 };
+/** ms per medal paid, as in each machine's o#-pay file (STEP in tools/synth/ops.py) */
+export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
+/** medals in one o#-pay file; no single win pays more */
+const PAY_MAX = 15;
+/** reel motors: pitch of the hum (real machines: 222 or 333 Hz) */
+const HUM_HZ: Record<MachineNo, number> = { 1: 333, 2: 222, 3: 333 };
+const HUM = db(-38);
+/** how long a button stays down before its return click (仮値) */
+const HELD_S = 0.12;
 
 /** a lever-time show from the presentation (structural, so this file does not depend on its types) */
 export interface LeverShowLike {
@@ -59,7 +66,7 @@ export class Sound {
   private bus = {} as Record<Bus, GainNode>;
   private duckGain: GainNode | null = null;
   private buffers = new Map<string, AudioBuffer>();
-  private voices = new Map<CueId, AudioScheduledSourceNode[]>();
+  private voices = new Map<CueId, { src: AudioBufferSourceNode; gain: GainNode }[]>();
   private motor: { osc: OscillatorNode; gain: GainNode; brakes: number[] } | null = null;
   private noiseBuf: AudioBuffer | null = null;
   private s: SoundSettings;
@@ -72,8 +79,8 @@ export class Sound {
   savePicks() {
     this.store?.set(SOUND_LAB_KEY, JSON.stringify(this.picks));
   }
-  /** 2号機 and other medalless machines: credit sounds instead of medals */
-  medalless = false;
+  /** whose sound set plays. Set before unlock(). */
+  machine: MachineNo = 1;
   /** timing log (dev: ?soundlog=1). Called for every cue and input mark; `at` is performance.now() of when it sounds */
   trace: ((cue: string, at: number) => void) | null = null;
   /** told when the settings change (also from the cabinet buttons) */
@@ -167,13 +174,6 @@ export class Sound {
     if (this.ctx.state === 'suspended') void this.ctx.resume();
   }
 
-  /** effect files (all candidates: they are small). Music loads on demand. */
-  private takeFiles(): string[] {
-    const s = new Set<string>();
-    for (const id of CUES) if (!('loop' in BANK[id])) for (const take of BANK[id].takes) for (const tk of take) s.add(tk.file);
-    return [...s];
-  }
-
   private loading = new Map<string, Promise<AudioBuffer | null>>();
   private fetchBuffer(name: string): Promise<AudioBuffer | null> {
     const ctx = this.ctx;
@@ -193,9 +193,8 @@ export class Sound {
   }
 
   private async load() {
-    await Promise.all(
-      this.takeFiles().map((name) => this.fetchBuffer(name)),
-    );
+    // this machine's effects only; music loads on demand
+    await Promise.all(effectsOf(this.machine).map((name) => this.fetchBuffer(name)));
     this.startScene();
   }
 
@@ -283,47 +282,57 @@ export class Sound {
 
   /**
    * Play a cue. Returns false if its sample is not loaded (the caller then synthesizes).
-   * when: seconds from now; rate multiplies the take's rate; variant picks a take when the lab has none.
+   * when: seconds from now; rate multiplies the take's rate; variant picks a take when the lab has none;
+   * length ends the sound after that many seconds.
    */
-  play(id: CueId, o: { when?: number; rate?: number; db?: number; variant?: number; take?: number; bus?: Bus; log?: string } = {}): boolean {
+  play(id: CueId, o: { when?: number; rate?: number; db?: number; variant?: number; take?: number; bus?: Bus; log?: string; length?: number } = {}): boolean {
     const ctx = this.ctx;
-    const def: (typeof BANK)[CueId] = BANK[id];
+    const def: CueDef = BANK[id];
     if (o.log !== '') this.log(o.log ?? id, o.when ?? 0);
     if (!ctx) return true;
-    const layers = this.take(id, o.variant, o.take);
+    const layers = this.take(id, o.variant, o.take).map((tk) => ({ ...tk, file: fileOf(tk.file, this.machine) }));
     if (!layers.every((tk) => this.buffers.has(tk.file))) return false;
     const t = ctx.currentTime + (o.when ?? 0);
     if (def.bus === 'op' && t < this.quietUntil) return true;
     const list = this.voices.get(id) ?? [];
-    const max = 'voices' in def ? def.voices : 4;
+    const max = def.voices ?? 4;
     let longest = 0;
     for (const tk of layers) {
       const buf = this.buffers.get(tk.file)!;
       const src = ctx.createBufferSource();
       src.buffer = buf;
       src.playbackRate.value = (tk.rate ?? 1) * (o.rate ?? 1);
-      const g = ctx.createGain();
-      g.gain.value = db((tk.db ?? 0) + (o.db ?? 0));
-      src.connect(g).connect(this.bus[o.bus ?? def.bus]);
+      const gain = ctx.createGain();
+      gain.gain.value = db((tk.db ?? 0) + (o.db ?? 0));
+      src.connect(gain).connect(this.bus[o.bus ?? def.bus]);
       src.start(t);
-      list.push(src);
+      const voice = { src, gain };
+      list.push(voice);
       src.onended = () => {
-        const i = list.indexOf(src);
+        const i = list.indexOf(voice);
         if (i >= 0) list.splice(i, 1);
       };
+      if (o.length !== undefined) this.fade(voice, t + o.length);
       longest = Math.max(longest, buf.duration / src.playbackRate.value);
     }
-    while (list.length > max * layers.length) {
-      const old = list.shift()!;
-      try {
-        old.stop(t);
-      } catch {
-        /* already stopped */
-      }
-    }
+    while (list.length > max * layers.length) this.fade(list.shift()!, t);
     this.voices.set(id, list);
-    if ('duck' in def && def.duck) this.duck(t, longest);
+    if (def.duck) this.duck(t, longest);
     return true;
+  }
+  /** end a voice at ctx time t without a click (about 10 ms) */
+  private fade(v: { src: AudioBufferSourceNode; gain: GainNode }, t: number) {
+    v.gain.gain.setTargetAtTime(0, t, 0.003);
+    try {
+      v.src.stop(t + 0.02);
+    } catch {
+      /* already stopped */
+    }
+  }
+  /** stop what a cue still plays or has scheduled */
+  private cut(...ids: CueId[]) {
+    if (!this.ctx) return;
+    for (const id of ids) for (const v of this.voices.get(id)?.splice(0) ?? []) this.fade(v, this.ctx.currentTime);
   }
 
   /** lower the music while a notice plays (−6 dB, back over 0.4 s; 設計) */
@@ -404,9 +413,16 @@ export class Sound {
 
   // ------------------------------------------------------------ operation
   bet() {
-    if (this.medalless) {
-      if (!this.play('bet.credit')) this.tone(1760, 0.05, 0.2, 'op', 'square');
-    } else if (!this.play('bet.medal')) this.noise(0.05, 3000, 2, 0.35, 'op');
+    // the next game has begun: a payout that still runs must not cover it
+    this.cut('pay', 'payEnd', 'count', 'replay');
+    if (!this.play('bet')) this.tone(1175, 0.12, 0.2, 'op', 'square');
+    this.button(1);
+  }
+
+  /** a button goes down and comes back */
+  private button(variant: number, log = '') {
+    this.play('press', { variant, log });
+    this.play('release', { variant, when: HELD_S, log: '' });
   }
 
   /** the lever itself (mechanical). The start sound waits for the reels (spinStart). */
@@ -423,20 +439,16 @@ export class Sound {
     const ctx = this.ctx;
     this.log('motor');
     if (!ctx || this.motor) return;
-    // stepping motors at 80 rpm × 504 half-steps = 672 Hz (docs/research/sound.md S14), ramping up with the reels
+    // stepping motors: a low hum and its octave (docs/research/sound-machines.md), rising with the reels
     const t = ctx.currentTime;
     const osc = ctx.createOscillator();
-    osc.type = 'square';
-    osc.frequency.setValueAtTime(40, t);
-    osc.frequency.linearRampToValueAtTime(672, t + accelMs / 1000);
-    const f = ctx.createBiquadFilter();
-    f.type = 'bandpass';
-    f.frequency.value = 700;
-    f.Q.value = 1.5;
+    osc.setPeriodicWave(ctx.createPeriodicWave(new Float32Array([0, 0, 0.18]), new Float32Array([0, 1, 0.3]), { disableNormalization: true }));
+    osc.frequency.setValueAtTime(20, t);
+    osc.frequency.linearRampToValueAtTime(HUM_HZ[this.machine], t + accelMs / 1000);
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(db(-30), t + 0.08);
-    osc.connect(f).connect(gain).connect(this.bus.mech);
+    gain.gain.linearRampToValueAtTime(HUM, t + 0.08);
+    osc.connect(gain).connect(this.bus.mech);
     osc.start(t);
     this.motor = { osc, gain, brakes: [] };
   }
@@ -444,7 +456,7 @@ export class Sound {
   /** stop button pressed (electronic sound and the button's own click) */
   stop(reel = 0) {
     if (!this.play('stop', { log: `stop${reel}` })) this.tone(1320, 0.05, 0.3, 'op', 'square');
-    this.play('press', { variant: reel, log: `press${reel}` });
+    this.button(reel, `press${reel}`);
   }
 
   /** a reel came to rest (brake click) */
@@ -462,7 +474,7 @@ export class Sound {
     const gain = m.gain.gain;
     gain.cancelScheduledValues(at);
     m.brakes.forEach((time, i) => {
-      if (time >= at) gain.setTargetAtTime(db(-30) * Math.max(0, 2 - i) / 3, time, 0.01);
+      if (time >= at) gain.setTargetAtTime(HUM * Math.max(0, 2 - i) / 3, time, 0.01);
     });
   }
 
@@ -479,7 +491,7 @@ export class Sound {
   // ------------------------------------------------------------ wins
   private lastImpact = -Infinity;
   impact(metal: boolean, impulse: number) {
-    if (!this.ctx || this.medalless || this.ctx.currentTime - this.lastImpact < 0.032) return;
+    if (!this.ctx || this.machine === 2 || this.ctx.currentTime - this.lastImpact < 0.032) return;
     this.lastImpact = this.ctx.currentTime;
     const gain = Math.min(1, impulse / 0.005);
     // A short polymer knock vs two inharmonic modes of steel.
@@ -488,25 +500,17 @@ export class Sound {
     if (metal) this.tone(6370, 0.046, gain * 0.026, 'pay');
   }
 
-  /**
-   * payout of `count` medals; `overflow` of them go past the credit limit (to the tray / to the counted medals).
-   * Returns how long the payout sound lasts (ms).
-   */
-  pay(count: number, overflow = 0): number {
-    const credit = Math.max(0, count - overflow);
-    const ms = this.medalless ? PAY_MS.credit : PAY_MS.medal;
-    const cue: CueId = this.medalless ? 'pay.credit' : 'pay.medal';
+  /** payout of `count` medals, one step each and the last one its own sound; `overflow` of them go past the credit limit */
+  pay(count: number, overflow = 0) {
+    const ms = PAY_MS[this.machine];
+    const n = Math.min(count, PAY_MAX);
     this.log(`pay${count}`);
-    for (let i = 0; i < credit; i++) {
-      // a slight deterministic pitch walk so a long payout is not a machine gun of one sample
-      if (!this.play(cue, { when: (i * ms) / 1000, rate: 1 + (i % 3) * 0.02, log: '' })) this.tone(this.medalless ? 1660 : 1320, 0.04, 0.12, 'pay', 'square', (i * ms) / 1000);
-    }
-    if (overflow > 0) {
-      const when = (credit * ms) / 1000;
-      if (this.medalless) this.play('count', { when });
-      else if (overflow >= 5) this.play('hopper', { when, take: 0, db: -6 });
-    }
-    return count * ms;
+    const last = ((n - 1) * ms) / 1000;
+    if (n > 1) this.play('pay', { length: last, log: '' });
+    if (!this.play('payEnd', { when: last, log: '' })) for (let i = 0; i < n; i++) this.tone(1320, 0.04, 0.12, 'pay', 'square', (i * ms) / 1000);
+    if (overflow <= 0) return;
+    if (this.machine === 2) this.play('count', { when: (n * ms) / 1000 });
+    else if (overflow >= 5) this.play('hopper', { when: (Math.max(0, n - overflow) * ms) / 1000, db: -6 });
   }
 
   replay() {
@@ -516,7 +520,7 @@ export class Sound {
     }
   }
 
-  // ------------------------------------------------------------ machine 1: notice and bonus
+  // ------------------------------------------------------------ machines 1 and 3: notice and bonus
   lamp() {
     if (!this.play('lamp')) [1568, 2093, 2637].forEach((f, i) => this.tone(f, 0.6, 0.18, 'notice', 'triangle', i * 0.05));
   }
@@ -566,7 +570,7 @@ export class Sound {
 
   /** 第1停止: ore lamp (red is higher) */
   ore(color: string) {
-    if (color === 'blue' || color === 'red') this.play('ore', { rate: color === 'red' ? 1.33 : 1, log: `ore:${color}` });
+    if (color === 'blue' || color === 'red') this.play(`ore.${color}`);
   }
   /** 第3停止: 紅玉フラッシュ */
   flash() {

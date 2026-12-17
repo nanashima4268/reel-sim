@@ -278,7 +278,7 @@ async function main() {
   await typeReady;
   const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
-  sound.medalless = lcdOn;
+  sound.machine = skin.id === 'm3' ? 3 : lcdOn ? 2 : 1;
   const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, (metal, impulse) => sound.impact(metal, impulse)) : null;
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
@@ -833,7 +833,7 @@ async function main() {
       if (!restoring) {
         cab.payout.set(String(res.pay));
         sound.pay(res.pay, overflow);
-        if (overflow) tray?.sync(medals, overflow, PAY_MS.medal, (res.pay - overflow) * PAY_MS.medal);
+        if (overflow) tray?.sync(medals, overflow, PAY_MS[sound.machine], (res.pay - overflow) * PAY_MS[sound.machine]);
       }
     } else if (!restoring) cab.payout.set('');
     if (res.completed & cm.replayMask) {
