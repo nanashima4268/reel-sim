@@ -15,8 +15,8 @@ import { M1_PARAMS } from '../machines/m1-final.ts';
 import { makeM2, makeM2Form } from '../machines/m2.ts';
 import { M2_A, M2_B, M2_TRIAL_SHOW } from '../machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../machines/m2-final.ts';
-import { Director, type LeverShow, type ShowSpec, TIERS } from '../engine/show.ts';
-import { FoxDirector, type FoxFx, type FoxOutcome, type FoxShowSpec, type FoxStage } from '../engine/show-m3.ts';
+import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
+import { FoxDirector, type FoxFx, type FoxLever, type FoxOutcome, type FoxShowSpec } from '../engine/show-m3.ts';
 import { M3_SHOW } from '../machines/m3-show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
@@ -115,16 +115,8 @@ function m2Pays(s: MachineSpec): PayTable {
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
-/** machine #3: sounds and words for the lever effects until its own sounds and LCD are made (stages 4 and 5) */
+/** machine #3: sounds for the lever effects until its own are made (stage 5) */
 const FOX_SOUND: Record<Exclude<FoxFx, 'none'>, string> = { lantern: 'lantern', drum: 'rock', dark: 'quake', mask0: 'pick0', mask1: 'pick1', mask2: 'pick2', mask3: 'pick3', mask4: 'pick4', mask5: 'pick5' };
-const FOX_SAY: Record<Exclude<FoxFx, 'none'>, string> = { lantern: '提灯が揺れる', drum: '太鼓', dark: '暗転', mask0: '面（白）', mask1: '面（青）', mask2: '面（黄）', mask3: '面（赤）', mask4: '面（金）', mask5: '面（虹）' };
-/** machine #3: the stage's name, said when it changes (until the LCD shows it, stage 4) */
-function foxSay(st: FoxStage): string {
-  if (st.kind === 'pre') return st.phase === 'deep' ? '狐の嫁入り' : st.phase === 'deep2' ? '宵宮' : st.phase === 'rush' ? `面合わせ ${st.step}/3` : st.phase === 'shot' ? '面合わせ' : '';
-  if (st.kind === 'art' && st.battle) return `面比べ ${st.battle}/3`;
-  if (st.kind === 'prep') return '祭りの支度';
-  return '';
-}
 const LAMP_AT_LEVER = 0.25; // share of bonuses announced at lever time (rest: after the 3rd stop), docs/research/machines.md
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -485,6 +477,8 @@ async function main() {
   let lampAfterStop = false;
   /** machine #3: ART has been announced on screen (the engine knows it earlier, by the pause before the result) */
   let artShown = false;
+  /** machine #3: the presentation of the game in progress, shown when its reels start */
+  let foxLever: FoxLever | null = null;
   /** machine #3: results waiting for the end of their pause (live play only; a new game runs them at once) */
   const later: { at: number; run: () => void }[] = [];
   const runLater = (now: number) => {
@@ -567,25 +561,19 @@ async function main() {
   /** machine #3: what the presentation lottery shows after the third stop (docs/specs/presentation-m3.md) */
   const foxOutcomes = (outs: FoxOutcome[]) => {
     for (const o of outs) {
-      const tell = (say: string, then: () => void) => {
+      // the LCD says it; the lamp, the windows, lights and sounds follow when the pause ends
+      const tell = (then: () => void) => {
         if (restoring) return then();
-        later.push({ at: performance.now() + ('hold' in o ? o.hold : 0), run: () => {
-          then();
-          toast = say;
-          toastUntil = performance.now() + 2200;
-        } });
+        later.push({ at: performance.now() + ('hold' in o ? o.hold : 0), run: then });
       };
-      const now = performance.now();
-      const win = o.kind === 'preWin' || o.kind === 'cont' || o.kind === 'artWin' || o.kind === 'bonus';
-      if (!restoring && (o.kind === 'preWin' || o.kind === 'cont' || (o.kind === 'preFail' && !o.quiet) || o.kind === 'end')) foxLcd?.result(now, o.step, o.hold, win);
-      if (!restoring && (o.kind === 'artWin' || (o.kind === 'bonus' && o.at === 'stop'))) later.push({ at: now + o.hold, run: () => foxLcd?.announce(performance.now()) });
-      if (o.kind === 'preWin' && o.target === 'art') tell('ART当選　ナビに従って準備', () => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
-      else if (o.kind === 'artWin') tell('ART当選', () => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
-      else if ((o.kind === 'preWin' && o.target === 'bonus') || (o.kind === 'bonus' && o.at === 'stop')) tell('大当り', () => setLamp(true));
-      else if (o.kind === 'preFail' && !o.quiet) tell('', () => restoring || sound.fail());
-      else if (o.kind === 'preGoOn') tell('まだ続く', () => restoring || sound.goOn());
-      else if (o.kind === 'cont') tell(`継続　${o.set}セット目`, () => restoring || (sound.cont(), cab.lights.play('cont', performance.now())));
-      else if (o.kind === 'end') tell(`ART終了　${signed(atLog[0]?.net ?? 0)}枚`, () => ((artShown = false), restoring || (sound.atEnd(), cab.lights.play('finish', performance.now()))));
+      if (!restoring) foxLcd?.outcome(performance.now(), o, o.kind === 'end' ? { sets: o.sets, games: o.games, net: atLog[0]?.net ?? 0 } : undefined);
+      if (o.kind === 'preWin' && o.target === 'art') tell(() => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
+      else if (o.kind === 'artWin') tell(() => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
+      else if ((o.kind === 'preWin' && o.target === 'bonus') || (o.kind === 'bonus' && o.at === 'stop')) tell(() => setLamp(true));
+      else if (o.kind === 'preFail' && !o.quiet) tell(() => restoring || sound.fail());
+      else if (o.kind === 'preGoOn') tell(() => restoring || sound.goOn());
+      else if (o.kind === 'cont') tell(() => restoring || (sound.cont(), cab.lights.play('cont', performance.now())));
+      else if (o.kind === 'end') tell(() => ((artShown = false), restoring || (sound.atEnd(), cab.lights.play('finish', performance.now()))));
     }
   };
   const onArtEvents = (evs: ArtEvent[], res: { pay: number; bet: number }) => {
@@ -607,7 +595,7 @@ async function main() {
         toast = e.resumed ? 'ART再開' : 'ARTスタート';
         if (!restoring) sound.atStart();
       } else if (e.type === 'add') {
-        toast = `上乗せ +${e.games}G`;
+        if (!foxLcd) toast = `上乗せ +${e.games}G`; // machine #3 shows it on its LCD
         if (!restoring) sound.add(e.games);
       } else if (e.type === 'artEnd') {
         if (atRun) atLog.unshift(atRun);
@@ -712,14 +700,9 @@ async function main() {
     if (foxDir && art) {
       runLater(Infinity);
       const tag = r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined;
-      const fx = foxDir.lever(art, tag, r.mode, art.peek(r.entry, r.mode), r.newBonus !== 0);
-      if (fx.close) setLamp(true);
-      if (!restoring) {
-        if (fx.close) foxLcd?.announce(performance.now());
-        if (fx.fx !== 'none') sound.fx(FOX_SOUND[fx.fx]);
-        const said = fx.close ? '大当り' : fx.fx !== 'none' ? FOX_SAY[fx.fx] : fx.notice >= 0 ? `上乗せの予感（${TIERS[fx.notice]}）` : fx.judgeTier >= 0 ? `面比べ（${TIERS[fx.judgeTier]}）` : '';
-        if (said) (toast = said), (toastUntil = performance.now() + 2200);
-      }
+      foxLever = foxDir.lever(art, tag, r.mode, art.peek(r.entry, r.mode), r.newBonus !== 0);
+      // live, the lever's show starts with the reels (begin); a restored game only needs its state
+      if (restoring && foxLever.close) setLamp(true);
     }
     const artOrders = art?.nav(r.entry, r.mode);
     if (artOrders) {
@@ -765,6 +748,11 @@ async function main() {
       sound.mark('reelStart', lastStart);
       sound.spinStart(physics.accelMs / physics.practiceSpeed);
       if (lcd && leverShow) lcd.lever(lastStart, leverShow);
+      if (foxLever) {
+        foxLcd?.lever(lastStart, foxLever);
+        if (foxLever.close) setLamp(true);
+        if (foxLever.fx !== 'none') sound.fx(FOX_SOUND[foxLever.fx]);
+      }
       showNav();
       hud();
     };
@@ -806,6 +794,7 @@ async function main() {
     sound.rest(i, Math.max(0, restAt - performance.now()) / 1000);
     stopped[i] = true;
     stopsDone++;
+    if (!restoring) foxLcd?.stop(performance.now(), stopsDone);
     if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (navNow) showNav();
     if (stopsDone === 1 && i !== 0 && !navNow && spec.at?.leftFirst && at?.state !== 'at' && !restoring) {
@@ -923,12 +912,8 @@ async function main() {
         sinceAt++;
       }
       onArtEvents(evs, res);
-      if (foxDir) {
-        const was = foxSay(foxDir.stage);
-        foxOutcomes(foxDir.after(art, tag, evs, { mode: res.mode, next: machine.mode, newBonus: curNewBonus !== 0 }));
-        const say = foxDir.firesDrawn ? `狐火 ×${foxDir.firesDrawn}` : foxSay(foxDir.stage);
-        if (!restoring && say && say !== was) (toast = say), (toastUntil = performance.now() + 2200);
-      }
+      if (foxDir) foxOutcomes(foxDir.after(art, tag, evs, { mode: res.mode, next: machine.mode, newBonus: curNewBonus !== 0 }));
+      foxLever = null;
       navNow = null;
     }
     if (res.mode === 'normal') {
@@ -1440,7 +1425,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
     runLater(t);
-    if (foxLcd && foxDir) foxLcd.tick(t, foxDir.stage);
+    if (foxLcd && foxDir) {
+      const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
+      foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
+    }
     if (!lcd) {
       const rush = foxDir ? artShown : art?.state === 'prep' || art?.state === 'art';
       cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : rush ? 'rush' : 'normal';

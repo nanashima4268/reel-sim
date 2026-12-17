@@ -7,6 +7,8 @@ sources = [Path('index.html'), *Path('src').rglob('*.ts'), *Path('src').rglob('*
 kana = ''.join(chr(i) for i in range(0x3041, 0x3100))
 ui = ''.join(sorted(set(''.join(p.read_text() for p in sources) + kana + '〜・、。「」（）！？：／…')))
 fox = '狐宵祭大当り小一二三四五六七八九十夜残枚再遊技始動投入待機絵柄揃お囃子中準備化かし道舞勝負花火面刻0123456789G+＋×ー'
+# and everything machine 3's LCD writes (src/front/fox-screen.ts)
+fox = ''.join(sorted(set(fox + 'ARTVS' + ''.join(c for c in Path('src/front/fox-screen.ts').read_text() if ord(c) > 127))))
 for family, chars in {
     'delagothicone': ui,
     'shipporiminchob1': '紅玉坑道回胴模擬遊技台号機試作案前兆なし純増約枚0123456789AB（）RUBY SHAFT',
