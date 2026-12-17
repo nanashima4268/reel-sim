@@ -510,7 +510,7 @@ export class Sound {
     if (!this.play('payEnd', { when: last, log: '' })) for (let i = 0; i < n; i++) this.tone(1320, 0.04, 0.12, 'pay', 'square', (i * ms) / 1000);
     if (overflow <= 0) return;
     if (this.machine === 2) this.play('count', { when: (n * ms) / 1000 });
-    else if (overflow >= 5) this.play('hopper', { when: ((n - overflow) * ms) / 1000, db: -6 });
+    else if (overflow >= 5) this.play('hopper', { when: (Math.max(0, n - overflow) * ms) / 1000, db: -6 });
   }
 
   replay() {

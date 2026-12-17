@@ -8,17 +8,10 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 
 | ID | 素材 | 作者 | ライセンス |
 |---|---|---|---|
-| kenney-digital | [Digital Audio](https://kenney.nl/assets/digital-audio) | Kenney Vleugels (kenney.nl) | CC0 1.0 |
-| kenney-ui | [UI Audio](https://kenney.nl/assets/ui-audio) | Kenney Vleugels (kenney.nl) | CC0 1.0 |
-| kenney-scifi | [Sci-fi Sounds](https://kenney.nl/assets/sci-fi-sounds) | Kenney Vleugels (kenney.nl) | CC0 1.0 |
-| kenney-jingles | [Music Jingles](https://kenney.nl/assets/music-jingles) | Kenney Vleugels (kenney.nl) | CC0 1.0 |
 | fs-815493 | [Mechanical switch (latch) 02.wav](https://freesound.org/people/xkeril/sounds/815493/) | xkeril | CC0 1.0 |
 | fs-679204 | [12 Volt Solenoid Clicks.wav](https://freesound.org/people/shdwtek/sounds/679204/) | shdwtek | CC0 1.0 |
-| fs-854249 | [Caida Moneda 1 - Coin Drop.wav](https://freesound.org/people/Diim_1/sounds/854249/) | Diim_1 | CC0 1.0 |
 | fs-737421 | [Arcade button presses.wav](https://freesound.org/people/Sadiquecat/sounds/737421/) | Sadiquecat | CC0 1.0 |
 | fs-361346 | [slot machine payout.wav](https://freesound.org/people/jack126guy/sounds/361346/) | jack126guy | CC0 1.0 |
-| fs-334969 | [Many Coins Dumped on a Wooden Surface.mp3](https://freesound.org/people/dominictreis/sounds/334969/) | dominictreis | CC0 1.0 |
-| fs-112813 | [JM_MISC_Coin 01 - Falling from Machine.wav](https://freesound.org/people/Julien_Matthey/sounds/112813/) | Julien_Matthey | CC0 1.0 |
 
 ## 切り出し
 
@@ -31,44 +24,9 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | `mech-button-0.mp3` | Arcade button presses.wav | `737421.mp3` | 2.99〜3.190 s | highpass=f=150 | +3.1 dB | 3.1 KB | ボタン押下 3.0秒 |
 | `mech-button-1.mp3` | Arcade button presses.wav | `737421.mp3` | 5.145〜5.345 s | highpass=f=150 | +2.4 dB | 3.1 KB | ボタン押下 5.2秒 |
 | `mech-button-2.mp3` | Arcade button presses.wav | `737421.mp3` | 7.295〜7.495 s | highpass=f=150 | +3.9 dB | 3.1 KB | ボタン押下 7.3秒 |
-| `mech-coin-in.mp3` | Caida Moneda 1 - Coin Drop.wav | `854249.mp3` | 0〜0.450 s | highpass=f=400 | +2.4 dB | 6.2 KB | 先頭の落下 |
 | `mech-hopper.mp3` | slot machine payout.wav | `361346.mp3` | 0〜3.800 s | highpass=f=200 | +5.6 dB | 45.3 KB | 全体（ループ用） |
-| `mech-coins-many.mp3` | Many Coins Dumped on a Wooden Surface.mp3 | `334969.mp3` | 0.55〜2.550 s | highpass=f=200 | +5.8 dB | 24.2 KB | 0.55秒から2秒 |
-| `mech-coin-fall.mp3` | JM_MISC_Coin 01 - Falling from Machine.wav | `112813.mp3` | 0.12〜0.720 s | highpass=f=200 | +5.8 dB | 7.7 KB | 1回目の落下 |
-| `ui-bet-tick.mp3` | UI Audio | `rollover5.ogg` | 0〜0.120 s | — | +0.3 dB | 2.2 KB | — |
-| `ui-bet-alt.mp3` | UI Audio | `switch28.ogg` | 0〜0.200 s | — | -0.4 dB | 3.1 KB | — |
-| `el-start.mp3` | Digital Audio | `tone1.ogg` | 0〜0.300 s | — | +0.1 dB | 4.3 KB | — |
-| `el-start-alt.mp3` | Digital Audio | `pepSound3.ogg` | 0〜0.440 s | — | -0.1 dB | 5.9 KB | — |
-| `el-start-alt2.mp3` | Digital Audio | `phaseJump2.ogg` | 0〜0.390 s | — | -0.2 dB | 5.2 KB | — |
-| `el-stop.mp3` | UI Audio | `click4.ogg` | 0〜0.040 s | — | -0.7 dB | 1.3 KB | — |
-| `el-stop-alt.mp3` | UI Audio | `click5.ogg` | 0〜0.030 s | — | +0.9 dB | 1.3 KB | — |
-| `el-stop-alt2.mp3` | UI Audio | `rollover4.ogg` | 0〜0.110 s | — | +0.5 dB | 2.2 KB | — |
-| `el-pay-tick.mp3` | UI Audio | `rollover2.ogg` | 0〜0.050 s | — | +0.8 dB | 1.3 KB | — |
-| `el-pay-tick-alt.mp3` | UI Audio | `click2.ogg` | 0〜0.050 s | — | +0.1 dB | 1.3 KB | — |
-| `el-count.mp3` | Digital Audio | `powerUp12.ogg` | 0〜0.860 s | — | -0.5 dB | 10.8 KB | — |
-| `el-replay.mp3` | Digital Audio | `twoTone1.ogg` | 0〜0.720 s | — | +0.1 dB | 9.2 KB | — |
-| `el-replay-alt.mp3` | Digital Audio | `highUp.ogg` | 0〜0.550 s | — | -0.9 dB | 7.1 KB | — |
-| `el-lamp.mp3` | Digital Audio | `threeTone2.ogg` | 0〜0.870 s | — | +0.4 dB | 11.1 KB | — |
-| `el-lamp-alt.mp3` | Digital Audio | `powerUp1.ogg` | 0〜1.200 s | — | -0.4 dB | 14.7 KB | — |
-| `jg-lamp.mp3` | Music Jingles | `Steel jingles/jingles_STEEL09.ogg` | 0〜0.590 s | — | +0.0 dB | 7.7 KB | — |
-| `jg-big.mp3` | Music Jingles | `Steel jingles/jingles_STEEL07.ogg` | 0〜1.550 s | — | +1.6 dB | 19.0 KB | — |
-| `jg-big-alt.mp3` | Music Jingles | `Sax jingles/jingles_SAX07.ogg` | 0〜1.740 s | — | +9.5 dB | 21.2 KB | — |
-| `jg-reg.mp3` | Music Jingles | `Steel jingles/jingles_STEEL13.ogg` | 0〜1.050 s | — | +1.4 dB | 13.2 KB | — |
-| `jg-reg-alt.mp3` | Music Jingles | `Pizzicato jingles/jingles_PIZZI07.ogg` | 0〜1.320 s | — | +4.7 dB | 16.3 KB | — |
-| `jg-end.mp3` | Music Jingles | `Steel jingles/jingles_STEEL00.ogg` | 0〜0.930 s | — | +1.6 dB | 11.7 KB | — |
-| `jg-end-alt.mp3` | Music Jingles | `Pizzicato jingles/jingles_PIZZI16.ogg` | 0〜0.460 s | — | +4.4 dB | 6.2 KB | — |
-| `fx-lantern.mp3` | Digital Audio | `phaserUp5.ogg` | 0〜0.310 s | — | +0.2 dB | 4.3 KB | — |
-| `fx-rock.mp3` | Sci-fi Sounds | `explosionCrunch_000.ogg` | 0〜0.780 s | lowpass=f=2500 | +0.9 dB | 9.8 KB | — |
-| `fx-quake.mp3` | Sci-fi Sounds | `lowFrequency_explosion_001.ogg` | 0〜1.000 s | volume=-3dB | +2.8 dB | 12.6 KB | — |
-| `fx-ore.mp3` | Sci-fi Sounds | `forceField_002.ogg` | 0〜0.960 s | — | -0.1 dB | 12.0 KB | — |
-| `el-fail.mp3` | Digital Audio | `lowDown.ogg` | 0〜0.780 s | — | -0.4 dB | 9.8 KB | — |
-| `el-fail-alt.mp3` | Digital Audio | `zapThreeToneDown.ogg` | 0〜1.330 s | — | -0.6 dB | 16.3 KB | — |
-| `el-notice.mp3` | Digital Audio | `powerUp11.ogg` | 0〜0.680 s | — | -0.3 dB | 8.6 KB | — |
-| `el-nav.mp3` | UI Audio | `switch33.ogg` | 0〜0.300 s | — | +0.9 dB | 4.3 KB | — |
-| `el-nav-alt.mp3` | Digital Audio | `pepSound5.ogg` | 0〜0.620 s | — | +0.0 dB | 8.0 KB | — |
-| `el-confirm.mp3` | UI Audio | `switch12.ogg` | 0〜0.050 s | — | +0.3 dB | 1.3 KB | — |
 
-合計 372 KB（43 ファイル）。
+合計 71 KB（8 ファイル）。電子音は素材を使わず、`tools/synth/` で計算して作る（決定 [0022](../decisions/0022-machine-sounds-synthesized.md)）。2026-12-17 に、参照のなくなった Kenney の素材と Freesound の3件（メダルの落下・投入）を消した。
 
 ## 曲（候補。試聴して選んだものだけを残す）
 
