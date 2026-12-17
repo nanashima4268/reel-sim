@@ -6,14 +6,18 @@
  * - constant speed 80 rpm (rule: <= 80 rpm; JP2005118263A pulse period 1.877 ms at 400 pulses/rev)
  * - stop: slide to the decided symbol at full speed, then all-phase excitation brake with a short damped ring
  *   (JP6480808B2, JP2005118263A). Rule: stopped within 190 ms of the button.
- * - acceleration time and ring amplitude are not published: tunable guesses.
+ * - start: filmed machines (docs/research/reel-motion.md) reach full speed in about 50 ms, overshoot it by 10-35 %
+ *   and settle within 100-250 ms; the stop rebound is 0.01-0.04 of a symbol.
  */
 export interface ReelPhysics {
   stepsPerRev: number;
   symbols: number;
   rpm: number;
-  /** ms from lever to constant speed (linear ramp) */
+  /** ms from lever to full speed (linear ramp) */
   accelMs: number;
+  /** speed above full just after the ramp, as a fraction, decaying with `overshootMs` */
+  overshoot: number;
+  overshootMs: number;
   /** steps of constant deceleration before the brake engages (0 = brake from full speed) */
   decelSteps: number;
   /** damped ring after the brake: amplitude in steps, decay and period in ms */
@@ -28,11 +32,13 @@ export const DEFAULT_PHYSICS: ReelPhysics = {
   stepsPerRev: 504,
   symbols: 21,
   rpm: 80,
-  accelMs: 320,
+  accelMs: 50,
+  overshoot: 0.2,
+  overshootMs: 40,
   decelSteps: 7,
-  ringSteps: 3,
-  ringDecayMs: 22,
-  ringPeriodMs: 60,
+  ringSteps: 1,
+  ringDecayMs: 15,
+  ringPeriodMs: 40,
   practiceSpeed: 1,
 };
 
@@ -41,7 +47,7 @@ export const DEFAULT_PHYSICS: ReelPhysics = {
  * (JP2005118263A) braking from full speed: the wider symbols leave no time to slow down within 190 ms.
  */
 export const physicsFor = (n: number): ReelPhysics =>
-  n === 20 ? { ...DEFAULT_PHYSICS, stepsPerRev: 400, symbols: 20, decelSteps: 1, ringSteps: 2.4 } : { ...DEFAULT_PHYSICS, symbols: n };
+  n === 20 ? { ...DEFAULT_PHYSICS, stepsPerRev: 400, symbols: 20, decelSteps: 1, ringSteps: 0.85 } : { ...DEFAULT_PHYSICS, symbols: n };
 
 /** ms from the button to rest when the reel slides 4 symbols after a press just past a symbol (rule: within 190) */
 export const worstStopMs = (p: ReelPhysics): number => (5 * (p.stepsPerRev / p.symbols) + p.decelSteps) / ((p.rpm / 60000) * p.stepsPerRev);
@@ -76,8 +82,13 @@ export class ReelMotion {
     this.startT = t;
   }
 
+  /** ms from the start until the speed has settled (the overshoot within 2 %): stops are taken from then */
+  get settleMs(): number {
+    return this.p.accelMs + (this.p.overshoot > 0 ? this.p.overshootMs * Math.log(this.p.overshoot / 0.02) : 0);
+  }
+
   isConstant(t: number): boolean {
-    return this.phase === 'spinning' && t - this.startT >= this.p.accelMs;
+    return this.phase === 'spinning' && t - this.startT >= this.settleMs;
   }
 
   /** continuous (unquantized) position while running */
@@ -85,7 +96,8 @@ export class ReelMotion {
     const dt = Math.max(0, t - this.startT);
     const a = this.p.accelMs;
     if (dt < a) return this.rest + (this.v * dt * dt) / (2 * a);
-    return this.rest + (this.v * a) / 2 + this.v * (dt - a);
+    const { overshoot: o, overshootMs: tau } = this.p;
+    return this.rest + (this.v * a) / 2 + this.v * (dt - a) + this.v * o * tau * (1 - Math.exp(-(dt - a) / tau));
   }
 
   /** The slot that will be centered at the next symbol boundary when pressed at time t. */

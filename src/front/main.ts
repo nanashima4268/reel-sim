@@ -32,7 +32,8 @@ import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { Sound, PAY_MS } from './audio.ts';
+import { BET_MS, INSERT_MS, Sound, PAY_MS } from './audio.ts';
+import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
@@ -472,6 +473,9 @@ async function main() {
   type State = 'idle' | 'waiting' | 'spinning' | 'settling';
   let state: State = 'idle';
   let betPlaced = 0;
+  // what the 7-segment displays and BET lamps show: they count medal by medal (docs/specs/cabinet.md)
+  const shownCredit = new Meter(), shownPay = new Meter(), shownBet = new Meter(), shownTray = new Meter();
+  let payShown = 0;
   let replayGame = false;
   let lampOn = false;
   let lampAfterStop = false;
@@ -496,7 +500,23 @@ async function main() {
   let curPresses = '';
   let restoring = false;
   let offset = stored.offset;
-  const pressed = new Map<THREE.Object3D, number>();
+  /**
+   * The stop buttons, BET and the lever as the player holds them (docs/specs/cabinet.md): when each went down, how long
+   * it was held (Infinity while still held) and what holds it (a key or a pointer; none for auto play and the UI lever,
+   * which are let go at once).
+   */
+  type Part = 0 | 1 | 2 | 'bet' | 'cash' | 'lever';
+  const parts = new Map<Part, { at: number; held: number; by?: string }>();
+  const grab = (part: Part, t: number, by?: string) => parts.set(part, { at: t, held: by ? Infinity : part === 'lever' ? 54 : 64, by });
+  const letGo = (by: string, t: number) => {
+    for (const [part, p] of parts) {
+      if (p.by !== by || p.held !== Infinity) continue;
+      p.held = Math.max(0, t - p.at);
+      if (part !== 'lever') sound.release(typeof part === 'number' ? part : 1);
+    }
+  };
+  /** a stop button other than `i` is held down: the machine takes no other stop meanwhile */
+  const holding = (i: number) => ([0, 1, 2] as const).some((j) => j !== i && parts.get(j)?.held === Infinity);
 
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
@@ -513,7 +533,8 @@ async function main() {
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
       status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus(),
     });
-    cab.credit.set(String(credit));
+    // credit changed without a count (lending, restoring): show it at once
+    if (shownCredit.target !== credit) shownCredit.jump(credit);
     cab.games.set(String(gamesPlayed));
   };
 
@@ -643,10 +664,16 @@ async function main() {
       invest += 1000;
     }
     const take = Math.min(50 - credit, medals);
+    if (!restoring && take > 0) {
+      // the medals go in through the slot one at a time: the tray empties as the credit counts up
+      const now = performance.now();
+      shownCredit.count(credit, credit + take, INSERT_MS, now);
+      if (tray) shownTray.count(medals - tray.balance.boxed, medals - take - tray.balance.boxed, INSERT_MS, now);
+    }
     credit += take;
     medals -= take;
     tray?.balance.reconcile(medals);
-    if (!restoring && tray) tray.sync(medals - tray.balance.boxed);
+    if (restoring && tray) tray.sync(medals - tray.balance.boxed);
   };
 
   const placeBet = () => {
@@ -655,6 +682,14 @@ async function main() {
     if (betPlaced >= need) return true;
     if (credit < need - betPlaced) fillCredit();
     if (credit < need - betPlaced) return false;
+    const now = performance.now();
+    if (shownPay.counting(now)) {
+      // a payout still being counted shows its end first, as its sound stops
+      shownPay.jump(shownPay.target);
+      shownCredit.count(credit, credit - (need - betPlaced), BET_MS[sound.machine], now);
+    } else shownCredit.then(credit - (need - betPlaced), BET_MS[sound.machine], now);
+    // the BET lamps follow the medals taken from the credit
+    shownBet.count(betPlaced, need, BET_MS[sound.machine], Math.max(now, shownCredit.end - (need - betPlaced - 1) * BET_MS[sound.machine]));
     credit -= need - betPlaced;
     betPlaced = need;
     if (!restoring) {
@@ -665,9 +700,36 @@ async function main() {
     return true;
   };
 
-  const press = (obj: THREE.Object3D, now: number) => {
-    const cap = obj.getObjectByName('cap');
-    if (cap) pressed.set(cap, now);
+
+
+  /**
+   * 精算 (1・3号機): the credit, and medals bet on a game not yet started, go back to the tray through the hopper, one at
+   * a time. Not saved: a reload puts them back in the credit, as only games are replayed (the total stays the same).
+   */
+  const cashOut = () => {
+    if (!tray || state !== 'idle' || frozen) return;
+    const back = replayGame ? 0 : betPlaced;
+    const n = credit + back;
+    if (!n) return;
+    sound.unlock();
+    const now = performance.now();
+    shownCredit.count(credit, 0, PAY_MS[sound.machine], now);
+    shownBet.jump(0);
+    medals += n;
+    credit = 0;
+    if (!replayGame) betPlaced = 0;
+    tray.balance.reconcile(medals);
+    tray.sync(medals - tray.balance.boxed, n, PAY_MS[sound.machine], 0);
+    sound.cashOut(n);
+    hud();
+  };
+
+  const pressCash = (by?: string) => {
+    if (!cab.cashButton) return;
+    sound.unlock();
+    sound.button(1, '', !!by);
+    grab('cash', performance.now(), by);
+    cashOut();
   };
 
   /** bet + lever: draws the lottery. Returns false if no medals could be bet. */
@@ -714,6 +776,8 @@ async function main() {
     return true;
   };
 
+  /** half the time the reel picture is smeared over (ms): one 120 Hz frame in all, so the symbols do not jump */
+  const SMEAR_MS = 4;
   const pace = new Pace();
   let quality = STEPS[0];
   /** when the scene and the LCD were last drawn; 0 = draw on the next frame */
@@ -727,13 +791,14 @@ async function main() {
     // both start out empty at their new size
     drawnAt = lcdAt = 0;
   };
-  const lever = (t: number) => {
+  const lever = (t: number, by?: string) => {
     sound.unlock();
     if (state !== 'idle' || frozen) return;
     if (!startGame()) return;
     sound.mark('lever', t);
     sound.lever();
     leverKick = t;
+    grab('lever', performance.now(), by);
     physics.practiceSpeed = prefs.get().speed;
     setQuality(pace.lever());
     const startAt = Math.max(t, lastStart + waitMs);
@@ -775,15 +840,22 @@ async function main() {
   /** stop buttons work once every still-spinning reel has reached constant speed */
   const spinReady = (t: number) => motions.every((x) => x.phase !== 'spinning' || x.isConstant(t));
 
-  const stop = (i: number, t: number) => {
+  /** `by`: the key or pointer that holds the button down */
+  const stop = (i: number, t: number, by?: string) => {
     sound.unlock();
     if (state === 'idle' && betPlaced === 0 && i !== 1) return cabinetVolume(i === 2 ? 1 : -1);
     if (state !== 'spinning' || stopped[i]) return;
     const m = motions[i];
     if (!spinReady(t)) return;
+    // while another stop button is held, this one goes down but stops nothing
+    if (holding(i)) {
+      sound.button(i, '', !!by);
+      grab(i as Part, performance.now(), by);
+      return;
+    }
     sound.mark(`press${i}`, t);
-    sound.stop(i);
-    press(cab.stopButtons[i], performance.now());
+    sound.stop(i, !!by);
+    grab(i as Part, performance.now(), by);
     const pressSlot = m.pressSlot(t);
     const pressIndex = slotToIndex(pressSlot, n);
     const q = machine.stopReel(i, pressIndex);
@@ -857,6 +929,7 @@ async function main() {
   /** apply a finished game's result to medals, lamps and statistics */
   const settle = (res: ReturnType<Machine['finish']>) => {
     betPlaced = 0;
+    shownBet.jump(0);
     replayGame = false;
     const bonusDone = res.completed & cm.bonusMask;
     if (!restoring && res.stops) {
@@ -872,7 +945,10 @@ async function main() {
         credit = 50;
       }
       if (!restoring) {
-        cab.payout.set(String(res.pay));
+        const now = performance.now();
+        shownPay.count(0, res.pay, PAY_MS[sound.machine], now);
+        shownCredit.count(Math.min(50, credit + overflow - res.pay), credit, PAY_MS[sound.machine], now);
+        cab.payout.set(String((payShown = 1)));
         sound.pay(res.pay, overflow);
         if (overflow) tray?.sync(medals, overflow, PAY_MS[sound.machine], (res.pay - overflow) * PAY_MS[sound.machine]);
       }
@@ -966,12 +1042,13 @@ async function main() {
   // --- input
   const ray = new THREE.Raycaster();
   const ndc = new THREE.Vector2();
-  const targets: { obj: THREE.Object3D; act: (t: number) => void }[] = [
-    ...cab.stopButtons.map((g, i) => ({ obj: g, act: (t: number) => stop(i, t) })),
+  const targets: { obj: THREE.Object3D; act: (t: number, by?: string) => void }[] = [
+    ...cab.stopButtons.map((g, i) => ({ obj: g, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.leverHit, act: lever },
     // tapping a reel window also stops that reel (handy while the tuning panel covers the buttons)
-    ...cab.reels.map((r, i) => ({ obj: r, act: (t: number) => stop(i, t) })),
-    { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), press(cab.betButton, performance.now())) },
+    ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
+    { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
+    ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -994,17 +1071,23 @@ async function main() {
       if (state !== 'spinning' && cab.reels.some(r => r === obj)) return false;
       return ray.intersectObject(obj,true).length > 0;
     });
-    return target ? () => target.act(t) : undefined;
+    return target ? () => target.act(t, 'pointer:' + e.pointerId) : undefined;
   }, () => state === 'spinning', () => viewMode === 'aim');
+  window.addEventListener('keyup', (e) => letGo('key:' + e.key.toLowerCase(), performance.now()));
+  for (const type of ['pointerup', 'pointercancel'] as const) window.addEventListener(type, (e) => letGo('pointer:' + e.pointerId, performance.now()));
+  // a key let go while the page has no focus never arrives
+  window.addEventListener('blur', () => { for (const p of parts.values()) if (p.by) letGo(p.by, performance.now()); });
   window.addEventListener('keydown', (e) => {
     if (e.repeat || covered() || uiOwnsKey(e)) return;
     const t = e.timeStamp - offset;
     const k = e.key.toLowerCase();
-    if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t);
-    else if (k === 'j' || k === '1' || k === 'arrowleft') stop(0, t);
-    else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t);
-    else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t);
-    else if (k === 'b') (sound.unlock(), placeBet(), press(cab.betButton, performance.now()));
+    const by = 'key:' + k;
+    if (k === ' ' || k === 'arrowup' || k === 'enter') lever(t, by);
+    else if (k === 'j' || k === '1' || k === 'arrowleft') stop(0, t, by);
+    else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t, by);
+    else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t, by);
+    else if (k === 'b') (sound.unlock(), placeBet(), grab('bet', performance.now()));
+    else if (k === 'p') pressCash(by);
     else if (k in COUNTER_KEYS) counterPress(COUNTER_KEYS[k]);
     else return;
     e.preventDefault();
@@ -1263,7 +1346,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
 
   // --- motion tuning
   const knobs: { key: keyof typeof physics; label: string; min: number; max: number; step: number; unit: string }[] = [
-    { key: 'accelMs', label: '回り始めの加速', min: 80, max: 900, step: 10, unit: 'ms' },
+    { key: 'accelMs', label: '回り始めの加速', min: 20, max: 900, step: 10, unit: 'ms' },
     { key: 'decelSteps', label: '止まる前の減速', min: 0, max: base.decelSteps, step: 0.5, unit: 'step' },
     { key: 'ringSteps', label: '停止時の揺れ', min: 0, max: 8, step: 0.25, unit: 'step' },
     { key: 'ringPeriodMs', label: '揺れの周期', min: 20, max: 140, step: 2, unit: 'ms' },
@@ -1371,7 +1454,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     glide(0.2);
     motions.forEach((m, i) => {
       // Short symmetric exposure at cruise only. Never sample ahead in the motor.
-      cab.reelUniforms[i].exposure.value = m.isConstant(t) ? m.v / physics.stepsPerRev : 0;
+      cab.reelUniforms[i].exposure.value = m.isConstant(t) ? (m.v / physics.stepsPerRev) * SMEAR_MS : 0;
       cab.reels[i].rotation.x = (m.position(t) / physics.stepsPerRev) * Math.PI * 2;
     });
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
@@ -1395,13 +1478,18 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.betLed.emissiveIntensity = state === 'idle' && !replayGame && betPlaced === 0 ? 1.6 : 0;
     const ready = state === 'idle' && (replayGame || betPlaced > 0);
     const betLit = replayGame || state === 'spinning' || state === 'waiting' || state === 'settling';
-    setPlate('1BET', betLit || betPlaced >= 1, C_WHITE);
-    setPlate('2BET', betLit || betPlaced >= 2, C_WHITE);
-    setPlate('3BET', betLit || betPlaced >= 3, C_WHITE);
+    const bets = shownBet.value(t);
+    setPlate('1BET', betLit || bets >= 1, C_WHITE);
+    setPlate('2BET', betLit || bets >= 2, C_WHITE);
+    setPlate('3BET', betLit || bets >= 3, C_WHITE);
+    cab.credit.set(String(shownCredit.value(t)));
+    const pay = shownPay.value(t);
+    if (pay !== payShown) cab.payout.set(String((payShown = pay)));
     setPlate('REPLAY', replayGame, C_BLUE);
     setPlate('START', ready, C_GREEN);
     setPlate('WAIT', state === 'waiting', C_RED);
 
+    if (tray && shownTray.counting(t - 20)) tray.sync(shownTray.value(t));
     tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
@@ -1438,13 +1526,14 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.notices?.set('art', foxDir ? artShown : art?.state === 'prep' || art?.state === 'art');
     cab.tick(t);
     autoTick(t);
-    cab.lever.rotation.x = leverAngle(t - leverKick);
-    for (const [cap, start] of pressed) {
-      cap.position.z = capHeight(t - start);
-      if (t > start && cap.position.z === 5) pressed.delete(cap);
+    for (const [part, p] of parts) {
+      if (part === 'lever') cab.lever.rotation.x = leverAngle(t - p.at, p.held);
+      else (part === 'bet' ? cab.betButton : part === 'cash' ? cab.cashButton! : cab.stopButtons[part]).getObjectByName('cap')!.position.z = capHeight(t - p.at, p.held);
+      if (t - p.at > p.held + 200) parts.delete(part);
     }
+    if (!parts.has('lever')) cab.lever.rotation.x = 0;
     ctrFrame(t);
-    const resting = (state === 'idle' || state === 'waiting') && !pressed.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
     if (!resting) restingSince = t;
     if (!resting || t - drawnAt >= IDLE_MS) {
       cab.renderer.render(cab.scene, cab.camera);

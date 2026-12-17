@@ -38,6 +38,10 @@ const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music
 const HALL_CAP_DB = -3;
 /** ms per medal paid, as in each machine's o#-pay file (STEP in tools/synth/ops.py) */
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
+/** ms between medals dropped into the slot by hand (仮値) */
+export const INSERT_MS = 70;
+/** ms between the three ticks of the bet sound (one per medal) */
+export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */
 const PAY_MAX = 15;
 /** reel motors: pitch of the hum (real machines: 222 or 333 Hz) */
@@ -412,17 +416,23 @@ export class Sound {
   }
 
   // ------------------------------------------------------------ operation
-  bet() {
+  /** `held`: the player still holds it; `release` sounds when it is let go */
+  bet(held = false) {
     // the next game has begun: a payout that still runs must not cover it
     this.cut('pay', 'payEnd', 'count', 'replay');
     if (!this.play('bet')) this.tone(1175, 0.12, 0.2, 'op', 'square');
-    this.button(1);
+    this.button(1, '', held);
   }
 
-  /** a button goes down and comes back */
-  private button(variant: number, log = '') {
+  /** a button goes down, and comes back after HELD_S unless the player holds it (then `release`) */
+  button(variant: number, log = '', held = false) {
     this.play('press', { variant, log });
-    this.play('release', { variant, when: HELD_S, log: '' });
+    if (!held) this.play('release', { variant, when: HELD_S, log: '' });
+  }
+
+  /** a held button is let go */
+  release(variant: number) {
+    this.play('release', { variant, log: '' });
   }
 
   /** the lever itself (mechanical). The start sound waits for the reels (spinStart). */
@@ -454,9 +464,9 @@ export class Sound {
   }
 
   /** stop button pressed (electronic sound and the button's own click) */
-  stop(reel = 0) {
+  stop(reel = 0, held = false) {
     if (!this.play('stop', { log: `stop${reel}` })) this.tone(1320, 0.05, 0.3, 'op', 'square');
-    this.button(reel, `press${reel}`);
+    this.button(reel, `press${reel}`, held);
   }
 
   /** a reel came to rest (brake click) */
@@ -511,6 +521,13 @@ export class Sound {
     if (overflow <= 0) return;
     if (this.machine === 2) this.play('count', { when: (n * ms) / 1000 });
     else if (overflow >= 5) this.play('hopper', { when: (Math.max(0, n - overflow) * ms) / 1000, db: -6 });
+  }
+
+  /** 精算: the credit leaves through the hopper into the tray, with no win sound */
+  cashOut(count: number) {
+    this.log(`cashout${count}`);
+    this.cut('pay', 'payEnd', 'count', 'replay');
+    this.play('hopper', { db: -6 });
   }
 
   replay() {
