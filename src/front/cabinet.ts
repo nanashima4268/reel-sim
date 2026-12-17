@@ -37,6 +37,8 @@ export interface Cabinet {
   stopButtons: THREE.Group[];
   stopLeds: THREE.MeshStandardMaterial[];
   betButton: THREE.Group;
+  /** 精算 (1・3号機) */
+  cashButton: THREE.Group | null;
   betLed: THREE.MeshStandardMaterial;
   lever: THREE.Group;
   leverHit: THREE.Mesh;
@@ -557,6 +559,17 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const max = legend('MAX BET', 26, 8, '#311003');
   max.position.z = 3.2;
   bet.cap.add(max);
+  // 精算 (machines with a tray): returns the credit to the tray, left of MAX BET
+  let cash: ReturnType<typeof makeButton> | null = null;
+  if (!isLcd) {
+    cash = makeButton(11, '#2c2e35', '#000000');
+    cash.g.position.set(-150, -7, 1);
+    cash.g.name = 'INPUT.cash';
+    shelf.add(cash.g);
+    const word = legend('精算', 15, 7);
+    word.position.z = 3.2;
+    cash.cap.add(word);
+  }
   if (!isLcd) {
     const bezel = new THREE.Shape();
     roundedRect(bezel, -27.5, -21.5, 55, 43, 4);
@@ -802,5 +815,5 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     for (const o of culled) o.frustumCulled = true;
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, prepare, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, cashButton: cash?.g ?? null, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, prepare, tick };
 }

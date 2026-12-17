@@ -38,6 +38,8 @@ const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music
 const HALL_CAP_DB = -3;
 /** ms per medal paid, as in each machine's o#-pay file (STEP in tools/synth/ops.py) */
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
+/** ms between medals dropped into the slot by hand (仮値) */
+export const INSERT_MS = 70;
 /** ms between the three ticks of the bet sound (one per medal) */
 export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */
@@ -519,6 +521,13 @@ export class Sound {
     if (overflow <= 0) return;
     if (this.machine === 2) this.play('count', { when: (n * ms) / 1000 });
     else if (overflow >= 5) this.play('hopper', { when: (Math.max(0, n - overflow) * ms) / 1000, db: -6 });
+  }
+
+  /** 精算: the credit leaves through the hopper into the tray, with no win sound */
+  cashOut(count: number) {
+    this.log(`cashout${count}`);
+    this.cut('pay', 'payEnd', 'count', 'replay');
+    this.play('hopper', { db: -6 });
   }
 
   replay() {

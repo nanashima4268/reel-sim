@@ -32,7 +32,7 @@ import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { BET_MS, Sound, PAY_MS } from './audio.ts';
+import { BET_MS, INSERT_MS, Sound, PAY_MS } from './audio.ts';
 import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -474,7 +474,7 @@ async function main() {
   let state: State = 'idle';
   let betPlaced = 0;
   // what the 7-segment displays and BET lamps show: they count medal by medal (docs/specs/cabinet.md)
-  const shownCredit = new Meter(), shownPay = new Meter(), shownBet = new Meter();
+  const shownCredit = new Meter(), shownPay = new Meter(), shownBet = new Meter(), shownTray = new Meter();
   let payShown = 0;
   let replayGame = false;
   let lampOn = false;
@@ -505,14 +505,14 @@ async function main() {
    * it was held (Infinity while still held) and what holds it (a key or a pointer; none for auto play and the UI lever,
    * which are let go at once).
    */
-  type Part = 0 | 1 | 2 | 'bet' | 'lever';
+  type Part = 0 | 1 | 2 | 'bet' | 'cash' | 'lever';
   const parts = new Map<Part, { at: number; held: number; by?: string }>();
   const grab = (part: Part, t: number, by?: string) => parts.set(part, { at: t, held: by ? Infinity : part === 'lever' ? 54 : 64, by });
   const letGo = (by: string, t: number) => {
     for (const [part, p] of parts) {
       if (p.by !== by || p.held !== Infinity) continue;
       p.held = Math.max(0, t - p.at);
-      if (part !== 'lever') sound.release(part === 'bet' ? 1 : part);
+      if (part !== 'lever') sound.release(typeof part === 'number' ? part : 1);
     }
   };
   /** a stop button other than `i` is held down: the machine takes no other stop meanwhile */
@@ -664,10 +664,16 @@ async function main() {
       invest += 1000;
     }
     const take = Math.min(50 - credit, medals);
+    if (!restoring && take > 0) {
+      // the medals go in through the slot one at a time: the tray empties as the credit counts up
+      const now = performance.now();
+      shownCredit.count(credit, credit + take, INSERT_MS, now);
+      if (tray) shownTray.count(medals - tray.balance.boxed, medals - take - tray.balance.boxed, INSERT_MS, now);
+    }
     credit += take;
     medals -= take;
     tray?.balance.reconcile(medals);
-    if (!restoring && tray) tray.sync(medals - tray.balance.boxed);
+    if (restoring && tray) tray.sync(medals - tray.balance.boxed);
   };
 
   const placeBet = () => {
@@ -677,10 +683,13 @@ async function main() {
     if (credit < need - betPlaced) fillCredit();
     if (credit < need - betPlaced) return false;
     const now = performance.now();
-    // a payout still being counted shows its end first, as its sound stops
-    shownCredit.count(credit, credit - (need - betPlaced), BET_MS[sound.machine], now);
-    shownBet.count(betPlaced, need, BET_MS[sound.machine], now);
-    shownPay.jump(shownPay.target);
+    if (shownPay.counting(now)) {
+      // a payout still being counted shows its end first, as its sound stops
+      shownPay.jump(shownPay.target);
+      shownCredit.count(credit, credit - (need - betPlaced), BET_MS[sound.machine], now);
+    } else shownCredit.then(credit - (need - betPlaced), BET_MS[sound.machine], now);
+    // the BET lamps follow the medals taken from the credit
+    shownBet.count(betPlaced, need, BET_MS[sound.machine], Math.max(now, shownCredit.end - (need - betPlaced - 1) * BET_MS[sound.machine]));
     credit -= need - betPlaced;
     betPlaced = need;
     if (!restoring) {
@@ -692,6 +701,36 @@ async function main() {
   };
 
 
+
+  /**
+   * 精算 (1・3号機): the credit, and medals bet on a game not yet started, go back to the tray through the hopper, one at
+   * a time. Not saved: a reload puts them back in the credit, as only games are replayed (the total stays the same).
+   */
+  const cashOut = () => {
+    if (!tray || state !== 'idle' || frozen) return;
+    const back = replayGame ? 0 : betPlaced;
+    const n = credit + back;
+    if (!n) return;
+    sound.unlock();
+    const now = performance.now();
+    shownCredit.count(credit, 0, PAY_MS[sound.machine], now);
+    shownBet.jump(0);
+    medals += n;
+    credit = 0;
+    if (!replayGame) betPlaced = 0;
+    tray.balance.reconcile(medals);
+    tray.sync(medals - tray.balance.boxed, n, PAY_MS[sound.machine], 0);
+    sound.cashOut(n);
+    hud();
+  };
+
+  const pressCash = (by?: string) => {
+    if (!cab.cashButton) return;
+    sound.unlock();
+    sound.button(1, '', !!by);
+    grab('cash', performance.now(), by);
+    cashOut();
+  };
 
   /** bet + lever: draws the lottery. Returns false if no medals could be bet. */
   const startGame = () => {
@@ -1007,6 +1046,7 @@ async function main() {
     // tapping a reel window also stops that reel (handy while the tuning panel covers the buttons)
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
+    ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -1045,6 +1085,7 @@ async function main() {
     else if (k === 'k' || k === '2' || k === 'arrowdown') stop(1, t, by);
     else if (k === 'l' || k === '3' || k === 'arrowright') stop(2, t, by);
     else if (k === 'b') (sound.unlock(), placeBet(), grab('bet', performance.now()));
+    else if (k === 'p') pressCash(by);
     else if (k in COUNTER_KEYS) counterPress(COUNTER_KEYS[k]);
     else return;
     e.preventDefault();
@@ -1446,6 +1487,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     setPlate('START', ready, C_GREEN);
     setPlate('WAIT', state === 'waiting', C_RED);
 
+    if (tray && shownTray.counting(t - 20)) tray.sync(shownTray.value(t));
     tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
@@ -1484,7 +1526,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     autoTick(t);
     for (const [part, p] of parts) {
       if (part === 'lever') cab.lever.rotation.x = leverAngle(t - p.at, p.held);
-      else (part === 'bet' ? cab.betButton : cab.stopButtons[part]).getObjectByName('cap')!.position.z = capHeight(t - p.at, p.held);
+      else (part === 'bet' ? cab.betButton : part === 'cash' ? cab.cashButton! : cab.stopButtons[part]).getObjectByName('cap')!.position.z = capHeight(t - p.at, p.held);
       if (t - p.at > p.held + 200) parts.delete(part);
     }
     if (!parts.has('lever')) cab.lever.rotation.x = 0;
