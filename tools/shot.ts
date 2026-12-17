@@ -11,6 +11,7 @@
  *   --page                the whole page with its controls instead of the cabinet alone
  *   --size 800x1000       --theme 0      --query "seed=31&set=6&wait=0"
  *   --eval "<js>"         prints the value of an expression at the end; `cab` is the cabinet
+ *   --before "<js>"       runs before the steps and pictures, e.g. to switch a light off; `cab` and `THREE` are there
  *   --port <n>            uses a running dev server instead of starting one
  * The page's clock stands still except during the steps (hold()), so lights and effects are at the same point each time.
  */
@@ -36,6 +37,7 @@ const { values: opt, positionals } = parseArgs({
     theme: { type: 'string', default: '0' },
     query: { type: 'string', default: 'seed=31&set=6&wait=0' },
     eval: { type: 'string' },
+    before: { type: 'string' },
     port: { type: 'string' },
   },
 });
@@ -151,6 +153,16 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
     if (!(await page.evaluate(() => '__cab' in window))) throw Error(`${who}: this version is too old for this tool (no window.__cab); is the branch behind origin?`);
     if (!opt.page) await page.addStyleTag({ content: '#ui-root, #toast, #nav { display: none !important }' });
     await pass(page, 1000);
+    if (opt.before) {
+      await page.evaluate(async (code) => {
+        // the page's own copy of three, through a module of the page that exports it
+        const bridge = '/src/front/three-for-tools.ts';
+        const { THREE } = await import(/* @vite-ignore */ bridge);
+        Object.assign(window, { cab: (window as unknown as Held).__cab, THREE });
+        await (0, eval)(`(async () => { ${code}\n})()`);
+      }, opt.before);
+      await pass(page, 50);
+    }
 
     const pictures: Pictures = new Map();
     const take = async (label: string) => {

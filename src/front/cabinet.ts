@@ -3,7 +3,7 @@ import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
 import { LOWER_W, makeCrownDoor, SIGN_W } from './door-crown.ts';
 import { makeCrystalDoor, medallessDeck, PLATE_W, RUBY_LOWER_W } from './door-crystal.ts';
-import { casting } from './door.ts';
+import { casting, rounded } from './door.ts';
 import { makeShrineDoor, SHRINE_LOWER_W } from './door-shrine.ts';
 import { Notices } from './notices.ts';
 import { turned, legend } from './fittings.ts';
@@ -13,6 +13,7 @@ import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, 
 import { type PayTable, plate, swallowPath } from './art.ts';
 import type { Chassis } from './chassis.ts';
 import { FoxMask } from './fox-mask.ts';
+import { Occlusion } from './occlusion.ts';
 import type { Skin } from './skin.ts';
 import { REEL_FRAG, REEL_VERT, reelGeometry, roundedRect, SegmentDisplay } from './scene.ts';
 
@@ -147,11 +148,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.environment = hall(renderer);
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
+  // diffuse fill from the hall's ceiling: lights painted faces, leaves mirrors to the room's image
+  scene.add(new THREE.HemisphereLight('#fff4e6', '#2a2430', 1.2));
   const key = new THREE.DirectionalLight(0xffffff, 1.4);
   key.position.set(-520, 380, 420);
   scene.add(key);
 
-  const frameMat = new THREE.MeshStandardMaterial({ color: '#ddd' });
+  // metal-flake paint under a clear coat: lit mostly by diffusion, so a face turned to the player is not a
+  // mirror of the player (decision 0022). The themes' metalness is that of the flakes.
+  const frameMat = new THREE.MeshPhysicalMaterial({ color: '#ddd', clearcoat: 0.6, clearcoatRoughness: 0.06 });
+  const PAINT = 0.3;
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
   const black = mouldedABS();
 
@@ -185,7 +191,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const mat = new THREE.ShaderMaterial({
       vertexShader: REEL_VERT,
       fragmentShader: REEL_FRAG,
-      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / symbols }, axisY: { value: 0 }, axisZ: { value: axisZ } },
+      uniforms: { map: { value: tex }, rowLight: { value: rowLight }, exposure, backlight, keyDir: { value: keyView }, ambient: { value: 0.35 }, rowAngle: { value: (Math.PI * 2) / symbols }, lampSlope: { value: new THREE.Vector4(1.73, 7.63, 0.3, 0) }, returns: { value: new THREE.Vector2(0.41, 0.42) }, axisY: { value: 0 }, axisZ: { value: axisZ } },
     });
     const mesh = new THREE.Mesh(reelGeometry(R, ch.tapeWidth, symbols), mat);
     mesh.position.set((i - 1) * ch.pitch, 0, axisZ);
@@ -238,9 +244,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     const opening = new THREE.Path();
     roundedRect(opening, -w / 2 - 2, -h / 2 - 2, w + 4, h + 4, 2);
     bezel.holes.push(opening);
-    const surround = new THREE.Mesh(new THREE.ExtrudeGeometry(bezel, {
+    const surround = new THREE.Mesh(rounded(new THREE.ExtrudeGeometry(bezel, {
       depth: 10, bevelSize: 1, bevelThickness: 1, bevelSegments: 2,
-    }), [graphite, frameMat]);
+    })), [graphite, frameMat]);
     surround.name = 'LCD.bezel';
     for (const side of [-1, 1]) {
       block('LCD.foilV.' + side, brass, 1.8, h + 9, 2, side * (w / 2 + 5), screen.position.y, 9);
@@ -429,9 +435,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   deck.rotation.x = -0.145;
   scene.add(deck);
   const fascia = (id:string, mat:THREE.Material, width:number, height:number, z:number, r:number) => {
+    // the edge rounds over 4 mm of the face (measured R 3-6 mm) and 1.4 mm of depth; outline and depth unchanged
+    const round = 4, inset = round - 1.4;
     const shape = new THREE.Shape();
-    roundedRect(shape,-width/2,-height/2,width,height,r);
-    const piece = casting(shape,2,1.4,mat);
+    roundedRect(shape,-width/2+inset,-height/2+inset,width-2*inset,height-2*inset,Math.max(1,r-inset));
+    const piece = new THREE.Mesh(rounded(new THREE.ExtrudeGeometry(shape, {
+      depth: 2, bevelThickness: 1.4, bevelSize: round, bevelSegments: 8, curveSegments: 24,
+    })), mat);
     piece.name = 'DECK.' + id;
     piece.position.z = z;
     deck.add(piece);
@@ -576,8 +586,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   lever.position.set(-143, 0, 16);
   deck.add(lever);
   const stick = turned([[4,0],[4,arm-6],[0,arm-6]], chrome);
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 40, 28),
-    new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, roughness: 0.17 }));
+  // a black ball under a hard clear coat: small sharp highlights over a faintly lit ground (measured 3 %, 0.05)
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 64, 48),
+    new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, clearcoatRoughness: 0.07, roughness: 0.5, specularIntensity: 0.35 }));
   knob.position.z = arm;
   lever.add(stick, knob);
   const leverHit = new THREE.Mesh(new THREE.SphereGeometry(30, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
@@ -687,10 +698,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const setTheme = async (i: number) => {
     const t = skin.themes[i];
     frameMat.color.set(t.frame.color);
-    frameMat.metalness = t.frame.metalness;
+    frameMat.metalness = t.frame.metalness * PAINT;
     frameMat.roughness = t.frame.roughness;
     deckMat.color.set(t.deck.color).multiplyScalar(0.52);
-    deckMat.metalness = t.deck.metalness;
+    deckMat.metalness = t.deck.metalness * PAINT;
     deckMat.roughness = Math.max(0.32, t.deck.roughness);
     gemColor = new THREE.Color(t.gem);
     crownDoor?.resin.color.set(t.resin ?? t.gem);
@@ -749,6 +760,18 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     resize();
   };
 
+  // Room light that never reaches the roots of parts, drawn once (occlusion.ts). The data counter is
+  // built later by the caller and keeps its own shading.
+  {
+    const occlusion = new Occlusion(-270, ch.bottom - 20, 540, ch.top - ch.bottom + 40);
+    scene.updateMatrixWorld();
+    occlusion.bake(renderer, scene);
+    const moving = new Set<THREE.Object3D>([...stopButtons, lever, bet.g]);
+    occlusion.install(scene, (o) => {
+      for (let p: THREE.Object3D | null = o; p; p = p.parent) if (moving.has(p)) return true;
+      return false;
+    });
+  }
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {

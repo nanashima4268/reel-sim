@@ -36,6 +36,9 @@ export const REEL_FRAG = /* glsl */ `
   uniform vec3 keyDir;     // world space
   uniform float ambient;
   uniform float rowAngle;
+  // lamps above the reels: brightness slope a*psi + b*psi^2, its scale, and where the top and bottom returns shade
+  uniform vec4 lampSlope;
+  uniform vec2 returns;
   varying vec2 vUv;
   varying vec3 vN;
   varying vec3 vV;
@@ -58,10 +61,11 @@ export const REEL_FRAG = /* glsl */ `
     float ink = dot(tex.rgb,vec3(0.2126,0.7152,0.0722));
     vec3 lit = tex.rgb * (ambient + 0.55 * diff) * curve
              + tex.rgb * led * backlight * mix(0.72,1.0,ink);
+    lit *= max(0.2, 1.0 + lampSlope.x * vPsi + lampSlope.y * vPsi * vPsi) * lampSlope.z;
     // The drum dividers and the upper/lower return of the bezel shade the film.
     // U spans the tape width, while vPsi stays fixed to the housing as it turns.
     float side = smoothstep(0.0, 0.115, min(vUv.x, 1.0 - vUv.x));
-    float rim = smoothstep(0.33, 0.51, abs(vPsi));
+    float rim = max(smoothstep(returns.x, 0.51, vPsi), smoothstep(returns.y, 0.51, -vPsi));
     lit *= mix(0.46, 1.0, side) * (1.0 - 0.69 * rim);
     // faint gloss of the film
     vec3 h = normalize(normalize(mat3(viewMatrix) * keyDir) + vV);

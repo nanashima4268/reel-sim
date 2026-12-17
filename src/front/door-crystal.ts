@@ -1,7 +1,7 @@
 import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
-import { casting, castings, type Finish, shell } from './door.ts';
+import { casting, castings, rounded, type Finish, shell } from './door.ts';
 import { legend, turned } from './fittings.ts';
 import { roundedRect } from './scene.ts';
 
@@ -201,7 +201,7 @@ export function makeCrystalDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   head.lineTo(6, eaves - 5);
   head.lineTo(-50, eaves - 5);
   head.closePath();
-  const body = new T.ExtrudeGeometry(head, { depth: 459, bevelSize: 2, bevelThickness: 5, bevelSegments: 3 });
+  const body = rounded(new T.ExtrudeGeometry(head, { depth: 459, bevelSize: 2, bevelThickness: 5, bevelSegments: 3 }));
   body.rotateY(-Math.PI / 2);
   add(body, frame, 229.5);
   // name plate

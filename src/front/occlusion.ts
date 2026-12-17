@@ -1,0 +1,149 @@
+import * as T from 'three';
+
+/**
+ * Room light that never reaches the roots of parts: the corners where a button meets its bezel, the
+ * groove round a frame, the floor of a recess. The face of the cabinet is nearly a height field seen from
+ * the front, so its height (world z, mm) is drawn once while loading, and every lit material reads it
+ * back to see how much of its hemisphere nearby parts cover. Nothing is drawn again during play: parts
+ * that move (caps, lever) are drawn into the map at rest but do not read it, so a pressed cap does not
+ * darken under its own resting height.
+ */
+export class Occlusion {
+  readonly target: T.WebGLRenderTarget;
+  /** x0, y0, width, height of the map in mm */
+  readonly rect: T.Vector4;
+  readonly uniforms: { occMap: { value: T.Texture }; occRect: { value: T.Vector4 }; occStrength: { value: number } };
+  private readonly patched = new WeakSet<T.Material>();
+
+  constructor(x0: number, y0: number, w: number, h: number, mmPerPixel = 0.5) {
+    this.rect = new T.Vector4(x0, y0, w, h);
+    this.target = new T.WebGLRenderTarget(Math.round(w / mmPerPixel), Math.round(h / mmPerPixel), {
+      type: T.HalfFloatType,
+      format: T.RedFormat,
+      depthBuffer: true,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+      generateMipmaps: false,
+    });
+    this.uniforms = { occMap: { value: this.target.texture }, occRect: { value: this.rect }, occStrength: { value: 1 } };
+  }
+
+  /** draw the heights of whatever is solid */
+  bake(renderer: T.WebGLRenderer, scene: T.Scene) {
+    const { x, y, z: w, w: h } = this.rect;
+    const camera = new T.OrthographicCamera(x, x + w, y + h, y, 1, 3000);
+    camera.position.set(0, 0, 1500);
+    camera.updateMatrixWorld();
+    const height = new T.ShaderMaterial({
+      vertexShader: /* glsl */ `
+        #include <common>
+        varying float vHeight;
+        void main() {
+          #include <begin_vertex>
+          #include <project_vertex>
+          vec4 world = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            world = instanceMatrix * world;
+          #endif
+          vHeight = (modelMatrix * world).z;
+        }`,
+      fragmentShader: /* glsl */ `
+        varying float vHeight;
+        void main() { gl_FragColor = vec4(vHeight, 0.0, 0.0, 1.0); }`,
+      side: T.DoubleSide,
+    });
+    const hidden: T.Object3D[] = [];
+    scene.traverse((o) => {
+      const m = (o as T.Mesh).material as T.Material | T.Material[] | undefined;
+      const see = !m || ![m].flat().some((k) => k.transparent || !k.visible || (k as T.MeshBasicMaterial).blending === T.AdditiveBlending);
+      if (o.visible && ((o as T.Mesh).isMesh || (o as T.Points).isPoints) && !see) {
+        o.visible = false;
+        hidden.push(o);
+      }
+    });
+    const before = { target: renderer.getRenderTarget(), override: scene.overrideMaterial, background: scene.background };
+    const clear = renderer.getClearColor(new T.Color());
+    const alpha = renderer.getClearAlpha();
+    scene.overrideMaterial = height;
+    scene.background = null;
+    renderer.setRenderTarget(this.target);
+    renderer.setClearColor(new T.Color(-400, 0, 0), 1);
+    renderer.clear();
+    renderer.render(scene, camera);
+    renderer.setRenderTarget(before.target);
+    renderer.setClearColor(clear, alpha);
+    scene.overrideMaterial = before.override;
+    scene.background = before.background;
+    for (const o of hidden) o.visible = true;
+    height.dispose();
+  }
+
+  /** read the map in every lit material of the scene, except in the parts `moving` names */
+  install(scene: T.Scene, moving: (o: T.Object3D) => boolean) {
+    scene.traverse((o) => {
+      if (moving(o)) return;
+      const m = (o as T.Mesh).material as T.Material | T.Material[] | undefined;
+      if (!m) return;
+      for (const k of [m].flat()) if ((k as T.MeshStandardMaterial).isMeshStandardMaterial) this.patch(k);
+    });
+  }
+
+  private patch(material: T.Material) {
+    if (this.patched.has(material)) return;
+    this.patched.add(material);
+    const before = material.onBeforeCompile.bind(material);
+    // the default key is the hook's source: the wrapper below is the same for every material, so keep the old one
+    const own = material.customProgramCacheKey !== T.Material.prototype.customProgramCacheKey;
+    const prior = own ? material.customProgramCacheKey.bind(material) : (() => (s => () => s)(material.onBeforeCompile.toString()))();
+    const uniforms = this.uniforms;
+    material.onBeforeCompile = (shader, renderer) => {
+      before(shader, renderer);
+      Object.assign(shader.uniforms, uniforms);
+      shader.vertexShader = 'varying vec3 vOccWorld;\n' + shader.vertexShader.replace('#include <project_vertex>', `
+        #include <project_vertex>
+        {
+          vec4 occ = vec4(transformed, 1.0);
+          #ifdef USE_INSTANCING
+            occ = instanceMatrix * occ;
+          #endif
+          vOccWorld = (modelMatrix * occ).xyz;
+        }`);
+      shader.fragmentShader = `
+        varying vec3 vOccWorld;
+        uniform sampler2D occMap;
+        uniform vec4 occRect;
+        uniform float occStrength;
+        float occHeight(vec2 p) { return texture2D(occMap, (p - occRect.xy) / occRect.zw).r; }
+        // horizon test over 8 directions at three distances, in mm
+        float occlusion(vec3 p, vec3 n) {
+          if (occStrength <= 0.0) return 1.0;
+          float hidden = 0.0;
+          const float TAU = 6.2831853;
+          for (int i = 0; i < 8; i++) {
+            float a = TAU * (float(i) + 0.5) / 8.0;
+            vec2 dir = vec2(cos(a), sin(a));
+            float best = 0.0;
+            for (int j = 1; j <= 3; j++) {
+              float r = 1.5 * float(j * j);
+              vec3 v = vec3(dir * r, occHeight(p.xy + dir * r) - p.z);
+              float d = length(v);
+              float c = dot(n, v / d) - 0.08;
+              best = max(best, c * (1.0 - smoothstep(6.0, 16.0, d)));
+            }
+            hidden += best;
+          }
+          return clamp(1.0 - occStrength * hidden / 8.0, 0.0, 1.0);
+        }
+      ` + shader.fragmentShader.replace('#include <aomap_fragment>', `
+        #include <aomap_fragment>
+        {
+          vec3 occN = inverseTransformDirection(normal, viewMatrix);
+          float occ = occlusion(vOccWorld + occN * 0.4, occN);
+          reflectedLight.indirectDiffuse *= occ;
+          reflectedLight.indirectSpecular *= mix(1.0, occ, 0.8);
+        }`);
+    };
+    material.customProgramCacheKey = () => prior() + '|occ';
+    material.needsUpdate = true;
+  }
+}
