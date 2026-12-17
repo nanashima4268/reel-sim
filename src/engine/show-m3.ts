@@ -210,10 +210,14 @@ export class FoxDirector {
     // a bonus drawn this game
     if (g.newBonus) {
       if (this.route === 'rush') {
+        // the 連続演出 runs from the next game, as every 前兆 does
         this.clearPre();
         this.rushTotal = this.rushLeft = this.pick(sp.bonusRush);
         this.title = this.pickW(sp.rushTitle.real) as Tier;
         this.truth = 'bonus';
+        this.firesLeft = 0;
+        this.stage = this.preStage(this.rushLeft, this.rushTotal, prev);
+        return out;
       } else {
         out.push({ kind: 'bonus', at: this.route === 'lever' ? 'lever' : 'stop', hold: this.hold(sp.hold.stop) });
         this.announced = true;

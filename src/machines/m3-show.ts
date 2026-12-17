@@ -2,7 +2,7 @@ import type { LeverRow } from '../engine/show.ts';
 import type { FoxShowSpec } from '../engine/show-m3.ts';
 
 /**
- * Machine #3's presentation tables (design: docs/specs/presentation-m3.md, decisions 0021 and 0023). They never change the
+ * Machine #3's presentation tables (design: docs/specs/presentation-m3.md, decisions 0021 and 0024). They never change the
  * lottery or the ART; every share is a design value checked by `node tools/show-report-m3.ts`.
  * Lever rows are weights over FOX_FX: none, lantern, drum, dark, mask cut-in white/blue/yellow/red/gold/rainbow.
  */

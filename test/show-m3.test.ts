@@ -78,6 +78,7 @@ describe('machine #3 presentation (FoxDirector)', () => {
     let seen = { close: 0, rainbow: 0, bonus: 0, cont: 0, fires3: 0, held: 0 };
     for (let i = 0; i < 300000; i++) {
       const before = art.state;
+      const shown = dir.stage;
       const g = playFox(m, art, dir, tagOf, prng);
       const L = dir.lastLever;
       const strong = ['scherry', 'ssuika', 'chance'].includes(g.tag ?? '');
@@ -88,6 +89,9 @@ describe('machine #3 presentation (FoxDirector)', () => {
       if (g.lever.judgeTier >= 0 && before !== 'art') issues.push(`battle outside ART ${i}`);
       if (g.nav && before !== 'prep' && before !== 'art') issues.push(`nav outside ART ${i}`);
       for (const o of g.outcomes) {
+        // the boards stop halfway only at the end of what the screen already showed as a 前兆 or a battle
+        if ((o.kind === 'preWin' || o.kind === 'preFail') && shown.kind !== 'pre') issues.push(`${o.kind} after ${shown.kind} ${i}`);
+        if ((o.kind === 'cont' || o.kind === 'end') && !(shown.kind === 'art' && shown.battle === 3)) issues.push(`${o.kind} outside the battle ${i}`);
         if (o.kind === 'bonus' && !m.held && m.mode === 'normal') issues.push(`bonus announced without one ${i}`);
         if (o.kind === 'preWin' && o.target === 'art' && art.state !== 'prep') issues.push(`ART announced in ${art.state} ${i}`);
         if (o.kind === 'cont' && !g.events.some((e) => e.type === 'setStart')) issues.push(`cont without a set ${i}`);
