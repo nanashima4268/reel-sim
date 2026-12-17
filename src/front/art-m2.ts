@@ -1,7 +1,7 @@
 /**
  * Artwork for machine #2 「紅玉坑道」 (RUBY SHAFT): a ruby mine, red-based colours. Original artwork; millimetre coordinates.
  */
-import type { PayTable } from './art.ts';
+import { type PayTable, PRINT_DENSITY } from './art.ts';
 import { LCD_CHASSIS } from './chassis.ts';
 import { band, gold, gradient, image, label, type Pen } from './print.ts';
 import type { PanelArt, PanelSizes, Skin, SkinTheme } from './skin.ts';
@@ -210,13 +210,13 @@ async function panels(theme: number, pays: PayTable, size: PanelSizes): Promise<
   const [tw, th] = size.top;
   const [, lh] = size.lower;
   return {
-    top: panel(size.top, 6, plate, (g) => {
+    top: panel(size.top, PRINT_DENSITY, plate, (g) => {
       title(g, tw / 2, th * 0.4, 124);
       latin(g, tw / 2, th * 0.8, 5.4, 2);
     }),
     // the screen takes the place of the print around the reels
     reel: document.createElement('canvas'),
-    lower: panel(size.lower, 5, mine, (g) => {
+    lower: panel(size.lower, PRINT_DENSITY, mine, (g) => {
       title(g, 116, 50, 206);
       latin(g, 116, 95, 9, 4.4);
       paytable(g, pays, icons, 13, lh - 46);

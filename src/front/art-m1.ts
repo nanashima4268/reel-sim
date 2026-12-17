@@ -1,5 +1,5 @@
 /** Printed panels and plates of machine #1 「ラッキースワロー」. Original artwork; millimetre coordinates. */
-import { type PayTable, THEMES } from './art.ts';
+import { type PayTable, PRINT_DENSITY, THEMES } from './art.ts';
 import { CROWN_CHASSIS } from './chassis.ts';
 import { lettering } from './lettering.ts';
 import { band, gold, gradient, image, label, type Pen } from './print.ts';
@@ -101,10 +101,10 @@ export const M1_SKIN: Skin = {
       [k, await image('data:image/svg+xml;charset=utf-8,' + encodeURIComponent(svg))] as const)));
     const panel = ([w, h]: [number, number], art: HTMLImageElement, paint: (g: Pen, w: number, h: number) => void) => {
       const c = document.createElement('canvas');
-      c.width = w * 4;
-      c.height = h * 4;
+      c.width = w * PRINT_DENSITY;
+      c.height = h * PRINT_DENSITY;
       const g = c.getContext('2d')!;
-      g.scale(4, 4);
+      g.scale(PRINT_DENSITY, PRINT_DENSITY);
       const k = Math.max(w / art.width, h / art.height);
       g.drawImage(art, (w - art.width * k) / 2, (h - art.height * k) / 2, art.width * k, art.height * k);
       for (const [blend, color] of WASH[id]) {
