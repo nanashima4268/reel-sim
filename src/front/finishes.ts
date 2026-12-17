@@ -53,7 +53,7 @@ export function hallScene(gain = 1): T.Scene {
 }
 
 /**
- * Bake the hall once (decision 0022). Static, independent of machine events. Mirrors show its image
+ * Bake the hall once (decision 0023). Static, independent of machine events. Mirrors show its image
  * with the measured range of more than 100:1, so the room stays dark between its lights; painted faces
  * get their light from the ceiling fill in cabinet.ts instead.
  */

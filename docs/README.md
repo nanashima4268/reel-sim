@@ -50,6 +50,7 @@
 |[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|
 |[counter](research/counter.md)|データカウンターの調査と実測|
 |[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)、[パチンコ向けの候補と実機の型](research/pachinko-sound.md)|音の型、素材の出典と加工、時点の計測|
+|[sound-machines](research/sound-machines.md)|実機の操作音・入賞音・回転音の計測、1〜3号機との差|
 |[ui](research/ui.md)|画面UIの資料|
 |[graphics-fidelity](research/graphics-fidelity.md)|映り込み・素材・光・印刷の細かさの計測、本作との差、高画質化の手法と負荷|
 |[rendering](research/rendering.md)|実端末での描画の計測と、遅れの原因|

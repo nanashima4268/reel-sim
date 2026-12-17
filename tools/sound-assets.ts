@@ -1,7 +1,7 @@
 /**
  * Cuts and converts the downloaded CC0 sources into public/sounds/*.mp3 and writes docs/research/sound-assets.md.
  *   node tools/sound-assets.ts <download dir>
- * The download dir holds kenney/<pack>/Audio/... (unzipped packs) and freesound/<id>.mp3 (HQ previews).
+ * The download dir holds freesound/<id>.mp3 (HQ previews). The electronic sounds are computed: tools/synth/ops.py.
  * Sources are not committed; this list is the record of every edit.
  */
 import { execFileSync } from 'node:child_process';
@@ -10,24 +10,12 @@ import { join } from 'node:path';
 
 interface Src { id: string; title: string; url: string; author: string; license: string }
 const SOURCES: Record<string, Src> = {
-  'kenney-digital': { id: 'kenney-digital', title: 'Digital Audio', url: 'https://kenney.nl/assets/digital-audio', author: 'Kenney Vleugels (kenney.nl)', license: 'CC0 1.0' },
-  'kenney-ui': { id: 'kenney-ui', title: 'UI Audio', url: 'https://kenney.nl/assets/ui-audio', author: 'Kenney Vleugels (kenney.nl)', license: 'CC0 1.0' },
-  'kenney-scifi': { id: 'kenney-scifi', title: 'Sci-fi Sounds', url: 'https://kenney.nl/assets/sci-fi-sounds', author: 'Kenney Vleugels (kenney.nl)', license: 'CC0 1.0' },
-  'kenney-jingles': { id: 'kenney-jingles', title: 'Music Jingles', url: 'https://kenney.nl/assets/music-jingles', author: 'Kenney Vleugels (kenney.nl)', license: 'CC0 1.0' },
   'fs-815493': { id: 'fs-815493', title: 'Mechanical switch (latch) 02.wav', url: 'https://freesound.org/people/xkeril/sounds/815493/', author: 'xkeril', license: 'CC0 1.0' },
   'fs-679204': { id: 'fs-679204', title: '12 Volt Solenoid Clicks.wav', url: 'https://freesound.org/people/shdwtek/sounds/679204/', author: 'shdwtek', license: 'CC0 1.0' },
-  'fs-854249': { id: 'fs-854249', title: 'Caida Moneda 1 - Coin Drop.wav', url: 'https://freesound.org/people/Diim_1/sounds/854249/', author: 'Diim_1', license: 'CC0 1.0' },
   'fs-737421': { id: 'fs-737421', title: 'Arcade button presses.wav', url: 'https://freesound.org/people/Sadiquecat/sounds/737421/', author: 'Sadiquecat', license: 'CC0 1.0' },
   'fs-361346': { id: 'fs-361346', title: 'slot machine payout.wav', url: 'https://freesound.org/people/jack126guy/sounds/361346/', author: 'jack126guy', license: 'CC0 1.0' },
-  'fs-334969': { id: 'fs-334969', title: 'Many Coins Dumped on a Wooden Surface.mp3', url: 'https://freesound.org/people/dominictreis/sounds/334969/', author: 'dominictreis', license: 'CC0 1.0' },
-  'fs-112813': { id: 'fs-112813', title: 'JM_MISC_Coin 01 - Falling from Machine.wav', url: 'https://freesound.org/people/Julien_Matthey/sounds/112813/', author: 'Julien_Matthey', license: 'CC0 1.0' },
 };
-const PATH: Record<string, string> = {
-  'kenney-digital': 'kenney/digital-audio/Audio',
-  'kenney-ui': 'kenney/ui-audio/Audio',
-  'kenney-scifi': 'kenney/sci-fi-sounds/Audio',
-  'kenney-jingles': 'kenney/music-jingles/Audio',
-};
+const PATH: Record<string, string> = {};
 
 /** out name, source, file in the source, start s, duration s, extra ffmpeg filter, note */
 type Cut = [out: string, src: string, file: string, ss: number, dur: number, af: string, note: string];
@@ -42,43 +30,7 @@ const CUTS: Cut[] = [
   ['mech-button-0', 'fs-737421', '737421.mp3', 2.99, 0.2, hp(150), 'ボタン押下 3.0秒'],
   ['mech-button-1', 'fs-737421', '737421.mp3', 5.145, 0.2, hp(150), 'ボタン押下 5.2秒'],
   ['mech-button-2', 'fs-737421', '737421.mp3', 7.295, 0.2, hp(150), 'ボタン押下 7.3秒'],
-  ['mech-coin-in', 'fs-854249', '854249.mp3', 0, 0.45, hp(400), '先頭の落下'],
   ['mech-hopper', 'fs-361346', '361346.mp3', 0, 3.8, hp(200), '全体（ループ用）'],
-  ['mech-coins-many', 'fs-334969', '334969.mp3', 0.55, 2.0, hp(200), '0.55秒から2秒'],
-  ['mech-coin-fall', 'fs-112813', '112813.mp3', 0.12, 0.6, hp(200), '1回目の落下'],
-  // electronic (Kenney)
-  ['ui-bet-tick', 'kenney-ui', 'rollover5.ogg', 0, 0.12, '', ''],
-  ['ui-bet-alt', 'kenney-ui', 'switch28.ogg', 0, 0.2, '', ''],
-  ['el-start', 'kenney-digital', 'tone1.ogg', 0, 0.3, '', ''],
-  ['el-start-alt', 'kenney-digital', 'pepSound3.ogg', 0, 0.44, '', ''],
-  ['el-start-alt2', 'kenney-digital', 'phaseJump2.ogg', 0, 0.39, '', ''],
-  ['el-stop', 'kenney-ui', 'click4.ogg', 0, 0.04, '', ''],
-  ['el-stop-alt', 'kenney-ui', 'click5.ogg', 0, 0.03, '', ''],
-  ['el-stop-alt2', 'kenney-ui', 'rollover4.ogg', 0, 0.11, '', ''],
-  ['el-pay-tick', 'kenney-ui', 'rollover2.ogg', 0, 0.05, '', ''],
-  ['el-pay-tick-alt', 'kenney-ui', 'click2.ogg', 0, 0.05, '', ''],
-  ['el-count', 'kenney-digital', 'powerUp12.ogg', 0, 0.86, '', ''],
-  ['el-replay', 'kenney-digital', 'twoTone1.ogg', 0, 0.72, '', ''],
-  ['el-replay-alt', 'kenney-digital', 'highUp.ogg', 0, 0.55, '', ''],
-  ['el-lamp', 'kenney-digital', 'threeTone2.ogg', 0, 0.87, '', ''],
-  ['el-lamp-alt', 'kenney-digital', 'powerUp1.ogg', 0, 1.2, '', ''],
-  ['jg-lamp', 'kenney-jingles', 'Steel jingles/jingles_STEEL09.ogg', 0, 0.59, '', ''],
-  ['jg-big', 'kenney-jingles', 'Steel jingles/jingles_STEEL07.ogg', 0, 1.55, '', ''],
-  ['jg-big-alt', 'kenney-jingles', 'Sax jingles/jingles_SAX07.ogg', 0, 1.74, '', ''],
-  ['jg-reg', 'kenney-jingles', 'Steel jingles/jingles_STEEL13.ogg', 0, 1.05, '', ''],
-  ['jg-reg-alt', 'kenney-jingles', 'Pizzicato jingles/jingles_PIZZI07.ogg', 0, 1.32, '', ''],
-  ['jg-end', 'kenney-jingles', 'Steel jingles/jingles_STEEL00.ogg', 0, 0.93, '', ''],
-  ['jg-end-alt', 'kenney-jingles', 'Pizzicato jingles/jingles_PIZZI16.ogg', 0, 0.46, '', ''],
-  ['fx-lantern', 'kenney-digital', 'phaserUp5.ogg', 0, 0.31, '', ''],
-  ['fx-rock', 'kenney-scifi', 'explosionCrunch_000.ogg', 0, 0.78, lp(2500), ''],
-  ['fx-quake', 'kenney-scifi', 'lowFrequency_explosion_001.ogg', 0, 1.0, 'volume=-3dB', ''],
-  ['fx-ore', 'kenney-scifi', 'forceField_002.ogg', 0, 0.96, '', ''],
-  ['el-fail', 'kenney-digital', 'lowDown.ogg', 0, 0.78, '', ''],
-  ['el-fail-alt', 'kenney-digital', 'zapThreeToneDown.ogg', 0, 1.33, '', ''],
-  ['el-notice', 'kenney-digital', 'powerUp11.ogg', 0, 0.68, '', ''],
-  ['el-nav', 'kenney-ui', 'switch33.ogg', 0, 0.3, '', ''],
-  ['el-nav-alt', 'kenney-digital', 'pepSound5.ogg', 0, 0.62, '', ''],
-  ['el-confirm', 'kenney-ui', 'switch12.ogg', 0, 0.05, '', ''],
 ];
 
 /** music candidates: out name, source page, author, license, downloaded file, note */

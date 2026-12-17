@@ -155,7 +155,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   scene.add(key);
 
   // metal-flake paint under a clear coat: lit mostly by diffusion, so a face turned to the player is not a
-  // mirror of the player (decision 0022). The themes' metalness is that of the flakes.
+  // mirror of the player (decision 0023). The themes' metalness is that of the flakes.
   const frameMat = new THREE.MeshPhysicalMaterial({ color: '#ddd', clearcoat: 0.6, clearcoatRoughness: 0.06 });
   const PAINT = 0.3;
   const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });

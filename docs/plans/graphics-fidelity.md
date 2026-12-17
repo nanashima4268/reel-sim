@@ -10,7 +10,7 @@ Issue：[#52](https://github.com/nanashima4268/reel-sim/issues/52)　状態：�
 ## 前提
 
 - 仕様は [cabinet](../specs/cabinet.md)（「部品の仕上げと動作」「描画の速さ」「確かめ方」）、[presentation](../specs/presentation.md)、[medals](../specs/medals.md)、[counter](../specs/counter.md)。
-- 方向は決定 [0022](../decisions/0022-hall-reflections.md)：遊技場の部屋を映す。リールは上から照らす明暗を実測の半分の強さで付ける。
+- 方向は決定 [0023](../decisions/0023-hall-reflections.md)：遊技場の部屋を映す。リールは上から照らす明暗を実測の半分の強さで付ける。
 - 描画の速さ：iPhone 13 Pro の回転中の値（[rendering](../research/rendering.md)）を悪化させない。高画質の処理は起動時か、`pace.ts` の段階に組み込む。後処理のにじみ・透過・常時の後処理は使わない（調査の「技術の調べ」）。
 - 確かめ方：`node tools/shot.ts <名前> --base <コミット>` で前後を撮る。実機と同じ方法の測り直しは `zsh tools/light-measure.sh <名前>`。
 - 絵の生成は gpt-6.3-astra に依頼する。単純な拡大はしない。線と文字は描画コードから作り直す。
@@ -28,7 +28,7 @@ Issue：[#52](https://github.com/nanashima4268/reel-sim/issues/52)　状態：�
 
 ## 進み具合
 
-- 済み：棚卸し、実機の計測、技術の調べ、1号機での試作と決定 0022、段階1の実装（PR [#54](https://github.com/nanashima4268/reel-sim/pull/54)）（2026-12-17）。
+- 済み：棚卸し、実機の計測、技術の調べ、1号機での試作と決定 0023、段階1の実装（PR [#54](https://github.com/nanashima4268/reel-sim/pull/54)）（2026-12-17）。
 - 止まっている：iPhone での描画速度の計測。safaridriver が端末をつかめない（端末のロックか設定）。
 - 次：段階2。2号機の上部の網の音孔の明るさ、停止ボタンの押し面、3号機の屋根の金、継ぎ目の幅と暗さから。
 

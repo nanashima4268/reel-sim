@@ -1,6 +1,6 @@
 /** Development page (sound-lab.html, not in the build): audition each cue's candidates and pick one. */
 import { PAY_MS, Sound } from './audio.ts';
-import { BANK, CUES, SELECTED, type CueId } from './sound-bank.ts';
+import { BANK, CUES, SELECTED, type CueDef, type CueId, type MachineNo } from './sound-bank.ts';
 
 const store = { get: (k: string) => localStorage.getItem(k), set: (k: string, v: string) => localStorage.setItem(k, v) };
 const sound = new Sound(store);
@@ -12,6 +12,16 @@ const el = (tag: string, text = '', cls = '') => {
   return e;
 };
 const out = () => (($('out') as HTMLTextAreaElement).value = JSON.stringify(sound.picks));
+
+// one machine's sounds are loaded at a time: ?m=2
+const machine = ([1, 2, 3].find((m) => String(m) === new URLSearchParams(location.search).get('m')) ?? 1) as MachineNo;
+sound.machine = machine;
+for (const m of [1, 2, 3]) {
+  const link = document.createElement('a');
+  link.href = `?m=${m}`;
+  link.textContent = `${m}号機${m === machine ? '（表示中）' : ''}　`;
+  $('vol').before(link);
+}
 
 // volume (the same API the settings screen uses)
 const vol = $('vol');
@@ -37,65 +47,48 @@ slider('曲の音量', 'music');
 
 // sequences
 const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+const game = async (paid: number, overflow = 0) => {
+  sound.bet();
+  await wait(620);
+  sound.lever();
+  sound.spinStart();
+  if (machine !== 1) sound.nav();
+  await wait(980);
+  for (const [i, slide] of [[0, 120], [1, 50], [2, 90]]) {
+    sound.stop(i);
+    sound.rest(i, slide / 1000);
+    await wait(i < 2 ? 320 : slide);
+  }
+  sound.spinEnd();
+  await wait(180);
+  if (paid) sound.pay(paid, overflow);
+  else sound.replay();
+};
 const seqs: [string, () => Promise<void>][] = [
-  ['1号機 1ゲーム（8枚）', async () => {
-    sound.medalless = false;
-    sound.bet();
-    await wait(400);
-    sound.lever();
-    sound.spinStart();
-    await wait(900);
-    for (const [i, slide] of [[0, 120], [1, 40], [2, 90]]) {
-      sound.stop(i);
-      await wait(slide);
-      sound.rest(i);
-      await wait(380 - slide);
-    }
-    sound.spinEnd();
-    await wait(180);
-    sound.pay(8);
-  }],
-  ['2号機 1ゲーム（ナビ・9枚）', async () => {
-    sound.medalless = true;
-    sound.bet();
-    await wait(400);
-    sound.lever();
-    sound.nav();
-    sound.spinStart();
-    await wait(900);
-    for (const [i, slide] of [[1, 30], [2, 150], [0, 70]]) {
-      sound.stop(i);
-      await wait(slide);
-      sound.rest(i);
-      await wait(380 - slide);
-    }
-    sound.spinEnd();
-    await wait(180);
-    sound.pay(9);
-  }],
-  ['1号機 15枚（クレジット満杯で下皿へ）', async () => ((sound.medalless = false), sound.pay(15, 15), void 0)],
-  ['1号機 15枚（うち3枚が下皿）', async () => ((sound.medalless = false), sound.pay(15, 3), void 0)],
-  ['2号機 15枚（満杯で計数）', async () => ((sound.medalless = true), sound.pay(15, 15), void 0)],
-  ['つるはし 白→虹', async () => {
-    for (let k = 0; k <= 5; k++) {
-      sound.fx(`pick${k}`);
-      await wait(900);
-    }
-  }],
+  ['1ゲーム（9枚）', () => game(9)],
+  ['1ゲーム（リプレイ）', () => game(0)],
+  ['15枚（うち10枚がクレジットの上限を超える）', async () => sound.pay(15, 10)],
 ];
+if (machine === 2) seqs.push(['つるはし 白→虹', async () => {
+  for (let k = 0; k <= 5; k++) {
+    sound.fx(`pick${k}`);
+    await wait(900);
+  }
+}]);
 seqs.push(['曲を止める', async () => sound.scene(null)]);
 for (const [name, fn] of seqs) {
   const b = el('button', name);
   b.onclick = () => (sound.unlock(), void fn());
   $('seq').append(b);
 }
-$('seq').append(el('p', `払い出しの間隔：メダル ${PAY_MS.medal}ms／クレジット ${PAY_MS.credit}ms（仮値）`));
+$('seq').append(el('p', `払い出しの間隔：${Object.entries(PAY_MS).map(([m, ms]) => `${m}号機 ${ms}ms`).join('／')}`));
 
 // cues
 const list = $('list');
 let group = '';
 for (const id of CUES) {
-  const def = BANK[id];
+  const def: CueDef = BANK[id];
+  if (def.on && !def.on.includes(String(machine))) continue;
   const g = def.bus === 'op' || def.bus === 'mech' ? '操作' : def.bus === 'pay' ? '入賞' : def.bus === 'music' ? '曲' : '告知・演出';
   if (g !== group) list.append(el('h2', (group = g)));
   const row = el('div', '', 'row');
@@ -106,10 +99,10 @@ for (const id of CUES) {
     const play = el('button', `候補${k + 1} ▶`);
     play.onclick = () => {
       sound.unlock();
-      if ('loop' in def) sound.playMusic(id as CueId, k);
+      if (def.loop) sound.playMusic(id as CueId, k);
       else sound.play(id as CueId, { take: k, variant: 0 });
     };
-    const pick = el('button', 'これにする', (sound.picks[id] ?? SELECTED[id] ?? ('loop' in def ? -1 : 0)) === k ? 'on' : '');
+    const pick = el('button', 'これにする', (sound.picks[id] ?? SELECTED[id] ?? (def.loop ? -1 : 0)) === k ? 'on' : '');
     pick.onclick = () => {
       sound.picks[id as CueId] = k;
       sound.savePicks();
