@@ -52,7 +52,8 @@ export const M3_SHOW: FoxShowSpec = {
   mask: { pre: { win: [20, 35, 45], lose: [69, 23, 8] }, battle: { win: [20, 35, 45], lose: [54, 35, 11] } },
   artNotice: { chance: 0.25, rainbowFrom: 50 },
   judge: { cont: [120, 200, 280, 240, 110, 50], end: [324, 320, 235, 108, 13, 0] },
-  hold: { pre: [400, 1200], battle: [600, 1500], stop: [300, 900] },
+  /** the pause before a result: 1.3-3.7 s on machines of 2010 (docs/research/lcd-motion-2010.md) */
+  hold: { pre: [1300, 2600], battle: [1500, 3000], stop: [300, 900] },
   sceneGames: 16,
   /** 夜店通り / 鎮守の森: the forest is likelier in 高確 */
   highScene: { low: [75, 25], high: [35, 65] },

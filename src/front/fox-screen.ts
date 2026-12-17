@@ -31,8 +31,19 @@ const STEP_KANJI = ['', '壱', '弐', '参'];
 const BRUSH = 'Matsuri, serif';
 const ROUND = 'Omatsuri, sans-serif';
 
+/**
+ * Times in ms, as measured on machines of 2009-2010 (docs/research/lcd-motion-2010.md): a cut-in arrives in 0.2 s and leaves
+ * by a cut; a name band slides in (0.25-0.5 s) and holds about 1 s; a big title gathers light, then comes letter by letter
+ * (0.1-0.2 s each), holds 1.2-1.8 s and is blown away (0.5-0.7 s); an added number lands within 0.2 s and holds about 1 s.
+ * Bright bridges between shots are amber here, never white (the one white flash belongs to machine #2).
+ */
+const T = { cutIn: 200, cut: 1500, bandIn: 350, bandHold: 1000, bandOut: 250, gather: 600, letter: 150, titleHold: 1500, blow: 500, land: 150, addHold: 1000, addOut: 150, bloom: 250, dissolve: 500, approach: 300 };
+const titleMs = (text: string) => T.gather + [...text].length * T.letter + T.titleHold + T.blow;
+
 /** something shown for a while: `at` start (ms), `ms` length */
 type Shot =
+  | { kind: 'band'; at: number; ms: number; text: string }
+  | { kind: 'bloom'; at: number; ms: number }
   | { kind: 'cut'; at: number; ms: number; tier: number }
   | { kind: 'lantern' | 'drum' | 'dark' | 'flash'; at: number; ms: number }
   | { kind: 'title'; at: number; ms: number; text: string; sub: string; tier: number }
@@ -61,10 +72,23 @@ export class FoxScreen {
   private flash = false;
   private drawnAt = -1e9;
   private still = '';
+  /** what the last frame showed: its picture and name, and a copy of it to dissolve from */
+  private shownPic: Picture | null = null;
+  private shownName = '';
+  private shownStage = '';
+  private readonly snap: HTMLCanvasElement;
+  private dissolveAt = -1e9;
+  /** the 面合わせ: when its step began and the gap it comes from */
+  private stepAt = -1e9;
+  private gapFrom = 70;
+  private gapNow = 70;
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
     this.g = canvas.getContext('2d')!;
+    this.snap = document.createElement('canvas');
+    this.snap.width = canvas.width;
+    this.snap.height = canvas.height;
     for (const p of PICTURES) {
       const img = new Image();
       img.src = `/lcd/fox-${p}.webp`;
@@ -82,7 +106,7 @@ export class FoxScreen {
     this.flash = l.flash;
     const fx = l.fx;
     if (fx === 'lantern' || fx === 'drum' || fx === 'dark') this.shots.push({ kind: fx, at: now, ms: fx === 'dark' ? 1100 : 1300 });
-    else if (fx.startsWith('mask')) this.shots.push({ kind: 'cut', at: now + 60, ms: 1500, tier: Number(fx.slice(4)) });
+    else if (fx.startsWith('mask')) this.shots.push({ kind: 'cut', at: now + 60, ms: T.cut, tier: Number(fx.slice(4)) });
   }
 
 
@@ -97,18 +121,18 @@ export class FoxScreen {
     const at = now + ('hold' in o ? o.hold : 0);
     // a result the boards close over shows once they open again (close 0.28 s + 1.5 s)
     const after = at + 1800;
-    if (o.kind === 'preWin' && o.target === 'art') this.shots.push({ kind: 'title', at: after, ms: 3000, text: '狐宵祭', sub: 'ART', tier: 4 });
-    else if (o.kind === 'artWin') this.shots.push({ kind: 'title', at: after, ms: 3000, text: '狐宵祭', sub: 'ART', tier: 4 });
+    const title = (when: number, text: string, sub: string, tier: number) => this.shots.push({ kind: 'title', at: when, ms: titleMs(text), text, sub, tier });
+    if ((o.kind === 'preWin' && o.target === 'art') || o.kind === 'artWin') title(after, '狐宵祭', 'ART', 4);
     else if (o.kind === 'preFail' && !o.quiet) this.shots.push({ kind: 'part', at, ms: 1600 });
-    else if (o.kind === 'preGoOn') this.shots.push({ kind: 'title', at, ms: 2000, text: 'まだ続く', sub: '', tier: 3 });
-    else if (o.kind === 'add') this.shots.push({ kind: 'add', at, ms: 2200, games: o.games, tier: o.tier });
+    else if (o.kind === 'preGoOn') this.shots.push({ kind: 'band', at, ms: T.bandIn + T.bandHold + T.bandOut, text: 'まだ続く' });
+    else if (o.kind === 'add') this.shots.push({ kind: 'add', at, ms: T.land + T.addHold + T.addOut, games: o.games, tier: o.tier });
     else if (o.kind === 'cont') {
       this.shots.push({ kind: 'battle', at, ms: 1800, win: true });
-      this.shots.push({ kind: 'title', at: after, ms: 2600, text: '継続', sub: `第${o.set}幕`, tier: 4 });
+      title(after, '継続', `第${o.set}幕`, 4);
     } else if (o.kind === 'end') {
       this.shots.push({ kind: 'battle', at, ms: 1800, win: false });
-      this.shots.push({ kind: 'title', at: at + 900, ms: 2400, text: '終幕', sub: '', tier: 0 });
-      if (end) this.endAt = { at: at + 900, end };
+      title(at + 900, '終幕', '', 0);
+      if (end) this.endAt = { at: at + 900 + titleMs('終幕'), end };
     }
     if (o.kind === 'add' || o.kind === 'cont' || o.kind === 'end') this.notice = -1;
   }
@@ -117,7 +141,7 @@ export class FoxScreen {
   frame(now: number, v: FoxView, fps = 30): boolean {
     if (this.endAt && now >= this.endAt.at) ((this.end = this.endAt.end), (this.endAt = null));
     this.shots = this.shots.filter((s) => now < s.at + s.ms);
-    const busy = this.shots.some((s) => now >= s.at) || v.stage.kind === 'pre' || v.stage.kind === 'art' || v.stage.kind === 'held' || (v.stage.kind === 'normal' && v.stage.fires > 0);
+    const busy = this.shots.some((s) => now >= s.at) || now - this.dissolveAt < T.dissolve || v.stage.kind === 'pre' || v.stage.kind === 'art' || v.stage.kind === 'held' || (v.stage.kind === 'normal' && v.stage.fires > 0);
     const key = JSON.stringify([v.stage, v.mode, v.art, v.nav, v.stopped, v.playing, this.lamp, this.notice, this.judge, this.end]);
     // the backdrop drifts slowly: 8 frames a second are enough when nothing else moves
     const every = busy ? 1000 / fps : 125;
@@ -146,6 +170,7 @@ export class FoxScreen {
       v.mode !== 'normal' || st.kind === 'art' || st.kind === 'held' ? 'stage'
         : st.kind === 'normal' || (st.kind === 'pre' && st.phase === 'pre') ? (this.scene === 1 ? 'forest' : 'street')
           : 'forest';
+    this.change(st, v, pic, now);
     this.backdrop(pic, now);
     if (st.kind === 'pre') this.pre(st, now);
     if (st.kind === 'prep') this.veil('rgba(10,6,30,0.35)');
@@ -158,7 +183,43 @@ export class FoxScreen {
     if (this.notice >= 0 && v.mode === 'normal') this.frameGlow(this.notice, now);
     for (const s of this.shots) if (now >= s.at) this.shot(s, now);
     if (this.end && v.mode === 'normal' && !v.playing) this.summary(this.end);
+    // a scene change of the normal state, or the way back from a 前兆, dissolves (0.5 s); everything else cuts
+    const d = (now - this.dissolveAt) / T.dissolve;
+    if (d < 1) {
+      g.setTransform(1, 0, 0, 1, 0, 0);
+      g.globalAlpha = 1 - d;
+      g.drawImage(this.snap, 0, 0);
+      g.globalAlpha = 1;
+    }
     g.setTransform(1, 0, 0, 1, 0, 0);
+    this.snap.getContext('2d')!.drawImage(this.canvas, 0, 0);
+  }
+
+  /** the name of a stage, slid in on a band when it begins */
+  private static nameOf(st: FoxStage): string {
+    if (st.kind === 'pre') return st.phase === 'deep' ? '狐の嫁入り' : st.phase === 'deep2' ? '宵宮' : st.phase === 'shot' || (st.phase === 'rush' && st.step === 1) ? '面合わせ' : '';
+    if (st.kind === 'prep') return '祭りの支度';
+    if (st.kind === 'art' && st.battle === 1) return '面比べ';
+    return '';
+  }
+
+  /** what changes between this frame and the last: bands, the 面合わせ's steps, dissolves and amber bridges */
+  private change(st: FoxStage, v: FoxView, pic: Picture, now: number) {
+    const key = JSON.stringify(st.kind === 'pre' ? [st.phase, st.step] : st.kind === 'art' ? [st.kind, st.battle] : [st.kind]);
+    const name = FoxScreen.nameOf(st);
+    if (name && name !== this.shownName) this.shots.push({ kind: 'band', at: now, ms: T.bandIn + T.bandHold + T.bandOut, text: name });
+    if (key !== this.shownStage) {
+      if (st.kind === 'pre' && (st.phase === 'rush' || st.phase === 'shot')) {
+        if (st.step <= 1) this.shots.push({ kind: 'bloom', at: now, ms: T.bloom });
+        this.gapFrom = this.gapNow;
+        this.stepAt = now;
+      }
+      const wasNormal = this.shownStage === '["normal"]' || this.shownStage.startsWith('["pre"');
+      if (this.shownPic && pic !== this.shownPic && st.kind === 'normal' && wasNormal && v.mode === 'normal') this.dissolveAt = now;
+    } else if (this.shownPic && pic !== this.shownPic && st.kind === 'normal') this.dissolveAt = now;
+    this.shownName = name;
+    this.shownStage = key;
+    this.shownPic = pic;
   }
 
   private active(kind: Shot['kind'], now: number) {
@@ -255,10 +316,13 @@ export class FoxScreen {
     }
     // 面合わせ: the white and the black mask come closer each game
     this.veil('rgba(10,4,20,0.55)');
-    const gap = st.phase === 'shot' ? 26 : [0, 70, 48, 26][st.step];
+    // each game the masks close in (0.3 s), then the shot pushes in slowly, as a held shot of the time does
+    const target = st.phase === 'shot' ? 26 : [0, 70, 48, 26][st.step];
+    const gap = (this.gapNow = this.gapFrom + (target - this.gapFrom) * ease((now - this.stepAt) / T.approach));
+    const push = 1 + 0.05 * clamp01((now - this.stepAt) / 4000);
     const bob = Math.sin(now / 500) * 1.5;
-    this.image('mask-white', SCREEN_W / 2 - gap, 78 + bob, 70);
-    this.image('mask-black', SCREEN_W / 2 + gap, 78 - bob, 70);
+    this.image('mask-white', SCREEN_W / 2 - gap * push, 78 + bob, 70 * push);
+    this.image('mask-black', SCREEN_W / 2 + gap * push, 78 - bob, 70 * push);
     const x0 = SCREEN_W / 2 - 50;
     // the round face: the brush face's わ reads as ち
     this.text('面合わせ', SCREEN_W / 2, 22, 20, { font: ROUND, fill: this.fill(st.title, x0, x0 + 100) });
@@ -326,7 +390,8 @@ export class FoxScreen {
     const bx = SCREEN_W / 2 + close - sway + (res && res.win ? u * 120 : 0);
     this.image('dancer-black', bx, 92, 122, res && res.win ? 1 - u : 1);
     this.image('dancer-white', wx, 92, 122, res && !res.win ? 1 - u : 1);
-    if (!res) this.text(step === 3 ? '決着' : '面比べ', SCREEN_W / 2, 24, 18, { fill: '#f3efe4' });
+    // the name comes on a band when the battle begins (change); the last game says 決着
+    if (!res && step === 3) this.text('決着', SCREEN_W / 2, 24, 18, { fill: '#f3efe4' });
     if (step === 1 && !res) this.text('VS', SCREEN_W / 2, 92, 20, { font: ROUND, fill: this.gold(90, 120) });
   }
 
@@ -438,8 +503,9 @@ export class FoxScreen {
     const u = (now - s.at) / s.ms;
     const fade = u > 0.85 ? (1 - u) / 0.15 : 1;
     if (s.kind === 'cut') {
-      // the white mask flies in over rays of the expectation colour
-      const x = SCREEN_W / 2 + (1 - ease(u * 4)) * 150;
+      // the white mask flies in over rays of the expectation colour in 0.2 s, holds, and goes by a cut
+      const x = SCREEN_W / 2 + (1 - ease((now - s.at) / T.cutIn)) * 150;
+      const fade = 1;
       g.save();
       g.globalAlpha = fade;
       g.translate(x, 80);
@@ -496,21 +562,17 @@ export class FoxScreen {
       g.fillRect(0, 0, SCREEN_W, SCREEN_H);
       g.globalCompositeOperation = 'source-over';
     } else if (s.kind === 'title') {
-      const k = 0.8 + 0.2 * ease(u * 5);
-      g.globalAlpha = fade;
-      this.veil('rgba(20,4,12,0.45)');
-      this.text(s.text, SCREEN_W / 2, 70, 40 * k, { fill: this.fill(s.tier, 40, 170) });
-      if (s.sub) this.text(s.sub, SCREEN_W / 2, 112, 18, { font: s.sub === 'ART' ? ROUND : BRUSH, fill: '#fff4d8' });
-      g.globalAlpha = 1;
+      this.title(s, now);
     } else if (s.kind === 'add') {
       // the number 77 mm high, "+" 0.64 and "G" 0.5 of it, side by side on one baseline
-      g.globalAlpha = fade;
+      // lands from large within 0.15 s, holds 1 s, blown away in 0.15 s
+      const t = now - s.at;
       const gr = g.createRadialGradient(105, 90, 10, 105, 90, 110);
       gr.addColorStop(0, 'rgba(255,170,40,0.7)');
       gr.addColorStop(1, 'rgba(120,10,0,0.5)');
       g.fillStyle = gr;
       g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-      const size = (77 / 0.72) * (0.85 + 0.15 * ease(u * 6));
+      const size = (77 / 0.72) * (1 + 0.8 * (1 - ease(t / T.land)));
       const num = String(s.games);
       g.font = `${size}px ${ROUND}`;
       const nw = g.measureText(num).width * 0.92;
@@ -526,7 +588,24 @@ export class FoxScreen {
       this.text(num, x, base, size, { font: ROUND, align: 'left', base: 'alphabetic', fill });
       x += nw;
       this.text('G', x, base, size * 0.5, { font: ROUND, align: 'left', base: 'alphabetic', fill });
+      // a small word joins half a second after the landing
+      if (t > T.land + 500) this.text('上乗せ', SCREEN_W - 30, 136, 10, { fill: '#fff4d8' });
+      if (t > s.ms - T.addOut) this.amber(1 - (s.ms - t) / T.addOut);
       g.globalAlpha = 1;
+    } else if (s.kind === 'band') {
+      // slides in from the right, holds, slides out to the left
+      const t = now - s.at;
+      const x = t < T.bandIn ? (1 - ease(t / T.bandIn)) * SCREEN_W : t > T.bandIn + T.bandHold ? -ease((t - T.bandIn - T.bandHold) / T.bandOut) * SCREEN_W : 0;
+      g.fillStyle = 'rgba(14,6,24,0.78)';
+      g.fillRect(x, 58, SCREEN_W, 30);
+      g.fillStyle = '#c9974a';
+      g.fillRect(x, 58, SCREEN_W, 1.2);
+      g.fillRect(x, 86.8, SCREEN_W, 1.2);
+      // the brush face's わ reads as ち: names with it take the round face
+      this.text(s.text, x + SCREEN_W / 2, 73, 18, { font: s.text.includes('わ') ? ROUND : BRUSH, fill: this.gold(x + 60, x + 150) });
+    } else if (s.kind === 'bloom') {
+      // an amber bridge into a big moment (white is kept for machine #2's one flash)
+      this.amber(1 - u);
     } else if (s.kind === 'part') {
       // the masks pull apart and the dark comes back
       g.globalAlpha = 1 - clamp01(u);
@@ -535,6 +614,56 @@ export class FoxScreen {
       this.image('mask-black', SCREEN_W / 2 + gap, 78, 70, 1 - clamp01(u));
       g.globalAlpha = 1;
     }
+  }
+
+  /** an amber wash over everything, `a` 0..1 */
+  private amber(a: number) {
+    const g = this.g;
+    g.globalCompositeOperation = 'lighter';
+    g.fillStyle = `rgba(255,150,50,${0.75 * clamp01(a)})`;
+    g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    g.globalCompositeOperation = 'source-over';
+  }
+
+  /** a big title: light gathers, the letters come one by one, it holds, and is blown away in amber */
+  private title(s: Extract<Shot, { kind: 'title' }>, now: number) {
+    const g = this.g;
+    const t = now - s.at;
+    this.veil('rgba(20,4,12,0.55)');
+    if (t < T.gather + 200) {
+      // streaks drawn in from the edges to the middle
+      const u = clamp01(t / T.gather);
+      g.globalCompositeOperation = 'lighter';
+      g.strokeStyle = `rgba(255,190,90,${0.8 * (1 - Math.max(0, u - 0.8) * 5)})`;
+      g.lineWidth = 1.4;
+      for (let i = 0; i < 14; i++) {
+        const a = (i / 14) * Math.PI * 2 + 0.3;
+        const r0 = 130 * (1 - u) + 6;
+        g.beginPath();
+        g.moveTo(SCREEN_W / 2 + Math.cos(a) * (r0 + 40), 70 + Math.sin(a) * (r0 + 40));
+        g.lineTo(SCREEN_W / 2 + Math.cos(a) * r0, 70 + Math.sin(a) * r0);
+        g.stroke();
+      }
+      g.globalCompositeOperation = 'source-over';
+    }
+    const chars = [...s.text];
+    const size = 40;
+    g.font = `${size}px ${BRUSH}`;
+    const widths = chars.map((c) => g.measureText(c).width);
+    let x = SCREEN_W / 2 - widths.reduce((a, b) => a + b, 0) / 2;
+    const fill = this.fill(s.tier, x, x + widths.reduce((a, b) => a + b, 0));
+    chars.forEach((c, i) => {
+      const t0 = t - T.gather - i * T.letter;
+      if (t0 >= 0) {
+        // each letter slams down from 1.6 times its size in 0.1 s
+        const k = 1 + 0.6 * (1 - ease(t0 / 100));
+        this.text(c, x + widths[i] / 2, 70, size * k, { fill });
+      }
+      x += widths[i];
+    });
+    const done = T.gather + chars.length * T.letter;
+    if (s.sub && t > done) this.text(s.sub, SCREEN_W / 2, 112, 18, { font: s.sub === 'ART' ? ROUND : BRUSH, fill: '#fff4d8' });
+    if (t > s.ms - T.blow) this.amber((t - (s.ms - T.blow)) / T.blow);
   }
 
   private summary(e: { sets: number; games: number; net: number }) {
