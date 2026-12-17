@@ -3,13 +3,16 @@
  *   node tools/medal-motion.ts [count=45] [interval ms=95]     EXIT='{...}' CONTACT='{...}' try other values (hopper.ts)
  * Per medal, from the physics alone (no drawing): exit speed and direction, the fall to the first impact, the bounce,
  * the slide from the first impact to rest, how long it takes, whether it rolls on its edge, and where it ends up;
- * then how many resting medals each new one disturbs.
+ * then how many resting medals each new one disturbs. Last, faults of the simulation itself: medals frozen while still
+ * visibly moving, how far resting medals sink into each other and into the tray, and medals resting on nothing.
  */
-import { CONTACT, EXIT, Hopper, ready, STEP } from '../src/front/hopper.ts';
+import { CONTACT, EXIT, Hopper, ready, SETTLE, SOLVER, STEP } from '../src/front/hopper.ts';
 
 // trial values: EXIT='{"vz":25}' CONTACT='{"friction":0.5}' node tools/medal-motion.ts
 Object.assign(EXIT, JSON.parse(process.env.EXIT ?? '{}'));
 Object.assign(CONTACT, JSON.parse(process.env.CONTACT ?? '{}'));
+Object.assign(SETTLE, JSON.parse(process.env.SETTLE ?? '{}'));
+Object.assign(SOLVER, JSON.parse(process.env.SOLVER ?? '{}'));
 
 const count = Number(process.argv[2] ?? 45);
 const interval = Number(process.argv[3] ?? 95);
@@ -30,6 +33,12 @@ interface Track {
 const h = new Hopper();
 const tracks = new Map<unknown, Track>();
 const disturbed: number[] = [];
+const frozen: number[] = [];
+let lockCycles = 0;
+const wasFixed = new Map<unknown, boolean>();
+const lastSpeed = new Map<unknown, number>();
+/** centre and a rim point over the last 17 ms, for the visible speed when a medal is made static */
+const trail = new Map<unknown, { x: number; y: number; z: number; rx: number; ry: number; rz: number }[]>();
 let snapshot: { coin: (typeof h.coins)[number]; p: { x: number; y: number; z: number } }[] | null = null;
 h.sync(count, count, 0, interval, 0);
 const dt = STEP * 1000;
@@ -44,6 +53,22 @@ for (let t = dt; t < count * interval + 8000; t += dt) {
   }
   void fixedBefore;
   for (const coin of h.coins) {
+    // frozen: made static although its centre or rim travelled faster than 20 mm/s on average over the last 17 ms
+    const fixed = coin.isFixed();
+    if (fixed && wasFixed.get(coin) === false) { frozen.push(lastSpeed.get(coin) ?? 0); trail.delete(coin); }
+    if (!fixed && wasFixed.get(coin) === true) lockCycles++;
+    wasFixed.set(coin, fixed);
+    if (!fixed) {
+      const c = coin.translation(), r = coin.rotation();
+      // a rim point: the disc's local +X axis, 12.5 mm out
+      const rx = 1 - 2 * (r.y * r.y + r.z * r.z), ry = 2 * (r.x * r.y + r.w * r.z), rz = 2 * (r.x * r.z - r.w * r.y);
+      const list = trail.get(coin) ?? [];
+      list.push({ x: c.x * 10, y: c.y * 10, z: c.z * 10, rx: c.x * 10 + 12.5 * rx, ry: c.y * 10 + 12.5 * ry, rz: c.z * 10 + 12.5 * rz });
+      if (list.length > 5) list.shift();
+      trail.set(coin, list);
+      const a = list[0], b = list.at(-1)!, span = (list.length - 1) * dt / 1000;
+      lastSpeed.set(coin, span > 0 ? Math.max(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), Math.hypot(b.rx - a.rx, b.ry - a.ry, b.rz - a.rz)) / span : 0);
+    }
     const p = coin.translation(), v = coin.linvel();
     const mm = { x: p.x * 10, y: p.y * 10, z: p.z * 10 };
     let k = tracks.get(coin);
@@ -96,4 +121,23 @@ console.log('rest: tilt, degrees', stats(landed.map((k) => k.rest!.tilt)));
 console.log('rest: height of the pile top, mm', Math.max(...landed.map((k) => k.rest!.y)).toFixed(1));
 console.log('earlier medals moved > 1 mm per new medal', stats(disturbed));
 console.log('never landed or never rested', all.length - landed.length);
+// faults of the simulation
+console.log('frozen while moving > 20 mm/s, medals', frozen.filter((v) => v > 20).length, 'of', frozen.length, '; fastest', Math.max(0, ...frozen).toFixed(0), 'mm/s');
+console.log('woken again after resting, times', lockCycles);
+const sink: number[] = [];
+let floating = 0;
+for (const coin of h.coins) {
+  const shape = coin.collider(0);
+  let nearest = Infinity;
+  h.world.forEachCollider((other) => {
+    if (other.handle === shape.handle) return;
+    const hit = shape.contactCollider(other, 0.05);
+    if (!hit) return;
+    nearest = Math.min(nearest, hit.distance * 10);
+    if (hit.distance < 0) sink.push(-hit.distance * 10);
+  });
+  if (nearest > 0.1) floating++;
+}
+console.log('overlap at rest, mm', stats(sink.map((x) => x * 100)).replace(/(\d+)/g, (d) => (Number(d) / 100).toFixed(2)), '; deepest', Math.max(0, ...sink).toFixed(2), 'mm; pairs', sink.length);
+console.log('resting on nothing (no contact within 0.1 mm), medals', floating);
 h.world.free();

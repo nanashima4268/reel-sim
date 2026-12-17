@@ -16,11 +16,15 @@ const transverse = (mass * (3 * radius ** 2 + thickness ** 2)) / 12;
 const inertia = { x: transverse, y: (mass * radius ** 2) / 2, z: transverse };
 const zero = { x: 0, y: 0, z: 0 };
 /** exit pose and speed (units of 10 mm, rad), fitted to filmed payouts; tools/medal-motion.ts may override them */
+/** contact solver passes per step */
+export const SOLVER = { iterations: 6, pgs: 2 };
+/** early settling: sustained slow contact (units of 10 mm) */
+export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 8 };
 /** height of an upright disc's centre at the outlet: its top clears the hood (57 mm) */
 export const EXIT_Y = 4.4;
-export const EXIT = { lean: 0.4, yaw: 0.25, x: 1, vx: 22, vy: -20, vz: 40, vzVar: 10, spin: 4 };
+export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };
 /** contact of a medal (with the tray and other medals) and of the tray's walls: fitted, not measured */
-export const CONTACT = { friction: 0.2, restitution: 0.1, wallFriction: 0.6, wallRestitution: 0.08, rolling: 30 };
+export const CONTACT = { friction: 0.32, restitution: 0.1, wallFriction: 0.4, wallRestitution: 0.08, rolling: 20 };
 
 // Scatter discs within the inner rails, starting a new layer when the
 // current one fills. A local seed keeps this independent of game RNG.
@@ -67,8 +71,8 @@ export class Hopper {
 
   constructor() {
     this.world.timestep = STEP;
-    this.world.numSolverIterations = 6;
-    this.world.numInternalPgsIterations = 2;
+    this.world.numSolverIterations = SOLVER.iterations;
+    this.world.numInternalPgsIterations = SOLVER.pgs;
     const wall = (x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) => {
       this.world.createCollider(
         R.ColliderDesc.cuboid(w / 20, h / 20, d / 20)
@@ -140,6 +144,11 @@ export class Hopper {
     coin.sleep();
     coin.setBodyType(R.RigidBodyType.Fixed, false);
     this.samples.delete(coin);
+  }
+
+  /** slow in this step by the early-settling test (a jittering disc counts as slow, a struck one does not) */
+  private slowNow(coin: R.RigidBody) {
+    return (this.still.get(coin)?.ticks ?? 0) >= 1;
   }
 
   private release(coin: R.RigidBody) {
@@ -322,7 +331,7 @@ export class Hopper {
         // Suppress solver chatter only after sustained low-speed contact.
         // Allow small vertical corrections but bound net slide and rim travel.
         const w = coin.angvel();
-        const slow = touching && Math.abs(v.y) < 5 && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < 12;
+        const slow = touching && Math.abs(v.y) < SETTLE.vy && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < SETTLE.speed;
         if (!slow) {
           this.still.delete(coin);
           continue;
@@ -334,10 +343,10 @@ export class Hopper {
           !start ||
           Math.hypot(p.x - start.p.x, p.y - start.p.y, p.z - start.p.z) +
             2 * radius * Math.hypot(q.x - start.q.x, q.y - start.q.y, q.z - start.q.z, q.w - start.q.w) >
-            0.07
+            SETTLE.travel
         ) {
           this.still.set(coin, { ticks: 1, p, q });
-        } else if (++start.ticks >= 8) {
+        } else if (++start.ticks >= SETTLE.ticks) {
           this.lock(coin);
           this.checkSupport = true;
         }
@@ -357,7 +366,8 @@ export class Hopper {
             const dot = Math.min(1, Math.abs(q.x * old.q.x + q.y * old.q.y + q.z * old.q.z + q.w * old.q.w));
             const rim = 2 * radius * Math.sqrt(1 - dot * dot);
             // Bound the travel of a point on the edge, including rotation.
-            if (center + rim < 0.15) {
+            // and slow at this moment: a disc struck since the last sample has hardly moved yet
+            if (center + rim < 0.15 && this.slowNow(coin)) {
               this.lock(coin);
               continue;
             }
@@ -365,7 +375,7 @@ export class Hopper {
           } else quiet = false;
           this.samples.set(coin, { x: p.x, y: p.y, z: p.z, q });
         }
-        if (quiet) this.coins.forEach((c) => this.lock(c));
+        if (quiet) this.coins.forEach((c) => this.slowNow(c) && this.lock(c));
         this.releaseUnsupported();
       }
       this.time += STEP * 1000;
