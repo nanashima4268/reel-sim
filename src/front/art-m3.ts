@@ -209,23 +209,28 @@ export const M3_SKIN: Skin = {
     });
 
     const lower = panel(s.lower, lowerArt, (g, w, h) => {
-      const dark = g.createLinearGradient(0, h - 34, 0, h);
+      const dark = g.createLinearGradient(0, h - 40, 0, h);
       dark.addColorStop(0, '#12081c00');
-      dark.addColorStop(0.5, '#12081cc0');
+      dark.addColorStop(0.4, '#12081cc0');
       g.fillStyle = dark;
-      g.fillRect(0, h - 34, w, 34);
+      g.fillRect(0, h - 40, w, 40);
       lettering(g, '狐宵祭', {
         x: w * 0.335, y: h * 0.655, w: 196, h: 62, font: 'Matsuri', face: FIRE, side: ['#3a0610', '#8a1410'], depth: 4, ink: INK, outline: 0.1, rim: 0.035,
         size: (u) => (u === 0.5 ? 0.82 : u === 0 ? 1.16 : 1.08), lift: (u) => (u === 0.5 ? -0.04 : 0.02), turn: (u) => (u - 0.5) * 0.05,
       });
+      // two lines of four, so each pay keeps room beside its symbols; the frame covers the bottom ~4 mm
       const small = pays.rows.filter(([, text]) => !text.includes('BONUS'));
-      const step = (w - 20) / small.length;
+      const perLine = Math.ceil(small.length / 2);
+      const step = (w - 20) / perLine;
+      const cellW = 19;
+      const symbols = 3 * cellW * 0.96;
       small.forEach(([ids, text], n) => {
-        const x = 10 + step * n;
-        row(g, ids, x, h - 15.5, 19);
-        label(g, text === 'REPLAY' ? '再' : text.replace('押し順', '順'), x + 63, h - 10.6, 7.5, step - 58, '#fff3d0');
+        const x = 10 + step * (n % perLine);
+        const top = h - 32 + Math.floor(n / perLine) * 10.5;
+        row(g, ids, x, top, cellW);
+        label(g, text === 'REPLAY' ? '再' : text.replace('押し順', '順'), x + (symbols + step) / 2, top + 4.6, 7, step - symbols - 4, '#fff3d0');
       });
-      label(g, pays.note, w / 2, h - 3.6, 3.6, w - 20, '#e8d9c0');
+      label(g, pays.note, w / 2, h - 7.6, 3.6, w - 20, '#e8d9c0');
     });
     return { top: panel(s.top, bayArt), reel, lower };
   },
