@@ -47,6 +47,7 @@
 |[cabinet-buttons](research/cabinet-buttons.md)|操作部のボタン（停止・MAX BET・精算・計数・レバー・投入口）の共通の形・大きさ・材質・文字|
 |[reel-motion](research/reel-motion.md)|リールの起動・回転数・停止後の揺れ・回転中のぶれの実機の測定|
 |[lcd-motion-2010](research/lcd-motion-2010.md)|2010年前後のART機の液晶の切り替わり・カット・題・上乗せ・ための時間の計測|
+|[sound-m3-show](research/sound-m3-show.md)|2010年前後のART機の曲の速さ・切り替わり、ための無音、上乗せの音の大きさの計測|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|

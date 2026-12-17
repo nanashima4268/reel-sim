@@ -47,6 +47,12 @@ const CROWN_TONES = { big: [0xffa21f, 0xff3d5c, 0x9a5cff, 0x2f9dff], reg: [0x22c
 const BLINK_MS = 420;
 const GUIDE_SWELL_MS = 1500;
 const GUIDE_BLINK_MS = 450;
+/**
+ * machine #3, the pause before a result: the side lights change colour about every 0.1 s (measured on 2010 machines,
+ * docs/research/lcd-motion-2010.md). The same for every result. Amber, vermilion, violet, teal, gold: no white.
+ */
+const HOLD_STEP_MS = 100;
+const HOLD_TONES = [0xffa21f, 0xff4a1c, 0xa05cff, 0x22d8c0, 0xffd23a];
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
 // The input here is the stopped display. A wildcard doesn't light an unrelated symbol.
@@ -82,6 +88,8 @@ export class CabinetLights {
   /** machine #2: the colour and brightness of the picture now on the screen, and how far the pause before an outcome has darkened it */
   readonly scene = new Color(0);
   veil = 0;
+  private holdFrom = 0;
+  private holdUntil = 0;
 
   constructor(quiet = false) {
     this.quiet = quiet;
@@ -90,6 +98,12 @@ export class CabinetLights {
   spin() {
     this.effect = null;
     this.winAt = -Infinity;
+  }
+
+  /** machine #3: the pause before a result, from now for ms */
+  hold(now: number, ms: number) {
+    this.holdFrom = now;
+    this.holdUntil = now + ms;
   }
 
   play(cue: Cue, now: number) {
@@ -179,6 +193,11 @@ export class CabinetLights {
    * ART, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
    */
   guide(out: Color, t: number, x: number, calm: boolean) {
+    if (t >= this.holdFrom && t < this.holdUntil) {
+      // with reduced motion: one steady colour, no 0.1 s changes
+      const k = calm ? 0 : Math.floor((t - this.holdFrom) / HOLD_STEP_MS);
+      return out.setHex(HOLD_TONES[k % HOLD_TONES.length]).multiplyScalar(calm ? 0.45 : 0.85);
+    }
     const lively = this.mode !== 'normal';
     const wave = calm ? 0 : Math.cos(2 * Math.PI * (t / GUIDE_SWELL_MS - x * (lively ? 0.8 : 0.3)));
     out.copy(this.base).multiplyScalar(lively ? 0.6 + 0.3 * wave : 0.2 + 0.03 * wave);

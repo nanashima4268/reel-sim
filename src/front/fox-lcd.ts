@@ -21,10 +21,20 @@ export class FoxLcd {
   /** the screen keeps the stage it showed until a result's pause is over: the lottery has already moved on */
   private freeze = 0;
   private last: FoxView | null = null;
+  /** where the boards were last sent, and who hears them move (the motor sound) */
+  private at: [number, number] = [0, 0];
+  private readonly onMove?: () => void;
 
-  constructor(cab: Cabinet) {
+  constructor(cab: Cabinet, onMove?: () => void) {
     this.cab = cab;
+    this.onMove = onMove;
     this.screen = new FoxScreen(cab.lcd!.canvas);
+  }
+
+  private move(l: number, r: number, now: number) {
+    if (l !== this.at[0] || r !== this.at[1]) this.onMove?.();
+    this.at = [l, r];
+    this.cab.mask!.move(l, r, now);
   }
 
   lever(now: number, l: FoxLever) {
@@ -41,7 +51,7 @@ export class FoxLcd {
     this.pending = null;
     this.closedAt = now;
     this.reopen = true;
-    this.cab.mask!.move(1, 1, now);
+    this.move(1, 1, now);
   }
 
   /** a result: the boards go to its step, and after its pause close (a win) or go back; the screen shows it */
@@ -50,7 +60,7 @@ export class FoxLcd {
     if ('hold' in o) this.freeze = Math.max(this.freeze, now + o.hold);
     const win = o.kind === 'preWin' || o.kind === 'cont' || o.kind === 'artWin' || o.kind === 'bonus';
     if (o.kind === 'preWin' || o.kind === 'cont' || (o.kind === 'preFail' && !o.quiet) || o.kind === 'end') {
-      this.cab.mask!.move(...STEP_AT[o.step], now);
+      this.move(...STEP_AT[o.step], now);
       this.pending = { at: now + o.hold, win };
     } else if (o.kind === 'artWin' || (o.kind === 'bonus' && o.at === 'stop')) this.pending = { at: now + o.hold, win: true };
   }
@@ -60,11 +70,11 @@ export class FoxLcd {
     if (p && now >= p.at) {
       this.pending = null;
       if (p.win) this.announce(now);
-      else this.cab.mask!.move(0, 0, now);
+      else this.move(0, 0, now);
     }
     if (this.reopen && now - this.closedAt >= HOLD_MS) {
       this.reopen = false;
-      this.cab.mask!.move(0, 0, now);
+      this.move(0, 0, now);
     }
     const v = now < this.freeze && this.last ? { ...view, stage: this.last.stage, art: this.last.art } : view;
     this.last = v;

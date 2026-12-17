@@ -75,34 +75,59 @@ export const BANK = {
   hold: { bus: 'notice', label: '結果の前の消灯（当落で同じ音。曲も止まる）', takes: [[t('m2-hold')]], voices: 1, on: '2' },
   goOn: { bus: 'notice', label: '連続演出が続く', takes: [[t('m2-goon')]], voices: 1, duck: true, on: '2' },
   fail: { bus: 'notice', label: '失敗（前兆・CZ）', takes: [[t('o2-fail')]], voices: 1, duck: true, on: '2' },
-  'cz.start': { bus: 'notice', label: 'CZ 開始（3号機は ART の当選）', takes: [[t('m2-cz')]], voices: 1, duck: true, on: '23' },
+  'cz.start': { bus: 'notice', label: 'CZ 開始', takes: [[t('m2-cz')]], voices: 1, duck: true, on: '2' },
   win: { bus: 'notice', label: 'CZ 成功', takes: [[t('m2-czwin')]], voices: 1, duck: true, on: '2' },
-  'at.start': { bus: 'notice', label: 'AT 開始（3号機は ART の開始）', takes: [[t('m2-direct')]], voices: 1, duck: true, on: '23' },
+  'at.start': { bus: 'notice', label: 'AT 開始', takes: [[t('m2-direct')]], voices: 1, duck: true, on: '2' },
   ceiling: { bus: 'notice', label: '天井', takes: [[t('m2-ceiling')]], voices: 1, duck: true, on: '2' },
-  add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add')]], voices: 1, duck: true, on: '23' },
-  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100')]], voices: 1, duck: true, on: '23' },
+  add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add')]], voices: 1, duck: true, on: '2' },
+  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100')]], voices: 1, duck: true, on: '2' },
   notice: { bus: 'notice', label: 'AT 中の先告知', takes: [[t('o2-notice')]], voices: 1, duck: true, on: '2' },
-  cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont')]], voices: 1, duck: true, on: '23' },
+  cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont')]], voices: 1, duck: true, on: '2' },
   limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('m2-limit')]], voices: 1, duck: true, on: '2' },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('o#-nav')]], voices: 1, on: '23' },
+  // --- machine 3 presentation (tools/synth/m3.py; names follow show-m3's FoxLever / FoxOutcome). The music is not lowered
+  // for an add (docs/research/sound-m3-show.md); the results after a pause come in on the silence that hold() leaves.
+  'm3.lantern': { bus: 'notice', label: 'レバー予告：提灯', takes: [[t('m3-lantern')]], voices: 1, on: '3' },
+  'm3.drum': { bus: 'notice', label: 'レバー予告：太鼓', takes: [[t('m3-drum')]], voices: 1, on: '3' },
+  'm3.dark': { bus: 'notice', label: 'レバー予告：暗転', takes: [[t('m3-dark')]], voices: 1, duck: true, on: '3' },
+  'm3.mask0': { bus: 'notice', label: 'レバー予告：狐面（白）', takes: [[t('m3-mask0')]], voices: 1, on: '3' },
+  'm3.mask1': { bus: 'notice', label: 'レバー予告：狐面（青）', takes: [[t('m3-mask1')]], voices: 1, on: '3' },
+  'm3.mask2': { bus: 'notice', label: 'レバー予告：狐面（黄）', takes: [[t('m3-mask2')]], voices: 1, duck: true, on: '3' },
+  'm3.mask3': { bus: 'notice', label: 'レバー予告：狐面（赤）', takes: [[t('m3-mask3')]], voices: 1, duck: true, on: '3' },
+  'm3.mask4': { bus: 'notice', label: 'レバー予告：狐面（金）', takes: [[t('m3-mask4')]], voices: 1, duck: true, on: '3' },
+  'm3.mask5': { bus: 'notice', label: 'レバー予告：狐面（虹）', takes: [[t('m3-mask5')]], voices: 1, duck: true, on: '3' },
+  'm3.board': { bus: 'mech', label: '狐面の板が動く', takes: [[t('m3-board')]], voices: 2, on: '3' },
+  'm3.win': { bus: 'notice', label: 'ART 当選', takes: [[t('m3-win')]], voices: 1, duck: true, on: '3' },
+  'm3.start': { bus: 'notice', label: 'ART 開始（準備中の後）', takes: [[t('m3-start')]], voices: 1, duck: true, on: '3' },
+  'm3.fail': { bus: 'notice', label: '前兆の失敗', takes: [[t('m3-fail')]], voices: 1, duck: true, on: '3' },
+  'm3.goon': { bus: 'notice', label: '連続演出が続く', takes: [[t('m3-goon')]], voices: 1, duck: true, on: '3' },
+  'm3.add': { bus: 'notice', label: '上乗せ', takes: [[t('m3-add')]], voices: 1, on: '3' },
+  'm3.addbig': { bus: 'notice', label: '上乗せ（虹）', takes: [[t('m3-addbig')]], voices: 1, on: '3' },
+  'm3.cont': { bus: 'notice', label: 'セット継続', takes: [[t('m3-cont')]], voices: 1, duck: true, on: '3' },
+  'm3.end': { bus: 'notice', label: 'ART 終了', takes: [[t('m3-end')]], voices: 1, duck: true, on: '3' },
+  'm3.notice': { bus: 'notice', label: 'ART 中の上乗せの先告知（虹は速く）', takes: [[t('m3-notice')]], voices: 1, on: '3' },
+  'm3.judge': { bus: 'notice', label: '対決の最終ゲーム（色で高く）', takes: [[t('m3-judge')]], voices: 1, on: '3' },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('o#-confirm')]], voices: 1 },
   // --- music (candidates; docs/research/sound-assets.md). 1号機 has music only during bonuses.
   'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
   'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense')], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
   'bgm.cz': { bus: 'music', label: '曲：2号機 CZ', takes: [[t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },
   'bgm.at': { bus: 'music', label: '曲：2号機 AT', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.m3normal': { bus: 'music', label: '曲：3号機 通常時（80拍/分）', takes: [[t('music/m3-normal')]], voices: 1, loop: true },
+  'bgm.m3pre': { bus: 'music', label: '曲：3号機 前兆（120拍/分）', takes: [[t('music/m3-pre')]], voices: 1, loop: true },
+  'bgm.m3art': { bus: 'music', label: '曲：3号機 ART 準備中と ART（140拍/分）', takes: [[t('music/m3-art')]], voices: 1, loop: true },
   'bgm.big': { bus: 'music', label: '曲：1号機 BIG 中', takes: [[t('music/b10-the-rush')], [t('music/b8-pixel-sprinter')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
   'bgm.reg': { bus: 'music', label: '曲：1号機 REG 中', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 
 export type CueId = keyof typeof BANK;
 /** what the music follows: the visible state (bonus, LCD stage), never hidden internals */
-export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | null;
-export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg' };
+export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | 'm3normal' | 'm3pre' | 'm3art' | null;
+export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg', m3normal: 'bgm.m3normal', m3pre: 'bgm.m3pre', m3art: 'bgm.m3art' };
 export const CUES = Object.keys(BANK) as CueId[];
 
 // Zero-based sound-lab export. Unselected music stays silent until approved.
-export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0 };
+export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0, 'bgm.m3normal': 0, 'bgm.m3pre': 0, 'bgm.m3art': 0 };
 
 /** the effect files one machine needs (music loads on demand) */
 export const effectsOf = (machine: MachineNo): string[] => {

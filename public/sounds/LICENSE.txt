@@ -1,4 +1,4 @@
-o1-*, o2-*, o3-* and m2-*.mp3 are original waveform synthesis of this project (tools/synth/, no recordings used), under the repository's license.
+o1-*, o2-*, o3-*, m2-*, m3-*.mp3 and music/m3-*.mp3 are original waveform synthesis of this project (tools/synth/, no recordings used), under the repository's license.
 
 The mechanical sounds in this folder (mech-*, CC0 1.0 / public domain) — sources and every edit: docs/research/sound-assets.md
 They are cut, filtered, peak-normalized and converted to mono mp3 from the originals below.

@@ -623,6 +623,13 @@ export class Sound {
   limit() {
     this.play('limit');
   }
+  // ------------------------------------------------------------ machine 3: presentation (tools/synth/m3.py)
+  /** one of machine #3's presentation sounds: lantern drum dark mask0..5 board win start fail goon add addbig cont end notice judge */
+  fox(name: string, o: { rate?: number; when?: number } = {}) {
+    const cue = `m3.${name}`;
+    if (cue in BANK) this.play(cue as CueId, { ...o, log: `fox:${name}` });
+    else this.log(`fox:${name}`);
+  }
   /** a navigation appeared (AT only) */
   nav() {
     this.play('nav');
