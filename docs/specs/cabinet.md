@@ -97,6 +97,7 @@
 
 - `npm test`：`fittings`・`cabinet-lights`・`cabinet-motion`・`pace`。
 - 実端末の描画の速さ：`node tools/phone.ts <https の URL> <名前> m1,m2:1`（Mac と、リモートオートメーションを有効にした iPhone が要る）。
+- `node tools/shot.ts <名前> --view tray`：下皿の視点（1・3号機）。
 - `zsh tools/light-measure.sh <名前>`：実機と同じ方法（同じ写真の中の明るさの比）で、メッキの縁、レバー球、リールの明暗、網の間隔を測る。
 - `node tools/shot.ts <名前> --base <コミット> --view focus,full,side`：変更前後の比較。`--before "<式>"` で撮る前に確認用の物を置ける。`--time` で最後の視点を本物の時計で61回描いた時間（中央値・95%）を、1台ずつ順に測る。時計を止めて撮るので、変えていなければ一致し（GPU の丸めによる100画素以下・3/255以下の揺れは同じとみなす）、違いは範囲つきの差分画像になる。接写は `--view x/y/z/tx/ty/tz`（カメラと注視点、mm）。
 - `node tools/cabinet.ts <名前> [--portrait|--ui|--inspect]`：`?m=<機種>&seed=31&set=6&wait=0` を固定の視点で `out/cabinet/<名前>/` に撮る。`THEME=1|2` で配色。通常撮影で外寸、縦画面でポインター操作を確認する。

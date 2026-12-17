@@ -159,7 +159,9 @@ export function struckSteel() {
   return new T.MeshStandardMaterial({
     color: '#d4d7d9',
     metalness: 0.98,
-    roughness: 1,
+    // scales the map: real trays show 10-20 % of the faces flashing at 6-11x the rest
+    // (docs/research/graphics-fidelity.md, medals)
+    roughness: 0.75,
     roughnessMap,
     normalMap,
     normalScale: new T.Vector2(0.82, 0.82),
