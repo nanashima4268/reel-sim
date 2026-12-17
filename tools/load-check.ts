@@ -5,6 +5,7 @@
  */
 import type { Page } from '@playwright/test';
 import { launch } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 const base = process.argv[2] ?? 'http://localhost:8787';
 const browser = await launch();
@@ -30,7 +31,7 @@ const ready = (p: Page) => p.waitForFunction(() => !document.getElementById('loa
 const again = (p: Page) => p.getByRole('button', { name: 'もう一度読み込む' });
 
 try {
-  for (const m of ['m1', 'm2', 'm3']) {
+  for (const m of HALL) {
     const v = await visit(`?m=${m}&seed=31&set=6&wait=0`);
     await ready(v.page);
     check(`${m} starts, in one load and without errors`, v.seen.loads === 1 && !v.seen.errors.length, [v.seen.loads, ...v.seen.errors]);

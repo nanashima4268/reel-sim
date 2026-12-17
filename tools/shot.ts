@@ -27,11 +27,12 @@ import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import type { Cabinet } from '../src/front/cabinet.ts';
 import { devServer, launch, type Server, startServer } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
   options: {
-    machines: { type: 'string', default: 'm1,m2,m3' },
+    machines: { type: 'string', default: HALL.join(',') },
     view: { type: 'string', default: 'focus' },
     play: { type: 'string', default: '' },
     base: { type: 'string' },

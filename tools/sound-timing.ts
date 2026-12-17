@@ -7,6 +7,7 @@
 import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { devServer, launch } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 const label = process.argv[2] ?? 'current';
 const withWait = process.argv.includes('--wait');
@@ -69,7 +70,7 @@ await mkdir('out/sound', { recursive: true });
 const [server, browser] = await Promise.all([devServer(), launch(['--autoplay-policy=no-user-gesture-required'])]);
 let md = `# 音の鳴る時点：${label}（${new Date().toISOString()}、${withWait ? 'ウェイトあり・早めにレバー' : 'wait=0'}）\n`;
 try {
-  for (const m of ['m1', 'm2', 'm3']) {
+  for (const m of HALL) {
     const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
     page.on('pageerror', console.error);
     await page.addInitScript(() => localStorage.clear());

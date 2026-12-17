@@ -12,10 +12,8 @@ import { FoxDirector, playFox, STEPS } from '../src/engine/show-m3.ts';
 import { makeM3Form } from '../src/machines/m3.ts';
 import { M3 } from '../src/machines/m3-final.ts';
 import { M3_SHOW } from '../src/machines/m3-show.ts';
+import { task } from './parallel.ts';
 
-const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 2_000_000);
-const cm = new CompiledMachine(makeM3Form(M3));
-const tagOf = cm.spec.lottery.map((e) => e.tag);
 const DAY = 8000;
 
 /** targets from docs/specs/presentation-m3.md: [min, max] expectation by key, setting 1 */
@@ -38,7 +36,9 @@ const add = (m: Map<string, Count>, k: string, hit: boolean) => {
   m.set(k, c);
 };
 
-export function simulate(setting: number, seed: number, games = N) {
+/** one setting's counts over `games` games (runs in a worker: tools/parallel.ts) */
+export function simulate(cm: CompiledMachine, setting: number, seed: number, games: number) {
+  const tagOf = cm.spec.lottery.map((e) => e.tag);
   const m = new Machine(cm, setting, new Rng(seed));
   const art = new ArtController(cm, setting, new Rng(seed ^ 0x2468ace0));
   const dir = new FoxDirector(M3_SHOW, seed ^ 0x0f0f0f0f);
@@ -93,32 +93,38 @@ export function simulate(setting: number, seed: number, games = N) {
   return c;
 }
 
-const pct = (x: number) => (x * 100).toFixed(1).padStart(5) + '%';
-let bad = 0;
-const results = [0, 5].map((s) => ({ s, c: simulate(s, 11 + s) }));
-for (const { s, c } of results) {
-  console.log(`\n設定${s + 1}（${N.toLocaleString()}G）  回数/8000G  期待度  目標`);
-  const keys = [...c.keys()].sort();
-  for (const k of keys) {
-    const v = c.get(k)!;
-    const e = v.hit / v.n;
-    const t = TARGET[k];
-    const out = s === 0 && t && (e < t[0] - 1e-9 || e > t[1] + 1e-9);
-    if (out) bad++;
-    console.log(`${k.padEnd(18)} ${((v.n / N) * DAY).toFixed(1).padStart(8)}  ${pct(e)}  ${t ? `${pct(t[0])}〜${pct(t[1])}` : ''}${out ? '  ← 目標外' : ''}`);
-  }
-  for (const [p, n] of ORDERED) {
-    const es = Array.from({ length: n }, (_, i) => c.get(p + i)).map((v) => (v && v.n > 30 ? v.hit / v.n : null));
-    for (let i = 1; i < n; i++) {
-      const a = es[i - 1];
-      const b = es[i];
-      if (a !== null && b !== null && b < a) (bad++, console.log(`逆転: ${p}${i - 1} ${pct(a)} > ${p}${i} ${pct(b)}`));
+if (import.meta.main) {
+  const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 2_000_000);
+  const spec = makeM3Form(M3);
+  const sim = task(import.meta.url, 'simulate', simulate);
+  const pct = (x: number) => (x * 100).toFixed(1).padStart(5) + '%';
+  let bad = 0;
+  const results = [0, 5].map((s) => ({ s, counts: sim(spec, s, 11 + s, N) }));
+  for (const { s, counts } of results) {
+    const c = await counts;
+    console.log(`\n設定${s + 1}（${N.toLocaleString()}G）  回数/8000G  期待度  目標`);
+    const keys = [...c.keys()].sort();
+    for (const k of keys) {
+      const v = c.get(k)!;
+      const e = v.hit / v.n;
+      const t = TARGET[k];
+      const out = s === 0 && t && (e < t[0] - 1e-9 || e > t[1] + 1e-9);
+      if (out) bad++;
+      console.log(`${k.padEnd(18)} ${((v.n / N) * DAY).toFixed(1).padStart(8)}  ${pct(e)}  ${t ? `${pct(t[0])}〜${pct(t[1])}` : ''}${out ? '  ← 目標外' : ''}`);
+    }
+    for (const [p, n] of ORDERED) {
+      const es = Array.from({ length: n }, (_, i) => c.get(p + i)).map((v) => (v && v.n > 30 ? v.hit / v.n : null));
+      for (let i = 1; i < n; i++) {
+        const a = es[i - 1];
+        const b = es[i];
+        if (a !== null && b !== null && b < a) (bad++, console.log(`逆転: ${p}${i - 1} ${pct(a)} > ${p}${i} ${pct(b)}`));
+      }
+    }
+    for (const [p, list] of [['step:', STEPS]] as const) {
+      const es = list.map((x) => c.get(p + x)).map((v) => (v ? v.hit / v.n : 0));
+      for (let i = 1; i < es.length; i++) if (es[i] < es[i - 1]) (bad++, console.log(`逆転: ${p}${list[i - 1]} > ${p}${list[i]}`));
     }
   }
-  for (const [p, list] of [['step:', STEPS]] as const) {
-    const es = list.map((x) => c.get(p + x)).map((v) => (v ? v.hit / v.n : 0));
-    for (let i = 1; i < es.length; i++) if (es[i] < es[i - 1]) (bad++, console.log(`逆転: ${p}${list[i - 1]} > ${p}${list[i]}`));
-  }
+  console.log(bad ? `\n${bad}件が目標外か逆転` : '\nすべて目標内');
+  process.exit(bad ? 1 : 0);
 }
-console.log(bad ? `\n${bad}件が目標外か逆転` : '\nすべて目標内');
-process.exit(bad ? 1 : 0);
