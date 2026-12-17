@@ -14,21 +14,10 @@
  */
 import type { Page } from '@playwright/test';
 import { mkdir, writeFile } from 'node:fs/promises';
-import { machineVersion } from '../src/engine/save.ts';
-import { makeM1 } from '../src/machines/m1.ts';
-import { M1_PARAMS } from '../src/machines/m1-final.ts';
-import { makeM2Form } from '../src/machines/m2.ts';
-import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
-import { makeM3Form } from '../src/machines/m3.ts';
-import { M3_SHOW } from '../src/machines/m3-show.ts';
-import { M3 } from '../src/machines/m3-final.ts';
+import { HALL, versionOf } from '../src/machines/registry.ts';
 import { devServer, launch } from './browser.ts';
 
-const VERSION: Record<string, string> = {
-  m1: machineVersion('m1', makeM1(M1_PARAMS)),
-  m2: machineVersion('m2', makeM2Form(M2), M2_SHOW),
-  m3: machineVersion('m3', makeM3Form(M3), M3_SHOW),
-};
+const VERSION: Record<string, string> = Object.fromEntries(HALL.map((k) => [k, versionOf(k)]));
 
 const name = process.argv[2] ?? 'current';
 const legacy = process.argv.includes('--legacy');
@@ -49,7 +38,7 @@ const ALL_SIZES: Record<string, { width: number; height: number }> = {
 };
 const sizes = opt('--sizes', 'pc,phone').split(',').map((k) => [k, ALL_SIZES[k]] as const);
 const theme = opt('--theme', '0');
-const machines = opt('--machines', 'm1,m2,m3').split(',');
+const machines = opt('--machines', HALL.join(',')).split(',');
 const only = opt('--only', '').split(',').filter(Boolean);
 
 /** a step: a CSS selector, or text:<visible text> for a button / tab / link with that text */

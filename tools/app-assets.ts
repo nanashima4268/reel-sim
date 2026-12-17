@@ -6,6 +6,7 @@
 import type { Page } from '@playwright/test';
 import { mkdir, readFile } from 'node:fs/promises';
 import { devServer, launch } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 interface Cabinet {
   setInsets(...px: number[]): void;
@@ -55,7 +56,7 @@ if (!only('--icons')) {
   // the machines side by side, each from a picture of its own, and the name beside them
   const ready = (page: Page) => page.waitForFunction(() => !document.getElementById('loading'), undefined, { timeout: 60_000 });
   const machines: string[] = [];
-  for (const m of ['m1', 'm2', 'm3']) {
+  for (const m of HALL) {
     const page = await browser.newPage({ viewport: { width: 316, height: 760 }, deviceScaleFactor: 2 });
     await page.addInitScript(() => localStorage.setItem('rs.notice', '1'));
     await page.goto(`${server.origin}/?m=${m}&seed=31`, { timeout: 60_000 });

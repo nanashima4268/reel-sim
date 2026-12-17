@@ -1,5 +1,6 @@
 import { mkdir, writeFile } from 'node:fs/promises';
 import { devServer, launch } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 const inspect = process.argv.includes('--inspect');
 const seed = Number(process.env.SEED ?? 31);
@@ -11,7 +12,7 @@ const dir = 'out/cabinet/' + (process.argv[2] ?? 'current');
 await mkdir(dir, { recursive: true });
 const [server, browser] = await Promise.all([devServer(), launch()]);
 try {
-  for (const m of process.env.MACHINE ? [process.env.MACHINE] : ['m1', 'm2', 'm3']) {
+  for (const m of process.env.MACHINE ? [process.env.MACHINE] : HALL) {
     const page = await browser.newPage({
       viewport: portrait ? { width: 390, height: 844 } : ui ? { width: 1366, height: 850 } : { width: 800, height: 1000 },
     });

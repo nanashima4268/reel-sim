@@ -4,9 +4,7 @@
  *   node tools/ui-check.ts [--port <n>]
  */
 import type { Page } from '@playwright/test';
-import { machineVersion } from '../src/engine/save.ts';
-import { makeM1 } from '../src/machines/m1.ts';
-import { M1_PARAMS } from '../src/machines/m1-final.ts';
+import { versionOf } from '../src/machines/registry.ts';
 import { devServer, launch } from './browser.ts';
 
 const [server, browser] = await Promise.all([devServer(), launch()]);
@@ -186,7 +184,7 @@ try {
     const old = { 'rs.notice': '1', 'rs.yen': '1', 'rs.lend': '50', 'rs.exch': '5', 'rs.offset': '35', 'rs.hall': 'event', 'rs.theme': '1' };
     for (const [k, v] of Object.entries(old)) localStorage.setItem(k, v);
     localStorage.setItem('rs.session', JSON.stringify({ v: 2, seed: 31, set: 0, hall: 'event', log: '001020'.repeat(5), ver }));
-  }, machineVersion('m1', makeM1(M1_PARAMS)));
+  }, versionOf('m1'));
   const ls = (k: string) => p.evaluate((k) => localStorage.getItem(k), k);
   const ready = () => p.waitForFunction(() => !document.getElementById('loading'));
   const go = async (name: string) => {

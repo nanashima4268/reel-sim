@@ -14,12 +14,9 @@ import { Rng } from '../src/engine/rng.ts';
 import { Director, LEVER_FX, playShow, TIERS } from '../src/engine/show.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
+import type { MachineSpec } from '../src/engine/types.ts';
+import { task } from './parallel.ts';
 
-const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 2_000_000);
-const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
-const cm = new CompiledMachine(makeM2Form(M2));
-const spec = cm.spec;
-const tagOf = spec.lottery.map((e) => e.tag);
 const DAY = 8000; // `scene:` rows below give the chance of 高確 while that scene shows
 
 /** targets from docs/specs/presentation.md: [min, max] expectation, by key */
@@ -38,7 +35,9 @@ const add = (m: Map<string, Count>, k: string, hit: boolean) => {
   m.set(k, c);
 };
 
-function simulate(setting: number, seed: number) {
+/** one setting's counts over `games` games (runs in a worker: tools/parallel.ts) */
+export function simulate(cm: CompiledMachine, setting: number, seed: number, games: number) {
+  const tagOf = cm.spec.lottery.map((e) => e.tag);
   const m = new Machine(cm, setting, new Rng(seed));
   const at = new AtController(cm, setting, new Rng(seed ^ 0x2468ace0));
   const dir = new Director(M2_SHOW, setting, seed ^ 0x0f0f0f0f);
@@ -46,7 +45,7 @@ function simulate(setting: number, seed: number) {
   const c = new Map<string, Count>();
   // per 前兆: what it showed, settled when it ends
   let cur: { deep2: boolean; title: number; rush: boolean; long: boolean } | null = null;
-  for (let i = 0; i < N; i++) {
+  for (let i = 0; i < games; i++) {
     const before = dir.stage;
     if (before.kind === 'normal' && at.state === 'normal') add(c, `scene:${before.scene}`, at.highLeft > 0);
     const g = playShow(m, at, dir, tagOf, prng);
@@ -83,7 +82,7 @@ function simulate(setting: number, seed: number) {
 }
 
 /** exact expectation of normal-state lever effects from the tables (no 前兆 running) */
-function exactNormal(setting: number) {
+function exactNormal(spec: MachineSpec, setting: number) {
   const byTag = new Map<string, number>();
   for (const e of spec.lottery) if (e.tag) byTag.set(e.tag, (byTag.get(e.tag) ?? 0) + e.weights[setting] / 65536);
   byTag.set('none', 1 - [...byTag.values()].reduce((a, b) => a + b, 0));
@@ -103,39 +102,46 @@ function exactNormal(setting: number) {
   return Object.fromEntries(LEVER_FX.map((k, i) => [k, fx[i].n ? fx[i].hit / fx[i].n : 0]));
 }
 
-const pct = (x: number) => (x * 100).toFixed(1).padStart(5) + '%';
-const report: Record<string, unknown> = { games: N, settings: {} };
-const failures: string[] = [];
-for (const setting of [0, 5]) {
-  const c = simulate(setting, 31 + setting);
-  const ex = exactNormal(setting);
-  const rows: Record<string, { perDay: number; exp: number; n: number }> = {};
-  for (const [k, v] of [...c].sort(([a], [b]) => a.localeCompare(b))) rows[k] = { perDay: (v.n / N) * DAY, exp: v.hit / v.n, n: v.n };
-  console.log(`\n=== 設定${setting + 1}（${N.toLocaleString()}G、ナビどおり） ===`);
-  console.log('key'.padEnd(18), '1日(8000G)', '期待度', '  件数', ' 計算値（通常時のレバー、前兆なし）');
-  for (const [k, r] of Object.entries(rows)) {
-    const exact = k.startsWith('normal:') ? pct(ex[k.slice(7)]) : '';
-    const tgt = TARGET[k];
-    const bad = setting === 0 && tgt && r.n >= 30 && (r.exp < tgt[0] - 0.005 || r.exp > tgt[1] + 0.005);
-    if (bad) failures.push(`設定${setting + 1} ${k} ${pct(r.exp)} 目標 ${pct(tgt[0])}〜${pct(tgt[1])}`);
-    console.log(k.padEnd(18), r.perDay.toFixed(2).padStart(9), pct(r.exp), String(r.n).padStart(7), exact, tgt ? `目標 ${pct(tgt[0])}〜${pct(tgt[1])}${bad ? ' ×' : ''}` : '');
+if (import.meta.main) {
+  const N = Number(process.argv.find((a) => /^\d+$/.test(a)) ?? 2_000_000);
+  const jsonOut = process.argv.includes('--json') ? process.argv[process.argv.indexOf('--json') + 1] : null;
+  const spec = makeM2Form(M2);
+  const sim = task(import.meta.url, 'simulate', simulate);
+  const pct = (x: number) => (x * 100).toFixed(1).padStart(5) + '%';
+  const report: Record<string, unknown> = { games: N, settings: {} };
+  const failures: string[] = [];
+  const runs = [0, 5].map((setting) => ({ setting, counts: sim(spec, setting, 31 + setting, N) }));
+  for (const { setting, counts } of runs) {
+    const c = await counts;
+    const ex = exactNormal(spec, setting);
+    const rows: Record<string, { perDay: number; exp: number; n: number }> = {};
+    for (const [k, v] of [...c].sort(([a], [b]) => a.localeCompare(b))) rows[k] = { perDay: (v.n / N) * DAY, exp: v.hit / v.n, n: v.n };
+    console.log(`\n=== 設定${setting + 1}（${N.toLocaleString()}G、ナビどおり） ===`);
+    console.log('key'.padEnd(18), '1日(8000G)', '期待度', '  件数', ' 計算値（通常時のレバー、前兆なし）');
+    for (const [k, r] of Object.entries(rows)) {
+      const exact = k.startsWith('normal:') ? pct(ex[k.slice(7)]) : '';
+      const tgt = TARGET[k];
+      const bad = setting === 0 && tgt && r.n >= 30 && (r.exp < tgt[0] - 0.005 || r.exp > tgt[1] + 0.005);
+      if (bad) failures.push(`設定${setting + 1} ${k} ${pct(r.exp)} 目標 ${pct(tgt[0])}〜${pct(tgt[1])}`);
+      console.log(k.padEnd(18), r.perDay.toFixed(2).padStart(9), pct(r.exp), String(r.n).padStart(7), exact, tgt ? `目標 ${pct(tgt[0])}〜${pct(tgt[1])}${bad ? ' ×' : ''}` : '');
+    }
+    // tier order: higher tiers never less likely to be a win
+    for (const [prefix, keys] of [
+      ['normal:pick', [0, 1, 2, 3, 4, 5].map((t) => `normal:pick${t}`)],
+      ['title', [0, 1, 2, 3, 4, 5].map((t) => `title:${t}`)],
+      ['judge', [0, 1, 2, 3, 4, 5].map((t) => `judge:${t}`)],
+    ] as const) {
+      const vals = keys.filter((k) => rows[k] && rows[k].n >= 30).map((k) => [k, rows[k].exp] as const);
+      for (let i = 1; i < vals.length; i++)
+        if (vals[i][1] + 0.005 < vals[i - 1][1]) failures.push(`設定${setting + 1} ${prefix} の色が逆転：${vals[i - 1][0]} ${pct(vals[i - 1][1])} > ${vals[i][0]} ${pct(vals[i][1])}`);
+    }
+    (report.settings as Record<string, unknown>)[setting + 1] = { rows, exactNormal: ex };
   }
-  // tier order: higher tiers never less likely to be a win
-  for (const [prefix, keys] of [
-    ['normal:pick', [0, 1, 2, 3, 4, 5].map((t) => `normal:pick${t}`)],
-    ['title', [0, 1, 2, 3, 4, 5].map((t) => `title:${t}`)],
-    ['judge', [0, 1, 2, 3, 4, 5].map((t) => `judge:${t}`)],
-  ] as const) {
-    const vals = keys.filter((k) => rows[k] && rows[k].n >= 30).map((k) => [k, rows[k].exp] as const);
-    for (let i = 1; i < vals.length; i++)
-      if (vals[i][1] + 0.005 < vals[i - 1][1]) failures.push(`設定${setting + 1} ${prefix} の色が逆転：${vals[i - 1][0]} ${pct(vals[i - 1][1])} > ${vals[i][0]} ${pct(vals[i][1])}`);
+  console.log('\n色：' + TIERS.map((t, i) => `${i}=${t}`).join(' '));
+  if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
+  if (failures.length) {
+    console.log('\n目標外・逆転：\n' + failures.join('\n'));
+    process.exit(1);
   }
-  (report.settings as Record<string, unknown>)[setting + 1] = { rows, exactNormal: ex };
+  console.log('\nすべて目標の範囲内');
 }
-console.log('\n色：' + TIERS.map((t, i) => `${i}=${t}`).join(' '));
-if (jsonOut) writeFileSync(jsonOut, JSON.stringify(report, null, 1));
-if (failures.length) {
-  console.log('\n目標外・逆転：\n' + failures.join('\n'));
-  process.exit(1);
-}
-console.log('\nすべて目標の範囲内');

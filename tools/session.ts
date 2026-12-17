@@ -10,7 +10,7 @@ import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
-import { machineVersion } from '../src/engine/save.ts';
+import { versionOf } from '../src/machines/registry.ts';
 import { Director } from '../src/engine/show.ts';
 import { makeM2Form } from '../src/machines/m2.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
@@ -42,7 +42,7 @@ function beforeEnd(seed: number, setting: number): { log: string; games: number;
   }
 }
 
-const version = machineVersion('m2', makeM2Form(M2), M2_SHOW);
+const version = versionOf('m2');
 const dir = 'out/session';
 await mkdir(dir, { recursive: true });
 const [server, browser] = await Promise.all([devServer(), launch()]);

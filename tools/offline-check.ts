@@ -8,6 +8,7 @@ import { cp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { createServer } from 'node:http';
 import { extname, join } from 'node:path';
 import { launch } from './browser.ts';
+import { HALL } from '../src/machines/registry.ts';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.json': 'application/json', '.svg': 'image/svg+xml', '.webp': 'image/webp', '.mp3': 'audio/mpeg', '.woff2': 'font/woff2', '.webmanifest': 'application/manifest+json' };
 let site = 'dist';
@@ -78,7 +79,7 @@ try {
   check('… nor any hashed file twice', !twice.length, twice);
 
   down = true;
-  for (const m of ['m1', 'm2', 'm3']) {
+  for (const m of HALL) {
     await p.goto(`${base}/?m=${m}&wait=0`);
     await ready(p);
     const before = await games(p);

@@ -10,14 +10,10 @@ import { CompiledMachine, Machine } from '../engine/machine.ts';
 import { Rng } from '../engine/rng.ts';
 import { loadSession, machineVersion, type SavedSession } from '../engine/save.ts';
 import type { MachineSpec } from '../engine/types.ts';
-import { makeM1 } from '../machines/m1.ts';
-import { M1_PARAMS } from '../machines/m1-final.ts';
-import { makeM2, makeM2Form } from '../machines/m2.ts';
-import { M2_A, M2_B, M2_TRIAL_SHOW } from '../machines/m2-draft.ts';
-import { M2, M2_SHOW } from '../machines/m2-final.ts';
-import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
-import { FoxDirector, type FoxLever, type FoxOutcome, type FoxShowSpec } from '../engine/show-m3.ts';
-import { M3_SHOW } from '../machines/m3-show.ts';
+import { M2_SHOW } from '../machines/m2-final.ts';
+import { MACHINES as REGISTRY, type MachineEntry, sessionKey } from '../machines/registry.ts';
+import { Director, type LeverShow } from '../engine/show.ts';
+import { FoxDirector, type FoxLever, type FoxOutcome } from '../engine/show-m3.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
@@ -25,8 +21,6 @@ import { M3_SKIN } from './art-m3.ts';
 import { FoxLcd } from './fox-lcd.ts';
 import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
-import { makeM3Form } from '../machines/m3.ts';
-import { M3 } from '../machines/m3-final.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
@@ -60,13 +54,10 @@ export const HALLS: Record<string, { name: string; w: number[] }> = {
   normal: { name: '標準', w: [38, 24, 15, 10, 7, 6] },
   event: { name: 'イベント日', w: [18, 14, 14, 14, 18, 22] },
 };
-/** playable machines: #1, #2 and the two trial options #2 was chosen from */
-const MACHINES: Record<string, { name: string; kind: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable; skin: Skin; show?: ShowSpec; foxShow?: FoxShowSpec }> = {
+/** the machines of src/machines/registry.ts, with how each is drawn */
+const LOOKS: Record<string, { pays: (s: MachineSpec) => PayTable; skin: Skin }> = {
   m1: {
-    name: '1号機 ラッキースワロー',
-    kind: 'ノーマル・5ライン',
     skin: M1_SKIN,
-    spec: () => makeM1(M1_PARAMS),
     pays: (s) => {
       const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
       return {
@@ -76,18 +67,12 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
       };
     },
   },
-  m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2Form(M2), pays: (s) => m2FormPays(s), skin: M2_SKIN, show: M2_SHOW },
-  m3: {
-    name: '3号機 狐宵祭（製作中・絵は仮）',
-    kind: 'ボーナス＋ART',
-    spec: () => makeM3Form(M3),
-    pays: (s) => m3Pays(s),
-    skin: M3_SKIN,
-    foxShow: M3_SHOW,
-  },
-  '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
-  '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
+  m2: { pays: (s) => m2FormPays(s), skin: M2_SKIN },
+  m3: { pays: (s) => m3Pays(s), skin: M3_SKIN },
+  '2a': { pays: (s) => m2Pays(s), skin: M2_SKIN },
+  '2b': { pays: (s) => m2Pays(s), skin: M2_SKIN },
 };
+const MACHINES: Record<string, MachineEntry & (typeof LOOKS)[string]> = Object.fromEntries(Object.entries(REGISTRY).map(([k, m]) => [k, { ...m, ...LOOKS[k] }]));
 function m3Pays(s: MachineSpec): PayTable {
   const p = (id: string) => String(s.roles.find((r) => r.id === id)!.pay);
   return {
@@ -141,7 +126,7 @@ const store = {
 };
 
 const machineKey = firstMachine(new URLSearchParams(location.search), store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k));
-const SESSION_KEY = machineKey === 'm1' ? 'rs.session' : `rs.session.${machineKey}`;
+const SESSION_KEY = sessionKey(machineKey);
 watchInstall();
 
 /** the hidden setting (0-based) of a machine, from its seed and the hall's distribution */
