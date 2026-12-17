@@ -62,6 +62,19 @@ export class ArtController {
     return orders && orders.length < ORDERS.length ? orders : null;
   }
 
+  /**
+   * What `after` will draw for this normal-mode game (ART win, add, the set's end), from the lever-time facts
+   * only, without changing this controller or its random stream. Events that depend on the stops (the RT
+   * moving: artStart, a drop to prep) are not predicted. Bonus games return nothing.
+   */
+  peek(entry: number, mode: GameResult['mode']): ArtEvent[] {
+    if (mode !== 'normal') return [];
+    const copy: ArtController = Object.assign(Object.create(ArtController.prototype), this, { rng: this.rng.clone() });
+    const bet = this.cm.spec.bet;
+    const r: GameResult = { mode, bet, pay: 0, flag: 0, drawn: 0, completed: 0, entry, order: -1 } as GameResult;
+    return copy.after(r, { rt: this.rt, mode: 'normal' } as Machine).filter((e) => e.type !== 'artStart');
+  }
+
   after(r: GameResult, m: Machine): ArtEvent[] {
     const ev: ArtEvent[] = [];
     this.rt = m.rt;

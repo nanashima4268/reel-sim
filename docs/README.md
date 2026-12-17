@@ -10,6 +10,7 @@
 |[engine](specs/engine.md)|抽選、リール制御、AT・ART、設定推測、型式試験の模擬、保存の版|
 |[machines](specs/machines.md)|1〜3号機の数値、遊び、仮のまま残るもの|
 |[presentation](specs/presentation.md)|2号機の液晶と演出抽選|
+|[presentation-m3](specs/presentation-m3.md)|3号機の演出抽選（予告・前兆・ボーナス告知・継続の対決・狐面の板）|
 |[sound](specs/sound.md)|効果音、曲、音量|
 |[cabinet](specs/cabinet.md)|3D筐体、図柄・パネル、発光、視点|
 |[medals](specs/medals.md)|下皿のメダルの物理と描画|

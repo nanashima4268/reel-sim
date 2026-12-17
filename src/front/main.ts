@@ -15,7 +15,9 @@ import { M1_PARAMS } from '../machines/m1-final.ts';
 import { makeM2, makeM2Form } from '../machines/m2.ts';
 import { M2_A, M2_B, M2_TRIAL_SHOW } from '../machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../machines/m2-final.ts';
-import { Director, type LeverShow, type ShowSpec } from '../engine/show.ts';
+import { Director, type LeverShow, type ShowSpec, TIERS } from '../engine/show.ts';
+import { FoxDirector, type FoxFx, type FoxOutcome, type FoxShowSpec, type FoxStage } from '../engine/show-m3.ts';
+import { M3_SHOW } from '../machines/m3-show.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
 import type { PayTable } from './art.ts';
 import { M2_SKIN, RUBY_THEMES } from './art-m2.ts';
@@ -58,7 +60,7 @@ export const HALLS: Record<string, { name: string; w: number[] }> = {
   event: { name: 'イベント日', w: [18, 14, 14, 14, 18, 22] },
 };
 /** playable machines: #1, #2 and the two trial options #2 was chosen from */
-const MACHINES: Record<string, { name: string; kind: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable; skin: Skin; show?: ShowSpec }> = {
+const MACHINES: Record<string, { name: string; kind: string; spec: () => MachineSpec; pays: (s: MachineSpec) => PayTable; skin: Skin; show?: ShowSpec; foxShow?: FoxShowSpec }> = {
   m1: {
     name: '1号機 ラッキースワロー',
     kind: 'ノーマル・5ライン',
@@ -80,6 +82,7 @@ const MACHINES: Record<string, { name: string; kind: string; spec: () => Machine
     spec: () => makeM3Form(M3),
     pays: (s) => m3Pays(s),
     skin: M3_SKIN,
+    foxShow: M3_SHOW,
   },
   '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
   '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), pays: (s) => m2Pays(s), skin: M2_SKIN, show: M2_TRIAL_SHOW },
@@ -112,6 +115,16 @@ function m2Pays(s: MachineSpec): PayTable {
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
+/** machine #3: sounds and words for the lever effects until its own sounds and LCD are made (stages 4 and 5) */
+const FOX_SOUND: Record<Exclude<FoxFx, 'none'>, string> = { lantern: 'lantern', drum: 'rock', dark: 'quake', mask0: 'pick0', mask1: 'pick1', mask2: 'pick2', mask3: 'pick3', mask4: 'pick4', mask5: 'pick5' };
+const FOX_SAY: Record<Exclude<FoxFx, 'none'>, string> = { lantern: '提灯が揺れる', drum: '太鼓', dark: '暗転', mask0: '面（白）', mask1: '面（青）', mask2: '面（黄）', mask3: '面（赤）', mask4: '面（金）', mask5: '面（虹）' };
+/** machine #3: the stage's name, said when it changes (until the LCD shows it, stage 4) */
+function foxSay(st: FoxStage): string {
+  if (st.kind === 'pre') return st.phase === 'deep' ? '狐の嫁入り' : st.phase === 'deep2' ? '宵宮' : st.phase === 'rush' ? `面合わせ ${st.step}/3` : st.phase === 'shot' ? '面合わせ' : '';
+  if (st.kind === 'art' && st.battle) return `面比べ ${st.battle}/3`;
+  if (st.kind === 'prep') return '祭りの支度';
+  return '';
+}
 const LAMP_AT_LEVER = 0.25; // share of bonuses announced at lever time (rest: after the 3rd stop), docs/research/machines.md
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -208,7 +221,7 @@ async function main() {
   if (await switchAtStart()) return new Promise<void>(() => undefined); // loading again, in the new version
   const params = new URLSearchParams(location.search);
   const spec = MACHINES[machineKey].spec();
-  const version = machineVersion(machineKey, spec, MACHINES[machineKey].show);
+  const version = machineVersion(machineKey, spec, MACHINES[machineKey].show ?? MACHINES[machineKey].foxShow);
   // a saved session continues unless the URL names a seed or the machine's numbers have changed since
   const loaded = params.has('seed') ? ({ state: 'none' } as const) : loadSession(store.get(SESSION_KEY), machineKey, version);
   const saved: SavedSession | null = loaded.state === 'ok' ? loaded.save : null;
@@ -234,6 +247,8 @@ async function main() {
   const artTally = emptyArtTally();
   const show = MACHINES[machineKey].show ?? M2_SHOW;
   const dir = isAt ? new Director(show, setting, (seed ^ 0x0f0f0f0f) >>> 0) : null;
+  const foxShow = MACHINES[machineKey].foxShow;
+  const foxDir = art && foxShow ? new FoxDirector(foxShow, (seed ^ 0x0f0f0f0f) >>> 0) : null;
   const tally = emptyTally();
   const tagOf = spec.lottery.map((e) => e.tag);
   const skin = MACHINES[machineKey].skin;
@@ -468,6 +483,16 @@ async function main() {
   let replayGame = false;
   let lampOn = false;
   let lampAfterStop = false;
+  /** machine #3: ART has been announced on screen (the engine knows it earlier, by the pause before the result) */
+  let artShown = false;
+  /** machine #3: results waiting for the end of their pause (live play only; a new game runs them at once) */
+  const later: { at: number; run: () => void }[] = [];
+  const runLater = (now: number) => {
+    for (let i = 0; i < later.length; ) {
+      if (later[i].at <= now) later.splice(i, 1)[0].run();
+      else i++;
+    }
+  };
   const stopped = [false, false, false];
   let stopsDone = 0;
   let leverKick = -1e9;
@@ -539,6 +564,30 @@ async function main() {
       b.classList.toggle('done', stopped[i]);
     });
   };
+  /** machine #3: what the presentation lottery shows after the third stop (docs/specs/presentation-m3.md) */
+  const foxOutcomes = (outs: FoxOutcome[]) => {
+    for (const o of outs) {
+      const tell = (say: string, then: () => void) => {
+        if (restoring) return then();
+        later.push({ at: performance.now() + ('hold' in o ? o.hold : 0), run: () => {
+          then();
+          toast = say;
+          toastUntil = performance.now() + 2200;
+        } });
+      };
+      const now = performance.now();
+      const win = o.kind === 'preWin' || o.kind === 'cont' || o.kind === 'artWin' || o.kind === 'bonus';
+      if (!restoring && (o.kind === 'preWin' || o.kind === 'cont' || (o.kind === 'preFail' && !o.quiet) || o.kind === 'end')) foxLcd?.result(now, o.step, o.hold, win);
+      if (!restoring && (o.kind === 'artWin' || (o.kind === 'bonus' && o.at === 'stop'))) later.push({ at: now + o.hold, run: () => foxLcd?.announce(performance.now()) });
+      if (o.kind === 'preWin' && o.target === 'art') tell('ART当選　ナビに従って準備', () => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
+      else if (o.kind === 'artWin') tell('ART当選', () => ((artShown = true), restoring || (sound.czStart(), cab.lights.play('rush', performance.now()))));
+      else if ((o.kind === 'preWin' && o.target === 'bonus') || (o.kind === 'bonus' && o.at === 'stop')) tell('大当り', () => setLamp(true));
+      else if (o.kind === 'preFail' && !o.quiet) tell('', () => restoring || sound.fail());
+      else if (o.kind === 'preGoOn') tell('まだ続く', () => restoring || sound.goOn());
+      else if (o.kind === 'cont') tell(`継続　${o.set}セット目`, () => restoring || (sound.cont(), cab.lights.play('cont', performance.now())));
+      else if (o.kind === 'end') tell(`ART終了　${signed(atLog[0]?.net ?? 0)}枚`, () => ((artShown = false), restoring || (sound.atEnd(), cab.lights.play('finish', performance.now()))));
+    }
+  };
   const onArtEvents = (evs: ArtEvent[], res: { pay: number; bet: number }) => {
     if (atRun) {
       atRun.games++;
@@ -547,31 +596,22 @@ async function main() {
     for (const e of evs) {
       if (!restoring) {
         const now = performance.now();
-        if (e.type === 'artReveal') foxLcd?.announce(now);
-        if (e.type === 'artReveal' || e.type === 'artStart') cab.lights.play('rush', now);
-        else if (e.type === 'setStart') cab.lights.play('cont', now);
+        // 当選・継続・終了 are told by the presentation (foxOutcomes), after its pause
+        if (e.type === 'artStart') cab.lights.play('rush', now);
         else if (e.type === 'add') cab.lights.play('add', now);
-        else if (e.type === 'artEnd') cab.lights.play('finish', now);
       }
       if (e.type === 'artReveal') {
-        toast = 'ART当選　ナビに従って準備';
         atRun = { kind: 'art', at: sinceAt, games: 0, net: 0 };
         sinceAt = 0;
-        if (!restoring) sound.czStart();
       } else if (e.type === 'artStart') {
         toast = e.resumed ? 'ART再開' : 'ARTスタート';
         if (!restoring) sound.atStart();
       } else if (e.type === 'add') {
         toast = `上乗せ +${e.games}G`;
         if (!restoring) sound.add(e.games);
-      } else if (e.type === 'setStart') {
-        toast = `継続　${e.set}セット目`;
-        if (!restoring) sound.cont();
       } else if (e.type === 'artEnd') {
-        toast = `ART終了　${signed(atRun?.net ?? 0)}枚`;
         if (atRun) atLog.unshift(atRun);
         atRun = null;
-        if (!restoring) sound.atEnd();
       }
     }
     if (toast && !restoring) toastUntil = performance.now() + 2200;
@@ -665,9 +705,21 @@ async function main() {
         o.forEach((reel, k) => (navNow![reel] = k + 1));
         if (!restoring && !lcd) sound.nav();
       }
-    } else if (r.newBonus) {
+    } else if (r.newBonus && !foxDir) {
       if (lampAtLever(gamesPlayed)) setLamp(true);
       else lampAfterStop = true;
+    }
+    if (foxDir && art) {
+      runLater(Infinity);
+      const tag = r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined;
+      const fx = foxDir.lever(art, tag, r.mode, art.peek(r.entry, r.mode), r.newBonus !== 0);
+      if (fx.close) setLamp(true);
+      if (!restoring) {
+        if (fx.close) foxLcd?.announce(performance.now());
+        if (fx.fx !== 'none') sound.fx(FOX_SOUND[fx.fx]);
+        const said = fx.close ? '大当り' : fx.fx !== 'none' ? FOX_SAY[fx.fx] : fx.notice >= 0 ? `上乗せの予感（${TIERS[fx.notice]}）` : fx.judgeTier >= 0 ? `面比べ（${TIERS[fx.judgeTier]}）` : '';
+        if (said) (toast = said), (toastUntil = performance.now() + 2200);
+      }
     }
     const artOrders = art?.nav(r.entry, r.mode);
     if (artOrders) {
@@ -871,6 +923,12 @@ async function main() {
         sinceAt++;
       }
       onArtEvents(evs, res);
+      if (foxDir) {
+        const was = foxSay(foxDir.stage);
+        foxOutcomes(foxDir.after(art, tag, evs, { mode: res.mode, next: machine.mode, newBonus: curNewBonus !== 0 }));
+        const say = foxDir.firesDrawn ? `狐火 ×${foxDir.firesDrawn}` : foxSay(foxDir.stage);
+        if (!restoring && say && say !== was) (toast = say), (toastUntil = performance.now() + 2200);
+      }
       navNow = null;
     }
     if (res.mode === 'normal') {
@@ -1381,14 +1439,15 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       // 指示モニタ: the navigation also on the payout display (code = stop order number, 仮の書式)
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
-    foxLcd?.tick(t, art?.state === 'prep' || art?.state === 'art' ? art.state : 'normal');
+    runLater(t);
+    if (foxLcd && foxDir) foxLcd.tick(t, foxDir.stage);
     if (!lcd) {
-      cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg'
-        : art?.state === 'prep' || art?.state === 'art' ? 'rush' : 'normal';
+      const rush = foxDir ? artShown : art?.state === 'prep' || art?.state === 'art';
+      cab.lights.mode = lampOn ? 'notice' : machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : rush ? 'rush' : 'normal';
     }
     cab.lamp.emissiveIntensity = lampOn ? 3.4 : 0;
     cab.notices?.set('bonus', lampOn || machine.mode !== 'normal');
-    cab.notices?.set('art', art?.state === 'prep' || art?.state === 'art');
+    cab.notices?.set('art', foxDir ? artShown : art?.state === 'prep' || art?.state === 'art');
     cab.tick(t);
     autoTick(t);
     cab.lever.rotation.x = leverAngle(t - leverKick);
@@ -1427,7 +1486,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     if (tray) tray.sync(medals - tray.balance.boxed);
     sound.scene(musicScene());
     if (last) motions.forEach((m, i) => m.setRestSlot(indexToSlot(last![i], n)));
-    lampOn = !isAt && machine.held !== 0;
+    lampOn = foxDir ? foxDir.stage.kind === 'held' : !isAt && machine.held !== 0;
     toast = '';
   }
   ctrRec.today.hits.forEach((h, i) => (h.time = ctrTimes[i]));
