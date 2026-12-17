@@ -15,6 +15,16 @@ const radius = 1.25,
 const transverse = (mass * (3 * radius ** 2 + thickness ** 2)) / 12;
 const inertia = { x: transverse, y: (mass * radius ** 2) / 2, z: transverse };
 const zero = { x: 0, y: 0, z: 0 };
+/** exit pose and speed (units of 10 mm, rad), fitted to filmed payouts; tools/medal-motion.ts may override them */
+/** contact solver passes per step */
+export const SOLVER = { iterations: 6, pgs: 2 };
+/** early settling: sustained slow contact (units of 10 mm) */
+export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 8 };
+/** height of an upright disc's centre at the outlet: its top clears the hood (57 mm) */
+export const EXIT_Y = 4.4;
+export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };
+/** contact of a medal (with the tray and other medals) and of the tray's walls: fitted, not measured */
+export const CONTACT = { friction: 0.32, restitution: 0.1, wallFriction: 0.4, wallRestitution: 0.08, rolling: 20 };
 
 // Scatter discs within the inner rails, starting a new layer when the
 // current one fills. A local seed keeps this independent of game RNG.
@@ -61,15 +71,15 @@ export class Hopper {
 
   constructor() {
     this.world.timestep = STEP;
-    this.world.numSolverIterations = 6;
-    this.world.numInternalPgsIterations = 2;
+    this.world.numSolverIterations = SOLVER.iterations;
+    this.world.numInternalPgsIterations = SOLVER.pgs;
     const wall = (x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) => {
       this.world.createCollider(
         R.ColliderDesc.cuboid(w / 20, h / 20, d / 20)
           .setTranslation(x / 10, y / 10, z / 10)
           .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
-          .setFriction(0.4)
-          .setRestitution(0.18),
+          .setFriction(CONTACT.wallFriction)
+          .setRestitution(CONTACT.wallRestitution),
       );
     };
     // A 25 mm disc spans at least three ribs. The common tangent plane
@@ -134,6 +144,11 @@ export class Hopper {
     coin.sleep();
     coin.setBodyType(R.RigidBodyType.Fixed, false);
     this.samples.delete(coin);
+  }
+
+  /** slow in this step by the early-settling test (a jittering disc counts as slow, a struck one does not) */
+  private slowNow(coin: R.RigidBody) {
+    return (this.still.get(coin)?.ticks ?? 0) >= 1;
   }
 
   private release(coin: R.RigidBody) {
@@ -210,19 +225,23 @@ export class Hopper {
       body.setRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
       body.setTranslation(x, y, z);
     } else {
-      const tilt = 0.12 * Math.sin(angle + 0.25);
+      // Real payouts (docs/research/medals.md): the disc leaves the outlet upright, its face to the player, and drops
+      // almost straight down, a little forward and up to about 20 degrees aside; it lands on its edge and falls over.
+      const E = EXIT;
+      const tilt = Math.PI / 2 + E.lean * Math.sin(angle + 0.25);
+      const yaw = E.yaw * Math.sin(angle * 1.7);
       body
-        .setRotation({ x: Math.sin(tilt), y: 0, z: 0, w: Math.cos(tilt) })
-        .setTranslation(2.3 * Math.sin(angle), 4.7, 4.52)
-        .setLinvel(51 * Math.sin(angle + 0.4), -5, 26 + 6 * Math.cos(angle))
-        .setAngvel({ x: 6 * Math.cos(angle), y: 19 * Math.sin(angle), z: 9 * Math.sin(angle + 1) });
+        .setRotation({ x: Math.sin(tilt / 2) * Math.cos(yaw / 2), y: Math.cos(tilt / 2) * Math.sin(yaw / 2), z: -Math.sin(tilt / 2) * Math.sin(yaw / 2), w: Math.cos(tilt / 2) * Math.cos(yaw / 2) })
+        .setTranslation(E.x * Math.sin(angle), EXIT_Y, 4.52)
+        .setLinvel(E.vx * Math.sin(angle + 0.4), E.vy, E.vz + E.vzVar * Math.cos(angle))
+        .setAngvel({ x: E.spin * Math.cos(angle), y: 0, z: E.spin * 0.5 * Math.sin(angle + 1) });
     }
     const coin = this.world.createRigidBody(body);
     this.world.createCollider(
       R.ColliderDesc.roundCylinder(0.06, 1.23, 0.02)
         .setMassProperties(mass, zero, inertia, { ...zero, w: 1 })
-        .setFriction(0.32)
-        .setRestitution(0.24),
+        .setFriction(CONTACT.friction)
+        .setRestitution(CONTACT.restitution),
       coin,
     );
     if (!restoring) this.live.add(coin);
@@ -308,11 +327,11 @@ export class Hopper {
           this.lastHit = this.time;
           this.onHit?.(metal, impulse / 100);
         }
-        coin.setAngularDamping(touching ? 8 : 0.08);
+        coin.setAngularDamping(touching ? CONTACT.rolling : 0.08);
         // Suppress solver chatter only after sustained low-speed contact.
         // Allow small vertical corrections but bound net slide and rim travel.
         const w = coin.angvel();
-        const slow = touching && Math.abs(v.y) < 5 && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < 12;
+        const slow = touching && Math.abs(v.y) < SETTLE.vy && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < SETTLE.speed;
         if (!slow) {
           this.still.delete(coin);
           continue;
@@ -324,10 +343,10 @@ export class Hopper {
           !start ||
           Math.hypot(p.x - start.p.x, p.y - start.p.y, p.z - start.p.z) +
             2 * radius * Math.hypot(q.x - start.q.x, q.y - start.q.y, q.z - start.q.z, q.w - start.q.w) >
-            0.07
+            SETTLE.travel
         ) {
           this.still.set(coin, { ticks: 1, p, q });
-        } else if (++start.ticks >= 8) {
+        } else if (++start.ticks >= SETTLE.ticks) {
           this.lock(coin);
           this.checkSupport = true;
         }
@@ -347,7 +366,8 @@ export class Hopper {
             const dot = Math.min(1, Math.abs(q.x * old.q.x + q.y * old.q.y + q.z * old.q.z + q.w * old.q.w));
             const rim = 2 * radius * Math.sqrt(1 - dot * dot);
             // Bound the travel of a point on the edge, including rotation.
-            if (center + rim < 0.15) {
+            // and slow at this moment: a disc struck since the last sample has hardly moved yet
+            if (center + rim < 0.15 && this.slowNow(coin)) {
               this.lock(coin);
               continue;
             }
@@ -355,7 +375,7 @@ export class Hopper {
           } else quiet = false;
           this.samples.set(coin, { x: p.x, y: p.y, z: p.z, q });
         }
-        if (quiet) this.coins.forEach((c) => this.lock(c));
+        if (quiet) this.coins.forEach((c) => this.slowNow(c) && this.lock(c));
         this.releaseUnsupported();
       }
       this.time += STEP * 1000;
