@@ -2,7 +2,7 @@
  * Pictures of the game in a few seconds, the same on every run but for a rounding of a few dozen pixels:
  *   node tools/shot.ts <name> [options]                  → out/shot/<name>/<machine>-<label>.png
  *   --machines m1,m2,m3   default: all
- *   --view focus          comma-separated: focus, aim, full, counter, side, or a camera x/y/z/tx/ty/tz (mm)
+ *   --view focus          comma-separated: focus, aim, full, counter, side, tray, or a camera x/y/z/tx/ty/tz (mm)
  *   --play "Space +1500 1 2 3 +3000"
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
  *                         switch auto play, shot:<label> for pictures on the way. Time passes as fast as it can be drawn
@@ -45,7 +45,7 @@ const { values: opt, positionals } = parseArgs({
   },
 });
 const views = opt.view.split(',');
-for (const v of views) if (!['focus', 'aim', 'full', 'counter', 'side'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
+for (const v of views) if (!['focus', 'aim', 'full', 'counter', 'side', 'tray'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
 const [width, height] = (opt.size ?? (opt.page ? '1366x850' : '800x1000')).split('x').map(Number);
 const dir = `out/shot/${positionals[0] ?? 'current'}`;
 
@@ -180,7 +180,11 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
       for (const view of views) {
         const name = [machine, label, view.replaceAll('/', '_')].filter(Boolean).join('-');
         const fixed = view === 'side' ? [950, 60, 1400, 0, -35, -80] : view.includes('/') ? view.split('/').map(Number) : null;
-        if (!fixed && view !== (await page.evaluate(() => document.body.dataset.shotView))) {
+        if (view === 'tray') {
+          // the player's look down into the tray (1・3号機), as from the tray button
+          await page.evaluate(() => window.dispatchEvent(new CustomEvent('rs-camera', { detail: 'tray' })));
+          await pass(page, 1200);
+        } else if (!fixed && view !== (await page.evaluate(() => document.body.dataset.shotView))) {
           await page.evaluate(async (view) => {
             document.body.dataset.shotView = view;
             const bridge = '/src/ui/bridge.ts'; // the page's own copy, not a file of this tool

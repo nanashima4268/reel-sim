@@ -42,7 +42,7 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
   const light = steel.clone();
   light.normalMap = null;
   light.roughnessMap = null;
-  light.roughness = 0.34;
+  light.roughness = 0.26;
   const mesh = new T.InstancedMesh(fine, steel, TRAY_LIMIT + SCOOP);
   const tint = new T.Color();
   const lifted: { position: T.Vector3; rotation: T.Quaternion }[] = [];
