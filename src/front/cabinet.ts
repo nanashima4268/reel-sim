@@ -517,11 +517,15 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     treads.setMatrixAt(i, mtx.makeTranslation(13 + (i - 14) * 3.4, -5, 6));
   }
   if (!isLcd) shelf.add(treads);
-  const makeButton = (radius: number, color: string, led: string) => {
+  // `collar`: a wide black collar instead of the chrome bezel (MAX BET on real machines)
+  const makeButton = (radius: number, color: string, led: string, collar = false) => {
     const g = new THREE.Group();
     const r = radius;
-    g.add(turned([[r+4,0],[r+4,2],[r+3,4],[r+0.4,4],[r+0.4,0],[0,0]], lacquer));
-    g.add(turned([[r+3,3],[r+2.5,4],[r+1,5],[r+0.5,4]],chrome));
+    if (collar) g.add(turned([[r+9,0],[r+9,2.5],[r+7.5,4.5],[r+0.4,4.8],[r+0.4,0],[0,0]], lacquer));
+    else {
+      g.add(turned([[r+4,0],[r+4,2],[r+3,4],[r+0.4,4],[r+0.4,0],[0,0]], lacquer));
+      g.add(turned([[r+3,3],[r+2.5,4],[r+1,5],[r+0.5,4]],chrome));
+    }
     const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
       roughness: 0.29, clearcoat: 0.82, clearcoatRoughness: 0.15, envMapIntensity: 0.31 });
     ledMat.onBeforeCompile = shader => {
@@ -553,20 +557,24 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     stopButtons.push(g);
     stopLeds.push(ledMat);
   });
-  const bet = makeButton(19, '#ce4408', '#ff8a00');
+  // MAX BET as on most machines measured: red translucent resin in a black collar, "MAX" over "BET" in bold italic
+  const bet = makeButton(19, '#a3161c', '#ff2418', true);
   bet.g.position.set(-92, -7, 1);
   shelf.add(bet.g);
-  const max = legend('MAX BET', 26, 8, '#311003');
-  max.position.z = 3.2;
-  bet.cap.add(max);
+  for (const [word, y] of [['MAX', 4.6], ['BET', -4.6]] as const) {
+    const label = legend(word, 28, 9, '#1c0306', 'italic 900 1em Gauge, PanelUI, sans-serif');
+    label.position.set(0, y, 3.2);
+    bet.cap.add(label);
+  }
   // 精算 (machines with a tray): returns the credit to the tray, left of MAX BET
   let cash: ReturnType<typeof makeButton> | null = null;
   if (!isLcd) {
-    cash = makeButton(11, '#2c2e35', '#000000');
+    // small and round (15-20 mm on the machines measured)
+    cash = makeButton(8.5, '#2c2e35', '#000000');
     cash.g.position.set(-150, -7, 1);
     cash.g.name = 'INPUT.cash';
     shelf.add(cash.g);
-    const word = legend('精算', 15, 7);
+    const word = legend('精算', 14, 7, '#f4f0df', '900 1em PanelUI, sans-serif');
     word.position.z = 3.2;
     cash.cap.add(word);
   }
@@ -602,7 +610,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   deck.add(lever);
   const stick = turned([[4,0],[4,arm-6],[0,arm-6]], chrome);
   // a black ball under a hard clear coat: small sharp highlights over a faintly lit ground (measured 3 %, 0.05)
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(18, 64, 48),
+  const knob = new THREE.Mesh(new THREE.SphereGeometry(14, 64, 48), // 28 mm: real knobs are 24-30 mm
     new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, clearcoatRoughness: 0.07, roughness: 0.5, specularIntensity: 0.35 }));
   knob.position.z = arm;
   lever.add(stick, knob);

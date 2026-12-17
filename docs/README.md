@@ -44,6 +44,7 @@
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
 |[cabinet-art-look](research/cabinet-art-look.md)|2009〜2010年のART機の図柄・盤面・文字・液晶・役モノ・光の計測、3号機との差|
+|[cabinet-buttons](research/cabinet-buttons.md)|操作部のボタン（停止・MAX BET・精算・計数・レバー・投入口）の共通の形・大きさ・材質・文字|
 |[lcd-motion-2010](research/lcd-motion-2010.md)|2010年前後のART機の液晶の切り替わり・カット・題・上乗せ・ための時間の計測|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
