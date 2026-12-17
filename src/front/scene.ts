@@ -46,8 +46,10 @@ export const REEL_FRAG = /* glsl */ `
   void main() {
     vec4 tex = texture2D(map, vUv);
     if (exposure > 0.0) {
-      vec2 delta = vec2(0.0, exposure);
-      tex = tex * 0.6 + (texture2D(map,vUv-delta) + texture2D(map,vUv+delta)) * 0.2;
+      // a box over the shutter: nine taps across +-exposure, close enough to read as one smear
+      vec2 delta = vec2(0.0, exposure * 0.25);
+      for (int k = 1; k <= 4; k++) tex += texture2D(map, vUv - float(k) * delta) + texture2D(map, vUv + float(k) * delta);
+      tex /= 9.0;
     }
     vec3 n = normalize(vN);
     float diff = max(dot(n, normalize(mat3(viewMatrix) * keyDir)), 0.0);

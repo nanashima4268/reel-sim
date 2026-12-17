@@ -776,6 +776,8 @@ async function main() {
     return true;
   };
 
+  /** half the time the reel picture is smeared over (ms): one 120 Hz frame in all, so the symbols do not jump */
+  const SMEAR_MS = 4;
   const pace = new Pace();
   let quality = STEPS[0];
   /** when the scene and the LCD were last drawn; 0 = draw on the next frame */
@@ -1344,7 +1346,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
 
   // --- motion tuning
   const knobs: { key: keyof typeof physics; label: string; min: number; max: number; step: number; unit: string }[] = [
-    { key: 'accelMs', label: '回り始めの加速', min: 80, max: 900, step: 10, unit: 'ms' },
+    { key: 'accelMs', label: '回り始めの加速', min: 20, max: 900, step: 10, unit: 'ms' },
     { key: 'decelSteps', label: '止まる前の減速', min: 0, max: base.decelSteps, step: 0.5, unit: 'step' },
     { key: 'ringSteps', label: '停止時の揺れ', min: 0, max: 8, step: 0.25, unit: 'step' },
     { key: 'ringPeriodMs', label: '揺れの周期', min: 20, max: 140, step: 2, unit: 'ms' },
@@ -1452,7 +1454,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     glide(0.2);
     motions.forEach((m, i) => {
       // Short symmetric exposure at cruise only. Never sample ahead in the motor.
-      cab.reelUniforms[i].exposure.value = m.isConstant(t) ? m.v / physics.stepsPerRev : 0;
+      cab.reelUniforms[i].exposure.value = m.isConstant(t) ? (m.v / physics.stepsPerRev) * SMEAR_MS : 0;
       cab.reels[i].rotation.x = (m.position(t) / physics.stepsPerRev) * Math.PI * 2;
     });
     if (state === 'settling' && motions.every((m) => m.phase === 'stopped')) finish();
