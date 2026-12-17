@@ -38,6 +38,8 @@ const BUS_DB: Record<Bus, number> = { op: 0, mech: -4, pay: -2, notice: 0, music
 const HALL_CAP_DB = -3;
 /** ms per medal paid, as in each machine's o#-pay file (STEP in tools/synth/ops.py) */
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
+/** ms between the three ticks of the bet sound (one per medal) */
+export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */
 const PAY_MAX = 15;
 /** reel motors: pitch of the hum (real machines: 222 or 333 Hz) */

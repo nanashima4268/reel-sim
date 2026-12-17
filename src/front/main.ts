@@ -32,7 +32,8 @@ import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { Sound, PAY_MS } from './audio.ts';
+import { BET_MS, Sound, PAY_MS } from './audio.ts';
+import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
@@ -472,6 +473,9 @@ async function main() {
   type State = 'idle' | 'waiting' | 'spinning' | 'settling';
   let state: State = 'idle';
   let betPlaced = 0;
+  // what the 7-segment displays and BET lamps show: they count medal by medal (docs/specs/cabinet.md)
+  const shownCredit = new Meter(), shownPay = new Meter(), shownBet = new Meter();
+  let payShown = 0;
   let replayGame = false;
   let lampOn = false;
   let lampAfterStop = false;
@@ -513,7 +517,8 @@ async function main() {
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
       status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus(),
     });
-    cab.credit.set(String(credit));
+    // credit changed without a count (lending, restoring): show it at once
+    if (shownCredit.target !== credit) shownCredit.jump(credit);
     cab.games.set(String(gamesPlayed));
   };
 
@@ -655,6 +660,11 @@ async function main() {
     if (betPlaced >= need) return true;
     if (credit < need - betPlaced) fillCredit();
     if (credit < need - betPlaced) return false;
+    const now = performance.now();
+    // a payout still being counted shows its end first, as its sound stops
+    shownCredit.count(credit, credit - (need - betPlaced), BET_MS[sound.machine], now);
+    shownBet.count(betPlaced, need, BET_MS[sound.machine], now);
+    shownPay.jump(shownPay.target);
     credit -= need - betPlaced;
     betPlaced = need;
     if (!restoring) {
@@ -857,6 +867,7 @@ async function main() {
   /** apply a finished game's result to medals, lamps and statistics */
   const settle = (res: ReturnType<Machine['finish']>) => {
     betPlaced = 0;
+    shownBet.jump(0);
     replayGame = false;
     const bonusDone = res.completed & cm.bonusMask;
     if (!restoring && res.stops) {
@@ -872,7 +883,10 @@ async function main() {
         credit = 50;
       }
       if (!restoring) {
-        cab.payout.set(String(res.pay));
+        const now = performance.now();
+        shownPay.count(0, res.pay, PAY_MS[sound.machine], now);
+        shownCredit.count(Math.min(50, credit + overflow - res.pay), credit, PAY_MS[sound.machine], now);
+        cab.payout.set(String((payShown = 1)));
         sound.pay(res.pay, overflow);
         if (overflow) tray?.sync(medals, overflow, PAY_MS[sound.machine], (res.pay - overflow) * PAY_MS[sound.machine]);
       }
@@ -1395,9 +1409,13 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.betLed.emissiveIntensity = state === 'idle' && !replayGame && betPlaced === 0 ? 1.6 : 0;
     const ready = state === 'idle' && (replayGame || betPlaced > 0);
     const betLit = replayGame || state === 'spinning' || state === 'waiting' || state === 'settling';
-    setPlate('1BET', betLit || betPlaced >= 1, C_WHITE);
-    setPlate('2BET', betLit || betPlaced >= 2, C_WHITE);
-    setPlate('3BET', betLit || betPlaced >= 3, C_WHITE);
+    const bets = shownBet.value(t);
+    setPlate('1BET', betLit || bets >= 1, C_WHITE);
+    setPlate('2BET', betLit || bets >= 2, C_WHITE);
+    setPlate('3BET', betLit || bets >= 3, C_WHITE);
+    cab.credit.set(String(shownCredit.value(t)));
+    const pay = shownPay.value(t);
+    if (pay !== payShown) cab.payout.set(String((payShown = pay)));
     setPlate('REPLAY', replayGame, C_BLUE);
     setPlate('START', ready, C_GREEN);
     setPlate('WAIT', state === 'waiting', C_RED);
