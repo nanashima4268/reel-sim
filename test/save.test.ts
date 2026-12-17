@@ -12,13 +12,15 @@ import { M2_A, M2_B, M2_TRIAL_SHOW } from '../src/machines/m2-draft.ts';
 import { M2, M2_SHOW } from '../src/machines/m2-final.ts';
 import { makeM2, makeM2Form } from '../src/machines/m2.ts';
 import { M3 } from '../src/machines/m3-final.ts';
+import { M3_SHOW } from '../src/machines/m3-show.ts';
+import type { FoxShowSpec } from '../src/engine/show-m3.ts';
 import { makeM3Form } from '../src/machines/m3.ts';
 
 /** the machines as src/front/main.ts offers them */
-const MACHINES: Record<string, { spec: MachineSpec; show?: ShowSpec }> = {
+const MACHINES: Record<string, { spec: MachineSpec; show?: ShowSpec | FoxShowSpec }> = {
   m1: { spec: makeM1(M1_PARAMS) },
   m2: { spec: makeM2Form(M2), show: M2_SHOW },
-  m3: { spec: makeM3Form(M3) },
+  m3: { spec: makeM3Form(M3), show: M3_SHOW },
   '2a': { spec: makeM2(M2_A), show: M2_TRIAL_SHOW },
   '2b': { spec: makeM2(M2_B), show: M2_TRIAL_SHOW },
 };
@@ -62,7 +64,7 @@ describe('saved session versions', () => {
     const spec = structuredClone(MACHINES.m3.spec);
     spec.name = 'x';
     spec.roles[0].name = 'y';
-    expect(machineVersion('m3', spec)).toBe(version('m3'));
+    expect(machineVersion('m3', spec, M3_SHOW)).toBe(version('m3'));
   });
 
   test('saves from before versions continue only while the machine still has those numbers', () => {
@@ -89,7 +91,7 @@ describe('saved session versions', () => {
         "2b": "1-91cb5b495d746335 f98b2d3c",
         "m1": "2-1ac676b0d5eb1674 9a761fd4",
         "m2": "1-bb17538eb8b51b0a 43623051",
-        "m3": "1-8311e489a3048495 fd4fa3d6",
+        "m3": "1-3edfa7bb3f32de3f fd4fa3d6",
       }
     `);
   }, 60_000);

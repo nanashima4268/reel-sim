@@ -1,6 +1,6 @@
 # 2号機「紅玉坑道」の液晶と演出
 
-範囲：`src/engine/show.ts`（`Director`）、`src/machines/m2-final.ts` の `M2_SHOW`、`src/front/lcd/`。以後の AT 機にも使える形を保つ。
+範囲：`src/engine/show.ts`（`Director`）、`src/machines/m2-final.ts` の `M2_SHOW`、`src/front/lcd/`。以後の AT 機にも使える形を保つ。3号機（ボーナス＋ART）の演出は [presentation-m3](presentation-m3.md)。
 資料は [research/presentation](../research/presentation.md) の ID で示す。音色は [sound](sound.md)、液晶の枠は [cabinet](cabinet.md)、出玉は [machines](machines.md)。
 
 ## 守ること
