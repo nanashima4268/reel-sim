@@ -1,11 +1,15 @@
 /**
  * How paid-out medals move in the tray, in the terms used to measure real payouts (docs/research/medals.md):
- *   node tools/medal-motion.ts [count=45] [interval ms=95]
+ *   node tools/medal-motion.ts [count=45] [interval ms=95]     EXIT='{...}' CONTACT='{...}' try other values (hopper.ts)
  * Per medal, from the physics alone (no drawing): exit speed and direction, the fall to the first impact, the bounce,
  * the slide from the first impact to rest, how long it takes, whether it rolls on its edge, and where it ends up;
  * then how many resting medals each new one disturbs.
  */
-import { Hopper, ready, STEP } from '../src/front/hopper.ts';
+import { CONTACT, EXIT, Hopper, ready, STEP } from '../src/front/hopper.ts';
+
+// trial values: EXIT='{"vz":25}' CONTACT='{"friction":0.5}' node tools/medal-motion.ts
+Object.assign(EXIT, JSON.parse(process.env.EXIT ?? '{}'));
+Object.assign(CONTACT, JSON.parse(process.env.CONTACT ?? '{}'));
 
 const count = Number(process.argv[2] ?? 45);
 const interval = Number(process.argv[3] ?? 95);
@@ -18,28 +22,33 @@ interface Track {
   impact?: { t: number; x: number; y: number; z: number };
   peakAfter: number;
   edgeRoll: number;
+  /** last time it visibly moved (centre or rim faster than 20 mm/s) */
+  moved: number;
   rest?: { t: number; x: number; y: number; z: number; tilt: number };
 }
 
 const h = new Hopper();
 const tracks = new Map<unknown, Track>();
 const disturbed: number[] = [];
+let snapshot: { coin: (typeof h.coins)[number]; p: { x: number; y: number; z: number } }[] | null = null;
 h.sync(count, count, 0, interval, 0);
 const dt = STEP * 1000;
 for (let t = dt; t < count * interval + 8000; t += dt) {
   const fixedBefore = new Set(h.coins.filter((c) => c.isFixed()));
   const known = h.coins.length;
   h.advance(t);
-  if (h.coins.length > known) disturbed.push(0);
-  // resting medals woken by this step
-  const woke = [...fixedBefore].filter((c) => !c.isFixed()).length;
-  if (woke && disturbed.length) disturbed[disturbed.length - 1] += woke;
+  // at each new medal: how many of the medals that were there before the previous one moved more than 1 mm since
+  if (h.coins.length > known) {
+    if (snapshot) disturbed.push(snapshot.filter(({ coin, p }) => { const q = coin.translation(); return h.coins.includes(coin) && Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z) > 0.1; }).length);
+    snapshot = h.coins.slice(0, -2).map((coin) => ({ coin, p: { ...coin.translation() } }));
+  }
+  void fixedBefore;
   for (const coin of h.coins) {
     const p = coin.translation(), v = coin.linvel();
     const mm = { x: p.x * 10, y: p.y * 10, z: p.z * 10 };
     let k = tracks.get(coin);
     if (!k) {
-      k = { born: t, exit: { ...mm, vx: v.x * 10, vy: v.y * 10, vz: v.z * 10 }, last: { ...mm, vy: v.y * 10 }, peakAfter: -Infinity, edgeRoll: 0 };
+      k = { born: t, exit: { ...mm, vx: v.x * 10, vy: v.y * 10, vz: v.z * 10 }, last: { ...mm, vy: v.y * 10 }, peakAfter: -Infinity, edgeRoll: 0, moved: t };
       tracks.set(coin, k);
     }
     if (k.rest) continue;
@@ -50,12 +59,14 @@ for (let t = dt; t < count * interval + 8000; t += dt) {
       k.peakAfter = Math.max(k.peakAfter, mm.y - k.impact.y);
       const q = coin.rotation();
       const up = Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)); // cos of the tilt of the disc's axis from vertical
-      const w = coin.angvel();
-      if (up < 0.5 && Math.hypot(w.x, w.y, w.z) > 10) k.edgeRoll += dt;
+      const spin = coin.angvel();
+      if (up < 0.5 && Math.hypot(spin.x, spin.y, spin.z) > 10) k.edgeRoll += dt;
     }
+    const w = coin.angvel();
+    if (Math.hypot(v.x, v.y, v.z) * 10 + 12.5 * Math.hypot(w.x, w.y, w.z) > 20) k.moved = t;
     if (coin.isFixed()) {
       const q = coin.rotation();
-      k.rest = { t, ...mm, tilt: (Math.acos(Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)))) * 180) / Math.PI };
+      k.rest = { t: k.moved, ...mm, tilt: (Math.acos(Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)))) * 180) / Math.PI };
     }
     k.last = { ...mm, vy };
   }
@@ -77,12 +88,12 @@ console.log('fall to first impact, mm', stats(landed.map((k) => k.exit.y - k.imp
 console.log('time to first impact, ms', stats(landed.map((k) => k.impact!.t - k.born)));
 console.log('bounce after first impact, mm', stats(landed.map((k) => k.peakAfter)));
 console.log('slide from first impact to rest, mm', stats(landed.map((k) => Math.hypot(k.rest!.x - k.impact!.x, k.rest!.z - k.impact!.z))));
-console.log('first impact to rest, ms', stats(landed.map((k) => k.rest!.t - k.impact!.t)));
+console.log('first impact to rest (last visible motion), ms', stats(landed.map((k) => k.rest!.t - k.impact!.t)));
 console.log('rolling on the edge, % of medals', ((100 * landed.filter((k) => k.edgeRoll > 50).length) / Math.max(1, landed.length)).toFixed(0));
 console.log('rest: forward of the outlet, mm', stats(landed.map((k) => k.rest!.z - k.exit.z)));
 console.log('rest: sideways from the outlet, mm', stats(landed.map((k) => Math.abs(k.rest!.x - k.exit.x))));
 console.log('rest: tilt, degrees', stats(landed.map((k) => k.rest!.tilt)));
 console.log('rest: height of the pile top, mm', Math.max(...landed.map((k) => k.rest!.y)).toFixed(1));
-console.log('resting medals woken per new medal', stats(disturbed));
+console.log('earlier medals moved > 1 mm per new medal', stats(disturbed));
 console.log('never landed or never rested', all.length - landed.length);
 h.world.free();
