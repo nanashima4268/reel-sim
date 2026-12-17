@@ -4,15 +4,19 @@ import * as T from 'three';
  * Room light that never reaches the roots of parts: the corners where a button meets its bezel, the
  * groove round a frame, the floor of a recess. The face of the cabinet is nearly a height field seen from
  * the front, so its height (world z, mm) is drawn once while loading, and every lit material reads it
- * back to see how much of its hemisphere nearby parts cover. Nothing is drawn again during play: parts
+ * back. How much of its hemisphere nearby parts cover is worked out once for the face seen from the
+ * front (`face`); walls take the value of the floor just outside them, fading with their height above
+ * it, so a fragment reads the maps at most three times. Nothing is drawn again during play: parts
  * that move (caps, lever) are drawn into the map at rest but do not read it, so a pressed cap does not
  * darken under its own resting height.
  */
 export class Occlusion {
   readonly target: T.WebGLRenderTarget;
+  /** how open the front face is at each point, 0-1 */
+  readonly face: T.WebGLRenderTarget;
   /** x0, y0, width, height of the map in mm */
   readonly rect: T.Vector4;
-  readonly uniforms: { occMap: { value: T.Texture }; occRect: { value: T.Vector4 }; occStrength: { value: number } };
+  readonly uniforms: { occMap: { value: T.Texture }; occFace: { value: T.Texture }; occRect: { value: T.Vector4 }; occStrength: { value: number } };
   private readonly patched = new WeakSet<T.Material>();
 
   constructor(x0: number, y0: number, w: number, h: number, mmPerPixel = 0.5) {
@@ -25,7 +29,15 @@ export class Occlusion {
       magFilter: T.LinearFilter,
       generateMipmaps: false,
     });
-    this.uniforms = { occMap: { value: this.target.texture }, occRect: { value: this.rect }, occStrength: { value: 1 } };
+    this.face = new T.WebGLRenderTarget(this.target.width, this.target.height, {
+      type: T.UnsignedByteType,
+      format: T.RedFormat,
+      depthBuffer: false,
+      minFilter: T.LinearFilter,
+      magFilter: T.LinearFilter,
+      generateMipmaps: false,
+    });
+    this.uniforms = { occMap: { value: this.target.texture }, occFace: { value: this.face.texture }, occRect: { value: this.rect }, occStrength: { value: 1 } };
   }
 
   /** draw the heights of whatever is solid */
@@ -76,6 +88,49 @@ export class Occlusion {
     scene.background = before.background;
     for (const o of hidden) o.visible = true;
     height.dispose();
+    this.open(renderer);
+    renderer.setRenderTarget(before.target);
+  }
+
+  /** horizon test over 16 directions at four distances (mm), for the face with its slope from the map */
+  private open(renderer: T.WebGLRenderer) {
+    const quad = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+      uniforms: { ...this.uniforms, texel: { value: new T.Vector2(this.rect.z / this.target.width, this.rect.w / this.target.height) } },
+      vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
+      fragmentShader: /* glsl */ `
+        uniform sampler2D occMap;
+        uniform vec4 occRect;
+        uniform vec2 texel;
+        varying vec2 vUv;
+        float height(vec2 p) { return texture2D(occMap, (p - occRect.xy) / occRect.zw).r; }
+        void main() {
+          vec2 p = occRect.xy + vUv * occRect.zw;
+          float z = height(p);
+          vec2 slope = vec2(height(p + vec2(texel.x, 0.0)) - height(p - vec2(texel.x, 0.0)),
+                            height(p + vec2(0.0, texel.y)) - height(p - vec2(0.0, texel.y))) / (2.0 * texel);
+          // steep steps are the walls of parts: their own top is what the front sees
+          vec3 n = normalize(vec3(-clamp(slope, -4.0, 4.0), 1.0));
+          float hidden = 0.0;
+          for (int i = 0; i < 16; i++) {
+            float a = 6.2831853 * (float(i) + 0.5) / 16.0;
+            vec2 dir = vec2(cos(a), sin(a));
+            float best = 0.0;
+            for (int j = 1; j <= 4; j++) {
+              float r = float(j * j);
+              vec3 v = vec3(dir * r, height(p + dir * r) - z);
+              float d = length(v);
+              best = max(best, (dot(n, v / d) - 0.08) * (1.0 - smoothstep(6.0, 16.0, d)));
+            }
+            hidden += best;
+          }
+          gl_FragColor = vec4(clamp(1.0 - hidden / 16.0, 0.0, 1.0), 0.0, 0.0, 1.0);
+        }`,
+    }));
+    const camera = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
+    renderer.setRenderTarget(this.face);
+    renderer.render(quad, camera);
+    quad.geometry.dispose();
+    quad.material.dispose();
   }
 
   /** read the map in every lit material of the scene, except in the parts `moving` names */
@@ -111,34 +166,27 @@ export class Occlusion {
       shader.fragmentShader = `
         varying vec3 vOccWorld;
         uniform sampler2D occMap;
+        uniform sampler2D occFace;
         uniform vec4 occRect;
         uniform float occStrength;
         float occHeight(vec2 p) { return texture2D(occMap, (p - occRect.xy) / occRect.zw).r; }
-        // horizon test over 8 directions at three distances, in mm
+        float occOpen(vec2 p) { return texture2D(occFace, (p - occRect.xy) / occRect.zw).r; }
         float occlusion(vec3 p, vec3 n) {
           if (occStrength <= 0.0) return 1.0;
-          float hidden = 0.0;
-          const float TAU = 6.2831853;
-          for (int i = 0; i < 8; i++) {
-            float a = TAU * (float(i) + 0.5) / 8.0;
-            vec2 dir = vec2(cos(a), sin(a));
-            float best = 0.0;
-            for (int j = 1; j <= 3; j++) {
-              float r = 1.5 * float(j * j);
-              vec3 v = vec3(dir * r, occHeight(p.xy + dir * r) - p.z);
-              float d = length(v);
-              float c = dot(n, v / d) - 0.08;
-              best = max(best, c * (1.0 - smoothstep(6.0, 16.0, d)));
-            }
-            hidden += best;
+          float occ;
+          if (p.z > occHeight(p.xy) - 0.8) occ = occOpen(p.xy);
+          else {
+            // a wall: the floor just outside it, lighter higher up the wall
+            vec2 q = p.xy + (dot(n.xy, n.xy) > 1e-4 ? normalize(n.xy) * 2.0 : vec2(0.0));
+            occ = mix(occOpen(q), 1.0, smoothstep(0.0, 10.0, p.z - occHeight(q)));
           }
-          return clamp(1.0 - occStrength * hidden / 8.0, 0.0, 1.0);
+          return mix(1.0, occ, occStrength);
         }
       ` + shader.fragmentShader.replace('#include <aomap_fragment>', `
         #include <aomap_fragment>
         {
           vec3 occN = inverseTransformDirection(normal, viewMatrix);
-          float occ = occlusion(vOccWorld + occN * 0.4, occN);
+          float occ = occlusion(vOccWorld, occN);
           reflectedLight.indirectDiffuse *= occ;
           reflectedLight.indirectSpecular *= mix(1.0, occ, 0.8);
         }`);
