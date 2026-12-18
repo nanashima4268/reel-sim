@@ -2,7 +2,8 @@
  * Frame pacing on a real iPhone, driven over USB by Safari's own WebDriver (docs/research/rendering.md).
  *   safaridriver -p 4790 &      (iPhone: 設定 → アプリ → Safari → 詳細 → リモートオートメーション)
  *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
- * A case is a machine and a view: aim, full or counter (the close-up without one). Keep the phone awake and untouched.
+ * A case is a machine and a view: aim, full or counter (the close-up without one), and `:cash` to pay the credit out
+ * into the tray first (machines with a tray), so the medal physics runs. Keep the phone awake and untouched.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
@@ -18,7 +19,7 @@ const call = async (method: string, path: string, body?: unknown) => {
 };
 
 /** runs in the page */
-async function measure(view: string, secs: number) {
+async function measure(view: string, secs: number, cash: boolean) {
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const page = window as unknown as { __games?: () => number; __pace?: { step: number } };
   for (let i = 0; i < 300 && !page.__games; i++) await wait(100);
@@ -47,13 +48,23 @@ async function measure(view: string, secs: number) {
       draw(t);
       work.push(performance.now() - t0);
     });
+  if (cash) {
+    // 精算: the credit drops into the tray one medal at a time, and is inserted again as the games need it
+    window.dispatchEvent(new KeyboardEvent('keydown', { key: 'p' }));
+    await wait(60);
+    window.dispatchEvent(new KeyboardEvent('keyup', { key: 'p' }));
+    await wait(300);
+  }
   const before = page.__games!();
   // keys rather than オート, which the aiming view turns off
   const end = performance.now() + secs * 1000;
   while (performance.now() < end)
     for (const [key, ms] of [[' ', 500], ['j', 250], ['k', 250], ['l', 450]] as const) {
+      // let go again: a held stop button keeps the others from stopping their reels
       window.dispatchEvent(new KeyboardEvent('keydown', { key }));
-      await wait(ms);
+      await wait(60);
+      window.dispatchEvent(new KeyboardEvent('keyup', { key }));
+      await wait(ms - 60);
     }
   window.requestAnimationFrame = raf;
   const stat = (a: number[]) => {
@@ -73,11 +84,11 @@ try {
   await call('POST', `${at}/timeouts`, { script: 600000, pageLoad: 120000 });
   mkdirSync('out', { recursive: true });
   for (const one of cases.split(',')) {
-    const [machine, view = ''] = one.split(':');
+    const [machine, view = '', extra] = one.split(':');
     await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
     const result = await call('POST', `${at}/execute/async`, {
-      script: `const done = arguments[2]; (${measure})(arguments[0], arguments[1]).then(done, (e) => done(String(e)));`,
-      args: [view, Number(seconds)],
+      script: `const done = arguments[3]; (${measure})(arguments[0], arguments[1], arguments[2]).then(done, (e) => done(String(e)));`,
+      args: [view, Number(seconds), extra === 'cash'],
     });
     const line = JSON.stringify({ label, case: one, result });
     console.log(line);
