@@ -12,7 +12,7 @@ import { CALL_RECT, FACE_H, FACE_PX, FACE_W, KEY_RECTS, LCD_ACTIVE, LCD_OPEN } f
 import { LCD_H, LCD_W } from './counter-lcd.ts';
 import type { CounterKey } from './counter-ui.ts';
 
-/** where the counter stands: top of the cabinet's crown (y), base plate centre (z), face tilt */
+/** where the counter stands: top of the cabinet's crown (y), base plate centre (z), face tilt (top toward the player, as in halls) */
 export const MOUNT = { y: 424, z: -46, tilt: (15 * Math.PI) / 180, lift: 18 };
 
 export interface CounterRig {
