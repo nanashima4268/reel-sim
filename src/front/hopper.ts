@@ -5,7 +5,8 @@ import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
 // 1.6 mm edge. Coordinates are local to BASE.pan with +Z toward the player.
 export { TRAY_LIMIT } from './medal-balance.ts';
-export const STEP = 1 / 240;
+// 480 Hz: at 240 Hz a resting pile sank into itself by about g·dt²/erp (0.28 mm) a layer, up to 2 mm deep (Issue #62)
+export const STEP = 1 / 480;
 export const ready = R.init();
 const mass = 0.006;
 // Tuned normal contact speed (10 mm/s per unit) for waking a settled disc.
@@ -18,8 +19,8 @@ const zero = { x: 0, y: 0, z: 0 };
 /** exit pose and speed (units of 10 mm, rad), fitted to filmed payouts; tools/medal-motion.ts may override them */
 /** contact solver passes per step */
 export const SOLVER = { iterations: 6, pgs: 2 };
-/** early settling: sustained slow contact (units of 10 mm) */
-export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 8 };
+/** early settling: sustained slow contact (units of 10 mm) for `ticks` steps (16 steps = 33 ms) */
+export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 16 };
 /** height of an upright disc's centre at the outlet: its top clears the hood (57 mm) */
 export const EXIT_Y = 4.4;
 export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };

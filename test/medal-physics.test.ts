@@ -22,7 +22,7 @@ test('free flight follows gravity independently of display refresh', async () =>
       for (let frame = 1; frame <= hz / 40; frame++) h.advance((frame * 1000) / hz);
       h.advance(26);
       const coin = h.coins[0];
-      const t = 6 * STEP;
+      const t = Math.round(0.025 / STEP) * STEP; // the steps run in 25 ms
       expect(coin.mass()).toBeCloseTo(0.006, 6);
       expect(coin.linvel().y).toBeCloseTo(EXIT.vy - 980.665 * t, 2);
       expect(Math.abs(coin.translation().y - (EXIT_Y + EXIT.vy * t - (980.665 * t * t) / 2))).toBeLessThan(0.11);
@@ -96,19 +96,20 @@ test('restored pile is silent, yields a scoop at capacity and rings on metal', a
     const hits: boolean[] = [], scoops: number[] = [];
     h.onHit = (metal) => hits.push(metal);
     h.onCollect = (coins) => scoops.push(coins.length);
+    // a full restored pile is still after about 3.1 s at 480 Hz (2.0 s at 240 Hz)
     h.sync(139, 0, 0, 90, 0);
-    for (let t = 10; t <= 3000; t += 10) h.advance(t);
+    for (let t = 10; t <= 4000; t += 10) h.advance(t);
     expect(hits).toEqual([]);
     expect(h.coins.every((c) => c.isFixed())).toBe(true);
-    h.sync(140, 1, 3000, 90, 0);
-    for (let t = 3010; t <= 6000; t += 10) h.advance(t);
+    h.sync(140, 1, 4000, 90, 0);
+    for (let t = 4010; t <= 7000; t += 10) h.advance(t);
     expect(scoops).toEqual([96]);
     expect(hits).toContain(true);
     expect(h.coins).toHaveLength(44);
     expect(h.coins.every((c) => c.isFixed())).toBe(true);
-    h.sync(150, 10, 6000, 90, 900);
-    h.sync(0, 0, 6010, 90, 0);
-    for (let t = 6020; t <= 8100; t += 10) h.advance(t);
+    h.sync(150, 10, 7000, 90, 900);
+    h.sync(0, 0, 7010, 90, 0);
+    for (let t = 7020; t <= 9100; t += 10) h.advance(t);
     expect(h.coins).toHaveLength(0);
   } finally {
     h.world.free();

@@ -64,7 +64,7 @@ for (let t = dt; t < count * interval + 8000; t += dt) {
       const rx = 1 - 2 * (r.y * r.y + r.z * r.z), ry = 2 * (r.x * r.y + r.w * r.z), rz = 2 * (r.x * r.z - r.w * r.y);
       const list = trail.get(coin) ?? [];
       list.push({ x: c.x * 10, y: c.y * 10, z: c.z * 10, rx: c.x * 10 + 12.5 * rx, ry: c.y * 10 + 12.5 * ry, rz: c.z * 10 + 12.5 * rz });
-      if (list.length > 5) list.shift();
+      if (list.length > Math.round(1 / 60 / STEP) + 1) list.shift(); // 17 ms whatever the step
       trail.set(coin, list);
       const a = list[0], b = list.at(-1)!, span = (list.length - 1) * dt / 1000;
       lastSpeed.set(coin, span > 0 ? Math.max(Math.hypot(b.x - a.x, b.y - a.y, b.z - a.z), Math.hypot(b.rx - a.rx, b.ry - a.ry, b.rz - a.rz)) / span : 0);
