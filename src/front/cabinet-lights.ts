@@ -144,11 +144,9 @@ export class CabinetLights {
         for (let j = 0; j < 3; j++) rowLight.setComponent(j, 1 - (this.rows[r] & (1 << j) ? dip * (calm ? 0.2 : 0.42) : 0));
       });
     }
-    const glow = age >= 0 && age < 1250 ? Math.min(1, age / 100, (1250 - age) / 350) * (calm ? 0.45 : 1) : 0;
-    for (let r = 0; r < 3 && !this.quiet; r++) {
-      const light = reels[r].rowLight;
-      for (let j = 0; j < 3; j++) light.setComponent(j, 1 + glow * (this.rows[r] & (1 << j) ? 0.3 : -0.82));
-    }
+    // machines #2 and #3: the reel LEDs keep still on a win. None of the 2009-2010 ART and medal-less machines
+    // filmed (7 machines) changed a symbol's light for a small win (docs/research/cabinet-lights.md)
+    if (!this.quiet) for (const { rowLight } of reels) rowLight.set(1, 1, 1);
     this.strength = 0;
     if (!this.effect) return;
     const [hex, duration] = cues[this.effect];

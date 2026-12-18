@@ -19,7 +19,7 @@ test('the five-line window follows the actual diagonal and excludes wildcards', 
   expect(winningRows(reels, pos, 0).rows).toEqual([0, 0, 0]);
 });
 
-test('announcement overrides a regular payout, while reel illumination resets on spin', () => {
+test('announcement overrides a regular payout, and the reels of machines #2 and #3 keep still', () => {
   const lights = new CabinetLights();
   const lamps = leds();
   const color = new Color();
@@ -34,7 +34,8 @@ test('announcement overrides a regular payout, while reel illumination resets on
   const other = new Color();
   regular.guide(other, 410, 0, false);
   expect(color.equals(other)).toBe(false);
-  for (const l of lamps) expect(l.rowLight.z).toBeGreaterThan(l.rowLight.y);
+  // machines #2 and #3 leave the reel LEDs as they are for a win
+  expect(lamps).toEqual(leds());
   lights.spin();
   lights.frame(411, theme, lamps, false);
   expect(lamps).toEqual(leds());
