@@ -5,7 +5,7 @@
  * Digit geometry is measured from a full-size catalog print (docs/research/counter.md):
  * width 0.596 h, segment 0.173 h, 45° gaps of 0.034 h, outer corners rounded by one segment.
  */
-import { count, type CounterType, type Day, type HitKind } from './counter-data.ts';
+import { count, hitName, type CounterType, type Day, type HitKind } from './counter-data.ts';
 
 export const FACE_W = 460;
 export const FACE_H = 206;
@@ -132,10 +132,18 @@ export interface FaceModel {
   now: number;
 }
 
-/** main window colour: fixed red / orange, changing hue while BIG or AT is live, yellow pulse for REG */
+/** colours of the small columns: digits, and their printed label */
+const SMALL: Record<HitKind, { seg: string; print: string }> = {
+  BB: { seg: COLOR.red, print: '#ff6a5a' },
+  RB: { seg: COLOR.yellow, print: '#ffd35a' },
+  AT: { seg: COLOR.orange, print: '#ffa040' },
+};
+
+/** main window colour: fixed red / orange, changing hue while what it counts is live, yellow pulse for REG */
 function mainColor(m: FaceModel): string {
-  const base = m.type === 'normal' ? COLOR.red : COLOR.orange;
+  const base = m.type === 'at' ? COLOR.orange : COLOR.red;
   if (m.live === 'RB') return Math.floor(m.now / 400) % 2 ? COLOR.yellow : '#ffe58a';
+  if (m.live === 'AT' && m.type === 'art') return base; // the window counts BIGs
   if (m.live) return `hsl(${Math.floor((m.now / 8) % 360)}, 100%, 58%)`;
   return base;
 }
@@ -154,8 +162,9 @@ export function drawFace(g: C, m: FaceModel): void {
   // the LCD sits in an opening behind the panel
   g.clearRect(LCD_OPEN.x, LCD_OPEN.y, LCD_OPEN.w, LCD_OPEN.h);
   const today = m.days[0];
-  const normal = m.type === 'normal';
-  const main: HitKind = normal ? 'BB' : 'AT';
+  const main: HitKind = m.type === 'at' ? 'AT' : 'BB';
+  // the two small columns: BIG and REG, AT alone, or (bonus + ART) REG and ART, as the main window has the BIG
+  const small = ({ normal: ['BB', 'RB'], at: ['AT', null], art: ['RB', 'AT'] } as const)[m.type];
   // number plate
   g.fillStyle = '#efefec';
   g.beginPath();
@@ -165,21 +174,20 @@ export function drawFace(g: C, m: FaceModel): void {
   g.textAlign = 'center';
   g.fillStyle = '#141414';
   g.fillText(m.number, 43, 48.8);
-  // main window: today's BIG (normal) or AT count, 2.5 digits
+  // main window: today's BIG or AT count, 2.5 digits
   printLabel(g, '本日', 92, 36, 5, '#ffffff');
-  printLabel(g, normal ? 'BIG' : 'AT', 106, 36, 5, mainColor(m));
+  printLabel(g, main === 'BB' ? 'BIG' : 'AT', 106, 36, 5, mainColor(m));
   printLabel(g, '最高', 120, 36, 5, null);
   printLabel(g, '合計', 134, 36, 5, null);
   segWindow(g, 92, 43, 56, 3, today ? String(count(today, main)) : '', mainColor(m), true);
-  // per-day small windows: 本日 / 1日前 / 2日前 × (BIG, REG) or (AT, —)
-  printLabel(g, normal ? 'BIG' : 'AT', 215, 36, 4.6, normal ? '#ff6a5a' : '#ffa040', 'center');
-  printLabel(g, 'REG', 246, 36, 4.6, normal ? '#ffd35a' : null, 'center');
+  // per-day small windows: 本日 / 1日前 / 2日前
+  const colX = [202, 233];
+  small.forEach((kind, k) => printLabel(g, kind ? hitName(kind, m.type) : 'REG', colX[k] + 13, 36, 4.6, kind ? SMALL[kind].print : null, 'center'));
   ['本日', '1日前', '2日前'].forEach((name, i) => {
     const y = 39 + i * 24;
     printLabel(g, name, 186, y + 2.5, 4.2, '#7fe08a');
     const d = m.days[i];
-    segWindow(g, 202, y + 4, 18, 3, d ? String(count(d, main)) : '', normal ? COLOR.red : COLOR.orange, true);
-    segWindow(g, 233, y + 4, 18, 3, d && normal ? String(count(d, 'RB')) : '', normal ? COLOR.yellow : null, true);
+    small.forEach((kind, k) => segWindow(g, colX[k], y + 4, 18, 3, d && kind ? String(count(d, kind)) : '', kind && SMALL[kind].seg, true));
   });
   // start: games since the last hit; before the first game of the day it shows yesterday's final count
   const showPrev = (!today || today.games === 0) && !!m.days[1];

@@ -18,7 +18,7 @@
 |`art.ts`（`ArtController`）|ボーナス＋ART。状態は normal・pre（前兆）・prep（当選済みで昇格待ち、ゲーム数は減らない）・art。3号機で使う|
 |`show.ts`（`Director`）|演出の抽選。[presentation](presentation.md)|
 |`show-m3.ts`（`FoxDirector`）|3号機の演出の抽選。[presentation-m3](presentation-m3.md)|
-|`estimate*.ts`|設定推測（事後確率）|
+|`estimate*.ts`|設定推測（事後確率）。3号機は `estimate-art.ts`（[machines](machines.md)）|
 |`regulation.ts`・`validate.ts`|規則の値（`REG_5`・`REG_6`）、静的検査、制御の総当たり、型式試験の模擬|
 |`save.ts`|セッションの保存と版|
 
@@ -60,6 +60,6 @@ AT と演出は `AtController.peek` で、そのゲームの出来事をレバ�
 
 ## 確かめ方
 
-- `npm test`：`engine`・`art*`・`session`（復元の一致、推測の確からしさ）・`save`・`gameplay`（同時表示と偽の並び）。
+- `npm test`：`engine`・`art*`・`session`（復元の一致、2号機の推測の確からしさ）・`estimate-m3`（3号機の推測の確からしさ）・`save`・`gameplay`（同時表示と偽の並び）。
 - `node tools/validate.ts [ゲーム数] [試験回数]`、`node tools/m2.ts [試験回数]`、`node tools/m3.ts F -c [試験回数]`。
 - `node tools/session.ts`（復元の前後で液晶とデータ画面が一致するか）、`node tools/save-check.ts`（版違いの保存）。どちらも開発サーバーとブラウザは自分で用意する。

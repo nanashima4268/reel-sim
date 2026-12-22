@@ -33,7 +33,7 @@ export interface MachineEntry {
 export const MACHINES: Record<string, MachineEntry> = {
   m1: { name: '1号機 ラッキースワロー', kind: 'ノーマル・5ライン', spec: () => makeM1(M1_PARAMS), reg: REG_6 },
   m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2Form(M2), reg: REG_6, show: M2_SHOW },
-  m3: { name: '3号機 狐宵祭（製作中・絵は仮）', kind: 'ボーナス＋ART', spec: () => makeM3Form(M3), reg: REG_5, foxShow: M3_SHOW },
+  m3: { name: '3号機 狐宵祭', kind: 'ボーナス＋ART', spec: () => makeM3Form(M3), reg: REG_5, foxShow: M3_SHOW },
   '2a': { name: '2号機 試作 案A（前兆なし）', kind: '純増 約3枚', spec: () => makeM2(M2_A), reg: REG_6, show: M2_TRIAL_SHOW, trial: true },
   '2b': { name: '2号機 試作 案B（純増 約7枚）', kind: 'ナビ中 約7枚', spec: () => makeM2(M2_B), reg: REG_6, show: M2_TRIAL_SHOW, trial: true },
 };

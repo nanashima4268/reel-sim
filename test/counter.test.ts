@@ -55,6 +55,32 @@ describe('counter recorder', () => {
     expect(r.today.start).toBe(1);
   });
 
+  it('counts a bonus during ART apart from it, and goes back to the ART after it', () => {
+    const r = new CounterRecorder();
+    const art = (bonus: 'BB' | null, pay = 4): Signals => ({ bet: 3, pay, bonus, at: true });
+    feed(r, 300);
+    r.game({ bet: 3, pay: 0, bonus: 'BB', at: false });
+    feed(r, 9, { bet: 3, pay: 9, bonus: 'BB', at: false });
+    r.game({ ...art(null), pay: 9 }); // the bonus ends and brings ART
+    feed(r, 40, art(null));
+    r.game(art('BB', 0)); // lined up in ART
+    expect(r.live).toMatchObject({ kind: 'BB', start: 41, inArt: true });
+    feed(r, 10, art('BB', 9));
+    r.game(art(null, 9));
+    expect(r.live?.kind).toBe('AT');
+    feed(r, 5, art(null));
+    r.game(idle);
+    expect(r.live).toBeNull();
+    // [kind, start, chain, games, net]: the bonus's games and medals are its own, not the ART's too
+    expect(r.today.hits.map((h) => [h.kind, h.start, h.chain, h.games, h.net])).toEqual([
+      ['BB', 301, 1, 10, 60],
+      ['AT', 0, 2, 47, 39],
+      ['BB', 41, 3, 11, 66],
+    ]);
+    expect(r.today.start).toBe(0);
+    expect(areaBins([r.today]).reduce((a, b) => a + b, 0)).toBe(2);
+  });
+
   it('keeps the slump bounded and the diff extremes', () => {
     const r = new CounterRecorder();
     feed(r, 5000);
@@ -117,5 +143,10 @@ describe('simulated sample days', () => {
     expect(JSON.stringify(a)).not.toMatch(/setting|flag|pre/);
     const m2 = simulateDays('m2', 3, 7, [3000]);
     expect(m2.today.hits.every((h) => h.kind === 'AT')).toBe(true);
+    const m3 = simulateDays('m3', 3, 7, [8000]);
+    for (const kind of ['BB', 'RB', 'AT'] as const) expect(count(m3.today, kind)).toBeGreaterThan(0);
+    // medals are counted once: all hits and the games between them make the day
+    expect(m3.today.hits.reduce((n, h) => n + h.net, 0)).toBeGreaterThan(m3.today.diff);
+    expect(JSON.stringify(m3)).not.toMatch(/setting|flag|pre|high/);
   });
 });

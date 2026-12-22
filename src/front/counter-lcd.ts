@@ -5,7 +5,7 @@
  * gradient-filled outlined numerals, coloured labels per item, a stacked-block hit history.
  * Bundled fonts (public/fonts, SIL OFL): M PLUS Rounded 1c Black, BIZ UDPGothic, Barlow Condensed.
  */
-import { areaBins, bestChain, count, withToday, type CounterType, type Day, type Hit, type HitKind, odds, slumpLine } from './counter-data.ts';
+import { areaBins, bestChain, count, hitName, withToday, type CounterType, type Day, type Hit, type HitKind, odds, slumpLine } from './counter-data.ts';
 
 /** the hall's scrolling message (a hall would set its own; this is a generic greeting) */
 export const HALL_MESSAGE = '本日もご来店いただき誠にありがとうございます';
@@ -75,7 +75,9 @@ const PAL: Record<string, Pal> = {
 };
 const KIND_PAL: Record<HitKind, string> = { BB: 'red', RB: 'yellow', AT: 'orange' };
 const KIND_COLOR: Record<HitKind, string> = { BB: '#e3202f', RB: '#f0b414', AT: '#ff7a12' };
-const KIND_LABEL: Record<HitKind, string> = { BB: 'BB', RB: 'RB', AT: 'AT' };
+const shortName = (kind: HitKind, type: CounterType) => (kind === 'AT' ? hitName(kind, type) : kind);
+/** title badge and its gradient, by what the counter is set to */
+const BADGE: Record<CounterType, [string, string, string]> = { normal: ['ノーマル', '#ff6b6b', '#b0101c'], at: ['ATタイプ', '#ffb347', '#d45a00'], art: ['ARTタイプ', '#ffb347', '#d45a00'] };
 const LABEL = { BB: '#ff5a4e', RB: '#ffd23a', AT: '#ffa03a', odds: '#7fe0ff', total: '#7cf08a', diff: '#e6ebf2', best: '#ffd36a', text: '#ffffff', dim: '#9aa6bf' };
 /** colours for day headers: today, 1日前, 2日前, 3日前, older */
 const DAY_COLOR = ['#e0303c', '#d9a514', '#2fae4a', '#2f6fe0', '#9a5fe0', '#6b7285', '#6b7285'];
@@ -220,11 +222,11 @@ function background(g: C) {
 // ---------- shared parts
 function titleBar(g: C, m: LcdModel, title: string) {
   block(g, 6, 6, 314, 52);
-  const badge = m.type === 'at' ? 'ATタイプ' : 'ノーマル';
+  const [badge, light, dark] = BADGE[m.type];
   rr(g, 16, 14, 86, 20, 4);
   const bg = g.createLinearGradient(0, 14, 0, 34);
-  bg.addColorStop(0, m.type === 'at' ? '#ffb347' : '#ff6b6b');
-  bg.addColorStop(1, m.type === 'at' ? '#d45a00' : '#b0101c');
+  bg.addColorStop(0, light);
+  bg.addColorStop(1, dark);
   g.fillStyle = bg;
   g.fill();
   label(g, badge, 59, 30, 14, '#ffffff', 'center');
@@ -308,7 +310,7 @@ function historyCols(d: Day, n: number): { g: number; hit: Hit | null }[] {
   return out;
 }
 /** stacked-block history graph: 1 block = 50 games, colour rises with height */
-function historyGraph(g: C, x: number, y: number, w: number, h: number, d: Day) {
+function historyGraph(g: C, x: number, y: number, w: number, h: number, d: Day, type: CounterType) {
   const n = 11;
   const cols = historyCols(d, n);
   const left = x + 46;
@@ -365,7 +367,7 @@ function historyGraph(g: C, x: number, y: number, w: number, h: number, d: Day) 
       tg.addColorStop(1, KIND_COLOR[c.hit.kind]);
       g.fillStyle = tg;
       g.fill();
-      label(g, KIND_LABEL[c.hit.kind], cx + cw / 2, base + 40, 13, '#ffffff', 'center');
+      label(g, shortName(c.hit.kind, type), cx + cw / 2, base + 40, type === 'art' && c.hit.kind === 'AT' ? 11 : 13, '#ffffff', 'center');
     }
   });
   label(g, 'ボーナス', x + 8, base + 40, 11, '#ffffff', 'left');
@@ -418,7 +420,11 @@ function mainPage(g: C, m: LcdModel) {
       else numeral(g, s, x + 96, y + rh - 10, j === 0 ? 44 : 38, pal);
     });
   };
-  if (m.type === 'normal') {
+  if (m.type === 'art') {
+    three(0, 'BB回数', LABEL.BB, (x) => String(count(x, 'BB')), PAL.red);
+    three(1, 'RB回数', LABEL.RB, (x) => String(count(x, 'RB')), PAL.yellow);
+    three(2, 'ART回数', LABEL.AT, (x) => String(count(x, 'AT')), PAL.orange);
+  } else if (m.type === 'normal') {
     three(0, 'BB回数', LABEL.BB, (x) => String(count(x, 'BB')), PAL.red);
     three(1, 'RB回数', LABEL.RB, (x) => String(count(x, 'RB')), PAL.yellow);
     const y = row(2);
@@ -441,7 +447,17 @@ function mainPage(g: C, m: LcdModel) {
     label(g, '総ATゲーム', 186, y + 24, 14, LABEL.AT);
     if (t) value(g, fmt(t.hits.reduce((n, h) => n + h.games, 0)), 'G', 308, y + rh - 10, 34, PAL.orange);
   }
-  {
+  if (m.type === 'art') {
+    const y = row(3);
+    block(g, 6, y, 314, rh);
+    const t = d(0);
+    label(g, 'ボーナス確率', 16, y + 20, 14, LABEL.odds);
+    label(g, 'ART確率', 172, y + 20, 14, LABEL.AT);
+    if (t) {
+      oddsValue(g, odds(t.games, count(t, 'BB') + count(t, 'RB')), 152, y + rh - 8, 44, PAL.cyan);
+      oddsValue(g, odds(t.games, count(t, 'AT')), 308, y + rh - 8, 44, PAL.orange);
+    }
+  } else {
     const y = row(3);
     block(g, 6, y, 314, rh);
     label(g, '総ゲーム数', 16, y + 24, 18, LABEL.total);
@@ -455,14 +471,21 @@ function mainPage(g: C, m: LcdModel) {
   {
     const y = row(4);
     block(g, 6, y, 314, rh);
-    label(g, '最大差枚数', 16, y + 24, 18, LABEL.diff);
     const t = d(0);
-    if (t) value(g, fmt(Math.max(0, t.max)), '枚', 308, y + rh - 8, 50, PAL.silver);
+    if (m.type === 'art') {
+      label(g, '総ゲーム数', 16, y + 24, 14, LABEL.total);
+      label(g, '最大差枚数', 172, y + 24, 14, LABEL.diff);
+      if (t) value(g, fmt(t.games), 'G', 160, y + rh - 10, 36, PAL.green);
+      if (t) value(g, fmt(Math.max(0, t.max)), '枚', 308, y + rh - 10, 36, PAL.silver);
+    } else {
+      label(g, '最大差枚数', 16, y + 24, 18, LABEL.diff);
+      if (t) value(g, fmt(Math.max(0, t.max)), '枚', 308, y + rh - 8, 50, PAL.silver);
+    }
   }
   block(g, 326, 64, 468, 200);
   slumpGraph(g, 330, 70, 460, 192, [0, 1, 2].filter((i) => d(i)).map((i) => ({ d: d(i)!, k: k + i })), { tags: true });
   block(g, 326, 270, 468, 204);
-  if (d(0)) historyGraph(g, 330, 274, 460, 196, d(0)!);
+  if (d(0)) historyGraph(g, 330, 274, 460, 196, d(0)!, m.type);
 }
 
 function historyPage(g: C, m: LcdModel) {
@@ -483,8 +506,8 @@ function historyPage(g: C, m: LcdModel) {
     rr(g, x + 18, 112, cw - 42, 28, 14);
     g.fillStyle = KIND_COLOR[h.kind];
     g.fill();
-    label(g, h.kind === 'BB' ? 'BIG' : h.kind === 'RB' ? 'REG' : 'AT', x + (cw - 6) / 2, 133, 20, '#ffffff', 'center');
-    if (h.chain > 1) label(g, `${h.chain}連目`, x + (cw - 6) / 2, 162, 15, '#9cc0ff', 'center');
+    label(g, hitName(h.kind, m.type), x + (cw - 6) / 2, 133, 20, '#ffffff', 'center');
+    if (h.chain > 1) label(g, `${h.chain}連目${h.inArt ? '（ART中）' : ''}`, x + (cw - 6) / 2, 162, 15, '#9cc0ff', 'center');
     const t = h.time ? new Date(h.time) : null;
     const tm = t ? `${t.getHours()}:${String(t.getMinutes()).padStart(2, '0')}` : '--:--';
     numeral(g, tm, x + (cw - 6) / 2, 210, 40, PAL.white, 'center');
@@ -503,7 +526,12 @@ function daysPage(g: C, m: LcdModel) {
   const cols = 4;
   const from = Math.min(m.scroll, Math.max(0, m.days.length - cols));
   const cw = 788 / cols;
-  const rowsN = m.type === 'normal' ? ['BB', 'RB', '合成確率', '総ゲーム', '最大差枚', '最終G'] : ['AT', 'AT確率', '最高獲得', '総ゲーム', '最大差枚', '最終G'];
+  const rowsN = {
+    normal: ['BB', 'RB', '合成確率', '総ゲーム', '最大差枚', '最終G'],
+    at: ['AT', 'AT確率', '最高獲得', '総ゲーム', '最大差枚', '最終G'],
+    art: ['BB', 'RB', 'ART', '総ゲーム', '最大差枚', '最終G'],
+  }[m.type];
+  const rowColor = { normal: [LABEL.BB, LABEL.RB], at: [LABEL.AT, LABEL.odds], art: [LABEL.BB, LABEL.RB, LABEL.AT] }[m.type];
   for (let i = 0; i < cols; i++) {
     const k = from + i;
     const x = 6 + i * cw;
@@ -516,14 +544,15 @@ function daysPage(g: C, m: LcdModel) {
     rowsN.forEach((name, r) => {
       const y = 98 + r * (rh + 4);
       block(g, x, y, cw - 6, rh);
-      label(g, name, x + 10, y + 18, 12, r === 0 ? (m.type === 'normal' ? LABEL.BB : LABEL.AT) : r === 1 ? (m.type === 'normal' ? LABEL.RB : LABEL.odds) : LABEL.dim);
+      label(g, name, x + 10, y + 18, 12, rowColor[r] ?? LABEL.dim);
       if (!d) return;
       const right = x + cw - 16;
       const by = y + rh - 5;
-      if (m.type === 'normal') {
+      if (m.type !== 'at') {
         if (r === 0) numeral(g, String(count(d, 'BB')), right, by, 32, PAL.red);
         if (r === 1) numeral(g, String(count(d, 'RB')), right, by, 32, PAL.yellow);
-        if (r === 2) oddsValue(g, odds(d.games, count(d, 'BB') + count(d, 'RB')), right, by, 30, PAL.cyan);
+        if (r === 2 && m.type === 'art') numeral(g, String(count(d, 'AT')), right, by, 32, PAL.orange);
+        else if (r === 2) oddsValue(g, odds(d.games, count(d, 'BB') + count(d, 'RB')), right, by, 30, PAL.cyan);
       } else {
         if (r === 0) numeral(g, String(count(d, 'AT')), right, by, 32, PAL.orange);
         if (r === 1) oddsValue(g, odds(d.games, count(d, 'AT')), right, by, 30, PAL.cyan);
@@ -569,7 +598,7 @@ function areaPage(g: C, m: LcdModel) {
   const left = 70;
   const base = 400;
   const cw = (770 - left) / bins;
-  label(g, `${m.type === 'normal' ? 'ボーナス' : 'AT'}までのゲーム数（保存期間 ${m.days.length}日・${total}回）`, 18, 92, 16, LABEL.text);
+  label(g, `${{ normal: 'ボーナス', at: 'AT', art: '当たり' }[m.type]}までのゲーム数（保存期間 ${m.days.length}日・${total}回）`, 18, 92, 16, LABEL.text);
   rr(g, 600, 78, 14, 14, 3);
   g.fillStyle = '#3fcf4a';
   g.fill();
@@ -606,7 +635,7 @@ function bestPage(g: C, m: LcdModel) {
   titleBar(g, m, '過去最高');
   const b = withToday(m.best, m.days[0]);
   const cards: [string, string, string, Pal][] = [
-    [m.type === 'normal' ? '最高ボーナス回数' : '最高AT回数', fmt(b.hits), '回', PAL.gold],
+    [{ normal: '最高ボーナス回数', at: '最高AT回数', art: '最高当たり回数' }[m.type], fmt(b.hits), '回', PAL.gold],
     ['最大差枚数', fmt(b.max), '枚', PAL.silver],
     ['最高一撃（連荘中の獲得）', fmt(b.chainNet), '枚', PAL.gold],
   ];
@@ -677,14 +706,14 @@ function livePage(g: C, m: LcdModel) {
   const h = m.live!;
   titleBar(g, m, '');
   block(g, 6, 64, 788, 230);
-  const name = h.kind === 'BB' ? 'BIG BONUS' : h.kind === 'RB' ? 'REG BONUS' : 'AT';
+  const name = h.kind === 'BB' ? 'BIG BONUS' : h.kind === 'RB' ? 'REG BONUS' : hitName(h.kind, m.type);
   numeral(g, name, 400, 150, 72, PAL[KIND_PAL[h.kind]], 'center');
   label(g, '獲得枚数', 40, 220, 22, LABEL.diff);
   value(g, fmt(Math.max(0, h.net)), '枚', 520, 276, 76, PAL.silver);
   label(g, '消化', 560, 220, 18, LABEL.total);
   value(g, String(h.games), 'G', 770, 276, 52, PAL.green);
   block(g, 6, 300, 788, 174);
-  historyGraph(g, 10, 300, 780, 174, m.days[0]);
+  historyGraph(g, 10, 300, 780, 174, m.days[0], m.type);
 }
 
 let cache: { canvas: Sheet; rev: number } | null = null;

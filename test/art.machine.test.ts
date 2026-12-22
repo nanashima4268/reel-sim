@@ -94,7 +94,7 @@ describe('machine #3 final', () => {
     const m = new Machine(cm, setting, new Rng(seed));
     const art = new ArtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0));
     const prng = new Rng(seed ^ 7);
-    const tally = emptyArtTally();
+    const tally = emptyArtTally(cm.spec);
     const log: string[] = [];
     const issues: string[] = [];
     let due = -1;
@@ -107,7 +107,7 @@ describe('machine #3 final', () => {
         if (e.type === 'artReveal' && r.mode === 'normal' && g < due) issues.push(`announced early ${g}`);
       }
       const started = r.mode === 'normal' && m.mode !== 'normal' ? (m.mode as 'BB' | 'RB') : null;
-      tallyArt(tally, before, r.mode, r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined, events, started, r.mode !== 'normal' && m.mode === 'normal');
+      tallyArt(tally, cm.spec, { before, mode: r.mode, tag: r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined, events, started, ended: r.mode !== 'normal' && m.mode === 'normal' });
       log.push(`${r.stops}:${m.rt}:${art.state}:${art.left}`);
     }
     return { tally, log, issues };
