@@ -23,6 +23,7 @@ const DAY = 8000; // `scene:` rows below give the chance of 高確 while that sc
 const TARGET: Record<string, [number, number]> = {
   'normal:pick0': [0.05, 0.1], 'normal:pick1': [0.1, 0.2], 'normal:pick2': [0.2, 0.35], 'normal:pick3': [0.4, 0.6], 'normal:pick4': [0.7, 0.9], 'normal:pick5': [1, 1],
   'title:0': [0.15, 0.25], 'title:1': [0.3, 0.4], 'title:2': [0.45, 0.6], 'title:3': [0.65, 0.8], 'title:4': [0.85, 0.95], 'title:5': [1, 1],
+  'ups:0': [0.3, 0.42], 'ups:1': [0.55, 0.7], 'ups:2': [0.85, 0.96], 'ups:3': [1, 1],
   'judge:0': [0.4, 0.5], 'judge:1': [0.5, 0.65], 'judge:2': [0.65, 0.8], 'judge:3': [0.8, 0.92], 'judge:4': [0.9, 1], 'judge:5': [1, 1],
   'pre:enter': [0.4, 0.6], 'pre:deep2': [0.7, 0.8], 'pre:quiet': [0, 0], 'pre:long': [1, 1],
 };
@@ -44,7 +45,7 @@ export function simulate(cm: CompiledMachine, setting: number, seed: number, gam
   const prng = new Rng(seed ^ 7);
   const c = new Map<string, Count>();
   // per 前兆: what it showed, settled when it ends
-  let cur: { deep2: boolean; title: number; rush: boolean; long: boolean } | null = null;
+  let cur: { deep2: boolean; title: number; rush: boolean; ups: number; long: boolean } | null = null;
   for (let i = 0; i < games; i++) {
     const before = dir.stage;
     if (before.kind === 'normal' && at.state === 'normal') add(c, `scene:${before.scene}`, at.highLeft > 0);
@@ -57,9 +58,9 @@ export function simulate(cm: CompiledMachine, setting: number, seed: number, gam
     if (g.lever.judgeTier >= 0) add(c, `judge:${g.lever.judgeTier}`, g.events.some((e) => e.type === 'setStart'));
     if (g.lever.notice >= 0) add(c, `notice:${g.lever.notice}`, true);
     if (before.kind === 'pre') {
-      cur ??= { deep2: false, title: -1, rush: false, long: false };
+      cur ??= { deep2: false, title: -1, rush: false, ups: 0, long: false };
       if (before.phase === 'deep2') cur.deep2 = true;
-      if (before.phase === 'rush') (cur.rush = true), (cur.title = before.title);
+      if (before.phase === 'rush') (cur.rush = true), (cur.title = before.title), (cur.ups = before.ups + Number(g.lever.up));
       if (before.total > 12) cur.long = true;
     }
     for (const o of g.after.outcomes) {
@@ -67,7 +68,7 @@ export function simulate(cm: CompiledMachine, setting: number, seed: number, gam
         const real = o.kind === 'preWin';
         add(c, 'pre:enter', real);
         if (cur.deep2) add(c, 'pre:deep2', real);
-        if (cur.rush) add(c, `title:${cur.title}`, real);
+        if (cur.rush) add(c, `title:${cur.title}`, real), add(c, `ups:${cur.ups}`, real);
         if (o.kind === 'preFail' && o.quiet) add(c, 'pre:quiet', false);
         if (cur.long) add(c, 'pre:long', real);
         cur = null;
@@ -129,11 +130,12 @@ if (import.meta.main) {
     for (const [prefix, keys] of [
       ['normal:pick', [0, 1, 2, 3, 4, 5].map((t) => `normal:pick${t}`)],
       ['title', [0, 1, 2, 3, 4, 5].map((t) => `title:${t}`)],
+      ['ups', [0, 1, 2, 3].map((t) => `ups:${t}`)],
       ['judge', [0, 1, 2, 3, 4, 5].map((t) => `judge:${t}`)],
     ] as const) {
       const vals = keys.filter((k) => rows[k] && rows[k].n >= 30).map((k) => [k, rows[k].exp] as const);
       for (let i = 1; i < vals.length; i++)
-        if (vals[i][1] + 0.005 < vals[i - 1][1]) failures.push(`設定${setting + 1} ${prefix} の色が逆転：${vals[i - 1][0]} ${pct(vals[i - 1][1])} > ${vals[i][0]} ${pct(vals[i][1])}`);
+        if (vals[i][1] + 0.005 < vals[i - 1][1]) failures.push(`設定${setting + 1} ${prefix} の順が逆転：${vals[i - 1][0]} ${pct(vals[i - 1][1])} > ${vals[i][0]} ${pct(vals[i][1])}`);
     }
     (report.settings as Record<string, unknown>)[setting + 1] = { rows, exactNormal: ex };
   }

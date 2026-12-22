@@ -159,6 +159,20 @@ test('in the 連続演出 the crystals jump at a stop, and still go dark in the 
   expect(at(1000)).toBe(0);
 });
 
+test('a チャンスアップ lights a third of the crystals from below, also with reduced motion', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(0.4);
+  lights.lcd({ cue: 'stage', stage: 'rush', step: 2, tier: 0 }, 0);
+  for (const calm of [false, true]) {
+    const lit = (n: number) => (lights.raise(n, 0, false), Array.from({ length: 10 }, (_, i) => lights.crystal(new Color(), 3000, i / 9, calm).r).filter((v) => v > 0.55).length);
+    expect([1, 2, 3].map(lit)).toEqual([4, 7, 10]);
+    lights.raise(0, 0, false);
+  }
+  lights.raise(3, 0, true);
+  lights.veil = 1;
+  expect(lights.crystal(new Color(), 0, 0, false).r).toBe(0);
+});
+
 test('the crystals throb faster with every game of the 継続ジャッジ', () => {
   const lights = new CabinetLights();
   lights.scene.setScalar(0.4);
