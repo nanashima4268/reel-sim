@@ -119,8 +119,9 @@ export class FoxDirector {
   lastLever: { ctx: 'normal' | 'pre' | 'art'; tag: string; hit: boolean } | null = null;
   /** for tools and tests only: what the running 前兆 is */
   truth: 'fake' | 'art' | 'bonus' | null = null;
-  /** for tools and tests only: fox fires drawn by the last game (0 = none) */
+  /** fox fires lit by the last game (0 = none), and the scene it picked (-1 = none picked): both are on the screen */
   firesDrawn = 0;
+  sceneDrawn = -1;
 
   private fakeLeft = 0;
   private fakeTotal = 0;
@@ -184,6 +185,7 @@ export class FoxDirector {
     const prev = this.stage;
     const lever = this.lever0;
     this.firesDrawn = 0;
+    this.sceneDrawn = -1;
     this.lever0 = NO_LEVER;
     for (const e of events) {
       if (e.type === 'add') out.push({ kind: 'add', games: e.games, tier: lever.notice >= 0 ? lever.notice : e.games >= sp.artNotice.rainbowFrom ? 5 : 3 });
@@ -331,7 +333,8 @@ export class FoxDirector {
     if (--this.sceneLeft > 0) return { kind: 'normal', scene, fires };
     this.sceneLeft = this.spec.sceneGames;
     const w = this.spec.highScene;
-    return { kind: 'normal', scene: this.pickW(art.highLeft > 0 ? w.high : w.low), fires };
+    this.sceneDrawn = this.pickW(art.highLeft > 0 ? w.high : w.low);
+    return { kind: 'normal', scene: this.sceneDrawn, fires };
   }
 
   private step(w: number[]): MaskStep {

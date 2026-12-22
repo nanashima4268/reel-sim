@@ -1,16 +1,17 @@
-/** Dev-only page (counter-preview.html): every LCD page of both machines from simulated play. */
+/** Dev-only page (counter-preview.html): every LCD page of each machine from simulated play. */
 import { drawLcd, HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { drawFace, FACE_H, FACE_PX, FACE_W, segWindow } from './counter-face.ts';
 import { simulateDays } from './counter-sim.ts';
 
 const PAGES: LcdPage[] = ['main', 'history', 'days', 'slump', 'area', 'best', 'menu', 'live'];
+const TYPE = { m1: 'normal', m2: 'at', m3: 'art' } as const;
 const params = new URLSearchParams(location.search);
 const scale = Number(params.get('scale') ?? 1);
 
 async function run() {
   await loadCounterFonts('./fonts/');
   const root = document.getElementById('root')!;
-  for (const machine of ['m1', 'm2'] as const) {
+  for (const machine of ['m1', 'm2', 'm3'] as const) {
     // setting 4, fixed seed, seven days of differing length (oldest first, today last)
     const sim = simulateDays(machine, 3, 31, [5200, 7400, 1900, 6100, 3300, 8000, 3412]);
     const days = [sim.today, ...sim.store.days];
@@ -22,8 +23,8 @@ async function run() {
         live = h ?? null;
       }
       const m: LcdModel = {
-        type: machine === 'm1' ? 'normal' : 'at',
-        name: machine === 'm1' ? 'ラッキースワロー' : '紅玉坑道',
+        type: TYPE[machine],
+        name: { m1: 'ラッキースワロー', m2: '紅玉坑道', m3: '狐宵祭' }[machine],
         rate: rateLabel(46),
         days,
         best: sim.store.best,
@@ -50,13 +51,13 @@ async function run() {
     }
   }
   // the front face of each machine: normal, a live hit, and before the first game (前日最終)
-  for (const machine of ['m1', 'm2'] as const) {
+  for (const machine of ['m1', 'm2', 'm3'] as const) {
     const sim = simulateDays(machine, 3, 31, [5200, 7400, 1900, 6100, 3300, 8000, 3412]);
     const days = [sim.today, ...sim.store.days];
     const fresh = { ...sim.today, games: 0, start: 0, hits: [], slump: [0] };
     const states = [
       ['face', days, null],
-      ['face-live', days, machine === 'm1' ? 'BB' : 'AT'],
+      ['face-live', days, machine === 'm2' ? 'AT' : 'BB'],
       ['face-open', [fresh, ...sim.store.days.slice(0, 2)], null],
     ] as const;
     for (const [name, ds, live] of states) {
@@ -64,7 +65,7 @@ async function run() {
       c.width = FACE_W * FACE_PX;
       c.height = FACE_H * FACE_PX;
       c.id = `${machine}-${name}`;
-      drawFace(c.getContext('2d')!, { type: machine === 'm1' ? 'normal' : 'at', days: [...ds], live, number: machine === 'm1' ? '127' : '238', now: 1200 });
+      drawFace(c.getContext('2d')!, { type: TYPE[machine], days: [...ds], live, number: { m1: '127', m2: '238', m3: '315' }[machine], now: 1200 });
       root.append(c);
     }
   }

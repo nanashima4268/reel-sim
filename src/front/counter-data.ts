@@ -6,7 +6,8 @@
  */
 
 export type HitKind = 'BB' | 'RB' | 'AT';
-export type CounterType = 'normal' | 'at';
+/** what the hall set the counter to: bonuses, AT, or bonuses and ART (whose signal comes in as `at`) */
+export type CounterType = 'normal' | 'at' | 'art';
 
 /** The external signals after one game. */
 export interface Signals {
@@ -20,10 +21,18 @@ export interface Signals {
   at: boolean;
 }
 
+/** the name of a hit on the counter; the AT signal of a bonus + ART machine is its ART */
+export const hitName = (kind: HitKind, type: CounterType) => (kind === 'BB' ? 'BIG' : kind === 'RB' ? 'REG' : type === 'art' ? 'ART' : 'AT');
+
 export interface Hit {
   kind: HitKind;
-  /** games since the previous hit ended (the "start" count when the signal rose) */
+  /**
+   * games since the previous hit ended (the "start" count when the signal rose); for a hit that comes while another
+   * signal is on (a bonus in ART, an ART right at a bonus's end), games since the last signal change
+   */
   start: number;
+  /** it came while ART was on */
+  inArt?: boolean;
   /** total games of the day when the signal rose */
   total: number;
   /** OUT − IN while the signal was on */
@@ -98,15 +107,17 @@ export class CounterRecorder {
   private on: { BB: boolean; RB: boolean; AT: boolean } = { BB: false, RB: false, AT: false };
   /** games since the last hit ended, used to decide chains */
   private sinceEnd = Infinity;
+  /** games since a signal last rose or fell */
+  private sinceEdge = 0;
 
   constructor(opened?: number) {
     this.today = emptyDay(opened);
   }
 
-  /** the hit in progress, if a signal is on */
+  /** the hit in progress, if a signal is on: a bonus during ART first, then the ART again */
   get live(): Hit | null {
-    const h = this.today.hits[this.today.hits.length - 1];
-    return h && this.on[h.kind] ? h : null;
+    const kind = this.on.BB ? 'BB' : this.on.RB ? 'RB' : this.on.AT ? 'AT' : null;
+    return kind ? this.today.hits.findLast((h) => h.kind === kind) ?? null : null;
   }
 
   game(s: Signals, now?: number): void {
@@ -126,12 +137,15 @@ export class CounterRecorder {
       live.net += net;
       live.games++;
     }
+    this.sinceEdge++;
     const next = { BB: s.bonus === 'BB', RB: s.bonus === 'RB', AT: s.at };
     for (const kind of ['BB', 'RB', 'AT'] as const) {
       if (next[kind] && !this.on[kind]) {
         const prev = d.hits[d.hits.length - 1];
-        const chain = prev && this.sinceEnd <= CHAIN_GAMES ? prev.chain + 1 : 1;
-        d.hits.push({ kind, start: d.start, total: d.games, net: 0, games: 0, time: now, chain });
+        const chain = prev && (wasOn || this.sinceEnd <= CHAIN_GAMES) ? prev.chain + 1 : 1;
+        // an ART announced as a bonus ends starts right there
+        const start = !wasOn ? d.start : kind === 'AT' ? 0 : this.sinceEdge;
+        d.hits.push({ kind, start, total: d.games, net: 0, games: 0, time: now, chain, ...(this.on.AT && { inArt: true }) });
       }
     }
     const anyNext = next.BB || next.RB || next.AT;
@@ -139,6 +153,7 @@ export class CounterRecorder {
       d.start = 0;
       this.sinceEnd = 0;
     }
+    if (next.BB !== this.on.BB || next.RB !== this.on.RB || next.AT !== this.on.AT) this.sinceEdge = 0;
     this.on = next;
     // keep the slump to a bounded number of points by doubling the step
     if (d.games % d.slumpStep === 0) {
@@ -200,9 +215,9 @@ export function fromHistory(entries: { machine?: string; games?: number; bb?: nu
     }));
 }
 
-/** Start-count distribution of hits in 100-game bins; the last bin collects everything above. */
+/** Start-count distribution of hits in 100-game bins; the last bin collects everything above. Bonuses during ART are left out. */
 export function areaBins(days: Day[], bins = 10, width = 100): number[] {
   const out = new Array(bins).fill(0);
-  for (const d of days) for (const h of d.hits) out[Math.min(bins - 1, Math.floor(Math.max(0, h.start - 1) / width))]++;
+  for (const d of days) for (const h of d.hits) if (!h.inArt) out[Math.min(bins - 1, Math.floor(Math.max(0, h.start - 1) / width))]++;
   return out;
 }

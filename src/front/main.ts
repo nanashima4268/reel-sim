@@ -33,12 +33,12 @@ import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from '.
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter, MOUNT } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
-import { closeDay, CounterRecorder, fromHistory, parseStore, type Signals } from './counter-data.ts';
+import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
 import { CounterPrinter } from './counter-paint.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
-import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
+import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type PlayView, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
 import { asApp, firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
 import { mountUi } from '../ui/main.tsx';
@@ -220,7 +220,7 @@ async function main() {
   const machine = new Machine(cm, setting, new Rng(seed));
   const at = isAt ? new AtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
   const art = spec.art ? new ArtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0)) : null;
-  const artTally = emptyArtTally();
+  const artTally = emptyArtTally(spec);
   const show = MACHINES[machineKey].show ?? M2_SHOW;
   const dir = isAt ? new Director(show, setting, (seed ^ 0x0f0f0f0f) >>> 0) : null;
   const foxShow = MACHINES[machineKey].foxShow;
@@ -344,6 +344,7 @@ async function main() {
   const ctrName = MACHINES[machineKey].name.replace(/^\d号機\s*/, '');
   const machineNo = (key: string) => (key === 'm1' ? '127' : key === 'm3' ? '315' : '238');
   const ctrNumber = machineNo(machineKey);
+  const ctrType: CounterType = isAt ? 'at' : art ? 'art' : 'normal';
   const ctrDays = () => [ctrRec.today, ...ctrStore.days];
   // the full view grows upward to include the counter; the counter view frames its face
   // the counter stands on the cabinet's top edge
@@ -353,7 +354,7 @@ async function main() {
   cab.setFrame('full', [500, fullTop - fullBottom, (fullTop + fullBottom) / 2]);
   cab.setFrame('counter', [560, 300, ctr.center.y + ctrLift]);
   const ctrModel = (now: number): LcdModel => ({
-    type: isAt ? 'at' : 'normal',
+    type: ctrType,
     name: ctrName,
     rate: rateLabel(money.lend),
     days: ctrDays(),
@@ -384,7 +385,7 @@ async function main() {
     const live = ctrRec.live?.kind ?? null;
     if (ctrDirty || (live && t - ctrFaceAt > 50)) {
       const d = ctrDays();
-      printer.face({ type: isAt ? 'at' : 'normal', days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
+      printer.face({ type: ctrType, days: [d[0], d[1], d[2]], live, number: ctrNumber, now: t });
       ctrFaceAt = t;
     }
     const mirror = screen.get() === 'data' ? counterCopy : null;
@@ -505,18 +506,21 @@ async function main() {
 
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
+  /** what the gauge bar says about hits, as told so far: it stands still while a result waits for its pause (`later`) */
+  let told: Pick<PlayView, 'since' | 'status'> = { since: 0, status: null };
   // the gauge bar (src/ui/app/Hud.tsx) reads this snapshot; published only when a game changes
   const hud = () => {
+    if (!later.length) told = { since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null, status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus() };
     if (info.get().played !== gamesPlayed) info.update({ played: gamesPlayed });
     play.update({
       idle: state === 'idle',
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
-      since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null,
+      since: told.since,
       hitA: isAt ? czCount : bbCount,
       hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
-      status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus(),
+      status: told.status,
     });
     // credit changed without a count (lending, restoring): show it at once
     if (shownCredit.target !== credit) shownCredit.jump(credit);
@@ -979,13 +983,15 @@ async function main() {
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
       const started = res.mode === 'normal' && machine.mode !== 'normal' ? (machine.mode as 'BB' | 'RB') : null;
       const ended = res.mode !== 'normal' && machine.mode === 'normal';
-      tallyArt(artTally, before, res.mode, tag, evs, started, ended);
       if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) {
         atNormalGames++;
         sinceAt++;
       }
       onArtEvents(evs, res);
+      const stageBefore = foxDir?.stage.kind ?? 'normal';
       if (foxDir) foxOutcomes(foxDir.after(art, tag, evs, { mode: res.mode, next: machine.mode, newBonus: curNewBonus !== 0 }));
+      const signs = foxDir ? { show: foxShow!, before: stageBefore, after: foxDir.stage.kind, fires: foxDir.firesDrawn, scene: foxDir.sceneDrawn } : undefined;
+      tallyArt(artTally, spec, { before, mode: res.mode, tag, events: evs, started, ended, signs });
       foxLever = null;
       navNow = null;
     }
@@ -1018,13 +1024,18 @@ async function main() {
     st.slump.push(diff());
     // the counter's view of this game: its external signals only
     const sig: Signals = { bet: res.bet, pay: res.pay, bonus: isAt ? null : machine.mode === 'BB' ? 'BB' : machine.mode === 'RB' ? 'RB' : null, at: at ? at.state === 'at' : art?.state === 'prep' || art?.state === 'art' };
-    const hitsBefore = ctrRec.today.hits.length;
-    ctrRec.game(sig, restoring ? undefined : Date.now());
-    if (!restoring && ctrRec.today.hits.length > hitsBefore) {
-      ctrTimes.push(Date.now());
-      store.set(CTR_TIMES, JSON.stringify(ctrTimes));
-    }
-    ctrDirty = true;
+    const count = () => {
+      const hitsBefore = ctrRec.today.hits.length;
+      ctrRec.game(sig, restoring ? undefined : Date.now());
+      if (!restoring && ctrRec.today.hits.length > hitsBefore) {
+        ctrTimes.push(Date.now());
+        store.set(CTR_TIMES, JSON.stringify(ctrTimes));
+      }
+      ctrDirty = true;
+    };
+    // machine #3: while a result's pause runs, the counter, the gauge bar and the data screen must not tell it first
+    if (later.length) later.push({ at: Math.max(...later.map((x) => x.at)), run: () => (count(), hud(), renderData()) });
+    else count();
     if (!restoring) sound.scene(musicScene());
   };
 
@@ -1174,7 +1185,7 @@ async function main() {
         ],
       },
       estimate: {
-        note: 'ボーナス・小役・ボーナス後のART当選・ARTの継続から推測します（役は演出で分かる前提）',
+        note: 'ボーナス、小役、ARTの当選、ARTの継続から計算（役は演出で分かる前提）。画面に出ない高確は、役・狐火・背景から見込みを追い、ARTは告知された時に数えます',
         prior: hallPrior,
         visible: est.total,
         tables: [{ head: ['', '回数', '率'], rows: [['BIG後のART', ...part(t.bonus.BB)], ['REG後のART', ...part(t.bonus.RB)], ['ARTの継続', ...part([t.sets.cont + t.sets.end, t.sets.cont])]] }],
@@ -1226,7 +1237,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   /** recomputed after each game, only while the data screen is open */
   const renderData = () => {
-    if (screen.get() === 'data') dataStore.set(dataView());
+    if (screen.get() === 'data' && !later.length) dataStore.set(dataView());
   };
   screen.subscribe(renderData);
   let counterCopy: HTMLCanvasElement | null = null;
