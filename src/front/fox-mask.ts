@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { gilt } from './materials.ts';
 
 /** mm above the panel: in front of the LCD's bezel */
 const Z = 13;
@@ -74,7 +75,7 @@ export class FoxMask {
       size: { value: new THREE.Vector2(half * 2, height) },
     };
     const face = new THREE.ShaderMaterial({ vertexShader: VERT, fragmentShader: FRAG, uniforms: this.uniforms });
-    const rim = new THREE.MeshStandardMaterial({ color: '#c9974a', metalness: 0.85, roughness: 0.3 });
+    const rim = gilt();
     for (const s of [-1, 1]) {
       const board = new THREE.Shape();
       board.moveTo(0, -height / 2);

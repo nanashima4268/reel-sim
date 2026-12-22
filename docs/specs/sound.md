@@ -31,7 +31,9 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
   - 題字の着地（合図の 0.10〜0.24秒後）と、終盤の「決め」に一撃を合わせる。時刻は `src/front/lcd/announce.ts` に従う。
 - 停止は、押した瞬間に電子音とボタンの音、0.12秒後にボタンが戻る音、止まった瞬間に小さな機械音。電子音は左中右・第1〜第3停止で同じで、次の停止で前の音を0.01秒で止める。受け付けた押下で停止予定時刻が決まり次第、制動音とモーターの減衰を Web Audio に予約する。すべりで停止順が変わるときは未来の減衰だけを時刻順に組み直し、最後の停止から80 ms後に発振を終える。
 - 曲：前兆は Suspense、BIG と AT は Pixel Sprinter、REG は The Rush。2号機の通常時と CZ は未選曲で無音。
-- 3号機の曲と演出の音は波形合成（決定 [0025](../decisions/0025-m3-music-synthesized.md)）。`tools/synth/m3.py` が `m3-*` と `music/m3-*` を書き出す。速さは当時の台を測った値に合わせ、通常時 80、前兆 120、ART 準備中と ART 140（拍/分。[research/sound-m3-show](../research/sound-m3-show.md)）。楽器と調は o3-* と同じで、前兆だけ E♭・B♭ にして暗くする。曲はファイル全体で約 −17 dBFS（他の曲と同じ）。ボーナス中は1号機と同じ曲。
+- 3号機の曲と演出の音は波形合成（決定 [0025](../decisions/0025-m3-music-synthesized.md)）。`tools/synth/m3.py` が `m3-*` と `music/m3-*` を書き出す。速さは当時の台を測った値に合わせ、通常時 80、前兆 120、ART 準備中と ART 140（拍/分。[research/sound-m3-show](../research/sound-m3-show.md)）。ボーナス中の速さは測った値ではなく設計で、BIG 152、REG 138。楽器と調は o3-* と同じで、前兆だけ E♭・B♭ にして暗くする。曲はファイル全体で約 −17 dBFS（他の曲と同じ）。
+  - BIG（`m3-big`、32小節・51秒）：笛の旋律に、ドラム・電子音・動く和音を足した祭りのバンド。旋律は D E G A B だけで作り、伴奏だけ C と F♯ を使う。
+  - REG（`m3-reg`、16小節・28秒）：小さな太鼓と鉦に、短く弾む笛。
 
 ## 音の経路
 
@@ -93,7 +95,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 | `lamp` | 告知ランプが点いた時（レバー時／第3停止ボタンを離した時） | 1号機：鳥の声のような短い3音の後に明るい和音（約0.9秒）。3号機：拍子木の後に鈴と弦の和音 | 1 |
 | `bonus.big`・`bonus.reg` | ボーナス図柄が揃った時 | ファンファーレ。BIG 約5.4秒、REG 約3.1秒。曲はこの後に始まる | 1 |
 | `bonus.end` | ボーナス終了（2・3号機は AT・ART の終了も） | 下りて落ち着く終わりの音。約2秒 | 2 |
-| `bgm('big'/'reg')` | ボーナス中 | ボーナス中の曲（印象的な所から始めてループ） | 5 |
+| `bgm('big'/'reg')` | ボーナス中 | ボーナス中の曲（印象的な所から始めてループ）。3号機は専用の曲（`m3big`・`m3reg`） | 5 |
 
 1号機の通常時は曲を流さない（ノーマル機の静かな遊技。S3 の型）。
 
@@ -130,7 +132,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 | `cont` | セット継続 | 題が組み上がる拍子木の後、笛と和音を約3秒伸ばす | 1 |
 | `end` | ART 終了 | 主音に落ち着く終わりの音。下がりきらない | 1 |
 | `notice`／`judge` | ART 中レバー：上乗せの先告知（虹は速く）／対決の最終ゲーム（色で高く） | 拍子木と高い鈴／太鼓の連打から一撃 | 1 |
-| 曲 | 段階：通常・大当り待ち → `m3normal`、前兆 → `m3pre`、準備中・ART → `m3art`、ボーナス → `big`／`reg` | 新しい曲は、ためと結果の音が終わってから始まる | 5 |
+| 曲 | 段階：通常・大当り待ち → `m3normal`、前兆 → `m3pre`、準備中・ART → `m3art`、ボーナス → `m3big`／`m3reg` | 新しい曲は、ためと結果の音が終わってから始まる | 5 |
 
 操作音を一時的に止める `Sound.silence(ms)` は、無音の演出のための受け口で、今は使っていない。
 
@@ -140,7 +142,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
 - 出力：`node tools/sound-record.ts <m1|m2|m3> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
-- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
+- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
 ## 未検証
 

@@ -46,6 +46,7 @@
 |[cabinet-art-look](research/cabinet-art-look.md)|2009〜2010年のART機の図柄・盤面・文字・液晶・役モノ・光の計測、3号機との差|
 |[cabinet-buttons](research/cabinet-buttons.md)|操作部のボタン（停止・MAX BET・精算・計数・レバー・投入口）の共通の形・大きさ・材質・文字|
 |[controls](research/controls.md)|操作部の寸法と作り、連続投入の溝、レバーの角度と戻る時間の計測|
+|[materials](research/materials.md)|樹脂・メッキ・保護板・背箱の映り込みの鋭さと明暗の計測、1〜3号機との差|
 |[reel-motion](research/reel-motion.md)|リールの起動・回転数・停止後の揺れ・回転中のぶれの実機の測定|
 |[cabinet-lights](research/cabinet-lights.md)|小役の入賞でリールの裏灯が変わるか（2010年ごろのART機・メダルレス機）の実機の測定|
 |[lcd-motion-2010](research/lcd-motion-2010.md)|2010年前後のART機の液晶の切り替わり・カット・題・上乗せ・ための時間の計測|

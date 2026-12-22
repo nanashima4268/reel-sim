@@ -2,21 +2,25 @@
 
     python3 tools/synth/m3.py         out/m3/*.wav, public/sounds/m3-*.mp3 and public/sounds/music/m3-*.mp3
     python3 tools/synth/m3.py demo    the listening demo only: out/m3/demo.wav
+    python3 tools/synth/m3.py big reg only the named music: normal, pre, art, big, reg
 
 The frame follows the measurements of 2010-era ART machines (docs/research/sound-m3-show.md): music runs through normal
 play, changes with the presentation stage, drops out during the pause before a result, and the result comes in on a
-hit. Tempos: normal 80, forerunner 120, ART 140 (measured 80/120/105-145). Notes and timbres are our own: festival drum,
+hit. Tempos: normal 80, forerunner 120, ART 140 (measured 80/120/105-145), and
+BIG 152, REG 138 (our own choice, not measured). Notes and timbres are our own: festival drum,
 clappers, bells, plucked strings and a bamboo flute, in the key of the o3-* sounds (D E G A B; the dark scale turns
 to E flat and B flat). Times are seconds, notes MIDI numbers.
 """
 
+import functools
 import os
 import sys
 
 import numpy as np
 
+import engine
 from engine import ROOT, SR, T, TAU, filt, hz
-from ops import CLAP, Clip, ease, fade, level, line, modes, mp3, pluck, rnd, suzu, taiko, trim, write
+from ops import CLAP, STEEL, Clip, ease, fade, level, line, modes, mp3, pluck, reed, rnd, suzu, taiko, trim, write
 import ops
 
 OUT = ROOT + '/out/m3/'
@@ -178,6 +182,129 @@ def art():
     return rms(loop(body, 64, q))
 
 
+# ---------------------------------------------------------------- bonus music (chosen by the user from five drafts)
+memo = functools.lru_cache(maxsize=None)  # the same few strokes come back hundreds of times
+pulse = memo(reed)
+
+
+@memo
+def kane(open_=False):
+    """hand gong: struck on its face it rings, on its edge it only clicks"""
+    return modes(2350 if open_ else 2900, STEEL, 0.22 if open_ else 0.045, 4)
+
+
+@memo
+def bass(n, d):
+    """round low string for the floor under the drums"""
+    t = T(d)
+    p = TAU * hz(n) * t
+    return ease(np.tanh(1.6 * (np.sin(p) + 0.45 * np.sin(2 * p) + 0.2 * np.sin(3 * p))) * np.exp(-t / 0.5), 0.004, min(0.05, d / 3))
+
+
+@memo
+def snare(seed=0):
+    t = T(0.22)
+    return mix((ease(filt(rnd(seed + 40, len(t)), 900, 8000, 2) * np.exp(-t / 0.045)), 1.0), (clap(seed), 0.5), (modes(210, ((1, 1, 1), (1.6, 0.5, 0.6)), 0.09, seed), 0.6))
+
+
+def tune(text, beats):
+    """'74:1 76:.5 -:1' -> notes one after another; the length is checked so no bar slips"""
+    out, at = [], 0.0
+    for w in text.replace('|', ' ').split():
+        n, d = w.split(':')
+        if n != '-':
+            out.append((at, int(n), float(d)))
+        at += float(d)
+    assert abs(at - beats) < 1e-6, (at, beats, text[:40])
+    return out
+
+
+def play(c, voice, notes, g, q, at=0, up=0, swing=0.5, gate=1.0):
+    """swing: where the second half of a beat falls (0.5 = even, 2/3 = hopping)"""
+    def w(b):
+        i, f = divmod(b, 1)
+        return (i + (f / 0.5 * swing if f <= 0.5 else swing + (f - 0.5) / 0.5 * (1 - swing))) * q
+    for b, n, d in notes:
+        t0, t1 = w(at + b), w(at + b + d)
+        c.add(t0, voice(n + up, round((t1 - t0) * gate, 4)), g)
+
+
+def big():
+    """BIG: the festival with a band: 152, drum kit and pulse lead under the flute, chords that move (32 bars, 51 s)"""
+    q = 60 / 152
+    # the pulse waves start at random phases: start their stream over, so the tune is the same whatever was made before it
+    engine.R.bit_generator.state = np.random.default_rng(11).bit_generator.state
+    pulse.cache_clear()
+    # low note and the triad above it; the tune keeps to D E G A B, so it still agrees with every effect sound
+    ch = dict(C=(36, 60, 64, 67), D=(38, 57, 62, 66), Bm=(35, 59, 62, 66), Em=(40, 59, 64, 67), G=(43, 59, 62, 67), Am=(45, 57, 60, 64))
+    roots = 'G D Em C G D C D   G D Em C Am D G G   Em C D Bm Em C Am D   C D Bm Em C D G D'.split()
+    v = '79:.5 81:.5 83:1 86:1 83:1 | 81:1.5 83:.5 81:1 74:1 | 76:.5 79:.5 83:1 81:.5 79:.5 76:1 | 79:3 -:1 |'
+    v1 = tune(v + '79:.5 81:.5 83:1 86:1 88:1 | 86:1.5 83:.5 81:1 79:1 | 76:1 79:.5 76:.5 79:1 81:1 | 81:3 -:1', 32)
+    v2 = tune(v + '81:.5 83:.5 81:.5 79:.5 76:1 79:1 | 81:1 83:.5 86:.5 83:1 81:1 | 79:3 -:1 | -:2 74:.5 76:.5 79:.5 81:.5', 32)
+    br = tune('83:3 79:1 | 76:3 79:1 | 81:2 74:1 81:1 | 83:3 -:1 | 83:2 86:1 83:1 | 79:3 76:1 | 76:1 79:1 81:1 83:1 | 81:2 83:1 86:1', 32)
+    ho = tune('88:1.5 86:.5 83:1 79:1 | 81:1.5 83:.5 86:2 | 86:1 83:.5 81:.5 83:1 74:1 | 79:1 76:.5 79:.5 83:2 |'
+              '88:1.5 86:.5 88:1 91:1 | 86:1.5 83:.5 81:1 86:1 | 83:3 -:1 | 81:.5 81:.5 83:.5 81:.5 86:2', 32)
+
+    def body(c):
+        for bar, r in enumerate(roots):
+            low, *tri = ch[r]
+            part = bar // 8
+            for k in range(8):
+                b = (bar * 4 + k / 2) * q
+                fill = bar % 8 == 7 and k >= 4
+                if fill:
+                    c.add(b, don(0.8, 92 - 5 * (k - 4), 0.18, k), 0.9).add(b + q / 4, don(0.6, 92 - 5 * (k - 4), 0.14, k + 9), 0.8)
+                elif k % 2 == 0 and (part != 2 or k in (0, 4)) or (k == 3 and part in (1, 3)):
+                    c.add(b, don(0.9, 62, 0.2, k), 0.66)
+                if k in (2, 6) and not fill and part != 2 or (part == 2 and k == 4):
+                    c.add(b, snare(k), 0.42)
+                c.add(b, kane(k % 2 == 1), 0.09 if k % 2 else 0.07)
+                c.add(b, bass(low + (12 if k % 2 else 0) if low < 43 else low - (0 if k % 2 else 12), q * 0.45), 0.25)
+                if part != 2:
+                    if k in (0, 3, 6):
+                        for n in tri:
+                            c.add(b, pulse(n, 0.13, 0.4, 3200), 0.055)
+                    c.add(b, shami(tri[k % 3] + 12, 0.2), 0.13)
+                else:
+                    c.add(b, shami(tri[(0, 1, 2, 1)[k % 4]] + 12, 0.3), 0.24)
+        for m, at, g in ((v1, 0, 1), (v2, 32, 1), (ho, 96, 1.12)):
+            play(c, flute, m, 0.27 * g, q, at)
+            play(c, lambda n, d: pulse(n, d, 0.25, 6000), m, 0.085 * g, q, at, -12, gate=0.7)
+            play(c, shami, m, 0.16 * g, q, at, -12)
+        play(c, flute, br, 0.32, q, 64)
+        for b in (0, 32, 96):
+            c.add(b * q, suzu(1.0, b, 5200), 0.34)
+    return rms(loop(body, 128, q))
+
+
+def reg():
+    """REG: the children's parade: 138, short flute notes over small drums and the hand gong (16 bars, 28 s)"""
+    q = 60 / 138
+    a = '81:.5 81:.5 83:.5 81:.5 79:1 76:1 | 79:.5 79:.5 81:.5 79:.5 76:1 74:1 |'
+    m1 = tune(a + '76:.5 79:.5 81:1 83:.5 86:.5 83:1 | 81:3 -:1 |' + a + '74:.5 76:.5 79:1 81:.5 79:.5 76:1 | 74:3 -:1', 32)
+    m2 = tune('86:1 83:1 86:1 83:1 | 81:.5 83:.5 81:.5 79:.5 81:2 | 83:1 79:1 83:1 79:1 | 76:.5 79:.5 76:.5 74:.5 76:2 |'
+              '86:1 83:1 86:1 88:1 | 86:.5 83:.5 81:.5 83:.5 79:2 | 81:.5 79:.5 76:.5 79:.5 81:1 76:1 | 74:3 -:1', 32)
+    roots = 'D G A A D G E D  G A G E G E A D'.split()
+
+    def body(c):
+        for bar, r in enumerate(roots):
+            for k in range(8):
+                b = (bar * 4 + k / 2) * q
+                if k in (0, 3, 4):
+                    c.add(b, don(0.6, 96 if k else 84, 0.18, k), 0.95)
+                if k in (6, 7):
+                    c.add(b, ka(k), 0.34)
+                c.add(b, kane(k in (0, 4)), 0.13 if k in (0, 4) else 0.09)
+                if k % 2 == 0:
+                    c.add(b, bass(BASS[r][0] - (12 if BASS[r][0] > 48 else 0) + (7 if k % 4 else 0), q * 0.5), 0.38)
+                c.add(b, shami(BASS[r][k % 4] + 12, 0.2), 0.19)
+        for m, at in ((m1, 0), (m2, 32)):
+            play(c, flute, m, 0.32, q, at, gate=0.8)
+            play(c, shami, m, 0.24, q, at, -12)
+        c.add(0, suzu(0.7, 5, 4800), 0.3).add(32 * q, suzu(0.7, 6, 4800), 0.3)
+    return rms(loop(body, 64, q))
+
+
 # ---------------------------------------------------------------- presentation sounds
 def sounds():
     s = {}
@@ -314,10 +441,23 @@ def demo(s, mus):
     return c.y[:int((win + 16.5) * SR)]
 
 
+MUSIC = dict(normal=normal, pre=pre, art=art, big=big, reg=reg)
+
+
+def save_music(k, x):
+    write(f'm3-{k}', x)
+    mp3(f'm3-{k}', f'{ROOT}/public/sounds/music/m3-{k}.mp3', '-b:a', '128k')
+
+
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
+    only = [k for k in sys.argv[1:] if k in MUSIC]
+    if only:
+        for k in only:
+            save_music(k, MUSIC[k]())
+        sys.exit()
     s = {k: trim(x) for k, x in sounds().items()}
-    mus = dict(normal=normal(), pre=pre(), art=art())
+    mus = {k: f() for k, f in MUSIC.items()}
     write('demo', demo(s, mus))
     write('demo-fx', ops.effects(s, ('lantern', 'drum', 'dark', 'mask0', 'mask1', 'mask2', 'mask3', 'mask4', 'mask5', 'board', 'win', 'start', 'fail', 'goon', 'add', 'addbig', 'cont', 'end', 'notice', 'judge'), 0.8))
     if 'demo' not in sys.argv:
@@ -325,6 +465,5 @@ if __name__ == '__main__':
             write(f'm3-{k}', x)
             mp3(f'm3-{k}', f'{ROOT}/public/sounds/m3-{k}.mp3', '-b:a', '96k')
         for k, x in mus.items():
-            write(f'm3-{k}', x)
-            mp3(f'm3-{k}', f'{ROOT}/public/sounds/music/m3-{k}.mp3', '-b:a', '128k')
+            save_music(k, x)
     print({k: round(len(x) / SR, 2) for k, x in {**s, **mus}.items()})

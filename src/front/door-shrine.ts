@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
 import { casting, castings, type Finish, shell } from './door.ts';
+import { extend, skin } from './materials.ts';
 import { roundedRect } from './scene.ts';
 
 /** opening of the lower panel, in mm */
@@ -92,24 +93,31 @@ export function makeShrineDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   strip.magFilter = strip.minFilter = T.LinearFilter;
   strip.needsUpdate = true;
   const { x: gx, half, y0, y1 } = GUIDE;
-  const resin = new T.MeshPhysicalMaterial({ color: '#4a140c', roughness: 0.5, specularIntensity: 0.25, clearcoat: 0.3, clearcoatRoughness: 0.14, envMapIntensity: 0.16 });
-  resin.onBeforeCompile = (shader) => {
+  const resin = new T.MeshPhysicalMaterial({ color: '#4a140c' });
+  skin(resin);
+  const before = extend(resin);
+  resin.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.strip = { value: strip };
     shader.vertexShader = 'varying vec3 vPart;\n' + shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPart = position;');
     shader.fragmentShader = 'varying vec3 vPart; uniform sampler2D strip;\n' + shader.fragmentShader
       .replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
-        // hoops every 7 mm, averaged away at a distance
-        float hoop = vPart.y / 7.0;
+        // hoops every 7 mm, averaged away at a distance; moulded on the inside, 5 mm down
+        vec3 inEye = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
+        vec2 innerAt = vPart.xy - inEye.xy / max(0.35, inEye.z) * 3.4;
+        float hoop = innerAt.y / 7.0;
         float seen = 1.0 - smoothstep(0.25, 0.9, fwidth(hoop) * 1.6);
         float ridge = sin(6.2832 * hoop);
-        normal = normalize(normal + vec3(0.0, ridge * 0.42 * seen, 0.0));
       `)
       .replace('#include <emissivemap_fragment>', `
         #include <emissivemap_fragment>
         float up = (vPart.y - ${y0.toFixed(1)}) / ${(y1 - y0).toFixed(1)};
         vec3 led = texture2D(strip, vec2(0.5, up)).rgb;
         float across = vPart.x / ${half.toFixed(1)};
+        // unlit, the silvered channel behind sends the room's light back: bright along the middle, brighter on top of each hoop
+        float inner = innerAt.x / ${half.toFixed(1)};
+        diffuseColor.rgb = (diffuseColor.rgb * 1.25 + vec3(0.02, 0.004, 0.003)) * (0.5 + 0.75 * exp(-inner * inner * 2.2)) * (1.0 + 0.4 * ridge * seen);
         // light from behind outshines the resin's own tint
         diffuseColor.rgb *= 1.0 - 0.85 * max(led.r, max(led.g, led.b));
         float core = 0.3 + 0.7 * exp(-across * across * 1.5);
