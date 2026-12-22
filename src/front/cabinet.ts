@@ -146,7 +146,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
-  scene.environment = hall(renderer);
+  scene.environment = hall(renderer, HALL_LOOKS[skin.id]);
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
   // diffuse fill from the hall's ceiling: lights painted faces, leaves mirrors to the room's image
