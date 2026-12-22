@@ -3,7 +3,7 @@ import { expect, test } from 'vitest';
 import { EXIT, EXIT_Y, Hopper, ready, STEP } from '../src/front/hopper.ts';
 import { ART_CHASSIS, CROWN_CHASSIS } from '../src/front/chassis.ts';
 import { frame, HALF, LIP_SPEED, MACHINE_H, SLIDE_MS, sliding, toTray } from '../src/front/lender-chute.ts';
-import { blank } from '../src/front/mint.ts';
+import { blank, MASS, MEDAL } from '../src/front/mint.ts';
 
 test('both raised rims fit the 25 mm by 1.6 mm disc', () => {
   const g = blank();
@@ -12,6 +12,13 @@ test('both raised rims fit the 25 mm by 1.6 mm disc', () => {
   expect(max.x - min.x).toBeCloseTo(25);
   expect(max.z - min.z).toBeCloseTo(25);
   expect(max.y - min.y).toBeCloseTo(1.6);
+  // in its own steel (7.7 g/cm³) and with the relief filling three tenths of the field, it weighs what it is said to
+  const p = g.attributes.position, i = g.index!;
+  const [a, b, c] = [new T.Vector3(), new T.Vector3(), new T.Vector3()];
+  let volume = 0.3 * 2 * Math.PI * MEDAL.basin ** 2 * (MEDAL.rim - MEDAL.field);
+  for (let k = 0; k < i.count; k += 3) volume += a.fromBufferAttribute(p, i.getX(k)).dot(b.fromBufferAttribute(p, i.getX(k + 1)).cross(c.fromBufferAttribute(p, i.getX(k + 2)))) / 6;
+  expect((Math.abs(volume) * 7.7) / 1000).toBeCloseTo(MASS, 0);
+  expect(Math.abs((Math.abs(volume) * 7.7) / 1000 - MASS)).toBeLessThan(0.2);
   g.dispose();
 });
 
@@ -26,7 +33,7 @@ test('free flight follows gravity independently of display refresh', async () =>
       h.advance(26);
       const coin = h.coins[0];
       const t = Math.round(0.025 / STEP) * STEP; // the steps run in 25 ms
-      expect(coin.mass()).toBeCloseTo(0.006, 6);
+      expect(coin.mass()).toBeCloseTo(MASS / 1000, 6);
       expect(coin.linvel().y).toBeCloseTo(EXIT.vy - 980.665 * t, 2);
       expect(Math.abs(coin.translation().y - (EXIT_Y + EXIT.vy * t - (980.665 * t * t) / 2))).toBeLessThan(0.11);
       return [coin.translation(), coin.rotation()];

@@ -8,9 +8,18 @@
 |---|---|
 |[平成18年度標準技術集](https://dl.ndl.go.jp/view/prepareDownload?contentNo=106&itemId=info%3Andljp%2Fpid%2F1249341#page=1)（検索の抜粋）、[オクトの仕様](https://octy.co.jp/development/faq.html)|直径25 mm・厚さ1.6 mm。材種は複数ある。質量は未確認|
 |[旭精工 PH-1000](https://www.asahiseiko.com/product/98/)|25 mmで最大約11枚/秒。機内の収容数は受け皿の容量と別|
+|古銭商の目録（検索結果の要約で確認。本文は自動取得できず未読）：[白銅の1点](https://www.numisquare.com/game-token---pachislo-4032384090.html)、[別の1点](https://www.numisquare.com/catalog/product/view/id/445934/s/token-pachislo-akashi-monaco-7240024710)|直径25 mm・厚さ1.6〜1.65 mmで、5.1 g と 5.3 g（二次）。側面は平滑（二次）|
+|[コイン用ステンレス鋼の特許](https://patents.google.com/patent/JP3039838B2/ja)|遊技機のメダルに、磁石に付くフェライト系ステンレス鋼が使われてきたこと（資料記載）|
+|[メダル貸機の仕様](https://www.jcm-hq.co.jp/ja/products/m_v-rex2-stack.html)|対応する径24.7〜25.3 mm、厚さ1.5〜1.9 mm（資料記載）|
 |公開公報：[受け皿への集中](https://patents.google.com/patent/JP2007319302A/ja)・[箱への移動](https://patents.google.com/patent/JP2007082847A/ja)|課題の参考だけ|
 |写真（閲覧のみ）：[ステンレスの山](https://www.a-slot.com/SHOP/option75.html)、[使用済みの接写](https://www.ebay.com/itm/266336092976)、[積層した側面](https://paypayfleamarket.yahoo.co.jp/item/z102440186)|外周の光沢、くぼんだ地、細傷、接触影|
 |[Rapier 接触](https://rapier.rs/docs/user_guides/javascript/advanced_collision_detection_js/)、[Three.js 金属材質](https://threejs.org/docs/pages/MeshStandardMaterial.html)|実装の参照|
+
+## 重さと響き（2026-12-23、計算）
+
+- 本作の形の体積は約0.69 cm³（浮き彫りが地の3割を埋めるとした）。密度7.7 g/cm³で約5.3 g となり、目録の5.1〜5.3 g と合う。本作は5.2 g とする。
+- 縁が自由な円板の固有振動数 f = λ²h／(2πa²)・√(E／12ρ(1−ν²))。半径12.5 mm、平均の厚さ1.4 mm、E 200 GPa、ρ 7700 kg/m³、ν 0.3 で、節が2本の曲げが約11.5 kHz、節が円の曲げが約20 kHz。本作は11.3 kHz と 19.5 kHz とする。実物の録音とは比べていない。
+- 縁の幅、地の深さ、浮き彫りの高さは**推定**。販売店の写真（[ステンレスの山](https://www.a-slot.com/SHOP/option75.html)）で、外周の滑らかな帯と、地が周りを映して明暗が大きく変わることを確かめた。
 
 ## 調査した方式
 
