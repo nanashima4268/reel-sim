@@ -257,9 +257,10 @@ describe('machine #2 final (前兆, director, estimate)', () => {
         }
       }
       const tag = result.entry >= 0 ? tagOf[result.entry] : undefined;
+      const stage = dir.stage.kind;
       const screen = dir.after(at, result.mode === 'normal' ? tag : undefined, events, result.mode).screen;
       if (dir.stage.kind === 'pre' && dir.realPre !== (at.state === 'pre')) issues.push(`stage mismatch at ${g}`);
-      tallyGame(tally, before, result.mode, tag, events, screen, { at: cm.spec.at!, order: result.order });
+      tallyGame(tally, cm.spec.at!, M2_SHOW, { before, mode: result.mode, tag: result.mode === 'normal' ? tag : undefined, order: result.order, events, stage: [stage, dir.stage.kind], screen });
     }
     return { tally, issues };
   };

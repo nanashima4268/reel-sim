@@ -1,7 +1,7 @@
 import { describe, expect, test } from 'vitest';
 import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
-import { emptyTally, estimateAt, tallyGame } from '../src/engine/estimate-at.ts';
+import { type AtGame, emptyTally, estimateAt, tallyGame } from '../src/engine/estimate-at.ts';
 import { CompiledMachine, Machine } from '../src/engine/machine.ts';
 import { Rng } from '../src/engine/rng.ts';
 import { Director } from '../src/engine/show.ts';
@@ -20,6 +20,8 @@ class Sitting {
   readonly tally = emptyTally();
   readonly screens: string[] = [];
   log = '';
+  /** the last game as the tally got it */
+  last!: AtGame;
 
   constructor(setting: number, seed: number, cm = cm0) {
     this.m = new Machine(cm, setting, new Rng(seed));
@@ -39,9 +41,11 @@ class Sitting {
     }
     const res = this.m.finish();
     const before = this.at.state;
+    const stage = this.dir.stage.kind;
     const ev = this.at.after(res);
     const shown = this.dir.after(this.at, tag, ev, res.mode);
-    tallyGame(this.tally, before, res.mode, tag, ev, shown.screen, { at: this.m.m.spec.at!, order: res.order });
+    this.last = { before, mode: res.mode, tag, order: res.order, events: ev, stage: [stage, this.dir.stage.kind], screen: shown.screen };
+    tallyGame(this.tally, this.m.m.spec.at!, M2_SHOW, this.last);
     if (shown.screen) this.screens.push(shown.screen);
     return JSON.stringify([res, lever, nav, ev, shown, this.dir.stage]);
   }
@@ -130,6 +134,24 @@ describe('machine #2 setting estimate over long play', () => {
       }
     }
     expect(limits).toBeGreaterThan(20);
+  }, 60_000);
+
+  test('a CZ or AT win changes nothing before it is announced', () => {
+    const s = new Sitting(5, 21);
+    const blind = emptyTally();
+    const play = player(new Rng(3));
+    let hidden = 0;
+    for (let i = 0; i < 20000; i++) {
+      s.game(play);
+      const g = s.last;
+      if (g.events.some((e) => e.type === 'preStart')) hidden++;
+      // the same game without what only the engine knows
+      const events = g.events.filter((e) => e.type !== 'preStart').map((e) => (e.type === 'czStart' ? { type: e.type } : e));
+      tallyGame(blind, cm.spec.at!, M2_SHOW, { ...g, before: g.before === 'pre' ? 'normal' : g.before, events });
+      if (g.events.length) expect(s.tally).toEqual(blind);
+    }
+    expect(hidden).toBeGreaterThan(20);
+    expect(s.tally).toEqual(blind);
   }, 60_000);
 
   test('posteriors are calibrated: a probability of p comes true about p of the time', () => {
