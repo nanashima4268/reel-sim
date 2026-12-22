@@ -27,6 +27,24 @@ function run(setting: number, seed: number, games: number, each?: (g: ShowGame, 
 }
 
 describe('machine #2 presentation (Director)', () => {
+  test('チャンスアップ come at most once a game in the 連続演出, count up to its end, and three are never lost', () => {
+    let count = 0;
+    let threes = 0;
+    let before: Director['stage'] = { kind: 'normal', scene: 0 };
+    run(5, 21, 60000, (g, _at, dir) => {
+      const rush = before.kind === 'pre' && before.phase === 'rush';
+      if (g.lever.up) expect(rush).toBe(true);
+      if (before.kind === 'pre' && rush) count = before.ups + Number(g.lever.up);
+      if (dir.stage.kind === 'pre' && dir.stage.phase === 'rush' && dir.stage.step > 1) expect(dir.stage.ups).toBe(count);
+      if (rush && count === 3) {
+        threes++;
+        expect(g.after.outcomes.some((o) => o.kind === 'preWin')).toBe(true);
+      }
+      before = dir.stage;
+    });
+    expect(threes).toBeGreaterThan(3);
+  });
+
   test('the presentation never changes the game: same stops, payouts and AT events as without it', () => {
     for (const [setting, seed] of [[0, 3], [5, 9]]) {
       const m = new Machine(cm, setting, new Rng(seed));

@@ -50,6 +50,9 @@ const BLINK_MS = 420;
  * throb every 0.38 s, and run through the rainbow in 0.96 s for as long as a win is shown.
  */
 const THROB_MS = 380;
+const WHITE = new Color(1, 1, 1);
+/** how fast the flash of a チャンスアップ settles (design value) */
+const RAISE_MS = 200;
 /** 継続ジャッジ, games 1 to 3: ever faster (design values) */
 const JUDGE_THROB_MS = [1100, 650, THROB_MS];
 const RAINBOW_MS = 960;
@@ -107,6 +110,9 @@ export class CabinetLights {
   /** machine #2: one throb of the side lights now, ms */
   private throb = THROB_MS;
   private beatAt = 0;
+  /** machine #2: チャンスアップ told so far in the 連続演出, and when the last one was */
+  private raised = 0;
+  private raisedAt = -1e9;
   private wonAt = Infinity;
   /** machine #3: the 面合わせ or the 面比べ is on the screen, and how often the reels started or stopped in it */
   duel = false;
@@ -131,6 +137,13 @@ export class CabinetLights {
     this.wonAt = Infinity;
     if (this.rushing || this.duel) this.beatAt = now;
     this.beats = this.duel ? this.beats + 1 : 0;
+  }
+
+  /** machine #2: how many チャンスアップ the 連続演出 on the screen has told */
+  raise(n: number, now: number, live: boolean) {
+    // a restored game shows what is lit, without the flash
+    if (n > this.raised) this.raisedAt = live ? now : -1e9;
+    this.raised = n;
   }
 
   /** machine #3: the pause before a result, from now for ms */
@@ -212,7 +225,8 @@ export class CabinetLights {
   /**
    * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
    * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 and the
-   * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. They know nothing the screen doesn't show.
+   * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. A チャンスアップ
+   * lights a third of them, from below, until the 連続演出 ends. They know nothing the presentation hasn't told.
    */
   crystal(out: Color, t: number, x: number, calm: boolean) {
     if (!calm && t >= this.wonAt && t < this.wonAt + WIN_MS) return out.setHSL((((t - this.wonAt) / RAINBOW_MS - x * 0.4) % 1 + 1) % 1, 1, 0.5);
@@ -220,6 +234,11 @@ export class CabinetLights {
     if (this.rushing && !calm) {
       const age = t - this.beatAt;
       level = 0.56 + 0.44 * Math.cos((2 * Math.PI * age) / this.throb) + 0.9 * Math.exp(-age / KICK_MS);
+    }
+    if (this.raised) {
+      // a third of the crystal per チャンスアップ, in the title's colour: it flashes up white and stays
+      if (x <= this.raised / 3 + 0.01) return out.copy(this.scene).lerp(WHITE, calm ? 0 : 0.92 * Math.exp(-(t - this.raisedAt) / RAISE_MS)).multiplyScalar(1.5 * (1 - this.veil));
+      level *= 0.35;
     }
     if (this.effect && this.strength && !(this.rushing && cues[this.effect][2] < 3)) {
       const age = t - this.start;

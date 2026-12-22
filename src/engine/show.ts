@@ -37,6 +37,8 @@ export interface ShowSpec {
   deepUp: { real: number; fake: number };
   /** 連続演出 title tier weights (white..rainbow) */
   rushTitle: { real: number[]; fake: number[] };
+  /** 連続演出: weights of 0..3 チャンスアップ in its three games. The more, the likelier the win; 3 never on a fake one */
+  rushUps?: { real: number[]; fake: number[] };
   /**
    * Lever effects by context and lottery tag (`weak` = every tag without its own row).
    * normal: win = this game wins CZ/AT. pre: win = the 前兆 is real (or becomes real this game).
@@ -73,7 +75,7 @@ export type PrePhase = 'pre' | 'deep' | 'deep2' | 'rush' | 'shot';
 export type Stage =
   | { kind: 'normal'; scene: number }
   /** 前兆 (real or fake: the screen must not tell them apart beyond the designed tiers) */
-  | { kind: 'pre'; phase: PrePhase; left: number; total: number; step: number; title: Tier }
+  | { kind: 'pre'; phase: PrePhase; left: number; total: number; step: number; title: Tier; ups: number }
   | { kind: 'cz'; left: number; games: number }
   /** judge = 継続ジャッジ step 1..3 (0 = none) */
   | { kind: 'at'; judge: number };
@@ -84,6 +86,8 @@ export interface LeverShow {
   ore: Ore;
   /** third-stop flash */
   flash: boolean;
+  /** 連続演出: a チャンスアップ comes at this game's first stop */
+  up: boolean;
   /** AT: lever-time add notice tier (3 red, 5 rainbow), -1 for none */
   notice: number;
   /** 継続ジャッジ tier on the last game of a set, -1 for none */
@@ -109,7 +113,7 @@ export interface AfterShow {
   screen: string | null;
 }
 
-const NO_LEVER: LeverShow = { fx: 'none', ore: 'none', flash: false, notice: -1, judgeTier: -1 };
+const NO_LEVER: LeverShow = { fx: 'none', ore: 'none', flash: false, up: false, notice: -1, judgeTier: -1 };
 
 export class Director {
   stage: Stage = { kind: 'normal', scene: 0 };
@@ -126,6 +130,9 @@ export class Director {
   private quiet = false;
   private up = false;
   private title: Tier = 0;
+  /** which of the three games of the 連続演出 bring a チャンスアップ (bits), from a stream of its own */
+  private ups = 0;
+  private readonly upRng: Rng;
   private sceneLeft = 0;
   private lever0: LeverShow = NO_LEVER;
 
@@ -133,6 +140,7 @@ export class Director {
     this.spec = spec;
     this.setting = setting;
     this.rng = new Rng(seed);
+    this.upRng = new Rng((seed ^ 0x3c3c3c3c) >>> 0);
     this.sceneLeft = spec.sceneGames;
   }
 
@@ -176,7 +184,7 @@ export class Director {
     const row = rows[t] ?? rows.weak;
     const fx = LEVER_FX[this.pickW(hit ? row.win : row.lose)];
     this.lastLever = { ctx, tag: t, hit };
-    return (this.lever0 = { fx, ore, flash, notice, judgeTier });
+    return (this.lever0 = { fx, ore, flash, up: this.stage.kind === 'pre' && this.stage.phase === 'rush' && !!(this.ups & (1 << (this.stage.step - 1))), notice, judgeTier });
   }
 
   /** After AtController.after(): `tag` = the game's lottery tag (undefined for none), `events` = what the AT layer did. */
@@ -207,6 +215,7 @@ export class Director {
         } else {
           this.up = this.chance(sp.deepUp.real);
           this.title = this.pickW(sp.rushTitle.real) as Tier;
+          this.ups = this.pickUps(sp.rushUps?.real);
         }
         this.realPre = true;
       }
@@ -242,6 +251,7 @@ export class Director {
         this.quiet = this.fakeTotal >= 7 && this.chance(sp.quietFake);
         this.up = this.chance(sp.deepUp.fake);
         this.title = this.pickW(sp.rushTitle.fake) as Tier;
+        this.ups = this.pickUps(sp.rushUps?.fake);
         this.stage = this.preStage(this.fakeLeft, this.fakeTotal, prev);
       } else this.stage = this.normalStage(at);
     }
@@ -258,7 +268,9 @@ export class Director {
     // a 前兆 that a real one took over never steps back out of its stage
     if (prev.kind === 'pre' && phase === 'pre' && prev.phase !== 'pre') phase = prev.phase === 'deep2' || this.up ? 'deep2' : 'deep';
     const step = phase === 'rush' ? 4 - left : 0;
-    return { kind: 'pre', phase, left, total, step, title: this.title };
+    let ups = 0;
+    for (let i = 0; i < step - 1; i++) ups += (this.ups >> i) & 1;
+    return { kind: 'pre', phase, left, total, step, title: this.title, ups };
   }
 
   private normalStage(at: AtController): Stage {
@@ -267,6 +279,17 @@ export class Director {
     this.sceneLeft = this.spec.sceneGames;
     const w = this.spec.highScene;
     return { kind: 'normal', scene: w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes) };
+  }
+
+  private pickUps(w?: number[]): number {
+    if (!w) return 0;
+    let v = this.upRng.int(w.reduce((a, b) => a + b, 0));
+    let n = 0;
+    while (v >= w[n]) v -= w[n++];
+    // which games: n of the three, each choice as likely
+    let bits = 0;
+    for (let left = 3, i = 0; i < 3; i++, left--) if (this.upRng.int(left) < n) (bits |= 1 << i), n--;
+    return bits;
   }
 
   private hold([a, b]: [number, number]): number {
