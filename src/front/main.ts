@@ -23,7 +23,7 @@ import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
-import { loadRock } from './lcd/cavern.ts';
+import { loadRock } from './lcd/mine-light.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
@@ -1530,7 +1530,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       safariRate.set({ platform, fps: 0, low: false });
     });
   }
-  const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
+  const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null, scene: 0 };
   Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __foxLcd: foxLcd, __cab: cab, __pace: pace, __tray: tray }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
@@ -1606,6 +1606,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
+      lcdView.scene = dir.scene;
       lcdView.set = at.set;
       lcdView.setLeft = at.setLeft;
       lcdView.gapLeft = at.gapLeft;
@@ -1731,7 +1732,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     // the neighbours: this cabinet at rest, with made-up figures, whatever the session holds
     const now = clock();
     if (lcd) {
-      lcd.update(now, { ...lcdView, stage: { kind: 'normal', scene: 0 }, stopped: [true, true, true] });
+      lcd.update(now, { ...lcdView, stage: { kind: 'normal', scene: 0 }, scene: 0, stopped: [true, true, true] });
       lcd.render(cab.renderer);
       cab.lights.scene.copy(lcd.tone);
     } else if (cab.lcd) {
