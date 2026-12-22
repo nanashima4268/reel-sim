@@ -444,7 +444,9 @@ export class LcdScreen {
           ...(o.kind === 'cont' ? { set: o.set } : {}),
         });
       // the next stage appears under the flash of a win, or once a loss / an end has been read
-      if (o.kind !== 'add') until = Math.max(until, at + TIMING.banner.in + (o.kind === 'preFail' || o.kind === 'czFail' || o.kind === 'end' ? TIMING.banner.hold * 0.7 : 0));
+      // the games left must not jump before the number is told
+      if (o.kind === 'add') until = Math.max(until, hold > 0 ? at : until);
+      else until = Math.max(until, at + TIMING.banner.in + (o.kind === 'preFail' || o.kind === 'czFail' || o.kind === 'end' ? TIMING.banner.hold * 0.7 : 0));
       at += TIMING.banner.in + TIMING.banner.hold * 0.6;
     }
     if (until > t && this.lastFrame) {

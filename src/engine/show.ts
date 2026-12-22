@@ -59,7 +59,13 @@ export interface ShowSpec {
   /** 継続ジャッジ on the last game of a set: tier weights when the AT continues / ends */
   judge: { cont: number[]; end: number[] };
   /** pause before an outcome is shown, ms [min, max] */
-  hold: { pre: [number, number]; cz: [number, number]; judge: [number, number] };
+  hold: {
+    pre: [number, number];
+    cz: [number, number];
+    judge: [number, number];
+    /** before an add, by its games: the first row with `from` games or fewer counts (largest first). Without it: no pause */
+    add?: { from: number; ms: [number, number] }[];
+  };
   /** games per normal-state scene before the Director picks the next one */
   sceneGames: number;
   scenes: number;
@@ -102,7 +108,7 @@ export type Outcome =
   | { kind: 'preGoOn'; hold: number }
   | { kind: 'czWin'; hold: number }
   | { kind: 'czFail'; hold: number }
-  | { kind: 'add'; games: number; tier: number }
+  | { kind: 'add'; games: number; tier: number; hold: number }
   | { kind: 'cont'; set: number; hold: number }
   | { kind: 'end'; screen: string; hold: number }
   | { kind: 'limit'; screen: string | null };
@@ -154,6 +160,8 @@ export class Director {
   /** which of the three games of the 連続演出 bring a チャンスアップ (bits), from a stream of its own */
   private ups = 0;
   private readonly upRng: Rng;
+  /** the pause before an add, from a stream of its own as well */
+  private readonly addRng: Rng;
   private sceneLeft = 0;
   private lever0: LeverShow = NO_LEVER;
 
@@ -162,6 +170,7 @@ export class Director {
     this.setting = setting;
     this.rng = new Rng(seed);
     this.upRng = new Rng((seed ^ 0x3c3c3c3c) >>> 0);
+    this.addRng = new Rng((seed ^ 0x69696969) >>> 0);
     this.sceneLeft = spec.sceneGames;
   }
 
@@ -217,7 +226,7 @@ export class Director {
     const prev = this.stage;
     for (const e of events) {
       if (e.type === 'czEnd') out.push(e.success ? { kind: 'czWin', hold: this.hold(sp.hold.cz) } : { kind: 'czFail', hold: this.hold(sp.hold.cz) });
-      else if (e.type === 'add') out.push({ kind: 'add', games: e.games, tier: this.lever0.notice >= 0 ? this.lever0.notice : e.games >= sp.atNotice.rainbowFrom ? 5 : 3 });
+      else if (e.type === 'add') out.push({ kind: 'add', games: e.games, tier: this.lever0.notice >= 0 ? this.lever0.notice : e.games >= sp.atNotice.rainbowFrom ? 5 : 3, hold: this.addHold(e.games) });
       else if (e.type === 'setStart' && e.set > 1) out.push({ kind: 'cont', set: e.set, hold: this.hold(sp.hold.judge) });
       else if (e.type === 'atEnd') {
         screen = this.pickEnd();
@@ -300,6 +309,13 @@ export class Director {
     const w = this.spec.highScene;
     this.scene = w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes);
     return { kind: 'normal', scene: this.scene };
+  }
+
+  private addHold(games: number): number {
+    const row = this.spec.hold.add?.find((x) => games >= x.from);
+    if (!row) return 0;
+    const [a, b] = row.ms;
+    return a + this.addRng.int(b - a + 1);
   }
 
   private hold([a, b]: [number, number]): number {
