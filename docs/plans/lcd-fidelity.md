@@ -41,8 +41,8 @@ Issue：[#52](https://github.com/nanashima4268/reel-sim/issues/52)（液晶の�
 ## 進み具合
 
 - 済み：計測、全場面の現状の撮影、2台1場面ずつの試作と決定（2026-12-23）。
-- 済み：段階1、段階2（PR [#79](https://github.com/nanashima4268/reel-sim/pull/79)、[#81](https://github.com/nanashima4268/reel-sim/pull/81)）、段階3。
-- 次：段階4。
+- 済み：段階1、段階2（PR [#79](https://github.com/nanashima4268/reel-sim/pull/79)、[#81](https://github.com/nanashima4268/reel-sim/pull/81)）、段階3（[#86](https://github.com/nanashima4268/reel-sim/pull/86)）、段階5。
+- 次：段階4。素材（屋台・舞台の額縁・石灯籠など13枚）の画像生成を待っている。
 
 ## 分かったことと途中の決定
 

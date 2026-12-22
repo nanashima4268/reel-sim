@@ -27,6 +27,7 @@ const PICTURES: Picture[] = ['street', 'forest', 'stage', 'dancer-white', 'dance
 
 /** expectation colours, white..rainbow (rainbow is drawn as a gradient) */
 const TIER = ['#f3efe4', '#3f9bff', '#ffd23a', '#ff3b2f', '#ffbf1f', 'rainbow'];
+const RAINBOW = ['#ff3b3b', '#ffb02e', '#ffe94a', '#4ee06a', '#3fa8ff', '#b05cff'];
 const STEP_KANJI = ['', '壱', '弐', '参'];
 /** fonts loaded by main.ts for the shrine layout */
 const BRUSH = 'Matsuri, serif';
@@ -53,6 +54,8 @@ type Shot =
   | { kind: 'battle'; at: number; ms: number; win: boolean };
 
 const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
+/** `a` with `k` of `b` in it (both #rrggbb) */
+const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
 export class FoxScreen {
@@ -293,33 +296,99 @@ export class FoxScreen {
     this.g.fillRect(-5, -5, SCREEN_W + 10, SCREEN_H + 10);
   }
 
+  /** the paint of an expectation colour from `x0` to `x1` */
   private fill(tier: number, x0: number, x1: number): string | CanvasGradient {
-    if (TIER[tier] !== 'rainbow') return tier === 4 ? this.gold(x0, x1) : TIER[tier];
+    const c = TIER[tier];
+    if (c !== 'rainbow' && tier !== 4) return c;
     const gr = this.g.createLinearGradient(x0, 0, x1, 0);
-    ['#ff3b3b', '#ffb02e', '#ffe94a', '#4ee06a', '#3fa8ff', '#b05cff'].forEach((c, i) => gr.addColorStop(i / 5, c));
+    const band = c === 'rainbow' ? RAINBOW : ['#ffe9a0', '#ffb81c', '#fff1b8'];
+    band.forEach((k, i) => gr.addColorStop(i / (band.length - 1), k));
     return gr;
   }
 
-  private gold(x0: number, x1: number) {
-    const gr = this.g.createLinearGradient(x0, 0, x1, 0);
-    gr.addColorStop(0, '#ffe9a0');
-    gr.addColorStop(0.5, '#ffb81c');
-    gr.addColorStop(1, '#fff1b8');
-    return gr;
+  /** what a title of this expectation is made of */
+  private static metal(tier: number): string {
+    return tier === 4 ? 'gold' : TIER[tier];
   }
 
-  /** text in mm: brush or round face, a dark outline */
-  private text(s: string, x: number, y: number, size: number, opt: { font?: string; fill?: string | CanvasGradient; align?: CanvasTextAlign; line?: number; base?: CanvasTextBaseline } = {}) {
+  /**
+   * Text in mm, cut like a block: a face in three flat bands of light, a bright and a dark edge, and its thickness below.
+   * `fill` = 'gold', 'rainbow' or a colour. Each word is made once and then drawn as a picture; `grow` only scales it.
+   */
+  private text(s: string, x: number, y: number, size: number, opt: { font?: string; fill?: string; align?: 'center' | 'left'; line?: number; base?: 'middle' | 'alphabetic'; grow?: number } = {}) {
+    const key = [s, size, opt.font, opt.fill, opt.line, opt.base].join('|');
+    let p = this.plates.get(key);
+    if (!p) {
+      p = this.plate(s, size, opt.font ?? BRUSH, opt.fill ?? '#f3efe4', opt.line ?? size * 0.16, opt.base ?? 'middle');
+      // figures change every game: the oldest words go
+      if (this.plates.size > 60) this.plates.delete(this.plates.keys().next().value!);
+      this.plates.set(key, p);
+    }
     const g = this.g;
-    g.font = `${size}px ${opt.font ?? BRUSH}`;
-    g.textAlign = opt.align ?? 'center';
-    g.textBaseline = opt.base ?? 'middle';
-    g.lineJoin = 'round';
-    g.lineWidth = opt.line ?? size * 0.16;
+    const k = opt.grow ?? 1;
+    const at = opt.align === 'left' ? 0 : p.w / 2;
+    g.drawImage(p.c, x - (at + p.m) * k, y - p.up * k, (p.c.width / p.k) * k, (p.c.height / p.k) * k);
+  }
+
+  private readonly plates = new Map<string, { c: HTMLCanvasElement; k: number; w: number; m: number; up: number }>();
+
+  /** one word as a picture: `m` = its margin, `up` = where its line lies below the top edge, `w` = its width (all mm) */
+  private plate(s: string, size: number, face: string, fill: string, line: number, base: 'middle' | 'alphabetic') {
+    const k = this.canvas.width / SCREEN_W;
+    const font = `${size}px ${face}`;
+    this.g.font = font;
+    const w = this.g.measureText(s).width;
+    const deep = line > 0.1 ? size * 0.075 : 0;
+    const m = line + deep + 1;
+    const top = base === 'middle' ? size * 0.5 : size * 0.8;
+    const up = m + size * 0.12 + top;
+    const make = () => {
+      const c = document.createElement('canvas');
+      c.width = Math.ceil((w + 2 * m) * k);
+      c.height = Math.ceil((up + size * 1.25 - top + m) * k);
+      const g = c.getContext('2d')!;
+      g.scale(k, k);
+      g.font = font;
+      g.textBaseline = base;
+      g.lineJoin = 'round';
+      return { c, g };
+    };
+    const { c, g } = make();
+    if (deep) {
+      // the thickness, away from the light, in wine red inside a line of ink
+      for (const [color, wide] of [['#12040a', line], ['#6e1420', line * 0.5]] as const) {
+        g.strokeStyle = color;
+        g.lineWidth = wide;
+        for (let d = deep; d > 0; d -= 0.8 / k) g.strokeText(s, m + d * 0.3, up + d);
+      }
+    }
     g.strokeStyle = '#1b0a14';
-    g.strokeText(s, x, y);
-    g.fillStyle = opt.fill ?? '#f3efe4';
-    g.fillText(s, x, y);
+    g.lineWidth = line * (deep ? 0.8 : 1);
+    g.strokeText(s, m, up);
+    const lit = make();
+    const paint = lit.g.createLinearGradient(m, up - top, m + (fill === 'rainbow' ? w : size * 0.12), fill === 'rainbow' ? up - top : up - top + size);
+    if (fill === 'rainbow') RAINBOW.forEach((x, i) => paint.addColorStop(i / (RAINBOW.length - 1), x));
+    else {
+      const [a, b, d] = !deep ? [fill, fill, fill] : fill === 'gold' ? ['#fff0b0', '#ffc02a', '#f0860f'] : [mix(fill, '#ffffff', 0.45), fill, mix(fill, '#5a2030', 0.3)];
+      [[0, a], [0.4, a], [0.42, b], [0.7, b], [0.72, d], [1, d]].forEach(([u, x]) => paint.addColorStop(u as number, x as string));
+    }
+    lit.g.fillStyle = paint;
+    lit.g.fillText(s, m, up);
+    g.drawImage(lit.c, 0, 0, lit.c.width / k, lit.c.height / k);
+    if (deep) {
+      // a bright edge toward the light and a dark one away from it
+      const e = Math.max(0.35, size * 0.022);
+      for (const [dir, color] of [[1, 'rgba(255,252,232,0.9)'], [-1, 'rgba(110,30,10,0.45)']] as const) {
+        const edge = make();
+        edge.g.fillStyle = color;
+        edge.g.fillText(s, m, up);
+        edge.g.globalCompositeOperation = 'destination-out';
+        edge.g.fillStyle = '#000';
+        edge.g.fillText(s, m + e * 0.6 * dir, up + e * dir);
+        g.drawImage(edge.c, 0, 0, edge.c.width / k, edge.c.height / k);
+      }
+    }
+    return { c, k, w, m, up };
   }
 
   /** pictures scaled once to the size they are drawn at (scaling a large picture every frame is slow on phones) */
@@ -368,9 +437,8 @@ export class FoxScreen {
       this.image('mask-white', SCREEN_W / 2 - gap * push, 78 + bob, 70 * push);
       this.image('mask-black', SCREEN_W / 2 + gap * push, 78 - bob, 70 * push);
     }
-    const x0 = SCREEN_W / 2 - 50;
     // the round face: the brush face's わ reads as ち
-    this.text('面合わせ', SCREEN_W / 2, 22, 20, { font: ROUND, fill: this.fill(st.title, x0, x0 + 100) });
+    this.text('面合わせ', SCREEN_W / 2, 22, 20, { font: ROUND, fill: FoxScreen.metal(st.title) });
     if (st.phase === 'rush') this.text(STEP_KANJI[st.step], 18, 22, 16, { fill: '#f3efe4' });
   }
 
@@ -401,13 +469,13 @@ export class FoxScreen {
     g.fillStyle = gr;
     g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     const s = 1 + Math.sin(now / 350) * 0.03;
-    this.text('大当り', SCREEN_W / 2, 66, 46 * s, { fill: this.gold(50, 160) });
+    this.text('大当り', SCREEN_W / 2, 66, 46, { fill: 'gold', grow: s });
     this.text('揃えよ', SCREEN_W / 2, 118, 16, { fill: '#fff4d8' });
   }
 
   private bonus(mode: string) {
     this.veil('rgba(40,0,10,0.25)');
-    this.text(mode === 'BB' ? '大祭' : '小祭', SCREEN_W / 2, 30, 30, { fill: this.gold(70, 140) });
+    this.text(mode === 'BB' ? '大祭' : '小祭', SCREEN_W / 2, 30, 30, { fill: 'gold' });
   }
 
   /** the battle 面比べ: white (left) against black (right) */
@@ -437,7 +505,7 @@ export class FoxScreen {
     this.image('dancer-white', wx, 92, 122, res && !res.win ? 1 - u : 1);
     // the name comes on a band when the battle begins (change); the last game says 決着
     if (!res && step === 3) this.text('決着', SCREEN_W / 2, 24, 18, { fill: '#f3efe4' });
-    if (step === 1 && !res) this.text('VS', SCREEN_W / 2, 92, 20, { font: ROUND, fill: this.gold(90, 120) });
+    if (step === 1 && !res) this.text('VS', SCREEN_W / 2, 92, 20, { font: ROUND, fill: 'gold' });
   }
 
   private fires(n: number, now: number) {
@@ -458,7 +526,7 @@ export class FoxScreen {
     const g = this.g;
     g.fillStyle = 'rgba(14,6,24,0.72)';
     g.fillRect(0, SCREEN_H - 19, SCREEN_W, 19);
-    this.text(prep ? '祭りの支度' : '狐宵祭', SCREEN_W / 2, SCREEN_H - 9.5, 10, { fill: prep ? '#f3efe4' : this.gold(80, 130) });
+    this.text(prep ? '祭りの支度' : '狐宵祭', SCREEN_W / 2, SCREEN_H - 9.5, 10, { fill: prep ? '#f3efe4' : 'gold' });
   }
 
   private lantern(cx: number, now: number, label: string, value: string, unit: string) {
@@ -617,22 +685,23 @@ export class FoxScreen {
       gr.addColorStop(1, 'rgba(120,10,0,0.5)');
       g.fillStyle = gr;
       g.fillRect(0, 0, SCREEN_W, SCREEN_H);
-      const size = (77 / 0.72) * (1 + 0.8 * (1 - ease(t / T.land)));
+      const grow = 1 + 0.8 * (1 - ease(t / T.land));
+      const size = 77 / 0.72;
       const num = String(s.games);
       g.font = `${size}px ${ROUND}`;
-      const nw = g.measureText(num).width * 0.92;
+      const nw = g.measureText(num).width * 0.92 * grow;
       g.font = `${size * 0.64}px ${ROUND}`;
-      const pw = g.measureText('+').width;
+      const pw = g.measureText('+').width * grow;
       g.font = `${size * 0.5}px ${ROUND}`;
-      const gw = g.measureText('G').width;
+      const gw = g.measureText('G').width * grow;
       let x = (SCREEN_W - (pw + nw + gw)) / 2;
       const base = 118;
-      const fill = this.fill(s.tier === 5 ? 5 : 4, x, x + pw + nw + gw);
-      this.text('+', x, base, size * 0.64, { font: ROUND, align: 'left', base: 'alphabetic', fill });
+      const fill = FoxScreen.metal(s.tier === 5 ? 5 : 4);
+      this.text('+', x, base, size * 0.64, { font: ROUND, align: 'left', base: 'alphabetic', fill, grow });
       x += pw;
-      this.text(num, x, base, size, { font: ROUND, align: 'left', base: 'alphabetic', fill });
+      this.text(num, x, base, size, { font: ROUND, align: 'left', base: 'alphabetic', fill, grow });
       x += nw;
-      this.text('G', x, base, size * 0.5, { font: ROUND, align: 'left', base: 'alphabetic', fill });
+      this.text('G', x, base, size * 0.5, { font: ROUND, align: 'left', base: 'alphabetic', fill, grow });
       // a small word joins half a second after the landing
       if (t > T.land + 500) this.text('上乗せ', SCREEN_W - 30, 136, 10, { fill: '#fff4d8' });
       if (t > s.ms - T.addOut) this.amber(1 - (s.ms - t) / T.addOut);
@@ -647,7 +716,7 @@ export class FoxScreen {
       g.fillRect(x, 58, SCREEN_W, 1.2);
       g.fillRect(x, 86.8, SCREEN_W, 1.2);
       // the brush face's わ reads as ち: names with it take the round face
-      this.text(s.text, x + SCREEN_W / 2, 73, 18, { font: s.text.includes('わ') ? ROUND : BRUSH, fill: this.gold(x + 60, x + 150) });
+      this.text(s.text, x + SCREEN_W / 2, 73, 18, { font: s.text.includes('わ') ? ROUND : BRUSH, fill: 'gold' });
     } else if (s.kind === 'bloom') {
       // an amber bridge into a big moment (white is kept for machine #2's one flash)
       this.amber(1 - u);
@@ -696,13 +765,13 @@ export class FoxScreen {
     g.font = `${size}px ${BRUSH}`;
     const widths = chars.map((c) => g.measureText(c).width);
     let x = SCREEN_W / 2 - widths.reduce((a, b) => a + b, 0) / 2;
-    const fill = this.fill(s.tier, x, x + widths.reduce((a, b) => a + b, 0));
+    const fill = FoxScreen.metal(s.tier);
     chars.forEach((c, i) => {
       const t0 = t - T.gather - i * T.letter;
       if (t0 >= 0) {
         // each letter slams down from 1.6 times its size in 0.1 s
         const k = 1 + 0.6 * (1 - ease(t0 / 100));
-        this.text(c, x + widths[i] / 2, 70, size * k, { fill });
+        this.text(c, x + widths[i] / 2, 70, size, { fill, grow: k });
       }
       x += widths[i];
     });
@@ -716,6 +785,6 @@ export class FoxScreen {
     g.fillStyle = 'rgba(14,6,24,0.72)';
     g.fillRect(30, 46, 150, 66);
     this.text('終幕', SCREEN_W / 2, 60, 16, { fill: '#f3efe4' });
-    this.text(`${e.sets}幕　${e.games}G　${e.net >= 0 ? '+' : ''}${e.net}枚`, SCREEN_W / 2, 92, 13, { font: ROUND, fill: this.gold(50, 160) });
+    this.text(`${e.sets}幕　${e.games}G　${e.net >= 0 ? '+' : ''}${e.net}枚`, SCREEN_W / 2, 92, 13, { font: ROUND, fill: 'gold' });
   }
 }

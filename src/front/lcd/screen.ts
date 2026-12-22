@@ -230,6 +230,8 @@ export class LcdScreen {
   private endGem = new Quad(null, 300, 300);
   private endArt = new Map<string, THREE.Texture>();
   private endGlow = new Quad(null, 800, 800, true);
+  private endRays = [new Quad(null, 900, 900, true), new Quad(null, 700, 700, true)];
+  private endPool = new Quad(null, 620, 110, true);
 
   constructor(theme: RubyTheme) {
     this.theme = theme;
@@ -258,7 +260,7 @@ export class LcdScreen {
     const order: Quad[] = [
       this.lanternGlow, this.lantern, this.cutGlow, this.pick, this.pickText,
       ...this.corners, this.stageName, this.setText, this.leftNum, this.judgeBack, this.judgeTitle, ...this.dots,
-      this.rushTitle, this.czLabel, this.czLeft, this.netText, this.endPanel, this.endGlow, this.endGem, this.endTitle, this.endLine, this.endNet,
+      this.rushTitle, this.czLabel, this.czLeft, this.netText, this.endPanel, this.endGlow, ...this.endRays, this.endPool, this.endGem, this.endTitle, this.endLine, this.endNet,
       this.endName, ...this.rays, this.bannerBack, this.burst, this.banner, this.bannerSub,
     ];
     order.forEach((q, i) => {
@@ -339,7 +341,9 @@ export class LcdScreen {
     this.burst.setTexture(this.glowTex, 1400, 1400);
     this.endGlow.setTexture(this.glowTex, 800, 800);
     this.bannerBack.setTexture(fascia(LCD_W, 330, true), LCD_W, 330);
-    this.endPanel.setTexture(fascia(LCD_W, STAGE_H, true), LCD_W, STAGE_H);
+    this.endPanel.setTexture(this.judgeBack.mesh.material.map!, 1000, 620);
+    this.endRays.forEach((q, i) => q.setTexture(beams, 980 - i * 240, 980 - i * 240));
+    this.endPool.setTexture(this.glowTex, 620, 110);
     this.lantern.setTexture(
       paint(150, 210, (g) => {
         g.strokeStyle = '#3a3026';
@@ -559,6 +563,8 @@ export class LcdScreen {
     if (s.kind === 'pre' && s.phase === 'rush')
       p = { ...p, room: 2, cut: s.step, crack: (s.step - 1) / 3 + 0.2 * easeOut(span(t, this.leverAt, this.leverAt + 400)), speed: 0.3, shake: 3, veinGlow: 0.7, impact };
     if (s.kind === 'cz') p = { ...p, room: 2, crack: 0.12 + 0.065 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
+    // the result of an AT is told in the cave it was played in
+    if (v.end) p = { ...p, room: 3, speed: 0.5, impact: 0, dark: 0.35 };
     if (s.kind === 'at') p = { ...p, room: 3, speed: s.judge ? 3 : 7, tense: s.judge ? 1 : 0 };
     // lever effects that act on the whole screen
     const fx = this.show?.fx;
@@ -934,20 +940,35 @@ export class LcdScreen {
 
   // --- end screen
   private drawEnd(t: number, e: NonNullable<LcdFrame['end']>) {
-    this.endPanel.at(LCD_W / 2, STAGE_H / 2, 1, 0, 0.76);
     const lx = 322;
+    this.endPanel.at(lx - 20, STAGE_H * 0.42);
     this.endTitle.set('RESULT').at(lx, 84);
     this.endLine.set(`${e.sets} SET    ${e.games} G`).at(lx, 190);
-    this.endNet.set(`獲得 ${Math.max(0, e.net)}枚`).at(lx, 322);
-    const [ax, cy] = [914, STAGE_H * 0.44];
+    const net = this.endNet.set(`獲得 ${Math.max(0, e.net)}枚`);
+    // the picture begins at 620: five figures have to fit beside it
+    net.at(lx, 322, Math.min(1, 560 / net.w));
+    const still = this.announce.calm ? 0 : 1;
+    const framed = e.id === 'default';
+    const [ax, cy] = [framed ? 936 : 924, STAGE_H * 0.44];
     const key = `${e.id}:${this.theme.id}`;
     let tex = this.endArt.get(key);
     if (!tex) this.endArt.set(key, (tex = paint(END_ART_W, END_ART_H, (g) => drawEndArt(g, e.id, this.theme))));
     const glow = e.id === 'ge5' ? RAINBOW[Math.floor(t / 200) % 6] : (END_GLOW[e.id] ?? '#ffb347');
     this.endGlow.tint(glow);
     this.endGlow.at(ax, cy, 0.85 + 0.05 * Math.sin(t / 300), 0, 0.6);
-    this.endGem.setTexture(tex, END_ART_W * 1.06, END_ART_H * 1.06);
-    this.endGem.at(ax, cy, 1);
+    // the prize floats before turning rays, its light on the ground below
+    this.endRays.forEach((q, i) => {
+      q.tint(glow);
+      q.at(ax, cy, 1, still * t * (i ? -0.00012 : 0.00016), 0.34);
+    });
+    const bob = still * Math.sin(t / 900);
+    if (!framed) {
+      this.endPool.tint(glow);
+      this.endPool.at(ax, STAGE_H - 118, 1 - 0.05 * bob, 0, 0.75);
+    }
+    const size = framed ? 0.92 : 1.12;
+    this.endGem.setTexture(tex, END_ART_W * size, END_ART_H * size);
+    this.endGem.at(ax, cy - (framed ? 0 : 10 * bob), 1, framed ? 0 : still * 0.025 * Math.sin(t / 1300));
     this.endName.set(e.name).at(ax, STAGE_H - 70, 1, 0, 0.95);
   }
 

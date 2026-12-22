@@ -60,6 +60,7 @@ const CASES: Case[] = [
   { name: 'art-nav', v: art(0, 37, { nav: [2, 1, 3], playing: true }), since: 3000 },
   { name: 'art-notice', v: art(0, 37, { playing: true }), since: 3000, ev: [L(500, { notice: 3 })] },
   { name: 'add30', v: art(0), since: 3000, ev: [O(700, { kind: 'add', games: 30, tier: 4 })] },
+  { name: 'add50', v: art(0), since: 3000, ev: [O(700, { kind: 'add', games: 50, tier: 5 })] },
   { name: 'battle1', v: art(1, 3), since: 3000 },
   { name: 'battle3', v: art(3, 1, { playing: true }), since: 3000, ev: [L(800, { judgeTier: 3 })] },
   { name: 'battle-win', v: art(3, 1), since: 3000, ev: [O(400, { kind: 'cont', set: 3, step: 'half', hold: 0 })] },
