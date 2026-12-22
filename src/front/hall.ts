@@ -1,8 +1,7 @@
 import * as T from 'three';
-import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chassis } from './chassis.ts';
-import { props, stool } from './hall-props.ts';
+import { merge, props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
 
 /**
@@ -208,12 +207,14 @@ function unitPrint(look: HallLook) {
 
 function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   const room = new T.Scene();
+  /** where new parts go: the room, or the bay that is made once and repeated */
+  let into: T.Object3D = room;
   room.environment = environment;
   room.environmentIntensity = 0.35;
   const unit = new T.BoxGeometry();
   const matte = (color: string, roughness = 0.7, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
   const lit = (color: T.ColorRepresentation, k: number, map?: T.Texture) => new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(k), map: map ?? null });
-  const box = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, parent: T.Object3D = room) => {
+  const box = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, parent: T.Object3D = into) => {
     const m = new T.Mesh(unit, mat);
     m.scale.set(x1 - x0, y1 - y0, z1 - z0);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
@@ -340,8 +341,12 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     // boards are laid out in the room, 700 mm to a repeat
     m.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        vec4 place = vec4(position, 1.0);
+        #ifdef USE_INSTANCING
+          place = instanceMatrix * place;
+        #endif
         vec3 lie = abs(normal);
-        vMapUv = (lie.z > 0.5 ? position.xy : lie.y > 0.5 ? position.xz : position.zy) / 700.0;`);
+        vMapUv = (lie.z > 0.5 ? place.xy : lie.y > 0.5 ? place.xz : place.zy) / 700.0;`);
     };
     return m;
   };
@@ -356,7 +361,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   const soft = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, r = 3) => {
     const m = new T.Mesh(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 3, r), mat);
     m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
-    room.add(m);
+    into.add(m);
     return m;
   };
   const plate = new T.PlaneGeometry(1, 1);
@@ -364,7 +369,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     const m = new T.Mesh(plate, mat);
     m.scale.set(w, h, 1);
     m.position.set(x, y, z);
-    room.add(m);
+    into.add(m);
     return m;
   };
   const screw = new T.SphereGeometry(4, 10, 6);
@@ -372,7 +377,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     const m = new T.Mesh(screw, steel);
     m.scale.z = 0.35;
     m.position.set(x, y, z);
-    room.add(m);
+    into.add(m);
   };
   box(black, -end, end, floorY, floorY + 90, -520, -90); // toe space
   box(steel, -end, end, floorY + 4, floorY + 84, -92, -89);
@@ -420,8 +425,14 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   front.emissiveMap = front.map;
   front.emissiveIntensity = 0.32; // its screen and figures are lit; the dark body hardly shows it
   const lamp = lit(look.lamp, 2.6);
-  for (let k = -LAST; k <= LAST; k++) {
-    const x = k * PITCH;
+  const casing = new T.MeshPhysicalMaterial({ color: '#25272d', roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.15 });
+  const slit = lit('#3be08a', 1.8);
+  const cap = (color: string) => new T.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.3, clearcoat: 0.8 });
+  const [pale, amber] = [cap('#c9ccd2'), cap('#f0a020')];
+  const bay = new T.Group();
+  into = bay;
+  {
+    const x = 0;
     const gap = PITCH - WIDTH;
     const x0 = x + WIDTH / 2;
     const mid = x0 + gap / 2;
@@ -446,10 +457,46 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     soft(black, u, u + UNIT.w, uy - 4, uy + UNIT.h, -60, -10, 4);
     show(front, UNIT.w - 5, UNIT.h - 5, u + UNIT.w / 2, uy + UNIT.h / 2 - 2, -9.4);
     soft(lamp, u + 14, u + UNIT.w - 14, uy + UNIT.h - 26, uy + UNIT.h - 12, -14, -1, 5);
-    soft(steel, u + 12, u + UNIT.w - 12, uy + UNIT.h - 101, uy + UNIT.h - 96, -12, -5, 2); // lip of the note slot
+    // in relief over the print: places are those of unitPrint, from its top left
+    const px = (v: number) => u + 2.5 + (v * (UNIT.w - 5)) / UNIT.w;
+    const py = (v: number) => uy + UNIT.h - 4.5 - (v * (UNIT.h - 5)) / UNIT.h;
+    const on = (m: T.Material, x: number, y: number, w: number, h: number, deep: number, r = 1.5) => soft(m, px(x), px(x + w), py(y + h), py(y), -10, -10 + deep, r);
+    const rim = (x: number, y: number, w: number, h: number, t: number, deep: number) => {
+      on(casing, x - t, y - t, w + 2 * t, t, deep);
+      on(casing, x - t, y + h, w + 2 * t, t, deep);
+      on(casing, x - t, y, t, h, deep);
+      on(casing, x + w, y, t, h, deep);
+    };
+    const round = (m: T.Material, x: number, y: number, r0: number, r1: number, deep: number) => {
+      const c = new T.Mesh(new T.CylinderGeometry(r1, r0, deep, 32), m);
+      c.rotation.x = Math.PI / 2;
+      c.position.set(px(x), py(y), -10 + deep / 2);
+      into.add(c);
+    };
+    // mouth of the note slot: two lips with the slit between, lit along its edge
+    on(casing, 11, 90, 62, 4.4, 13, 2);
+    on(casing, 11, 98.6, 62, 4.4, 17, 2);
+    on(joint, 14, 94, 56, 5, 2, 0.6);
+    on(slit, 15, 97.6, 54, 1, 12, 0.4);
+    rim(13, 130, 58, 34, 1.6, 3.4);
+    rim(13, 186, 58, 134, 2.4, 5);
+    on(casing, 14, 356.5, 56, 3.6, 9, 1.6);
+    on(casing, 14, 364, 56, 3.6, 11, 1.6);
+    on(joint, 17, 359.6, 50, 4.6, 2, 0.6);
+    for (const [x, m] of [[24, pale], [60, amber]] as const) {
+      round(casing, x, 465, 14, 12.6, 5);
+      round(m, x, 465, 10, 8.8, 8.6);
+    }
+    round(steel, 42, 522, 9, 8.4, 6); // lock of the service door
+    on(joint, 41.2, 518, 1.6, 8, 6.4, 0.3);
+    for (const [x, y] of [[6, 60], [78, 60], [6, 534], [78, 534], [6, 694], [78, 694]]) round(steel, x, y, 2.6, 1.8, 2);
     if (look.medals) {
-      // spout
-      soft(steel, u + 24, u + 60, uy + 24, uy + 62, -12, 14, 6);
+      // spout: a hood over the opening, and the chute the medals slide down
+      on(casing, 20, 634, 44, 7, 27, 3);
+      for (const x of [20, 59]) on(casing, x, 638, 5, 48, 22, 2);
+      on(joint, 25, 641, 34, 34, 1.4, 0.6);
+      const chute = soft(steel, px(25), px(59), py(684), py(680), -12, 22, 1.4);
+      chute.rotation.x = 0.42;
     }
     // the narrow board beside the unit: two studs and a printed card in a frame
     const n = u + UNIT.w + (x0 + gap - u - UNIT.w) / 2;
@@ -457,12 +504,15 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     // under the machine and its counter
     show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
     show(pool, 330, 130, x, top + 0.8, -50).rotation.x = -Math.PI / 2;
-    // what each front throws on the ledge, the boards beside it and the floor
-    if (Math.abs(k) <= 2) {
-      const l = new T.PointLight(look.spill, 150, 1500, 1);
-      l.position.set(x, -230, 250);
-      room.add(l);
-    }
+  }
+  into = room;
+  merge(bay);
+  repeat(bay, room);
+  // what each front throws on the ledge, the boards beside it and the floor
+  for (let k = -2; k <= 2; k++) {
+    const l = new T.PointLight(look.spill, 150, 1500, 1);
+    l.position.set(k * PITCH, -230, 250);
+    room.add(l);
   }
   props(room, look, { pitch: PITCH, width: WIDTH, last: LAST, top, bottom, floorY, ceilingY });
   merge(room);
@@ -487,17 +537,14 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   return { room, seats: seats.children, floorY, mirror };
 }
 
-/** nothing in the hall moves: one mesh for each material */
-function merge(room: T.Object3D) {
-  room.updateMatrixWorld();
-  const parts = new Map<T.Material, T.Mesh[]>();
-  room.traverse((o) => {
-    if (o instanceof T.Mesh) parts.set(o.material as T.Material, [...(parts.get(o.material as T.Material) ?? []), o]);
-  });
-  for (const [material, list] of parts) {
-    const geometry = mergeGeometries(list.map((m) => ((m.geometry as T.BufferGeometry).index ? (m.geometry as T.BufferGeometry).toNonIndexed() : (m.geometry as T.BufferGeometry).clone()).applyMatrix4(m.matrixWorld)))!;
-    for (const m of list) m.removeFromParent();
-    room.add(new T.Mesh(geometry, material));
+/** one instance of each merged mesh of `bay` for every machine of the island */
+function repeat(bay: T.Object3D, room: T.Object3D) {
+  const at = new T.Matrix4();
+  for (const m of [...bay.children] as T.Mesh[]) {
+    const all = new T.InstancedMesh(m.geometry, m.material, 2 * LAST + 1);
+    for (let k = -LAST; k <= LAST; k++) all.setMatrixAt(k + LAST, at.makeTranslation(k * PITCH, 0, 0));
+    all.computeBoundingSphere();
+    room.add(all);
   }
 }
 
@@ -598,12 +645,17 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
   const seen = new T.Matrix4();
   const now = new T.Matrix4();
   let ready = false;
+  /** pictures in a row for which the camera was somewhere new */
+  let travel = 0;
   const draw = (material: T.ShaderMaterial, to: T.WebGLRenderTarget) => {
     pass.material = material;
     renderer.setRenderTarget(to);
     renderer.render(pass, flat);
   };
   {
+    // only the hall has lights that cast shadows, so the cabinet's shaders stay as they are
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = T.PCFShadowMap;
     // start on the hall's shaders now, while the rest still loads
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
@@ -615,10 +667,13 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
   scene.background = result.texture;
   scene.onBeforeRender = (_r, _s, camera) => {
     if (!ready || !(camera instanceof T.PerspectiveCamera)) return;
-    renderer.getDrawingBufferSize(size);
-    const k = Math.min(1, 1600 / Math.max(size.x, size.y));
-    const [w, h] = [Math.max(1, Math.round(size.x * k)), Math.max(1, Math.round(size.y * k))];
     now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
+    // while the camera travels nobody sees the fine print: fewer pixels and no polish, and once it rests the full picture
+    travel = now.equals(seen) ? 0 : travel + 1;
+    const coarse = travel > 2;
+    renderer.getDrawingBufferSize(size);
+    const k = Math.min(1, (coarse ? 800 : 1600) / Math.max(size.x, size.y));
+    const [w, h] = [Math.max(1, Math.round(size.x * k)), Math.max(1, Math.round(size.y * k))];
     if (now.equals(seen) && sharp.width === w && sharp.height === h) return;
     seen.copy(now);
     unproject.copy(now).invert();
@@ -628,7 +683,7 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
     for (const s of seats) s.visible = clear(camera.position, s.position.x);
-    if (below && mirror) {
+    if (below && mirror && !coarse) {
       below.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
       mirror.size.value.set(w, h);
       // reflecting the room instead of the camera keeps the picture the right way round
@@ -718,9 +773,6 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
       const own = new T.Mesh(shape, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
       own.castShadow = true;
       room.add(own);
-      // only the hall has lights that cast shadows, so the cabinet's shaders stay as they are
-      renderer.shadowMap.enabled = true;
-      renderer.shadowMap.type = T.PCFShadowMap;
       room.traverse((o) => {
         if (o instanceof T.SpotLight && o.castShadow) o.shadow.needsUpdate = true;
       });
