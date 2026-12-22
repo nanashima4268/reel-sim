@@ -2,7 +2,8 @@ import * as T from 'three';
 import { Hopper, ready, TRAY_LIMIT } from './hopper.ts';
 import { SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { MedalBalance, SCOOP } from './medal-balance.ts';
-import { blank, struckSteel } from './mint.ts';
+import { blank, struckSteel, surroundings } from './mint.ts';
+import type { Neighbour } from './neighbours.ts';
 
 /** medals that can be in the lending unit's chute at a time */
 const CHUTE = 12;
@@ -36,20 +37,31 @@ function contactShadows() {
   return shadow;
 }
 
-export async function createTray(scene: T.Scene, floor: number, impact: NonNullable<Hopper['onHit']>) {
+/** a number of its own for each medal, 0 to 1 */
+const own = (id: number, k: number) => {
+  const s = Math.sin(id * 127.1 + k * 311.7) * 43758.5453;
+  return s - Math.floor(s);
+};
+const OVER = new T.Quaternion(1, 0, 0, 0);
+
+/** `front`: the cabinet over the tray, in its millimetres: underside of the deck, how far that reaches out, width */
+export async function createTray(scene: T.Scene, floor: number, front: { deck: number; reach: number; width: number }, impact: NonNullable<Hopper['onHit']>) {
   await ready;
   Hopper.rehearse();
   const hopper = new Hopper();
   hopper.onHit = impact;
-  const fine = blank(), coarse = blank(24);
-  const steel = struckSteel();
+  const fine = blank(), coarse = blank(28);
+  const around = surroundings();
+  around.front.value.set(floor, front.deck, front.reach, front.width / 2);
+  const steel = struckSteel(around);
+  // for when drawing is slow: the same steel without its relief
   const light = steel.clone();
+  light.onBeforeCompile = steel.onBeforeCompile;
+  light.customProgramCacheKey = steel.customProgramCacheKey;
   light.normalMap = null;
-  light.roughnessMap = null;
-  light.roughness = 0.26;
   const mesh = new T.InstancedMesh(fine, steel, TRAY_LIMIT + SCOOP + CHUTE);
   const tint = new T.Color();
-  const lifted: { position: T.Vector3; rotation: T.Quaternion }[] = [];
+  const lifted: { id: number; position: T.Vector3; rotation: T.Quaternion }[] = [];
   let liftStart = 0;
   hopper.onCollect = (removed) => {
     liftStart = performance.now();
@@ -57,6 +69,7 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
     for (const coin of removed.slice(0, SCOOP)) {
       const p = coin.translation(), q = coin.rotation();
       lifted.push({
+        id: coin.userData as number,
         position: new T.Vector3(p.x * 10, p.y * 10 + floor, p.z * 10),
         rotation: new T.Quaternion(q.x, q.y, q.z, q.w),
       });
@@ -64,6 +77,18 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
   };
   const shadow = contactShadows();
   mesh.name = 'BASE.medals';
+  const look = new T.InstancedBufferAttribute(new Float32Array(2 * mesh.instanceMatrix.count), 2);
+  look.setUsage(T.DynamicDrawUsage);
+  fine.setAttribute('look', look);
+  coarse.setAttribute('look', look);
+  /** one more medal, where `pose` is: which side is up and how bright its steel is are its own; `sky` is what others leave it of the light */
+  const put = (id: number, sky: number) => {
+    if (own(id, 1) < 0.5) pose.quaternion.multiply(OVER);
+    pose.updateMatrix();
+    mesh.setMatrixAt(mesh.count, pose.matrix);
+    mesh.setColorAt(mesh.count, tint.setRGB(1, 1 - 0.008 * own(id, 2), 1 - 0.022 * own(id, 2)));
+    look.setXY(mesh.count++, 0.86 + 0.14 * own(id, 3), sky);
+  };
   mesh.count = shadow.count = 0;
   mesh.frustumCulled = shadow.frustumCulled = false;
   scene.add(mesh, shadow);
@@ -91,6 +116,7 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
    */
   function prepare(draw: () => void) {
     mesh.setColorAt(0, tint.setScalar(1));
+    look.setXY(0, 1, 1);
     mesh.setMatrixAt(0, pose.matrix.makeScale(0, 0, 0));
     shadow.setMatrixAt(0, pose.matrix);
     const counts = [mesh.count, shadow.count];
@@ -119,8 +145,9 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
     mesh.material = level === 2 ? light : steel;
     shadow.visible = level < 2;
     pose.scale.setScalar(1);
-    mesh.count = hopper.coins.length;
+    mesh.count = 0;
     shadow.count = 0;
+    const places = hopper.coins.map((c) => c.translation());
     hopper.coins.forEach((coin, i) => {
       const { x, y, z } = coin.translation(),
         q = coin.rotation();
@@ -131,12 +158,19 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
         location.lerp(saved.p, 1 - hopper.fraction);
         rotation.slerp(saved.q, 1 - hopper.fraction);
       }
+      // how much of it others cover
+      let over = 0;
+      for (const p of places) {
+        const up = p.y - y;
+        if (up < 0.08) continue;
+        const away = (p.x - x) ** 2 + (p.z - z) ** 2;
+        if (away < 6.25) over += (1 - away / 6.25) * Math.min(1, up * 4);
+      }
       pose.position.copy(location).multiplyScalar(10);
       pose.position.y += floor;
       pose.quaternion.copy(rotation);
-      pose.updateMatrix();
-      mesh.setMatrixAt(i, pose.matrix);
-      mesh.setColorAt(i, tint.setScalar(0.88 + 0.12 * ((i * 0.381966) % 1)));
+      put((coin.userData as number) ?? i, 0.35 + 0.65 / (1 + 0.55 * over));
+      pose.quaternion.copy(rotation);
       if (shadow.visible && location.y < 3.9 && (!level || coin.isFixed())) {
         pose.position.y -= 0.49;
         pose.position.x += 0.45;
@@ -148,10 +182,10 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
     for (const { id, ms } of hopper.sliding().slice(0, CHUTE)) {
       const { lift } = sliding(id, Math.min(ms, SLIDE_MS), pose.position, pose.quaternion);
       toTray(pose.position).y += floor;
-      pose.updateMatrix();
-      mesh.setColorAt(mesh.count, tint.setScalar(0.3 + 0.6 * T.MathUtils.smoothstep(ms, 40, 150))); // out of the dark of the unit
-      mesh.setMatrixAt(mesh.count++, pose.matrix);
+      rotation.copy(pose.quaternion);
+      put(id, 0.2 + 0.8 * T.MathUtils.smoothstep(ms, 40, 150)); // out of the dark of the unit
       if (!shadow.visible) continue;
+      pose.quaternion.copy(rotation);
       pose.position.addScaledVector(lift, -0.6);
       pose.updateMatrix();
       shadow.setMatrixAt(shadow.count++, pose.matrix);
@@ -166,14 +200,18 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
       pose.quaternion.copy(disc.rotation);
       pose.rotateX(t * (i % 5 - 2));
       pose.scale.setScalar(1 - t ** 5);
-      pose.updateMatrix();
-      mesh.setColorAt(mesh.count, tint.setScalar(0.95));
-      mesh.setMatrixAt(mesh.count++, pose.matrix);
+      put(disc.id, 1);
     }
     if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true;
+    look.needsUpdate = true;
     mesh.instanceMatrix.needsUpdate = shadow.instanceMatrix.needsUpdate = true;
   }
   return {
+    /** the cabinet the medals mirror: its picture at rest, taken before any game (neighbours.ts) */
+    mirror(n: Neighbour) {
+      around.photo.value = n.photos[0];
+      around.view.value.copy(n.view);
+    },
     balance: new MedalBalance(),
     sync: (total: number, paid = 0, interval = 90, delay = 0, lent = false) =>
       hopper.sync(total, paid, performance.now(), interval, delay, lent),
