@@ -1,6 +1,6 @@
 import type { ArtState } from '../engine/art.ts';
 import type { FoxLever, FoxOutcome, FoxStage } from '../engine/show-m3.ts';
-import type { FoxScene } from './fox-depth.ts';
+import type { FoxScene } from './fox-bits.ts';
 
 /**
  * Machine #3's LCD picture (docs/specs/presentation-m3.md): a 2D canvas laid out in millimetres of the 210 x 155 mm screen,
@@ -22,8 +22,13 @@ export interface FoxView {
   playing: boolean;
 }
 
-type Picture = 'street' | 'forest' | 'stage' | 'dancer-white' | 'dancer-black' | 'mask-white' | 'mask-black';
-const PICTURES: Picture[] = ['street', 'forest', 'stage', 'dancer-white', 'dancer-black', 'mask-white', 'mask-black'];
+type Picture = 'street' | 'dancer-white' | 'dancer-black' | 'mask-white' | 'mask-black';
+const PICTURES: Picture[] = ['street', 'dancer-white', 'dancer-black', 'mask-white', 'mask-black'];
+
+/** a stage of the show; the 面合わせ and its end are a place of their own */
+type Place = FoxScene['place'];
+/** what lies over the street picture where the solid scene of a place is missing */
+const STAND_IN: Record<Place, string> = { street: '', wood: 'rgba(6,30,44,0.6)', masks: 'rgba(6,14,30,0.8)', stage: 'rgba(90,10,14,0.6)' };
 
 /** expectation colours, white..rainbow (rainbow is drawn as a gradient) */
 const TIER = ['#f3efe4', '#3f9bff', '#ffd23a', '#ff3b2f', '#ffbf1f', 'rainbow'];
@@ -52,16 +57,21 @@ type Shot =
   | { kind: 'part'; at: number; ms: number }
   | { kind: 'battle'; at: number; ms: number; win: boolean };
 
+/** the duel: how far each dancer stands from the middle in its three games, mm */
+const CLOSE = [0, 46, 34, 26];
+
 const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
 export class FoxScreen {
-  /** FoxDepth draws the 面合わせ under this canvas, which then holds only the words */
+  /** FoxPicture draws the solid scenes under this canvas, which then holds only the words */
   under = false;
-  /** what FoxDepth has to show now, or null */
+  /** what the solid scenes have to show now, or null without them */
   scene3: FoxScene | null = null;
   /** whether the last frame drew on the canvas: while only the solid scene moves, the words stay as they are */
   redrawn = true;
+  /** 1..0 while the picture before a change of place still shows through */
+  fade = 0;
   private words = '';
   readonly canvas: HTMLCanvasElement;
   private readonly g: CanvasRenderingContext2D;
@@ -81,12 +91,12 @@ export class FoxScreen {
   private drawnAt = -1e9;
   private still = '';
   /** what the last frame showed: its picture and name, and a copy of it to dissolve from */
-  private shownPic: Picture | null = null;
+  private shownPic = '';
   private shownName = '';
   private shownStage = '';
   private readonly snap: HTMLCanvasElement;
   private dissolveAt = -1e9;
-  /** the 面合わせ: when its step began and the gap it comes from */
+  /** when the stage or its step began, and the gap the masks come from */
   private stepAt = -1e9;
   private gapFrom = 70;
   private gapNow = 70;
@@ -154,34 +164,71 @@ export class FoxScreen {
   frame(now: number, v: FoxView, fps = 30): boolean {
     if (this.endAt && now >= this.endAt.at) ((this.end = this.endAt.end), (this.endAt = null));
     this.shots = this.shots.filter((s) => now < s.at + s.ms);
-    const busy = this.shots.some((s) => now >= s.at) || now - this.dissolveAt < T.dissolve || v.stage.kind === 'pre' || v.stage.kind === 'art' || v.stage.kind === 'held' || (v.stage.kind === 'normal' && v.stage.fires > 0);
+    const place = this.place(v, now);
+    this.change(v.stage, v, `${place}:${this.mood(v.stage)}`, now);
+    const pulses = v.stage.kind === 'art' || v.stage.kind === 'held' || (v.stage.kind === 'normal' && v.stage.fires > 0);
+    const busy = this.under || pulses || this.shots.some((s) => now >= s.at) || now - this.dissolveAt < T.dissolve || v.stage.kind === 'pre';
     const key = JSON.stringify([v.stage, v.mode, v.art, v.nav, v.stopped, v.playing, this.lamp, this.notice, this.judge, this.end]);
-    // the backdrop drifts slowly: 8 frames a second are enough when nothing else moves
+    // the flat backdrop drifts slowly: 8 frames a second are enough when nothing else moves
     const every = busy ? 1000 / fps : 125;
     if (key === this.still && now - this.drawnAt < every - 2) return false;
     this.still = key;
     this.drawnAt = now;
-    const moving = this.shots.some((s) => now >= s.at && s.kind !== 'part') || now - this.dissolveAt < T.dissolve;
-    this.redrawn = !this.scene3 || moving || this.words !== key;
+    const moving = pulses || !!v.art || this.notice >= 0 || this.shots.some((s) => now >= s.at && s.kind !== 'part');
+    this.redrawn = !this.under || !this.scene3 || moving || this.words !== key;
     // what was moving on the canvas has to be cleared away once it is over
     this.words = moving ? '' : key;
-    if (this.redrawn) this.draw(now, v);
-    this.scene3 = this.solid(v.stage, now);
+    if (this.redrawn) this.draw(now, v, place);
+    this.fade = this.under ? Math.max(0, 1 - (now - this.dissolveAt) / T.dissolve) : 0;
+    this.scene3 = this.under ? this.solid(v, place, now) : null;
     return true;
   }
 
-  /** the solid scene of this moment: the masks of the 面合わせ, or their parting while the forest behind comes back */
-  private solid(st: FoxStage, now: number): FoxScene | null {
-    if (!this.under) return null;
+  private place(v: FoxView, now: number): Place {
+    const st = v.stage;
+    if (st.kind === 'normal') this.scene = st.scene;
+    if (v.mode !== 'normal' || st.kind === 'art' || st.kind === 'held') return 'stage';
+    if (this.facing(st)) return 'masks';
+    // the masks part where they stood; only then the walk goes on
+    if (this.under && st.kind === 'normal' && this.active('part', now)) return 'masks';
+    return st.kind === 'normal' || (st.kind === 'pre' && st.phase === 'pre') ? (this.scene === 1 ? 'wood' : 'street') : 'wood';
+  }
+
+  private mood(st: FoxStage): FoxScene['mood'] {
+    return st.kind === 'pre' && (st.phase === 'deep' || st.phase === 'deep2') ? st.phase : st.kind === 'prep' ? 'prep' : 'dusk';
+  }
+
+  /** what the solid scene has to show: only what the screen tells already */
+  private solid(v: FoxView, place: Place, now: number): FoxScene {
+    const st = v.stage;
+    const s: FoxScene = { place, mood: this.mood(st), shake: this.shake(now), since: now - this.stepAt, masks: null, stage: 'dance', duel: null };
     if (this.facing(st)) {
-      const { gap, push } = this.masks(st, now);
       const tint = TIER[st.title] === 'rainbow' ? `hsl(${Math.floor(now / 6) % 360}, 90%, 62%)` : TIER[st.title];
-      return { gap, push, since: now - this.stepAt, tint, over: 1 };
+      s.masks = { ...this.masks(st, now), tint };
+    } else if (place === 'masks') {
+      const part = this.active('part', now)!;
+      const u = clamp01((now - part.at) / part.ms);
+      s.masks = { gap: 26 + ease(u) * 120, push: 1.05 - 0.05 * u, tint: '#3a3450' };
+      s.since = 1e4;
+    } else if (v.mode !== 'normal') s.stage = 'bonus';
+    else if (st.kind === 'held') s.stage = 'held';
+    else if (st.kind === 'art' && st.battle) {
+      const res = this.active('battle', now) as Extract<Shot, { kind: 'battle' }> | undefined;
+      const u = res ? ease((now - res.at) / 700) : 0;
+      const off = CLOSE[st.battle];
+      const told = st.battle === 3 && this.judge >= 0 ? (this.judge === 5 ? '#ffffff' : TIER[this.judge]) : null;
+      s.stage = 'duel';
+      s.duel = { white: off + (res && !res.win ? u * 120 : 0), black: off + (res?.win ? u * 120 : 0), whiteLeft: res && !res.win ? 1 - u : 1, blackLeft: res?.win ? 1 - u : 1, step: st.battle, glow: told };
     }
-    const part = this.active('part', now);
-    if (!part) return null;
-    const u = clamp01((now - part.at) / part.ms);
-    return { gap: 26 + ease(u) * 120, push: 1.05 - 0.05 * u, since: 1e4, tint: '#3a3450', over: u * u };
+    return s;
+  }
+
+  /** the drum shakes the picture (mm) */
+  private shake(now: number): [number, number] {
+    const drum = this.active('drum', now);
+    if (!drum) return [0, 0];
+    const u = (now - drum.at) / drum.ms;
+    return [Math.sin(u * 60) * 2.2 * (1 - u), Math.cos(u * 47) * 1.4 * (1 - u)];
   }
 
   private facing(st: FoxStage): st is Extract<FoxStage, { kind: 'pre' }> {
@@ -195,29 +242,18 @@ export class FoxScreen {
     return { gap, push: 1 + 0.05 * clamp01((now - this.stepAt) / 4000) };
   }
 
-  private draw(now: number, v: FoxView) {
+  private draw(now: number, v: FoxView, place: Place) {
     const g = this.g;
     const k = this.canvas.width / SCREEN_W;
     g.setTransform(k, 0, 0, k, 0, 0);
     g.globalAlpha = 1;
     g.globalCompositeOperation = 'source-over';
     const st = v.stage;
-    if (st.kind === 'normal') this.scene = st.scene;
-    // shake for the drum
-    const drum = this.active('drum', now);
-    if (drum) {
-      const u = (now - drum.at) / drum.ms;
-      g.translate(Math.sin(u * 60) * 2.2 * (1 - u), Math.cos(u * 47) * 1.4 * (1 - u));
-    }
-    const pic: Picture =
-      v.mode !== 'normal' || st.kind === 'art' || st.kind === 'held' ? 'stage'
-        : st.kind === 'normal' || (st.kind === 'pre' && st.phase === 'pre') ? (this.scene === 1 ? 'forest' : 'street')
-          : 'forest';
-    this.change(st, v, pic, now);
-    if (this.under && this.facing(st)) g.clearRect(-9, -9, SCREEN_W + 18, SCREEN_H + 18);
-    else this.backdrop(pic, now);
+    if (this.under) g.clearRect(0, 0, SCREEN_W, SCREEN_H);
+    g.translate(...this.shake(now));
+    if (!this.under) this.backdrop(place, now);
     if (st.kind === 'pre') this.pre(st, now);
-    if (st.kind === 'prep') this.veil('rgba(10,6,30,0.35)');
+    if (st.kind === 'prep' && !this.under) this.veil('rgba(10,6,30,0.35)');
     if (st.kind === 'held') this.held(now);
     if (v.mode === 'BB' || v.mode === 'RB') this.bonus(v.mode);
     if (st.kind === 'art' && st.battle && v.mode === 'normal') this.battle(st.battle, now);
@@ -228,6 +264,7 @@ export class FoxScreen {
     for (const s of this.shots) if (now >= s.at) this.shot(s, now);
     if (this.end && v.mode === 'normal' && !v.playing) this.summary(this.end);
     // a scene change of the normal state, or the way back from a 前兆, dissolves (0.5 s); everything else cuts
+    if (this.under) return;
     const d = (now - this.dissolveAt) / T.dissolve;
     if (d < 1) {
       g.setTransform(1, 0, 0, 1, 0, 0);
@@ -250,7 +287,7 @@ export class FoxScreen {
   }
 
   /** what changes between this frame and the last: bands, the 面合わせ's steps, dissolves and amber bridges */
-  private change(st: FoxStage, v: FoxView, pic: Picture, now: number) {
+  private change(st: FoxStage, v: FoxView, pic: string, now: number) {
     const key = JSON.stringify(st.kind === 'pre' ? [st.phase, st.step] : st.kind === 'art' ? [st.kind, st.battle] : [st.kind]);
     const name = FoxScreen.nameOf(st);
     if (name && name !== this.shownName) this.shots.push({ kind: 'band', at: now, ms: T.bandIn + T.bandHold + T.bandOut, text: name });
@@ -258,8 +295,8 @@ export class FoxScreen {
       if (st.kind === 'pre' && (st.phase === 'rush' || st.phase === 'shot')) {
         if (st.step <= 1) this.shots.push({ kind: 'bloom', at: now, ms: T.bloom });
         this.gapFrom = this.gapNow;
-        this.stepAt = now;
       }
+      this.stepAt = now;
       const wasNormal = this.shownStage === '["normal"]' || this.shownStage.startsWith('["pre"');
       if (this.shownPic && pic !== this.shownPic && st.kind === 'normal' && wasNormal && v.mode === 'normal') this.dissolveAt = now;
     } else if (this.shownPic && pic !== this.shownPic && st.kind === 'normal') this.dissolveAt = now;
@@ -272,9 +309,10 @@ export class FoxScreen {
     return this.shots.find((s) => s.kind === kind && now >= s.at);
   }
 
-  private backdrop(p: Picture, now: number) {
+  /** without the solid scenes: the street picture stands in for every place */
+  private backdrop(place: Place, now: number) {
     const g = this.g;
-    const img = this.pics.get(p)!;
+    const img = this.pics.get('street')!;
     if (!img.complete || !img.naturalWidth) {
       g.fillStyle = '#1a0d2a';
       g.fillRect(-5, -5, SCREEN_W + 10, SCREEN_H + 10);
@@ -286,6 +324,7 @@ export class FoxScreen {
     const h = img.naturalHeight * s;
     const dx = (Math.sin((now / 40000) * Math.PI * 2) * (w - SCREEN_W)) / 2;
     g.drawImage(img, (SCREEN_W - w) / 2 + dx, (SCREEN_H - h) / 2, w, h);
+    if (STAND_IN[place]) this.veil(STAND_IN[place]);
   }
 
   private veil(color: string) {
@@ -349,9 +388,9 @@ export class FoxScreen {
   private pre(st: Extract<FoxStage, { kind: 'pre' }>, now: number) {
     if (st.phase === 'pre') return;
     if (st.phase === 'deep' || st.phase === 'deep2') {
-      this.veil(st.phase === 'deep2' ? 'rgba(120,10,20,0.38)' : 'rgba(8,10,40,0.42)');
+      if (!this.under) this.veil(st.phase === 'deep2' ? 'rgba(120,10,20,0.38)' : 'rgba(8,10,40,0.42)');
       // fox fires walking in a line from the back of the forest (狐の嫁入り)
-      for (let i = 0; i < 9; i++) {
+      for (let i = 0; i < (this.under ? 0 : 9); i++) {
         const u = ((now / 9000 + i / 9) % 1);
         const x = 40 + u * 140;
         const y = 92 - Math.sin(u * Math.PI) * 18 + Math.sin(now / 400 + i) * 1.2;
@@ -399,24 +438,24 @@ export class FoxScreen {
     gr.addColorStop(0, 'rgba(255,230,150,0.55)');
     gr.addColorStop(1, 'rgba(120,20,10,0.6)');
     g.fillStyle = gr;
-    g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+    if (!this.under) g.fillRect(0, 0, SCREEN_W, SCREEN_H);
     const s = 1 + Math.sin(now / 350) * 0.03;
     this.text('大当り', SCREEN_W / 2, 66, 46 * s, { fill: this.gold(50, 160) });
     this.text('揃えよ', SCREEN_W / 2, 118, 16, { fill: '#fff4d8' });
   }
 
   private bonus(mode: string) {
-    this.veil('rgba(40,0,10,0.25)');
+    if (!this.under) this.veil('rgba(40,0,10,0.25)');
     this.text(mode === 'BB' ? '大祭' : '小祭', SCREEN_W / 2, 30, 30, { fill: this.gold(70, 140) });
   }
 
   /** the battle 面比べ: white (left) against black (right) */
   private battle(step: number, now: number) {
     const g = this.g;
-    this.veil('rgba(10,4,24,0.45)');
+    if (!this.under) this.veil('rgba(10,4,24,0.45)');
     const res = this.active('battle', now) as Extract<Shot, { kind: 'battle' }> | undefined;
     const u = res ? ease((now - res.at) / 700) : 0;
-    const close = [0, 46, 34, 26][step];
+    const close = CLOSE[step];
     const sway = Math.sin(now / 600) * 2;
     if (step === 3 && this.judge >= 0) {
       const x = SCREEN_W / 2;
@@ -426,15 +465,17 @@ export class FoxScreen {
       gr.addColorStop(1, 'rgba(0,0,0,0)');
       g.globalAlpha = 0.55;
       g.fillStyle = gr;
-      g.fillRect(0, 0, SCREEN_W, SCREEN_H);
+      if (!this.under) g.fillRect(0, 0, SCREEN_W, SCREEN_H);
       g.globalAlpha = 1;
       // the colour also runs round the edge, to read on the red stage
       this.frameGlow(this.judge, now);
     }
     const wx = SCREEN_W / 2 - close + sway - (res && !res.win ? u * 120 : 0);
     const bx = SCREEN_W / 2 + close - sway + (res && res.win ? u * 120 : 0);
-    this.image('dancer-black', bx, 92, 122, res && res.win ? 1 - u : 1);
-    this.image('dancer-white', wx, 92, 122, res && !res.win ? 1 - u : 1);
+    if (!this.under) {
+      this.image('dancer-black', bx, 92, 122, res && res.win ? 1 - u : 1);
+      this.image('dancer-white', wx, 92, 122, res && !res.win ? 1 - u : 1);
+    }
     // the name comes on a band when the battle begins (change); the last game says 決着
     if (!res && step === 3) this.text('決着', SCREEN_W / 2, 24, 18, { fill: '#f3efe4' });
     if (step === 1 && !res) this.text('VS', SCREEN_W / 2, 92, 20, { font: ROUND, fill: this.gold(90, 120) });
