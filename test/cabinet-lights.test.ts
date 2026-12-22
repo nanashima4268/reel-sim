@@ -169,3 +169,25 @@ test('the crystals throb faster with every game of the 継続ジャッジ', () =
     expect(at(3 * period)).toBeGreaterThan(5 * at(3.5 * period));
   }
 });
+
+test('the side lights of machine #3 step through the same colours at every lever and stop of a duel', () => {
+  const run = (operations: number) => {
+    const lights = new CabinetLights();
+    lights.duel = true;
+    const seen: number[] = [];
+    for (let i = 1; i <= operations; i++) {
+      lights.frame(i * 400, theme, leds(), false);
+      lights.beat(i * 400);
+      seen.push(lights.guide(new Color(), i * 400, 0, false).getHex());
+    }
+    return { lights, seen };
+  };
+  const { lights, seen } = run(8);
+  expect(new Set(seen.slice(0, 4)).size).toBe(4);
+  expect(seen.slice(4)).toEqual(seen.slice(0, 4));
+  // reduced motion: the machine's own colour, unmoved by the stops
+  const calm = () => lights.guide(new Color(), 3200, 0, true).getHex();
+  const still = calm();
+  lights.beat(3200);
+  expect(calm()).toBe(still);
+});

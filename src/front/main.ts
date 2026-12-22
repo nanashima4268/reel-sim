@@ -1537,6 +1537,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     if (lampDue && !holding(-1)) setLamp(true);
     if (foxLcd && foxDir) {
       const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
+      cab.lights.duel = foxDir.stage.kind === 'pre' ? foxDir.stage.phase === 'rush' || foxDir.stage.phase === 'shot' : foxDir.stage.kind === 'art' && foxDir.stage.battle > 0;
       foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
     }
     if (!lcd) {
