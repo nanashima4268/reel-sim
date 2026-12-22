@@ -64,6 +64,8 @@ const GUIDE_BLINK_MS = 450;
  * docs/research/lcd-motion-2010.md). The same for every result. Amber, vermilion, violet, teal, gold: no white.
  */
 const HOLD_STEP_MS = 100;
+/** machine #3, one step at every lever and stop of the 面合わせ and the 面比べ: the same order whatever was drawn (docs/research/show-timing.md) */
+const DUEL_TONES = [0xff4a1c, 0xffa21f, 0xa05cff, 0x22d8c0];
 const HOLD_TONES = [0xffa21f, 0xff4a1c, 0xa05cff, 0x22d8c0, 0xffd23a];
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
@@ -106,6 +108,9 @@ export class CabinetLights {
   private throb = THROB_MS;
   private beatAt = 0;
   private wonAt = Infinity;
+  /** machine #3: the 面合わせ or the 面比べ is on the screen, and how often the reels started or stopped in it */
+  duel = false;
+  private beats = 0;
   private holdFrom = 0;
   private holdUntil = 0;
 
@@ -119,12 +124,13 @@ export class CabinetLights {
   }
 
   /**
-   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 and the 継続ジャッジ answer. A win's rainbow
+   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 and the 継続ジャッジ answer, and machine #3's duels. A win's rainbow
    * ends here with its title, not at the lever: the reels may still have to wait.
    */
   beat(now: number) {
     this.wonAt = Infinity;
-    if (this.rushing) this.beatAt = now;
+    if (this.rushing || this.duel) this.beatAt = now;
+    this.beats = this.duel ? this.beats + 1 : 0;
   }
 
   /** machine #3: the pause before a result, from now for ms */
@@ -225,7 +231,7 @@ export class CabinetLights {
 
   /**
    * The side light guides of machine #3 at `x` (0 bottom, 1 top): a low glow in normal play, a slow swell in the
-   * ART, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
+   * ART, another colour at every lever and stop of a duel, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
    */
   guide(out: Color, t: number, x: number, calm: boolean) {
     if (t >= this.holdFrom && t < this.holdUntil) {
@@ -236,6 +242,7 @@ export class CabinetLights {
     const lively = this.mode !== 'normal';
     const wave = calm ? 0 : Math.cos(2 * Math.PI * (t / GUIDE_SWELL_MS - x * (lively ? 0.8 : 0.3)));
     out.copy(this.base).multiplyScalar(lively ? 0.6 + 0.3 * wave : 0.2 + 0.03 * wave);
+    if (this.duel && !calm) out.setHex(DUEL_TONES[this.beats % DUEL_TONES.length]).multiplyScalar(0.6 + 0.6 * Math.exp(-(t - this.beatAt) / KICK_MS));
     if (!this.effect || !this.strength) return out;
     const weight = cues[this.effect][2];
     // an ordinary win is the reels' business; the guide only warms a little
