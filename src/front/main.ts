@@ -403,7 +403,7 @@ async function main() {
   /** the music follows what the player can see: the bonus (1号機), the LCD stage, CZ and AT (2号機) */
   const musicScene = (): Scene => {
     // machine #3: the music follows the stage its screen shows (a new track waits for the pause and the result's sound)
-    if (foxDir) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : foxDir.stage.kind === 'pre' ? 'm3pre' : foxDir.stage.kind === 'prep' || foxDir.stage.kind === 'art' ? 'm3art' : 'm3normal';
+    if (foxDir) return machine.mode === 'BB' ? 'm3big' : machine.mode === 'RB' ? 'm3reg' : foxDir.stage.kind === 'pre' ? 'm3pre' : foxDir.stage.kind === 'prep' || foxDir.stage.kind === 'art' ? 'm3art' : 'm3normal';
     if (!isAt) return machine.mode === 'BB' ? 'big' : machine.mode === 'RB' ? 'reg' : art?.state === 'art' ? 'at' : null;
     if (at!.state === 'at') return 'at';
     if (at!.state === 'cz') return 'cz';

@@ -116,18 +116,20 @@ export const BANK = {
   'bgm.m3normal': { bus: 'music', label: '曲：3号機 通常時（80拍/分）', takes: [[t('music/m3-normal')]], voices: 1, loop: true },
   'bgm.m3pre': { bus: 'music', label: '曲：3号機 前兆（120拍/分）', takes: [[t('music/m3-pre')]], voices: 1, loop: true },
   'bgm.m3art': { bus: 'music', label: '曲：3号機 ART 準備中と ART（140拍/分）', takes: [[t('music/m3-art')]], voices: 1, loop: true },
+  'bgm.m3big': { bus: 'music', label: '曲：3号機 BIG 中（152拍/分）', takes: [[t('music/m3-big')]], voices: 1, loop: true },
+  'bgm.m3reg': { bus: 'music', label: '曲：3号機 REG 中（138拍/分）', takes: [[t('music/m3-reg')]], voices: 1, loop: true },
   'bgm.big': { bus: 'music', label: '曲：1号機 BIG 中', takes: [[t('music/b10-the-rush')], [t('music/b8-pixel-sprinter')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
   'bgm.reg': { bus: 'music', label: '曲：1号機 REG 中', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 
 export type CueId = keyof typeof BANK;
 /** what the music follows: the visible state (bonus, LCD stage), never hidden internals */
-export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | 'm3normal' | 'm3pre' | 'm3art' | null;
-export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg', m3normal: 'bgm.m3normal', m3pre: 'bgm.m3pre', m3art: 'bgm.m3art' };
+export type Scene = 'normal' | 'pre' | 'cz' | 'at' | 'big' | 'reg' | 'm3normal' | 'm3pre' | 'm3art' | 'm3big' | 'm3reg' | null;
+export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.normal', pre: 'bgm.pre', cz: 'bgm.cz', at: 'bgm.at', big: 'bgm.big', reg: 'bgm.reg', m3normal: 'bgm.m3normal', m3pre: 'bgm.m3pre', m3art: 'bgm.m3art', m3big: 'bgm.m3big', m3reg: 'bgm.m3reg' };
 export const CUES = Object.keys(BANK) as CueId[];
 
 // Zero-based sound-lab export. Unselected music stays silent until approved.
-export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0, 'bgm.m3normal': 0, 'bgm.m3pre': 0, 'bgm.m3art': 0 };
+export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0, 'bgm.m3normal': 0, 'bgm.m3pre': 0, 'bgm.m3art': 0, 'bgm.m3big': 0, 'bgm.m3reg': 0 };
 
 /** the effect files one machine needs (music loads on demand) */
 export const effectsOf = (machine: MachineNo): string[] => {
