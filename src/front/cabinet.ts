@@ -10,7 +10,7 @@ import { legend } from './fittings.ts';
 import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushButton, returnButton } from './controls.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { HALL_LOOKS, installHall } from './hall.ts';
+import { type Hall, HALL_LOOKS, installHall } from './hall.ts';
 import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import type { Chassis } from './chassis.ts';
@@ -67,6 +67,8 @@ export interface Cabinet {
   notices: Notices | null;
   chassis: Chassis;
   lights: CabinetLights;
+  /** the hall around the machine */
+  room: Hall;
   /** draw the whole scene once, also what the camera doesn't see, so that nothing is built during play */
   prepare: () => void;
   tick: (t: number) => void;
@@ -748,7 +750,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       return false;
     });
   }
-  installHall(renderer, scene, HALL_LOOKS[skin.id], ch);
+  const room = installHall(renderer, scene, HALL_LOOKS[skin.id], ch);
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
@@ -777,5 +779,5 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     for (const o of culled) o.frustumCulled = true;
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, cashButton: cash?.g ?? null, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, prepare, tick };
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, cashButton: cash?.g ?? null, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, room, prepare, tick };
 }

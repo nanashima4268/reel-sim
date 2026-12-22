@@ -1,13 +1,16 @@
 import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
+import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chassis } from './chassis.ts';
+import type { Neighbour } from './neighbours.ts';
 
 /**
  * The hall around the machine: the island it stands in, its neighbours, the floor and the ceiling.
- * It is drawn into a small picture of its own, blurred, and only when the camera has moved; during play the
- * cabinet is drawn over that one picture, so the hall costs a single textured quad.
- * Everything is original and out of focus: the neighbours are arrangements of light, not machines
- * that exist, and nothing here follows the game (docs/specs/cabinet.md).
+ * It is drawn into a picture of its own, and only when the camera has moved; during play the cabinet is
+ * drawn over that one picture, so the hall costs a single textured quad. What stands against the machine
+ * is sharp and the rest softens with distance from it.
+ * The neighbours are this cabinet at rest (neighbours.ts), the rest is original; nothing here follows the
+ * game (docs/specs/cabinet.md).
  */
 export interface HallLook {
   /** boards of the island: fascia behind the counters, fillers between machines, plinth */
@@ -26,32 +29,35 @@ export interface HallLook {
   fitting: 'round' | 'line';
   /** strip of light along the top of the island */
   cove: { color: string; power: number };
-  /** brightness of the neighbours' panels, and their hues */
+  /** pattern of the boards: speckled laminate, plain, or wood grain */
+  grain: 'speckle' | 'plain' | 'wood';
+  /** brightness of the neighbours against this machine, and the colour their fronts throw on the island */
   glow: number;
-  hues: number[];
-  /** blur at the machine's front, in millimetres */
-  blur: number;
+  spill: string;
+  /** the lending unit's lamp, and whether it hands out medals */
+  lamp: string;
+  medals: boolean;
 }
 
 /** one hall for each machine (decision 0027): a bright one, a dark one, and a warm one of about 2010 */
 export const HALL_LOOKS: Record<string, HallLook> = {
   m1: {
-    fascia: '#a8a194', filler: '#6d665d', plinth: '#54493f', trim: '#b9b6ae',
+    fascia: '#c9c1b1', filler: '#857c70', plinth: '#54493f', trim: '#b9b6ae',
     floor: { a: '#958b7a', b: '#817665', tile: 450, rough: 0.28 },
-    ceiling: '#d8d2c8', wall: '#c9bda9', light: '#ffe9cf', ambient: 1.05, spot: 1.05, fitting: 'round',
-    cove: { color: '#ffe2bd', power: 1.4 }, glow: 0.6, hues: [0.98, 0.58, 0.1, 0.5], blur: 8,
+    ceiling: '#d8d2c8', wall: '#c9bda9', light: '#ffe9cf', ambient: 1.35, spot: 1.05, fitting: 'round',
+    cove: { color: '#ffe2bd', power: 1.4 }, glow: 0.66, spill: '#7f9dff', grain: 'speckle', lamp: '#35e07c', medals: true,
   },
   m2: {
     fascia: '#30303a', filler: '#24242b', plinth: '#1b1b20', trim: '#6a6c78',
-    floor: { a: '#3b2a3c', b: '#2b2030', tile: 600, rough: 0.85 },
+    floor: { a: '#4a3350', b: '#241b2b', tile: 700, rough: 0.85 },
     ceiling: '#1b1c22', wall: '#20202a', light: '#dfe8ff', ambient: 0.7, spot: 0.9, fitting: 'line',
-    cove: { color: '#6a7dff', power: 1.2 }, glow: 0.5, hues: [0.6, 0.52, 0.78, 0.12], blur: 8,
+    cove: { color: '#6a7dff', power: 1.2 }, glow: 0.66, spill: '#ff8a5c', grain: 'plain', lamp: '#4aa8ff', medals: false,
   },
   m3: {
     fascia: '#8d5f3c', filler: '#4a2f22', plinth: '#3a241b', trim: '#a88a58',
-    floor: { a: '#5a2224', b: '#471a1e', tile: 500, rough: 0.92 },
+    floor: { a: '#6e2a26', b: '#43171b', tile: 700, rough: 0.92 },
     ceiling: '#b7a184', wall: '#8a6a4a', light: '#ffd09a', ambient: 1, spot: 1.5, fitting: 'round',
-    cove: { color: '#ffc27a', power: 1.4 }, glow: 0.48, hues: [0.08, 0.6, 0.35, 0.98], blur: 8,
+    cove: { color: '#ffc27a', power: 1.4 }, glow: 0.66, spill: '#ff9a78', grain: 'wood', lamp: '#ff7a2a', medals: true,
   },
 };
 
@@ -60,6 +66,8 @@ const PITCH = 620;
 const WIDTH = 475;
 const BELOW = 640;
 const HEADROOM = 2900;
+/** bays to each side */
+const LAST = 6;
 
 function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => void) {
   const c = document.createElement('canvas');
@@ -71,62 +79,117 @@ function canvas(w: number, h: number, draw: (g: CanvasRenderingContext2D) => voi
   t.anisotropy = 4;
   return t;
 }
-const hsl = (h: number, s: number, l: number, a = 1) => `hsla(${(h % 1) * 360},${s * 100}%,${l * 100}%,${a})`;
+/** a colour picture and the same marks as roughness: boards are never one flat tone */
+function board(color: string, grain: HallLook['grain']) {
+  const size = 512;
+  let seed = 7;
+  const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+  const t = canvas(size, size, (g) => {
+    g.fillStyle = color;
+    g.fillRect(0, 0, size, size);
+    if (grain === 'wood')
+      for (let i = 0; i < 420; i++) {
+        const y = rnd() * size;
+        g.strokeStyle = rnd() < 0.6 ? `rgba(20,8,2,${0.05 + rnd() * 0.16})` : `rgba(255,214,160,${0.03 + rnd() * 0.07})`;
+        g.lineWidth = 0.6 + rnd() * 2.2;
+        const bend = (rnd() - 0.5) * 14;
+        for (const dy of [-size, 0, size]) {
+          g.beginPath();
+          g.moveTo(0, y + dy);
+          g.bezierCurveTo(size * 0.3, y + dy + bend, size * 0.7, y + dy - bend, size, y + dy);
+          g.stroke();
+        }
+      }
+    else
+      for (let i = 0; i < (grain === 'speckle' ? 5200 : 1400); i++) {
+        g.fillStyle = rnd() < 0.5 ? `rgba(0,0,0,${rnd() * 0.09})` : `rgba(255,255,255,${rnd() * 0.08})`;
+        g.fillRect(rnd() * size, rnd() * size, 1, 1);
+      }
+  });
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  return t;
+}
 
-/** a neighbour's front as light only: a lit sign, a picture or a pattern, three pale strips, a lower panel */
-function face(hue: number, kind: number) {
-  return canvas(190, 324, (g) => {
-    g.fillStyle = '#050507';
-    g.fillRect(0, 0, 190, 324);
-    const soft = (x: number, y: number, w: number, h: number, stops: string[]) => {
-      const p = g.createLinearGradient(x, y, x + w * 0.6, y + h);
-      stops.forEach((s, i) => p.addColorStop(i / (stops.length - 1), s));
-      g.fillStyle = p;
+/** front of the unit between two machines, 84 × 700 mm: lamp, note slot, screen, card slot, lock, label */
+const UNIT = { w: 84, h: 700, px: 4 };
+function unitPrint(look: HallLook) {
+  return canvas(UNIT.w * UNIT.px, UNIT.h * UNIT.px, (g) => {
+    g.scale(UNIT.px, UNIT.px);
+    const rect = (x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient, line?: string) => {
       g.beginPath();
-      g.roundRect(x, y, w, h, 5);
+      g.roundRect(x, y, w, h, r);
+      g.fillStyle = fill;
       g.fill();
+      if (line) ((g.strokeStyle = line), (g.lineWidth = 0.6), g.stroke());
     };
-    const blobs = (x: number, y: number, w: number, h: number, n: number) => {
-      g.save();
-      g.beginPath();
-      g.rect(x, y, w, h);
-      g.clip();
-      for (let i = 0; i < n; i++) {
-        const [u, v] = [(i * 0.618 + kind * 0.31) % 1, (i * 0.379 + kind * 0.17) % 1];
-        const r = 12 + ((i * 37) % 22);
-        const p = g.createRadialGradient(x + u * w, y + v * h, 0, x + u * w, y + v * h, r);
-        p.addColorStop(0, hsl(hue + (i % 3) * 0.09, 0.55, 0.4 + (i % 2) * 0.28, 0.8));
-        p.addColorStop(1, hsl(hue, 0.55, 0.5, 0));
-        g.fillStyle = p;
-        g.fillRect(x, y, w, h);
-      }
-      g.restore();
+    const word = (text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign = 'center') => {
+      g.font = `700 ${size}px CtrGothic, sans-serif`;
+      g.textAlign = align;
+      g.textBaseline = 'middle';
+      g.fillStyle = fill;
+      g.fillText(text, x, y);
     };
-    soft(3, 6, 184, 278, ['#4a4a50', '#1c1c21', '#34343a']);
-    soft(14, 8, 162, 154, ['#060608', '#0a0a0d']);
-    soft(3, 168, 184, 34, ['#2b2b31', '#101014']);
-    soft(22, 10, 146, 26, [hsl(hue, 0.6, 0.34), hsl(hue + 0.06, 0.55, 0.7), hsl(hue, 0.6, 0.34)]);
-    soft(26, 44, 138, kind % 2 ? 62 : 48, [hsl(hue + 0.05, 0.6, 0.2), hsl(hue, 0.7, 0.4), hsl(hue + 0.12, 0.6, 0.25)]);
-    blobs(26, 44, 138, kind % 2 ? 62 : 48, 7);
-    for (let i = 0; i < 3; i++) {
-      soft(34 + i * 42, 112, 38, 44, ['#c9c9c4', '#f2f1ec', '#b4b3ae']);
-      for (let j = 0; j < 3; j++) {
-        g.fillStyle = hsl([0.98, 0.6, 0.33, 0.13][(i * 2 + j + kind) % 4], 0.65, 0.42);
-        g.beginPath();
-        g.ellipse(53 + i * 42, 120 + j * 14, 11, 4.5, 0, 0, 7);
-        g.fill();
-      }
+    const body = g.createLinearGradient(0, 0, UNIT.w, 0);
+    body.addColorStop(0, '#24252a');
+    body.addColorStop(0.12, '#15161a');
+    body.addColorStop(1, '#101115');
+    rect(0, 0, UNIT.w, UNIT.h, 3, body);
+    // joints of the modules it is built from
+    for (const y of [66, 176, 330, 432, 540, 628]) {
+      rect(0, y, UNIT.w, 0.9, 0, '#000');
+      rect(0, y + 0.9, UNIT.w, 0.5, 0, '#3a3c44');
     }
-    for (let i = 0; i < 3; i++) {
-      g.fillStyle = '#ff5238';
+    // speaker and sensor
+    for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) rect(26 + j * 4, 40 + i * 4, 1.8, 1.8, 0.9, '#000');
+    rect(12, 44, 8, 8, 4, '#050506', '#4a4c55');
+    // note slot
+    rect(9, 80, 66, 40, 3, '#1c1e24', '#4b4e58');
+    rect(15, 94, 54, 5, 2.5, '#000', '#7d808a');
+    word('紙幣', 42, 86.5, 5, '#c9ccd4');
+    for (let i = 0; i < 5; i++) rect(18 + i * 10, 104, 6, 2.4, 1, '#2fae62');
+    word('1000  5000  10000', 42, 112.5, 4.4, '#9da1ac');
+    // amount, lit
+    rect(13, 130, 58, 34, 2, '#050608', '#3c3f49');
+    word('残高', 18, 137, 4.6, '#8d93a3', 'left');
+    word('0', 66, 150, 15, '#ff6a3a', 'right');
+    // screen
+    rect(13, 186, 58, 134, 3, '#07080b', '#43464f');
+    const blue = g.createLinearGradient(0, 190, 0, 316);
+    blue.addColorStop(0, '#2d64b4');
+    blue.addColorStop(1, '#12284f');
+    rect(17, 190, 50, 126, 1.5, blue);
+    word('遊技メダル', 42, 200, 6, '#fff');
+    for (const [i, t] of ['貸出', '再プレイ', '残高照会', '呼出'].entries()) {
+      rect(21, 212 + i * 24, 42, 18, 2.5, i ? '#e6ecf6' : '#ffd35a', '#0b1a36');
+      word(t, 42, 221.5 + i * 24, 7, '#16233e');
+    }
+    // card
+    rect(11, 344, 62, 74, 3, '#1b1d22', '#454852');
+    rect(18, 360, 48, 4, 2, '#000', '#8c909b');
+    word('カード', 42, 352, 5, '#c9ccd4');
+    rect(20, 376, 44, 30, 3, '#0a0b0e', '#5a5e69');
+    g.strokeStyle = '#59a8ff';
+    g.lineWidth = 1.4;
+    for (const r of [4, 7.5, 11]) {
       g.beginPath();
-      g.arc(74 + i * 21, 189, 5, 0, 7);
-      g.fill();
+      g.arc(42, 396, r, -2.4, -0.75);
+      g.stroke();
     }
-    soft(18, 206, 154, 66, [hsl(hue, 0.55, 0.42), hsl(hue + 0.06, 0.5, 0.74), hsl(hue + 0.02, 0.6, 0.34)]);
-    blobs(18, 206, 154, 66, 6);
-    // side light
-    for (const x of [6, 179]) soft(x, 16, 5, 140, [hsl(hue + 0.06, 0.6, 0.62), hsl(hue, 0.6, 0.34)]);
+    // return and lending buttons
+    for (const [x, t, c] of [[24, '返却', '#d8dbe2'], [60, '貸出', '#ffb52e']] as const) {
+      rect(x - 13, 452, 26, 26, 13, '#0a0a0d', '#6a6d77');
+      rect(x - 10, 455, 20, 20, 10, c);
+      word(t, x, 487, 5.4, '#c9ccd4');
+    }
+    // label
+    rect(10, 552, 64, 62, 1.5, '#e9e6dc');
+    rect(10, 552, 64, 13, 1.5, '#a3242c');
+    word('ご利用方法', 42, 559, 6, '#fff');
+    for (let i = 0; i < 7; i++) rect(14, 570 + i * 5.8, 40 + ((i * 17) % 16), 1.5, 0.5, '#6c6a64');
+    if (!look.medals) {
+      rect(14, 642, 56, 34, 2, '#0a0b0e', '#454852');
+      word('計数', 42, 659, 8, '#59a8ff');
+    }
   });
 }
 
@@ -147,17 +210,53 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   const [top, bottom] = [ch.top, ch.bottom];
   const floorY = bottom - BELOW;
   const ceilingY = floorY + HEADROOM;
-  const LAST = 6;
   const end = (LAST + 0.5) * PITCH;
 
   // --- shell
   const { a, b, tile, rough } = look.floor;
-  const tiles = canvas(256, 256, (g) => {
-    for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
-      g.fillStyle = (x + y) % 2 ? a : b;
-      g.fillRect(x * 128, y * 128, 128, 128);
-      g.strokeStyle = '#0003';
-      g.strokeRect(x * 128, y * 128, 128, 128);
+  const tiles = canvas(1024, 1024, (g) => {
+    let seed = 11;
+    const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647;
+    const stone = rough < 0.5;
+    g.fillStyle = b;
+    g.fillRect(0, 0, 1024, 1024);
+    if (stone) {
+      for (const [x, y] of [[0, 0], [1, 0], [0, 1], [1, 1]]) {
+        g.fillStyle = (x + y) % 2 ? a : b;
+        g.fillRect(x * 512, y * 512, 512, 512);
+      }
+      for (let i = 0; i < 26000; i++) {
+        g.fillStyle = rnd() < 0.55 ? `rgba(40,30,20,${rnd() * 0.2})` : `rgba(255,250,240,${rnd() * 0.22})`;
+        g.fillRect(rnd() * 1024, rnd() * 1024, 1 + rnd() * 3, 1 + rnd() * 3);
+      }
+      g.fillStyle = '#4a4238';
+      for (const at of [0, 512]) (g.fillRect(at, 0, 4, 1024), g.fillRect(0, at, 1024, 4));
+    } else {
+      // carpet: broad ribbons that meet at the edges of the repeat, then the pile
+      g.strokeStyle = a;
+      for (let i = -1; i < 5; i++) {
+        g.lineWidth = i % 2 ? 26 : 74;
+        const x = i * 256;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.bezierCurveTo(x + 330, 260, x - 74, 700, x + 256, 1024);
+        g.stroke();
+      }
+      g.strokeStyle = look.trim;
+      g.globalAlpha = 0.35;
+      g.lineWidth = 5;
+      for (let i = -1; i < 5; i++) {
+        const x = i * 256 + 60;
+        g.beginPath();
+        g.moveTo(x, 0);
+        g.bezierCurveTo(x + 330, 260, x - 74, 700, x + 256, 1024);
+        g.stroke();
+      }
+      g.globalAlpha = 1;
+      for (let i = 0; i < 60000; i++) {
+        g.fillStyle = rnd() < 0.6 ? `rgba(0,0,0,${rnd() * 0.3})` : `rgba(255,230,210,${rnd() * 0.12})`;
+        g.fillRect(rnd() * 1024, rnd() * 1024, 2, 3);
+      }
     }
   });
   tiles.wrapS = tiles.wrapT = T.RepeatWrapping;
@@ -194,111 +293,152 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   }
 
   // --- the island
-  const fascia = matte(look.fascia, 0.55);
-  const filler = matte(look.filler, 0.5);
-  const plinth = matte(look.plinth, 0.6);
-  const trim = matte(look.trim, 0.3, 0.8);
-  const black = matte('#0b0b0e', 0.4);
-  const cloth = matte('#121216', 0.85);
-  box(plinth, -end, end, floorY + 90, bottom - 34, -560, -40);
+  const wood = (color: string, roughness: number) => {
+    const m = new T.MeshStandardMaterial({ map: board(color, look.grain), roughness });
+    // boards are laid out in the room, 700 mm to a repeat
+    m.onBeforeCompile = (shader) => {
+      shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
+        vec3 lie = abs(normal);
+        vMapUv = (lie.z > 0.5 ? position.xy : lie.y > 0.5 ? position.xz : position.zy) / 700.0;`);
+    };
+    return m;
+  };
+  const fascia = wood(look.fascia, 0.42);
+  const filler = wood(look.filler, 0.38);
+  const plinth = wood(look.plinth, 0.5);
+  const trim = matte(look.trim, 0.26, 0.9);
+  const steel = matte('#a9abb0', 0.34, 1);
+  const black = matte('#0d0d10', 0.4);
+  const joint = matte('#020203', 1);
+  const cloth = matte('#15151a', 0.8);
+  /** with rounded edges, which is what catches the light */
+  const soft = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, r = 3) => {
+    const m = new T.Mesh(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 3, r), mat);
+    m.position.set((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
+    room.add(m);
+    return m;
+  };
+  const plate = new T.PlaneGeometry(1, 1);
+  const show = (mat: T.Material, w: number, h: number, x: number, y: number, z: number) => {
+    const m = new T.Mesh(plate, mat);
+    m.scale.set(w, h, 1);
+    m.position.set(x, y, z);
+    room.add(m);
+    return m;
+  };
+  const screw = new T.SphereGeometry(4, 10, 6);
+  const stud = (x: number, y: number, z: number) => {
+    const m = new T.Mesh(screw, steel);
+    m.scale.z = 0.35;
+    m.position.set(x, y, z);
+    room.add(m);
+  };
   box(black, -end, end, floorY, floorY + 90, -520, -90); // toe space
-  box(trim, -end, end, bottom - 34, bottom, -560, 46); // the ledge the machines stand on
-  box(fascia, -end, end, top - 2, top + 300, -560, -150);
-  box(trim, -end, end, top - 6, top + 6, -560, 6); // the shelf the counters stand on
-  box(trim, -end, end, top + 300, top + 312, -570, -120);
-  box(lit(look.cove.color, look.cove.power), -end, end, top + 286, top + 296, -152, -148);
-  box(filler, -end, end, bottom, top - 6, -560, -300);
+  box(steel, -end, end, floorY + 4, floorY + 84, -92, -89);
+  soft(trim, -end, end, bottom - 26, bottom, -560, 58, 8); // the ledge the machines stand on
+  soft(black, -end, end, bottom - 40, bottom - 26, -560, 44, 3);
+  soft(trim, -end, end, top + 300, top + 318, -570, -118, 6);
+  box(lit(look.cove.color, look.cove.power), -end, end, top + 288, top + 297, -147, -140);
+  box(filler, -end, end, bottom, top - 1, -560, -300);
   // the next island, seen over the top of this one
   box(fascia, -end, end, floorY, top + 312, -4600, -3600);
   box(lit(look.cove.color, look.cove.power * 0.8), -end, end, top + 230, top + 260, -3598, -3590);
 
-  const faces = look.hues.map((h, i) => lit('#ffffff', 1.5 * look.glow, face(h, i)));
-  const screen = canvas(230, 103, (g) => {
-    g.fillStyle = '#060609';
-    g.fillRect(0, 0, 230, 103);
-    g.fillStyle = '#ff5a2c';
-    for (const x of [52, 72]) g.fillRect(x, 22, 13, 28);
-    g.fillStyle = '#58e07c';
-    for (const x of [60, 74]) g.fillRect(x, 64, 9, 18);
-    g.fillStyle = '#e8e8e6';
-    g.fillRect(10, 62, 26, 26);
-    const p = g.createLinearGradient(130, 20, 220, 70);
-    p.addColorStop(0, '#3a62b8');
-    p.addColorStop(1, '#16254a');
-    g.fillStyle = p;
-    g.fillRect(130, 20, 82, 46);
-  });
-  const counter = lit('#ffffff', 1.1, screen);
-  const slot = lit('#48e08a', 1.5);
-  const shown = lit('#7fa8ff', 0.8);
-  const plate = new T.PlaneGeometry(1, 1);
-  const show = (mat: T.Material, w: number, h: number, x: number, y: number, z: number, parent: T.Object3D = room) => {
-    const m = new T.Mesh(plate, mat);
-    m.scale.set(w, h, 1);
-    m.position.set(x, y, z);
-    parent.add(m);
+  // soft shade where things stand against the boards: the light comes from above and in front
+  const shade = (draw: (g: CanvasRenderingContext2D) => void, k = 1) => {
+    const m = new T.MeshBasicMaterial({ color: '#000000', transparent: true, opacity: k, depthWrite: false, alphaMap: canvas(64, 64, (g) => (g.fillStyle = '#000', g.fillRect(0, 0, 64, 64), draw(g))) });
+    m.alphaMap!.colorSpace = T.NoColorSpace;
     return m;
   };
-  // soft shade where a machine or a counter stands against the boards: the light comes from above and in front
-  const shade = (draw: (g: CanvasRenderingContext2D) => void) =>
-    new T.MeshBasicMaterial({ color: '#000000', transparent: true, depthWrite: false, alphaMap: canvas(64, 64, (g) => (g.fillStyle = '#000', g.fillRect(0, 0, 64, 64), draw(g))) });
   const pool = shade((g) => {
-    g.filter = 'blur(7px)';
-    g.fillStyle = '#a0a0a0';
-    g.fillRect(12, 12, 40, 40);
+    // without canvas filters, which Safari lacks
+    for (let i = 0; i < 16; i++) {
+      g.fillStyle = `rgba(255,255,255,${0.1})`;
+      g.beginPath();
+      g.roundRect(i, i, 64 - 2 * i, 64 - 2 * i, 16 - i);
+      g.fill();
+    }
   });
   const sides = shade((g) => {
     const p = g.createLinearGradient(0, 0, 64, 0);
-    for (const [at, c] of [[0, '#b8b8b8'], [0.3, '#404040'], [0.7, '#404040'], [1, '#b8b8b8']] as const) p.addColorStop(at, c);
+    for (const [at, c] of [[0, '#e0e0e0'], [0.1, '#8a8a8a'], [0.3, '#303030'], [0.7, '#303030'], [0.9, '#8a8a8a'], [1, '#e0e0e0']] as const) p.addColorStop(at, c);
     g.fillStyle = p;
     g.fillRect(0, 0, 64, 64);
   });
   const fade = shade((g) => {
     const p = g.createLinearGradient(0, 0, 0, 64);
-    p.addColorStop(0, '#d0d0d0');
+    p.addColorStop(0, '#d8d8d8');
+    p.addColorStop(0.35, '#5a5a5a');
     p.addColorStop(1, '#000');
     g.fillStyle = p;
     g.fillRect(0, 0, 64, 64);
   });
-  show(fade, 2 * end, 620, 0, floorY + 1, 220).rotation.x = -Math.PI / 2; // under the overhang of the island
-  show(fade, 2 * end, 90, 0, bottom - 79, -39); // under the ledge
+  show(fade, 2 * end, 700, 0, floorY + 1, 256).rotation.x = -Math.PI / 2; // under the overhang of the island
+  const front = new T.MeshPhysicalMaterial({ map: unitPrint(look), roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.12 });
+  front.emissive.set('#ffffff');
+  front.emissiveMap = front.map;
+  front.emissiveIntensity = 0.32; // its screen and figures are lit; the dark body hardly shows it
+  const lamp = lit(look.lamp, 2.6);
   for (let k = -LAST; k <= LAST; k++) {
     const x = k * PITCH;
     const gap = PITCH - WIDTH;
-    // between this machine and the next: a filler board with the slim unit that lends medals
     const x0 = x + WIDTH / 2;
-    box(filler, x0 + 3, x0 + gap - 3, bottom, top - 6, -300, -34);
-    box(black, x0 + 10, x0 + 82, bottom + 30, top - 40, -40, -6);
-    show(slot, 34, 7, x0 + 46, top - 74, -5);
-    show(shown, 44, 34, x0 + 46, top - 170, -5);
-    show(trim, 40, 6, x0 + 46, top - 262, -5);
-    show(trim, 50, 90, x0 + 46, bottom + 250, -5);
-    show(sides, gap - 6, top - bottom - 6, x0 + gap / 2, (top + bottom) / 2, -33);
-    show(pool, 640, 330, x, top + 95, -149);
-    show(pool, 620, 200, x, bottom + 1, -10).rotation.x = -Math.PI / 2;
-    if (!k) continue;
-    const kind = ((k * 7) % faces.length + faces.length) % faces.length;
-    box(black, x - WIDTH / 2, x + WIDTH / 2, bottom, top, -262, 0);
-    show(faces[kind], WIDTH, top - bottom, x, (top + bottom) / 2, 1);
-    box(black, x - 215, x + 215, bottom + 318, bottom + 372, 0, 78); // console
-    box(black, x - 225, x + 225, bottom + 20, bottom + 90, 0, 110); // tray
-    const head = new T.Group();
-    head.position.set(x, top + 18, -34);
-    head.rotation.x = (15 * Math.PI) / 180;
-    room.add(head);
-    box(black, -230, 230, 0, 206, -60, 0, head);
-    show(counter, 452, 198, 0, 103, 1, head);
+    const mid = x0 + gap / 2;
+    // boards of one bay, with their joints
+    soft(plinth, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, floorY + 92, bottom - 40, -60, -40, 2);
+    box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, floorY + 90, bottom - 34, -70, -46);
+    soft(fascia, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, top + 2, top + 284, -170, -150, 2);
+    box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, top, top + 286, -170, -156);
+    for (const [sx, y] of [[-1, 26], [1, 26], [-1, 262], [1, 262]]) stud(x + sx * (PITCH / 2 - 24), top + y, -149);
+    show(fade, PITCH, 130, x, bottom - 105, -39.4); // under the ledge
+    show(pool, 560, 330, x, top + 112, -149); // behind the counter
+    show(fade, PITCH, 60, x, top + 254, -149.2); // under the cove rail
+    // a small steel pocket let into the plinth, as island makers fit them
+    soft(steel, mid - 46, mid + 46, bottom - 176, bottom - 128, -44, -37, 6);
+    box(joint, mid - 34, mid + 34, bottom - 166, bottom - 138, -40, -36);
+    soft(trim, x0 + 1, x0 + gap - 1, top - 12, top, -300, 8, 5); // the shelf goes on between the machines, which carry it
+    // between this machine and the next: a board and the unit that lends medals
+    soft(filler, x0 + 2, x0 + gap - 2, bottom + 1, top - 13, -300, -44, 3);
+    show(sides, gap - 4, top - bottom - 16, mid, (top + bottom) / 2, -43.4);
+    const u = x0 + 8;
+    const uy = bottom + 58;
+    soft(black, u, u + UNIT.w, uy - 4, uy + UNIT.h, -60, -10, 4);
+    show(front, UNIT.w - 5, UNIT.h - 5, u + UNIT.w / 2, uy + UNIT.h / 2 - 2, -9.4);
+    soft(lamp, u + 14, u + UNIT.w - 14, uy + UNIT.h - 26, uy + UNIT.h - 12, -14, -1, 5);
+    soft(steel, u + 12, u + UNIT.w - 12, uy + UNIT.h - 101, uy + UNIT.h - 96, -12, -5, 2); // lip of the note slot
+    if (look.medals) {
+      // spout and the cup it drops into
+      soft(steel, u + 24, u + 60, uy + 24, uy + 62, -12, 14, 6);
+      const cup = new T.Mesh(new T.CylinderGeometry(30, 24, 34, 28, 1, true), steel);
+      cup.material.side = T.DoubleSide;
+      cup.position.set(u + 42, bottom + 18, 18);
+      room.add(cup);
+    }
+    // the narrow board beside the unit: two studs and a printed card in a frame
+    const n = u + UNIT.w + (x0 + gap - u - UNIT.w) / 2;
+    for (const y of [bottom + 30, top - 40]) stud(n, y, -43);
+    // under the machine and its counter
+    show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
+    show(pool, 330, 130, x, top + 0.8, -50).rotation.x = -Math.PI / 2;
     // stools only beyond the reach of the camera (2.1 m to the side): a nearer one would stand before its lens
     if (Math.abs(k) > 3) {
       const seat = floorY + 480;
-      box(cloth, x - 190, x + 190, seat, seat + 60, 430, 800);
-      box(trim, x - 25, x + 25, floorY, seat, 590, 640);
-      box(cloth, x - 170, x + 170, seat + 110, seat + 400, 800, 835);
+      soft(cloth, x - 195, x + 195, seat, seat + 75, 420, 800, 34);
+      soft(cloth, x - 175, x + 175, seat + 110, seat + 420, 795, 840, 22).rotation.x = -0.12;
+      for (const [r, y, h] of [[27, floorY + 240, 480], [190, floorY + 8, 16]]) {
+        const c = new T.Mesh(new T.CylinderGeometry(r, r, h, 28), steel);
+        c.position.set(x, y, 610);
+        room.add(c);
+      }
+      const ring = new T.Mesh(new T.TorusGeometry(165, 9, 8, 36), steel);
+      ring.rotation.x = Math.PI / 2;
+      ring.position.set(x, floorY + 170, 610);
+      room.add(ring);
     }
-    // its light on the ledge and the floor before it
+    // what each front throws on the ledge, the boards beside it and the floor
     if (Math.abs(k) <= 2) {
-      const l = new T.PointLight(new T.Color().setHSL(look.hues[kind], 0.5, 0.7), 0.8 * look.glow * 250, 1500, 1);
-      l.position.set(x, -200, 260);
+      const l = new T.PointLight(look.spill, 150, 1500, 1);
+      l.position.set(x, -230, 250);
       room.add(l);
     }
   }
@@ -314,7 +454,7 @@ function merge(room: T.Scene) {
     if (o instanceof T.Mesh) parts.set(o.material as T.Material, [...(parts.get(o.material as T.Material) ?? []), o]);
   });
   for (const [material, list] of parts) {
-    const geometry = mergeGeometries(list.map((m) => (m.geometry as T.BufferGeometry).clone().applyMatrix4(m.matrixWorld)))!;
+    const geometry = mergeGeometries(list.map((m) => ((m.geometry as T.BufferGeometry).index ? (m.geometry as T.BufferGeometry).toNonIndexed() : (m.geometry as T.BufferGeometry).clone()).applyMatrix4(m.matrixWorld)))!;
     for (const m of list) m.removeFromParent();
     room.add(new T.Mesh(geometry, material));
   }
@@ -328,59 +468,157 @@ const BLUR = /* glsl */ `
   void main() {
     vec3 sum = vec3(0.0);
     float all = 0.0;
-    for (int i = -8; i <= 8; i++) {
-      float w = exp(-float(i * i) / 24.0);
+    for (int i = -6; i <= 6; i++) {
+      float w = exp(-float(i * i) / 13.5);
       // a cap keeps one lamp from flooding the picture
-      sum += w * min(texture2D(map, vUv + float(i) * stride).rgb, vec3(12.0));
+      sum += w * min(texture2D(map, vUv + float(i) * stride).rgb, vec3(8.0));
       all += w;
     }
     gl_FragColor = vec4(sum / all, 1.0);
   }`;
+/** picks between the sharp picture and two soft ones by the distance of each point from the machine */
+const FOCUS = /* glsl */ `
+  uniform sampler2D sharp;
+  uniform sampler2D near;
+  uniform sampler2D far;
+  uniform sampler2D depth;
+  uniform mat4 unproject;
+  uniform vec2 heights;
+  varying vec2 vUv;
+  void main() {
+    vec4 p = unproject * vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0);
+    p.xyz /= p.w;
+    vec3 off = vec3(max(abs(p.x) - 300.0, 0.0), max(max(p.y - heights.x, heights.y - p.y), 0.0), max(max(-160.0 - p.z, p.z - 100.0), 0.0));
+    float d = length(off);
+    float a = smoothstep(0.0, 160.0, d);
+    float b = smoothstep(180.0, 1500.0, d);
+    vec3 c = mix(texture2D(sharp, vUv).rgb, texture2D(near, vUv).rgb, a);
+    gl_FragColor = vec4(mix(c, texture2D(far, vUv).rgb, b), 1.0);
+  }`;
+/** standard deviations of the two soft pictures, in millimetres at the machine's front */
+const SOFT = [2.6, 9];
+
+export interface Hall {
+  /** puts the neighbours in; the hall is not drawn before */
+  furnish(n: Neighbour): void;
+}
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
-export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: HallLook, ch: Chassis) {
+export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: HallLook, ch: Chassis): Hall {
   const room = buildHall(look, ch, scene.environment!);
-  const target = (samples: number) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, samples, depthBuffer: !!samples });
-  const [sharp, across, soft] = [target(4), target(0), target(0)];
+  const target = (more: T.RenderTargetOptions = {}) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false, ...more });
+  const sharp = target({ samples: 4, depthBuffer: true, depthTexture: new T.DepthTexture(1, 1) });
+  const blurs = SOFT.map(() => [target(), target()]);
+  const result = target();
+  const quad = (fragmentShader: string, uniforms: Record<string, T.IUniform>) =>
+    new T.ShaderMaterial({ uniforms, vertexShader: QUAD, fragmentShader, depthTest: false, depthWrite: false, toneMapped: false });
   const stride = new T.Vector2();
-  const pass = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({ uniforms: { map: { value: null }, stride: { value: stride } }, vertexShader: QUAD, fragmentShader: BLUR, depthTest: false, depthWrite: false, toneMapped: false }));
+  const blur = quad(BLUR, { map: { value: null }, stride: { value: stride } });
+  const unproject = new T.Matrix4();
+  const focus = quad(FOCUS, {
+    sharp: { value: sharp.texture }, near: { value: blurs[0][1].texture }, far: { value: blurs[1][1].texture }, depth: { value: sharp.depthTexture },
+    unproject: { value: unproject }, heights: { value: new T.Vector2(ch.top + 330, ch.bottom - 60) },
+  });
+  // The cabinet is drawn over the hall, but the boards, units and neighbours before its sides must still hide
+  // them, or it would seem to stand in front of the island: the hall's own depths go in first.
+  const mask = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
+    uniforms: { depth: { value: sharp.depthTexture } },
+    vertexShader: QUAD,
+    fragmentShader: 'uniform sampler2D depth; varying vec2 vUv; void main() { gl_FragColor = vec4(0.0); gl_FragDepth = texture2D(depth, vUv).r; }',
+    colorWrite: false, depthFunc: T.AlwaysDepth,
+  }));
+  mask.name = 'HALL.mask';
+  mask.renderOrder = -1000;
+  mask.frustumCulled = false;
+  const pass = new T.Mesh(new T.PlaneGeometry(2, 2), blur);
   pass.frustumCulled = false;
   const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
   const size = new T.Vector2();
   const seen = new T.Matrix4();
   const now = new T.Matrix4();
-  scene.background = soft.texture;
+  let ready = false;
+  const draw = (material: T.ShaderMaterial, to: T.WebGLRenderTarget) => {
+    pass.material = material;
+    renderer.setRenderTarget(to);
+    renderer.render(pass, flat);
+  };
+  scene.background = result.texture;
   scene.onBeforeRender = (_r, _s, camera) => {
-    if (!(camera instanceof T.PerspectiveCamera)) return;
-    renderer.getSize(size);
-    // blur in pixels: millimetres at the machine's front, seen from where the camera is. The wider it is, the
-    // fewer pixels are needed, which also keeps the taps close enough together not to show as stripes.
-    const mm = (2 * camera.position.length() * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / size.y;
-    const taps = look.blur / mm / 3.46;
-    const k = Math.min(1, 1100 / Math.max(size.x, size.y), 1.2 / taps);
+    if (!ready || !(camera instanceof T.PerspectiveCamera)) return;
+    renderer.getDrawingBufferSize(size);
+    const k = Math.min(1, 1600 / Math.max(size.x, size.y));
     const [w, h] = [Math.max(1, Math.round(size.x * k)), Math.max(1, Math.round(size.y * k))];
     now.multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse);
     if (now.equals(seen) && sharp.width === w && sharp.height === h) return;
     seen.copy(now);
-    for (const t of [sharp, across, soft]) t.setSize(w, h);
+    unproject.copy(now).invert();
+    sharp.setSize(w, h);
+    result.setSize(w, h);
     const before = renderer.getRenderTarget();
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
     renderer.setRenderTarget(sharp);
     renderer.clear();
     renderer.render(room, camera);
-    const step = Math.max(0.4, taps * k);
-    const uniforms = (pass.material as T.ShaderMaterial).uniforms;
-    uniforms.map.value = sharp.texture;
-    stride.set(step / w, 0);
-    renderer.setRenderTarget(across);
-    renderer.render(pass, flat);
-    uniforms.map.value = across.texture;
-    stride.set(0, step / h);
-    renderer.setRenderTarget(soft);
-    renderer.render(pass, flat);
+    const mm = (2 * camera.position.length() * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / h;
+    let from = sharp.texture;
+    blurs.forEach(([across, down], i) => {
+      // the wider the blur, the fewer pixels it needs; taps then stay close enough not to show as stripes
+      const taps = SOFT[i] / mm / 2.6;
+      const less = Math.min(1, 1.2 / taps);
+      const [bw, bh] = [Math.max(1, Math.round(w * less)), Math.max(1, Math.round(h * less))];
+      across.setSize(bw, bh);
+      down.setSize(bw, bh);
+      const step = Math.max(0.3, taps * less);
+      blur.uniforms.map.value = from;
+      stride.set(step / bw, 0);
+      draw(blur, across);
+      blur.uniforms.map.value = across.texture;
+      stride.set(0, step / bh);
+      draw(blur, down);
+      from = down.texture;
+    });
+    draw(focus, result);
     renderer.setRenderTarget(before);
     renderer.toneMapping = tone;
   };
-  return room;
+  return {
+    furnish({ shape, photos, view }) {
+      const skins = photos.map((map) => new T.ShaderMaterial({
+        uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow } },
+        vertexShader: /* glsl */ `
+          uniform mat4 view;
+          varying vec3 vAt;
+          varying vec2 vPhoto;
+          void main() {
+            vAt = position;
+            vPhoto = (view * vec4(position, 1.0)).xy * 0.5 + 0.5;
+            gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
+          }`,
+        fragmentShader: /* glsl */ `
+          uniform sampler2D map;
+          uniform float glow;
+          varying vec3 vAt;
+          varying vec2 vPhoto;
+          void main() {
+            vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
+            // slopes away from the photo's camera are not in it: their nearest colour, darker
+            float seen = smoothstep(0.02, 0.35, max(abs(n.z), n.y));
+            vec3 c = texture2D(map, vPhoto).rgb;
+            gl_FragColor = vec4(c * c * 4.0 * glow * mix(0.35, 1.0, seen), 1.0);
+          }`,
+        side: T.DoubleSide,
+      }));
+      shape.computeBoundingSphere();
+      for (let k = -LAST; k <= LAST; k++) {
+        if (!k) continue;
+        const m = new T.Mesh(shape, skins[Math.abs(k > 0 ? k : k + 1) % skins.length]);
+        m.position.x = k * PITCH;
+        room.add(m);
+      }
+      ready = true;
+      scene.add(mask);
+      seen.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
+    },
+  };
 }
