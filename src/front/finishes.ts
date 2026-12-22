@@ -1,12 +1,13 @@
 import * as T from 'three';
+import type { HallLook } from './hall.ts';
 import { extend, flakePaint, glossBlack, PANE } from './materials.ts';
 
 /**
- * A hall seen from the machine, in metres: the machine's own face at z = 0 facing +z, its centre about
- * 1.2 m above the carpet. Ceiling light runs along the aisle, the opposite row of machines glows behind the
- * player, the neighbours stand close at both sides. All unlit colours: nothing here follows machine events.
+ * What this machine's hall (hall.ts) looks like from the machine, in metres: its own face at z = 0 facing +z,
+ * its centre about 1.2 m above the floor. Across the aisle stands another island of the same machine, under
+ * the hall's own lights. All unlit colours: nothing here follows machine events.
  */
-export function hallScene(gain = 1): T.Scene {
+export function hallScene(look: HallLook, gain = 1): T.Scene {
   const room = new T.Scene();
   const unit = new T.BoxGeometry();
   const quad = (x: number, y: number, z: number, w: number, h: number, d: number, color: T.ColorRepresentation, k = 1) => {
@@ -16,51 +17,69 @@ export function hallScene(gain = 1): T.Scene {
     room.add(m);
     return m;
   };
-  // shell: carpet, walls and a ceiling grid, all dim
-  const shell = new T.Mesh(unit, new T.MeshBasicMaterial({ color: new T.Color(0.08, 0.08, 0.09).multiplyScalar(gain), side: T.BackSide }));
-  shell.scale.set(14, 4.2, 9);
-  shell.position.set(0, 0.3, 1.5);
+  const { front, base } = look.mirror;
+  const wall = new T.Color(look.wall).multiplyScalar(base * gain);
+  const shell = new T.Mesh(unit, new T.MeshBasicMaterial({ color: wall, side: T.BackSide }));
+  shell.scale.set(16, 2.9, 10);
+  shell.position.set(0, 0.25, 1.4);
   room.add(shell);
-  quad(0, -1.19, 1.5, 14, 0.01, 9, '#2a1a30', 1); // carpet
-  quad(0, 2.39, 1.5, 14, 0.01, 9, '#3a3a40', 0.5); // ceiling board
-  // linear lights along the aisle (x), with a brighter core and a soft diffuser edge
-  for (const z of [-0.35, 0.75, 1.85, 2.95]) {
-    quad(0, 2.37, z, 13, 0.02, 0.16, '#fff8ee', 3.2);
-    quad(0, 2.375, z, 13, 0.02, 0.05, '#ffffff', 9);
+  const floor = new T.Color(look.floor.a).lerp(new T.Color(look.floor.b), 0.5);
+  quad(0, -1.19, 1.4, 16, 0.01, 10, floor, base);
+  // lit from the lamps, the middle of the aisle is brighter than the edges
+  quad(0, -1.18, 1.05, 16, 0.01, 0.9, floor, base * 1.7);
+  quad(0, 1.69, 1.4, 16, 0.01, 10, look.ceiling, base);
+  // the ceiling's lights
+  for (const z of [0.9, 2.9]) {
+    if (look.fitting === 'line') {
+      quad(0, 1.675, z, 14, 0.02, 0.15, look.light, 3.2);
+      quad(0, 1.67, z, 14, 0.02, 0.05, look.light, 9);
+    } else
+      for (let x = -6; x <= 6; x += 0.75) {
+        quad(x, 1.675, z, 0.3, 0.02, 0.3, look.light, 2.4);
+        quad(x, 1.67, z, 0.15, 0.02, 0.15, look.light, 16);
+      }
   }
-  for (let x = -6; x <= 6; x += 1.2) for (const z of [0.2, 1.3, 2.4]) quad(x, 2.37, z, 0.14, 0.02, 0.14, '#fff2dd', 6);
-  // the opposite row: lit panels, dark frames between, counters on top
-  const hues = [0.0, 0.58, 0.08, 0.72, 0.95, 0.5, 0.13, 0.62, 0.03, 0.8, 0.55, 0.1, 0.68];
-  const across = 1.9;
-  hues.forEach((h, i) => {
-    const x = (i - 6) * 0.52;
-    quad(x, -0.15, across, 0.5, 1.6, 0.4, '#2a2a34');
-    const c = new T.Color().setHSL(h, 0.7, 0.5);
-    quad(x, 0.3, across - 0.21, 0.44, 0.28, 0.01, c, 2.2); // top panel and screen
-    quad(x, 0.02, across - 0.21, 0.36, 0.2, 0.01, '#e8eef6', 1.8); // reels
-    quad(x, -0.33, across - 0.21, 0.44, 0.3, 0.01, c.clone().offsetHSL(0.05, 0, 0.1), 2); // lower panel
-    quad(x, 0.62, across - 0.21, 0.4, 0.17, 0.01, '#101418'); // counter
-    quad(x, 0.62, across - 0.215, 0.2, 0.06, 0.01, '#ff5030', 1.5);
-    quad(x, 0.1, across - 0.215, 0.02, 0.9, 0.01, c.clone().offsetHSL(0.1, 0, 0.2), 2.4); // side light
-  });
-  // neighbours at both sides of this machine: seen edge on, their side lights and frames
+  // the island across: boards, the strip of light along its top, and a row of this same machine
+  const across = 2.2;
+  quad(0, 0.72, across + 0.15, 14, 0.36, 0.1, look.fascia, base * 1.5);
+  quad(0, 0.89, across + 0.08, 14, 0.02, 0.02, look.cove.color, look.cove.power * 2.4);
+  quad(0, 0.0, across + 0.1, 14, 1.1, 0.1, look.filler, base);
+  quad(0, -0.85, across + 0.1, 14, 0.6, 0.1, look.plinth, base);
+  quad(0, -0.525, across - 0.04, 14, 0.03, 0.2, look.trim, base * 1.8);
+  for (let i = -6; i <= 6; i++) {
+    const x = i * 0.62;
+    quad(x, -0.09, across, 0.47, 0.81, 0.2, front.frame, base * 1.6);
+    quad(x, 0.21, across - 0.11, 0.3, 0.09, 0.01, front.sign, 2);
+    quad(x, 0.1, across - 0.11, 0.38, 0.13, 0.01, front.screen, 2);
+    quad(x, -0.03, across - 0.115, 0.27, 0.1, 0.01, '#f2f0ea', 1.8);
+    quad(x, -0.16, across - 0.13, 0.45, 0.07, 0.06, '#141418', base);
+    quad(x, -0.29, across - 0.11, 0.4, 0.15, 0.01, front.lower, 2);
+    for (const s of [-1, 1]) quad(x + s * 0.215, 0.06, across - 0.112, 0.025, 0.24, 0.01, front.side, 1.6);
+    quad(x, 0.44, across - 0.05, 0.46, 0.2, 0.05, '#08080a', base); // counter
+    quad(x - 0.08, 0.46, across - 0.08, 0.05, 0.06, 0.01, '#ff5030', 1.5);
+    quad(x + 0.13, 0.46, across - 0.08, 0.14, 0.08, 0.01, '#3a5a9a', 1.2);
+    quad(x + 0.31, 0.2, across - 0.02, 0.05, 0.012, 0.03, look.lamp, 2.4); // lending unit
+    quad(x + 0.31, 0.02, across - 0.02, 0.045, 0.1, 0.02, '#5a86c8', 1.2);
+  }
+  // the machines and units close at both sides, seen edge on
   for (const s of [-1, 1]) {
-    quad(s * 0.5, 0.05, 0.05, 0.02, 1.3, 0.4, '#1a1b20');
-    quad(s * 0.27, 0.15, 0.03, 0.01, 0.9, 0.02, new T.Color().setHSL(s < 0 ? 0.6 : 0.05, 0.6, 0.55), 1.5);
+    quad(s * 0.29, -0.05, 0.0, 0.08, 0.7, 0.02, '#101014', base);
+    quad(s * 0.62, -0.09, 0.03, 0.47, 0.81, 0.05, front.frame, base);
   }
   // the player and the stool: a dark mass just in front of the machine
-  quad(0, -0.05, 0.75, 0.42, 0.95, 0.25, '#5a524c');
+  quad(0, -0.05, 0.75, 0.42, 0.95, 0.25, '#5a524c', 0.8);
   return room;
 }
 
 /**
  * Bake the hall once (decision 0023). Static, independent of machine events. Mirrors show its image
  * with the measured range of more than 100:1, so the room stays dark between its lights; painted faces
- * get their light from the ceiling fill in cabinet.ts instead.
+ * get their light from the ceiling fill in cabinet.ts instead. `mirror.gain` holds the room's mean brightness
+ * at one value for every machine, which the materials rely on (test/hall.test.ts).
  */
-export function hall(renderer: T.WebGLRenderer) {
+export function hall(renderer: T.WebGLRenderer, look: HallLook) {
   const baker = new T.PMREMGenerator(renderer);
-  const room = hallScene(3);
+  const room = hallScene(look, 3 * look.mirror.gain);
   const target = baker.fromScene(room, 0.004, 0.05, 30, { size: 512 });
   room.traverse((o) => {
     if (o instanceof T.Mesh) (o.material as T.Material).dispose();
