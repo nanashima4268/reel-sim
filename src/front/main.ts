@@ -35,7 +35,9 @@ import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter, MOUNT } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
-import { CounterPrinter } from './counter-paint.ts';
+import { CounterPainter, CounterPrinter } from './counter-paint.ts';
+import { FoxScreen } from './fox-screen.ts';
+import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
@@ -792,6 +794,8 @@ async function main() {
     // both start out empty at their new size
     drawnAt = lcdAt = 0;
   };
+  /** a チャンスアップ is told at the first stop; while the reels still wait to start, stopsDone is the last game's */
+  const upTold = () => (state === 'spinning' || state === 'settling') && stopsDone >= 1;
   const lever = (t: number, by?: string) => {
     sound.unlock();
     if (state !== 'idle' || frozen) return;
@@ -872,6 +876,7 @@ async function main() {
     stopped[i] = true;
     stopsDone++;
     if (!restoring) foxLcd?.stop(performance.now(), stopsDone);
+    if (!restoring && stopsDone === 1 && foxLever?.up) foxLcd?.knock(performance.now());
     if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (!restoring) cab.lights.beat(t);
     if (navNow) showNav();
@@ -1522,6 +1527,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
+      cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       cab.lights.scene.copy(lcd.tone);
       cab.lights.veil = lcd.darkness;
       // the show and its cues go on; only the picture waits while nobody can see it
@@ -1536,6 +1542,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     if (lampDue && !holding(-1)) setLamp(true);
     if (foxLcd && foxDir) {
       const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
+      cab.lights.duel = foxDir.stage.kind === 'pre' ? foxDir.stage.phase === 'rush' || foxDir.stage.phase === 'shot' : foxDir.stage.kind === 'art' && foxDir.stage.battle > 0;
+      cab.lights.raise(foxDir.stage.kind === 'pre' && foxDir.stage.phase === 'rush' ? foxDir.stage.ups + (foxLever?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
     }
     if (!lcd) {
@@ -1622,8 +1630,41 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
-  hud();
   lcd?.prepare(cab.renderer);
+  {
+    // the neighbours: this cabinet at rest, with made-up figures, whatever the session holds
+    const now = clock();
+    if (lcd) {
+      lcd.update(now, { ...lcdView, stage: { kind: 'normal', scene: 0 }, stopped: [true, true, true] });
+      lcd.render(cab.renderer);
+      cab.lights.scene.copy(lcd.tone);
+    } else if (cab.lcd) {
+      const still = new FoxScreen(cab.lcd.canvas);
+      await still.loaded();
+      still.frame(now, { stage: { kind: 'normal', scene: 0, fires: 0 }, mode: 'normal', art: null, nav: null, stopped: [true, true, true], playing: false });
+      cab.lcd.update();
+    }
+    const lampOut = cab.lamp.emissiveIntensity;
+    cab.lamp.emissiveIntensity = 0;
+    // as at rest in the loop: red on machine #2, out on the others
+    for (const l of cab.stopLeds) ((l.emissiveIntensity = lcdOn ? 1.5 : 0), lcdOn && l.emissive.copy(C_STOP_DONE));
+    cab.tick(now);
+    ctr.tick(now, { kind: null, call: false });
+    const painter = new CounterPainter();
+    const blank = new Uint8ClampedArray(LCD_W * LCD_H * 4);
+    cab.room.furnish(photograph(cab.renderer, cab.scene, 2, (i) => {
+      cab.reels.forEach((r, j) => (r.rotation.x = ((5 + i * 4 + j * (7 + i)) / n) * Math.PI * 2));
+      cab.credit.set(i ? '0' : '36');
+      cab.payout.set('');
+      cab.games.set(i ? '92' : '131');
+      const days = madeUpDays(ctrType, i);
+      ctr.print('face', painter.paint({ kind: 'face', model: { type: ctrType, days, live: null, number: String(Number(ctrNumber) + (i ? 1 : -1)), now: 0 } }));
+      ctr.print('lcd', painter.paint({ kind: 'lcd', model: { ...ctrModel(0), days, best: { hits: 23, max: 2400, chainNet: 900 }, live: null, page: 'main', day: 0 }, rev: -1 - i, now: 0 }));
+    }));
+    ctr.print('lcd', blank);
+    cab.lamp.emissiveIntensity = lampOut;
+  }
+  hud();
   tray?.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();

@@ -23,10 +23,10 @@ interface Case {
   /** stage shown since (ms before the shot) */
   since?: number;
 }
-const L = (ms: number, l: Partial<FoxLever>): Ev => [ms, (s, t) => s.lever(t, { fx: 'none', lamp: 'none', flash: false, close: false, notice: -1, judgeTier: -1, ...l } as FoxLever)];
+const L = (ms: number, l: Partial<FoxLever>): Ev => [ms, (s, t) => s.lever(t, { fx: 'none', lamp: 'none', flash: false, up: false, close: false, notice: -1, judgeTier: -1, ...l } as FoxLever)];
 const S = (ms: number, n: number): Ev => [ms, (s, t) => s.stop(t, n)];
 const O = (ms: number, o: FoxOutcome, end?: { sets: number; games: number; net: number }): Ev => [ms, (s, t) => s.outcome(t, o, end)];
-const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', step = 0, title = 0): FoxStage => ({ kind: 'pre', phase, left: 3, total: 8, step, title: title as 0 });
+const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', step = 0, title = 0): FoxStage => ({ kind: 'pre', phase, left: 3, total: 8, step, title: title as 0, ups: 0 });
 const art = (battle: number, left = 37, extra: Partial<FoxView> = {}): Partial<FoxView> => ({ stage: { kind: 'art', battle }, art: { state: 'art', left, set: 2, net: 212 }, ...extra });
 
 const CASES: Case[] = [

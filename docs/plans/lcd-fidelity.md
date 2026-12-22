@@ -9,7 +9,7 @@ Issue：[#52](https://github.com/nanashima4268/reel-sim/issues/52)（液晶の�
 
 ## 前提
 
-- 仕様は [presentation](../specs/presentation.md)、[presentation-m3](../specs/presentation-m3.md)、[cabinet](../specs/cabinet.md)。方向は決定 [0028](../decisions/0028-lcd-depth.md)。
+- 仕様は [presentation](../specs/presentation.md)、[presentation-m3](../specs/presentation-m3.md)、[cabinet](../specs/cabinet.md)。方向は決定 [0029](../decisions/0029-lcd-depth.md)。
 - 新しく足す物の動きは、画面にもう出ている段階と時刻だけで決める。「ため」の間は当たりも外れも同じ画面にし、`node tools/lcd.ts <名前> --same`（3号機は `--m3 --same`）で画素を比べる。
 - 「視差効果を減らす」では、カメラの揺れと細かい跳ねを止める。
 

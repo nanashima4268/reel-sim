@@ -19,8 +19,8 @@ const frame = (f: Partial<LcdFrame>): LcdFrame => ({
   stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: 10,
   nav: null, stopped: [false, false, false], stopsDone: 0, end: null, ...f,
 });
-const lever = (f: Partial<LeverShow>): LeverShow => ({ fx: 'none', ore: 'none', flash: false, notice: -1, judgeTier: -1, ...f });
-const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', left: number, step = 0, title = 0): Stage => ({ kind: 'pre', phase, left, total: 8, step, title: title as 0 });
+const lever = (f: Partial<LeverShow>): LeverShow => ({ fx: 'none', ore: 'none', flash: false, up: false, notice: -1, judgeTier: -1, ...f });
+const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', left: number, step = 0, title = 0): Stage => ({ kind: 'pre', phase, left, total: 8, step, title: title as 0, ups: 0 });
 const after = (...o: Outcome[]): AfterShow => ({ outcomes: o, screen: null });
 
 interface Case {
