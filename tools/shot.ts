@@ -6,7 +6,8 @@
  *   --play "Space +1500 1 2 3 +3000"
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
  *                         switch auto play, shot:<label> for pictures on the way, down:<key> and up:<key> to hold a key
- *                         and let it go. Time passes as fast as it can be drawn
+ *                         and let it go, tap:<name> to touch a part of the scene by its object's name, e.g.
+ *                         tap:LENDER.lend. Time passes as fast as it can be drawn
  *   --base <git ref>      also takes the same pictures of that commit (once; they are kept) and compares, exit code 1 if any differ:
  *                         <machine>-<label>.diff.png shows before, after, and the difference
  *   --at "<js>"           starts just before the first game for which this is true; `g` is a SceneGame (tools/scene.ts), e.g.
@@ -179,7 +180,8 @@ async function startFilm(page: Page, machine: string) {
   const file = `out/film/${positionals[0] ?? 'current'}-${machine}`;
   const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(fps), '-i', '-', '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${file}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
   const done = new Promise<void>((ok, bad) => ff.on('close', (code) => (code ? bad(Error('ffmpeg failed')) : ok())).on('error', bad));
-  await page.evaluate(async (view) => {
+  const fixed = views[0].includes('/') ? views[0].split('/').map(Number) : null;
+  if (!fixed) await page.evaluate(async (view) => {
     const bridge = '/src/ui/bridge.ts';
     (await import(/* @vite-ignore */ bridge)).actions.setView(view);
   }, views[0]);
@@ -197,11 +199,15 @@ async function startFilm(page: Page, machine: string) {
           at += step;
         }
         if ((shot * 1000) / fps > at + 0.01) continue;
-        const jpg = await page.evaluate(() => {
-          const { renderer, scene, camera } = (window as unknown as Held).__cab;
+        const jpg = await page.evaluate((to) => {
+          const cab = (window as unknown as Held).__cab;
+          const { renderer, scene, camera } = cab;
+          if (to) (camera.position.set(to[0], to[1], to[2]), camera.lookAt(to[3], to[4], to[5]));
           renderer.render(scene, camera);
-          return renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1];
-        });
+          const url = renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1];
+          if (to) cab.aim();
+          return url;
+        }, fixed);
         ff.stdin.write(Buffer.from(jpg, 'base64'));
         shot++;
       }
@@ -295,6 +301,19 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
       } else if (step.startsWith('down:') || step.startsWith('up:')) {
         const [how, key] = step.split(':');
         await (how === 'down' ? page.keyboard.down(key) : page.keyboard.up(key));
+        await wait(1000 / 60);
+      } else if (step.startsWith('tap:')) {
+        const hit = await page.evaluate((name) => {
+          const { scene, camera, renderer } = (window as unknown as Held).__cab;
+          const part = scene.getObjectByName(name);
+          if (!part) return false;
+          const p = part.getWorldPosition(camera.position.clone()).project(camera);
+          const r = renderer.domElement.getBoundingClientRect();
+          const at = { pointerId: 1, isPrimary: true, bubbles: true, button: 0, clientX: r.left + ((p.x + 1) / 2) * r.width, clientY: r.top + ((1 - p.y) / 2) * r.height };
+          for (const type of ['pointerdown', 'pointerup']) renderer.domElement.dispatchEvent(new PointerEvent(type, { ...at, buttons: type === 'pointerdown' ? 1 : 0 }));
+          return true;
+        }, step.slice(4));
+        if (!hit) throw Error(`no part is named ${step.slice(4)}`);
         await wait(1000 / 60);
       } else {
         await page.keyboard.press(step);

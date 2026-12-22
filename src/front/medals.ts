@@ -1,7 +1,11 @@
 import * as T from 'three';
 import { Hopper, ready, TRAY_LIMIT } from './hopper.ts';
+import { SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { MedalBalance, SCOOP } from './medal-balance.ts';
 import { blank, struckSteel } from './mint.ts';
+
+/** medals that can be in the lending unit's chute at a time */
+const CHUTE = 12;
 
 // Local contact occlusion just beneath each disc. Depth testing hides the
 // centre and lets the soft rim fall onto lower layers without a shadow pass.
@@ -25,7 +29,7 @@ function contactShadows() {
       depthWrite: false,
       side: T.DoubleSide,
     }),
-    TRAY_LIMIT,
+    TRAY_LIMIT + CHUTE,
   );
   shadow.material.forceSinglePass = true;
   shadow.name = 'BASE.contact';
@@ -43,7 +47,7 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
   light.normalMap = null;
   light.roughnessMap = null;
   light.roughness = 0.26;
-  const mesh = new T.InstancedMesh(fine, steel, TRAY_LIMIT + SCOOP);
+  const mesh = new T.InstancedMesh(fine, steel, TRAY_LIMIT + SCOOP + CHUTE);
   const tint = new T.Color();
   const lifted: { position: T.Vector3; rotation: T.Quaternion }[] = [];
   let liftStart = 0;
@@ -141,6 +145,17 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
         shadow.setMatrixAt(shadow.count++, pose.matrix);
       }
     });
+    for (const { id, ms } of hopper.sliding().slice(0, CHUTE)) {
+      const { lift } = sliding(id, Math.min(ms, SLIDE_MS), pose.position, pose.quaternion);
+      toTray(pose.position).y += floor;
+      pose.updateMatrix();
+      mesh.setColorAt(mesh.count, tint.setScalar(0.3 + 0.6 * T.MathUtils.smoothstep(ms, 40, 150))); // out of the dark of the unit
+      mesh.setMatrixAt(mesh.count++, pose.matrix);
+      if (!shadow.visible) continue;
+      pose.position.addScaledVector(lift, -0.6);
+      pose.updateMatrix();
+      shadow.setMatrixAt(shadow.count++, pose.matrix);
+    }
     const t = T.MathUtils.clamp((now - liftStart) / 350, 0, 1);
     if (t === 1) lifted.length = 0;
     for (const [i, disc] of lifted.entries()) {
