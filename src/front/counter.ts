@@ -112,13 +112,13 @@ export function buildCounter(): CounterRig {
   box('CTR.body', abs, 446, 194, 44, 0, FACE_H / 2, -30, 8, head);
   for (let i = 0; i < 9; i++) box('CTR.body.vent.' + i, new THREE.MeshStandardMaterial({ color: '#050506', roughness: 0.9 }), 120, 3, 2, 0, 60 + i * 9, -52.5, 1, head);
   // front panel: a black acrylic slab; the printed face sits on its front with the LCD opening clear
-  const slab = new THREE.MeshPhysicalMaterial({ color: '#050406', metalness: 0, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06, envMapIntensity: 0.9 });
+  const slab = new THREE.MeshPhysicalMaterial({ color: '#050406', metalness: 0, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
   box('CTR.face.slab', slab, FACE_W, FACE_H, 6, 0, FACE_H / 2, -7.4, 4, head);
 
   const faceTex = picture(FACE_W * FACE_PX, FACE_H * FACE_PX);
   const faceMat = new THREE.MeshPhysicalMaterial({
     map: faceTex, emissiveMap: faceTex, emissive: new THREE.Color('#ffffff'), emissiveIntensity: 1.1,
-    roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, envMapIntensity: 0.8, transparent: true, alphaTest: 0.5,
+    roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.05, transparent: true, alphaTest: 0.5,
   });
   const face = new THREE.Mesh(new THREE.PlaneGeometry(FACE_W, FACE_H), faceMat);
   face.name = 'CTR.face';
@@ -136,7 +136,7 @@ export function buildCounter(): CounterRig {
   screen.position.set(fx(LCD_ACTIVE.x + LCD_ACTIVE.w / 2), fy(LCD_ACTIVE.y + LCD_ACTIVE.h / 2), -3.4);
   head.add(screen);
   const glass = new THREE.Mesh(new THREE.PlaneGeometry(LCD_OPEN.w, LCD_OPEN.h),
-    new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.08, roughness: 0.04, clearcoat: 1, envMapIntensity: 1.4, depthWrite: false }));
+    new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.08, roughness: 0.04, clearcoat: 1, depthWrite: false }));
   glass.name = 'CTR.lcd.glass';
   glass.position.set(bezel.position.x, bezel.position.y, -1.8);
   head.add(glass);

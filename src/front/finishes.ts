@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { extend, flakePaint, glossBlack, PANE } from './materials.ts';
 
 /**
  * A hall seen from the machine, in metres: the machine's own face at z = 0 facing +z, its centre about
@@ -69,15 +70,14 @@ export function hall(renderer: T.WebGLRenderer) {
 }
 
 // Single front interface. Preserve display contrast without a transmission pass.
-export function glazing(ior: number, haze: number) {
+export function glazing(ior: number) {
   const mat = new T.MeshPhysicalMaterial({
     ior,
     color: 0x121821,
     transparent: true,
     depthWrite: false,
-    roughness: haze,
+    roughness: PANE,
     opacity: 0.055,
-    envMapIntensity: 0.68,
   });
   mat.onBeforeCompile = (shader) => {
     shader.fragmentShader = shader.fragmentShader.replace(
@@ -95,46 +95,14 @@ export function glazing(ior: number, haze: number) {
   return mat;
 }
 
-// Project a repeatable satin grain in millimetres, including on extruded edges.
-export function mouldedABS() {
-  const mat = new T.MeshStandardMaterial({ color: 0x15161b, roughness: 0.48, envMapIntensity: 0.44 });
-  mat.onBeforeCompile = (shader) => {
-    shader.vertexShader =
-      'varying vec3 vPart;\n' +
-      shader.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n vPart = position;');
-    shader.fragmentShader =
-      'varying vec3 vPart;\nfloat grainHash(vec2 p) { vec3 p3 = fract(p.xyx * 0.1031); p3 += dot(p3, p3.yzx + 33.33); return fract((p3.x + p3.y) * p3.z); }\n' +
-      shader.fragmentShader.replace(
-        '#include <roughnessmap_fragment>',
-        `
-      #include <roughnessmap_fragment>
-      // value noise on a 0.4 mm lattice, blended between lattice points so close views show soft pits
-      // rather than square cells. 2D in the face's own plane (from its derivatives): four lookups.
-      vec3 across = abs(cross(dFdx(vPart), dFdy(vPart)));
-      vec2 q = (across.z >= max(across.x, across.y) ? vPart.xy : across.y >= across.x ? vPart.xz : vPart.yz) * 2.5;
-      vec2 cell = floor(q), f = fract(q);
-      f = f * f * (3.0 - 2.0 * f);
-      #define GRAIN(o) grainHash(cell + o)
-      float noiseValue = mix(mix(GRAIN(vec2(0,0)), GRAIN(vec2(1,0)), f.x), mix(GRAIN(vec2(0,1)), GRAIN(vec2(1,1)), f.x), f.y);
-      roughnessFactor += (noiseValue - 0.5) * 0.22 * (1.0 - smoothstep(0.15,0.8,length(fwidth(vPart))));
-    `,
-      );
-  };
-  return mat;
-}
-
 // The print shop draws a 1 mm foil rule 2 mm inside the cut edge.
 export function laminate(tex: T.CanvasTexture, foil: boolean) {
   const mat = new T.MeshPhysicalMaterial({
     map: tex,
     color: 0xbababa,
-    clearcoat: 0.28,
-    clearcoatRoughness: 0.24,
-    envMapIntensity: 0.28,
     emissiveMap: tex,
     emissive: 0xffffff,
     emissiveIntensity: 0.5,
-    roughness: 0.29,
   });
   if (foil)
     mat.onBeforeCompile = (shader) => {
@@ -157,8 +125,10 @@ export function laminate(tex: T.CanvasTexture, foil: boolean) {
 
 // Local to the stop bank. No light from this shader reaches the reel glass.
 export function stopBank(power: T.Vector3, pitch: number, tint?: T.Color[]) {
-  const mat = new T.MeshStandardMaterial({ color: 0x10121c, roughness: 0.23, metalness: 0.32, envMapIntensity: 0.12 });
-  mat.onBeforeCompile = (shader) => {
+  const mat = glossBlack('#07080c');
+  const before = extend(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.stopPower = { value: power };
     if (tint) shader.uniforms.stopTint = { value: tint };
     shader.vertexShader =
@@ -191,11 +161,9 @@ export function palmRest(
   print?: { map: T.Texture; rect: T.Vector4 },
 ) {
   const mat = base.clone();
-  // A lightly textured clear coat broadens the reflected ceiling strips.
-  mat.clearcoatRoughness = 0.22;
-  mat.clearcoat = 0.32;
-  mat.roughness = 0.31;
-  mat.onBeforeCompile = (shader) => {
+  const before = base.onBeforeCompile;
+  mat.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.vertexShader = 'varying vec2 vShelf; varying vec3 vPalm;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vShelf = position.xy; vPalm = (modelMatrix * vec4(position,1.)).xyz;',
     );
@@ -224,12 +192,12 @@ export function palmRest(
       vec3 printImage(vec2 hit) {
         vec2 uv = (hit - printRect.xy) / printRect.zw;
         float edge = max(abs(uv.x), abs(uv.y));
-        return 0.6 * textureLod(print, uv + 0.5, 2.6).rgb * (1.0-smoothstep(0.49,0.5,edge));
+        return 0.6 * textureLod(print, uv + 0.5, 1.2).rgb * (1.0-smoothstep(0.49,0.5,edge));
       }` : ''}
       vec3 digitImage(sampler2D digits, vec4 rect, vec2 hit) {
         vec2 uv = (hit - rect.xy) / rect.zw;
         float edge = max(abs(uv.x), abs(uv.y));
-        return textureLod(digits, uv + 0.5, 2.4).rgb * (1.0-smoothstep(0.43,0.52,edge));
+        return textureLod(digits, uv + 0.5, 1.0).rgb * (1.0-smoothstep(0.43,0.52,edge));
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
       float gap = 1e3;
@@ -275,8 +243,10 @@ export function grilleFinish(base: T.MeshStandardMaterial) {
 // The lever and lock sit on the same plate. Use its millimetre coordinates
 // to attenuate the room light near each collar and under the moving ball.
 export function switchPlate(lever: T.Group, arm: number, lock: number) {
-  const mat = new T.MeshStandardMaterial({ color: '#ccc', envMapIntensity: 0.35 });
-  mat.onBeforeCompile = shader => {
+  const mat = flakePaint();
+  const before = extend(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.handle = { value: lever.matrix };
     shader.uniforms.arm = { value: arm };
     shader.vertexShader = 'varying vec2 vPlate;\n' + shader.vertexShader.replace(

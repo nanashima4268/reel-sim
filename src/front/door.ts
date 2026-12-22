@@ -4,7 +4,7 @@ import { mergeGeometries, toCreasedNormals } from 'three/examples/jsm/utils/Buff
 import { roundedRect } from './scene.ts';
 import type { Chassis } from './chassis.ts';
 
-export type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens', T.Material>;
+export type Finish = Record<'chrome' | 'graphite' | 'black' | 'brass' | 'frame' | 'lens' | 'gloss' | 'board', T.Material>;
 
 /**
  * An extrusion shades each facet flat, so a rounded edge mirrors the room in steps. Real plated and
@@ -63,13 +63,13 @@ export function castings(finish: Finish) {
 type Castings = ReturnType<typeof castings>;
 
 /** The box behind the door: back, side walls with their carry cups, door return and hinges. */
-export function shell({ add, box }: Castings, { chrome, graphite, black, frame }: Finish, chassis: Chassis) {
+export function shell({ add, box }: Castings, { chrome, graphite, black, frame, board }: Finish, chassis: Chassis) {
   const { top, bottom, rear, skin } = chassis;
   const mid = (top + bottom) / 2,
     h = top - bottom;
   const front = -47,
     back = rear + skin;
-  box(graphite, 458, h, skin, 0, mid, rear + skin / 2, 3);
+  box(board, 458, h, skin, 0, mid, rear + skin / 2, 3);
   for (const sign of [-1, 1]) {
     const side = new T.Shape();
     const span = front - back;
@@ -79,10 +79,10 @@ export function shell({ add, box }: Castings, { chrome, graphite, black, frame }
     side.holes.push(handle);
     const wall = rounded(new T.ExtrudeGeometry(side, { depth: 14, bevelSize: 1, bevelThickness: 1, bevelSegments: 2 }));
     wall.rotateY((sign * Math.PI) / 2);
-    add(wall, graphite, sign * 214, mid, (front + back) / 2);
+    add(wall, board, sign * 214, mid, (front + back) / 2);
     box(black, 5, 39, 108, sign * 211, mid + 74, (front + back) / 2);
     box(black, 8, 7, 89, sign * 220, mid + 85, (front + back) / 2);
-    box(graphite, 426, 16, front - back, 0, mid + sign * (h / 2 - 8), (front + back) / 2);
+    box(board, 426, 16, front - back, 0, mid + sign * (h / 2 - 8), (front + back) / 2);
     box(black, 22, h - 4, 7, sign * 219, mid, front + 3);
     box(frame, 19, h - 10, 36, sign * 222, mid, -22, 4);
     // Rolled edge around the recessed carry cup.
