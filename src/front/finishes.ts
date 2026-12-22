@@ -170,7 +170,7 @@ export function stopBank(power: T.Vector3, pitch: number, tint?: T.Color[]) {
         '#include <opaque_fragment>',
         `
       vec3 d = vec3(length(vFace+vec2(${pitch.toFixed(1)},0.)),length(vFace),length(vFace-vec2(${pitch.toFixed(1)},0.)));
-      vec3 falloff = exp(-max(d-20.0,vec3(0.0))*0.39);
+      vec3 falloff = exp(-max(d-18.0,vec3(0.0))*0.39);
       outgoingLight *= 1.0-0.68*max(falloff.x,max(falloff.y,falloff.z));
       ${tint ? 'vec3 lit = stopPower*falloff; outgoingLight += stopTint[0]*lit.x+stopTint[1]*lit.y+stopTint[2]*lit.z;' : 'outgoingLight += vec3(0.038,0.001,0.002)*dot(stopPower,falloff);'}
       #include <opaque_fragment>
@@ -182,14 +182,20 @@ export function stopBank(power: T.Vector3, pitch: number, tint?: T.Color[]) {
 
 // Intersect the reflected eye ray with the actual display plane. Reuse the
 // display mip chains for a soft image in the lacquer without a second camera.
-export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[]) {
+// `feet` are the parts standing on the shelf [x, y, half width, half height, corner radius]: they darken the lacquer
+// at their root. `print` is the lit panel behind the displays [texture, x, y, width, height].
+export function palmRest(
+  base: T.MeshPhysicalMaterial,
+  feet: [number, number, number, number, number][],
+  displays: T.Mesh<T.PlaneGeometry, T.MeshBasicMaterial>[],
+  print?: { map: T.Texture; rect: T.Vector4 },
+) {
   const mat = base.clone();
   // A lightly textured clear coat broadens the reflected ceiling strips.
-  mat.clearcoatRoughness = 0.32;
+  mat.clearcoatRoughness = 0.22;
   mat.clearcoat = 0.32;
   mat.roughness = 0.31;
   mat.onBeforeCompile = (shader) => {
-    shader.uniforms.entry = { value: lcd ? new T.Vector4(117, -6, 43, 14) : new T.Vector4(137, -1, 23.5, 17.5) };
     shader.vertexShader = 'varying vec2 vShelf; varying vec3 vPalm;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vShelf = position.xy; vPalm = (modelMatrix * vec4(position,1.)).xyz;',
     );
@@ -199,25 +205,35 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
       shader.uniforms['rect' + i] = { value: new T.Vector4(position.x, position.y, width, height) };
       return `digitImage(digits${i}, rect${i}, hit)`;
     });
+    if (print) {
+      // the panel's texture repeats in mm (cabinet.ts): undo that, its rect is given here
+      shader.uniforms.print = { value: print.map };
+      shader.uniforms.printRect = { value: print.rect };
+      samples.push('printImage(hit)');
+    }
     shader.uniforms.displayZ = { value: displays[0]?.position.z ?? 0 };
     shader.fragmentShader = `
       varying vec2 vShelf;
       varying vec3 vPalm;
-      uniform vec4 entry;
       float clearance(vec2 p, vec2 halfSize, float radius) {
         return length(max(abs(p)-halfSize,0.0)) - radius;
       }
       uniform float displayZ;
       ${displays.map((_, i) => `uniform sampler2D digits${i}; uniform vec4 rect${i};`).join('\n')}
+      ${print ? `uniform sampler2D print; uniform vec4 printRect;
+      vec3 printImage(vec2 hit) {
+        vec2 uv = (hit - printRect.xy) / printRect.zw;
+        float edge = max(abs(uv.x), abs(uv.y));
+        return 0.6 * textureLod(print, uv + 0.5, 2.6).rgb * (1.0-smoothstep(0.49,0.5,edge));
+      }` : ''}
       vec3 digitImage(sampler2D digits, vec4 rect, vec2 hit) {
         vec2 uv = (hit - rect.xy) / rect.zw;
         float edge = max(abs(uv.x), abs(uv.y));
-        return textureLod(digits, uv + 0.5, 3.4).rgb * (1.0-smoothstep(0.43,0.52,edge));
+        return textureLod(digits, uv + 0.5, 2.4).rgb * (1.0-smoothstep(0.43,0.52,edge));
       }
     ` + shader.fragmentShader.replace('#include <opaque_fragment>', `
-      float gap = min(length(vShelf-vec2(-92.,-7.))-23.,
-                  min(clearance(vShelf-entry.xy,entry.zw,5.),
-                      clearance(vShelf-vec2(${lcd ? '4.,-5.),vec2(34.,4.),9.' : '13.,-5.),vec2(43.,2.),21.5'})));
+      float gap = 1e3;
+      ${feet.map(([x, y, w, h, r]) => `gap = min(gap, clearance(vShelf-vec2(${x.toFixed(2)},${y.toFixed(2)}), vec2(${w.toFixed(2)},${h.toFixed(2)}), ${r.toFixed(2)}));`).join('\n      ')}
       float contact = 1.0 - 0.86*exp(-max(gap,0.0)*0.27);
       vec3 eye = normalize(cameraPosition - vPalm);
       vec3 up = normal * mat3(viewMatrix);
@@ -225,7 +241,7 @@ export function palmRest(base: T.MeshPhysicalMaterial, lcd: boolean, displays: T
       if (ray.z < -0.1 && up.y > 0.95 && vPalm.z > displayZ) {
         vec2 hit = vPalm.xy + ray.xy * ((displayZ-vPalm.z)/ray.z);
         float fresnel = 0.04 + 0.96 * pow(1.0-saturate(dot(up,eye)),5.0);
-        outgoingLight += (0.55*fresnel) * (${samples.join(' + ') || 'vec3(0.)'});
+        outgoingLight += fresnel * (${samples.join(' + ') || 'vec3(0.)'});
       }
       outgoingLight *= contact;
       #include <opaque_fragment>
@@ -270,7 +286,7 @@ export function switchPlate(lever: T.Group, arm: number, lock: number) {
       shader.fragmentShader.replace('#include <opaque_fragment>', `
         bool left = vPlate.x < 0.0;
         vec2 delta = vPlate - (left ? handle[3].xy : vec2(${lock}.,0.));
-        float gap = max(0., length(delta) - (left ? 21.5 : 16.));
+        float gap = max(0., length(delta) - (left ? 21.5 : 14.));
         float contact = 1.0 - 0.84 * exp(-gap * 0.32);
         vec2 toBall = delta - handle[2].xy * arm;
         float occlusion = left ? 0.21 * exp(-dot(toBall,toBall)/980.) : 0.0;

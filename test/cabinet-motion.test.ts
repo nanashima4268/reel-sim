@@ -85,17 +85,17 @@ test('the spring return settles from absolute input time, even after skipped fra
   expect([0, 24, 64, 126, 60000].map((t) => capHeight(t))).toEqual([5, 2, 2, 5, 5]);
   expect(capHeight(12)).toBeCloseTo(3.5);
   expect(capHeight(94)).toBeGreaterThan(3.5);
-  expect([0, 54, 240, 60000].map((t) => leverAngle(t))).toEqual([0, 0.45, 0, 0]);
-  expect(leverAngle(147)).toBeLessThan(0);
+  expect([0, 54, 164, 60000].map((t) => leverAngle(t))).toEqual([0, 0.21, 0, 0]);
+  expect(leverAngle(109)).toBeLessThan(0);
   for (let t = 0; t < 240; t++) {
     expect(capHeight(t)).toBeGreaterThanOrEqual(2);
     expect(capHeight(t)).toBeLessThanOrEqual(5);
-    expect(Math.abs(leverAngle(t))).toBeLessThanOrEqual(0.45);
+    expect(Math.abs(leverAngle(t))).toBeLessThanOrEqual(0.21);
   }
   // held down: the cap and the lever stay down until let go, then return the same way
   expect(capHeight(5000, Infinity)).toBe(2);
-  expect(leverAngle(5000, Infinity)).toBe(0.45);
+  expect(leverAngle(5000, Infinity)).toBe(0.21);
   expect(capHeight(1000 + 62, 1000)).toBe(5);
   expect(capHeight(1000 + 31, 1000)).toBeCloseTo(capHeight(64 + 31));
-  expect(leverAngle(1000 + 93, 1000)).toBeCloseTo(leverAngle(54 + 93));
+  expect(leverAngle(1000 + 55, 1000)).toBeCloseTo(leverAngle(54 + 55));
 });

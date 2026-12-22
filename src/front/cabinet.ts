@@ -6,7 +6,8 @@ import { makeCrystalDoor, medallessDeck, PLATE_W, RUBY_LOWER_W } from './door-cr
 import { casting, rounded } from './door.ts';
 import { makeShrineDoor, SHRINE_LOWER_W } from './door-shrine.ts';
 import { Notices } from './notices.ts';
-import { turned, legend } from './fittings.ts';
+import { legend } from './fittings.ts';
+import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushButton, returnButton } from './controls.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
@@ -421,6 +422,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   // the front lip supports the switch plate along its entire width.
   const section = new THREE.Shape();
   section.moveTo(0,-128.5);
+  const look = CONTROL_LOOKS[skin.layout];
   const { lift, depth: k, arm, half, lock: lockX, stops } = ch.console;
   const brow = -128.5 - 14 * k;
   section.lineTo(-78*k,brow);
@@ -469,8 +471,14 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   bank.position.z = 5;
   bank.name = 'DECK.stopBank';
   deck.add(bank);
+  if (look.bead) {
+    const bead = new THREE.Mesh(new THREE.TubeGeometry(new THREE.CatmullRomCurve3(outline.getSpacedPoints(160).map((p) => new THREE.Vector3(p.x * 1.018, p.y * 1.05 , 0)), true), 200, 1, 6, true), finish[look.bead]);
+    bead.position.z = 8.4;
+    bead.name = 'DECK.bead';
+    deck.add(bead);
+  }
   const lever = new THREE.Group();
-  const deckMat = switchPlate(lever, arm, lockX);
+  const deckMat = switchPlate(lever, arm + PIVOT, lockX);
   for (const sign of [-1,1]) {
     const wing = new THREE.Shape();
     wing.moveTo(99*sign,-26);
@@ -498,59 +506,23 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   top.quadraticCurveTo(190,palmTurn,193,palmSide);
   top.lineTo(193,palmBack);
   top.closePath();
-  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, isLcd, isLcd ? [] : displays),-1,1.2]] as const) {
+  const feet: [number, number, number, number, number][] = [[-92, -7, 0, 0, 28]];
+  if (isLcd) feet.push([117, -6, 43, 14, 5], [4, -5, 34, 4, 9]);
+  else {
+    feet.push([-150, -7, 0, 0, 12.1], [134, -4, 17, 3, 16]);
+  }
+  for (const [mat,z,r] of [[chrome,-4,3],[palmRest(lacquer, feet, isLcd ? [] : displays, isLcd ? undefined : { map: panels.reel.tex, rect: new THREE.Vector4(0, (Y.reel[0] + Y.reel[1]) / 2, ch.panelW, Y.reel[1] - Y.reel[0]) }),-1,1.2]] as const) {
     const plate = casting(top,2,r,mat);
     plate.position.z = z;
     plate.name = 'DECK.palm';
     shelf.add(plate);
   }
-  const recess = new THREE.Shape();
-  roundedRect(recess,-63,-22,126,44,20);
-  const pad = casting(recess,2,1.5,graphite);
-  pad.position.set(13,-5,2);
-  if (!isLcd) shelf.add(pad);
-  const rubber = new THREE.MeshStandardMaterial({color:0x17181e, roughness:0.82});
-  if (!isLcd) block('DECK.grip',rubber,107,30,4,13,-5,4,2,shelf);
-  const treads = new THREE.InstancedMesh(new THREE.CylinderGeometry(0.7, 0.7, 22, 6), rubber, 29);
-  treads.name = 'DECK.treads';
-  for (let i = 0; i < treads.count; i++) {
-    treads.setMatrixAt(i, mtx.makeTranslation(13 + (i - 14) * 3.4, -5, 6));
-  }
-  if (!isLcd) shelf.add(treads);
-  // `collar`: a wide black collar instead of the chrome bezel (MAX BET on real machines)
-  const makeButton = (radius: number, color: string, led: string, collar = false) => {
-    const g = new THREE.Group();
-    const r = radius;
-    if (collar) g.add(turned([[r+9,0],[r+9,2.5],[r+7.5,4.5],[r+0.4,4.8],[r+0.4,0],[0,0]], lacquer));
-    else {
-      g.add(turned([[r+4,0],[r+4,2],[r+3,4],[r+0.4,4],[r+0.4,0],[0,0]], lacquer));
-      g.add(turned([[r+3,3],[r+2.5,4],[r+1,5],[r+0.5,4]],chrome));
-    }
-    const ledMat = new THREE.MeshPhysicalMaterial({ color, emissive: led, emissiveIntensity: 0,
-      roughness: 0.29, clearcoat: 0.82, clearcoatRoughness: 0.15, envMapIntensity: 0.31 });
-    ledMat.onBeforeCompile = shader => {
-      shader.fragmentShader = shader.fragmentShader.replace('#include <emissivemap_fragment>', `
-        float facing = saturate(dot(normal,normalize(vViewPosition)));
-        totalEmissiveRadiance *= 0.34 + 0.43 * facing * facing;
-      `);
-    };
-    const cap = new THREE.Group();
-    cap.name = 'cap';
-    cap.position.z = 5;
-    cap.add(turned([[r,-4],[r,0.6],[r-0.35,1.35],[r-1,2],[r-3,2.6],[r-7,2.9],[0,3]], ledMat));
-    // Retain a generous touch target even on the slim bezels.
-    const hit = new THREE.Mesh(new THREE.CylinderGeometry(25,25,7,24),new THREE.MeshBasicMaterial({visible:false}));
-    hit.rotation.x = Math.PI/2;
-    hit.position.z = 4;
-    g.add(hit);
-    g.add(cap);
-    return { g, cap, ledMat };
-  };
+  const metals = { chrome, graphite, black, lacquer };
   const stopButtons: THREE.Group[] = [];
   const stopLeds: THREE.MeshStandardMaterial[] = [];
   [-stops, 0, stops].forEach((x, i) => {
     // machine #2's caps are milky: their LEDs change colour
-    const { g, ledMat } = isLcd ? makeButton(15, '#1b161c', '#ff1e2e') : makeButton(16, '#840016', '#ff1e2e');
+    const { g, ledMat } = isLcd ? pushButton(14.8, '#2a2228', '#ff1e2e', metals, look.rim) : pushButton(14.8, '#a00018', '#ff1e2e', metals, look.rim);
     g.name = 'INPUT.stop.' + i;
     g.position.set(x, 0, 9);
     deck.add(g);
@@ -558,64 +530,45 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     stopLeds.push(ledMat);
   });
   // MAX BET as on most machines measured: red translucent resin in a black collar, "MAX" over "BET" in bold italic
-  const bet = makeButton(19, '#a3161c', '#ff2418', true);
+  const bet = pushButton(19, '#a3161c', '#ff2418', metals, 'collar');
   bet.g.position.set(-92, -7, 1);
   shelf.add(bet.g);
   for (const [word, y] of [['MAX', 4.6], ['BET', -4.6]] as const) {
     const label = legend(word, 28, 9, '#1c0306', 'italic 900 1em Gauge, PanelUI, sans-serif');
-    label.position.set(0, y, 3.2);
+    label.position.set(0, y, 2.4);
     bet.cap.add(label);
   }
   // 精算 (machines with a tray): returns the credit to the tray, left of MAX BET
-  let cash: ReturnType<typeof makeButton> | null = null;
+  let cash: ReturnType<typeof pushButton> | null = null;
   if (!isLcd) {
     // small and round (15-20 mm on the machines measured)
-    cash = makeButton(8.5, '#2c2e35', '#000000');
+    cash = pushButton(8.5, '#2c2e35', '#000000', metals, 'chrome', 2.4);
     cash.g.position.set(-150, -7, 1);
     cash.g.name = 'INPUT.cash';
     shelf.add(cash.g);
     const word = legend('精算', 14, 7, '#f4f0df', '900 1em PanelUI, sans-serif');
-    word.position.z = 3.2;
+    word.position.z = 0.1;
     cash.cap.add(word);
   }
-  if (!isLcd) {
-    const bezel = new THREE.Shape();
-    roundedRect(bezel, -27.5, -21.5, 55, 43, 4);
-    const slit = new THREE.Path();
-    roundedRect(slit, -3.5, -18, 7, 36, 2);
-    bezel.holes.push(slit);
-    const entry = casting(bezel, 7, 1, chrome, 5);
-    entry.name = 'INPUT.slot';
-    entry.position.set(137, -1, 3);
+  if (look.entry) {
+    const entry = medalEntry(look.entry, metals);
+    entry.position.set(133, -5, 2.2);
     shelf.add(entry);
-    block('INPUT.slit', black, 10, 39, 1, 137, -1, 3, 0.4, shelf);
-    for (const sx of [-1, 1]) {
-      const guide = block('INPUT.guide.' + sx, chrome, 10, 38, 16 + sx * 6, 137 + sx * 10, -1, 14 + sx * 3, 4, shelf);
-      guide.rotation.y = sx * 0.28;
-    }
-  } else medallessDeck(shelf, finish, credit.texture);
-  const lock = new THREE.Group();
-  lock.position.set(lockX, 0, 8);
-  lock.add(turned([[16,0],[16,3],[14,5],[0,5]], chrome),
-    turned([[12,5],[11,6],[0,6]], black), turned([[10,6],[9,7],[0,7]], graphite));
-  block('LOCK.keyway', black, 3, 14, 1, 0, 0, 7.5, 0.4, lock);
+    const back = returnButton(metals);
+    back.position.set(148, 0, 8.2);
+    deck.add(back);
+  } else medallessDeck(shelf, finish, lacquer, credit.texture);
+  const lock = doorLock(metals);
+  lock.position.set(lockX, 0, 8.4);
   deck.add(lock);
-  const socket = new THREE.Group();
-  socket.position.set(-143, 0, 8);
-  socket.scale.set(0.81,0.81,0.86);
-  socket.add(turned([[27,0],[26,5],[22,8],[17,9],[0,8]], chrome));
-  socket.add(turned([[21,7],[20,11],[16,12],[18,14],[16,17],[12,18],[13,20],[10,23],[0,23]], rubber));
+  const socket = leverSeat(metals, lever, 16 - PIVOT - 8.4);
+  socket.position.set(-143, 0, 8.4);
   deck.add(socket);
-  lever.position.set(-143, 0, 16);
+  lever.position.set(-143, 0, 16 - PIVOT);
   deck.add(lever);
-  const stick = turned([[4,0],[4,arm-6],[0,arm-6]], chrome);
-  // a black ball under a hard clear coat: small sharp highlights over a faintly lit ground (measured 3 %, 0.05)
-  const knob = new THREE.Mesh(new THREE.SphereGeometry(14, 64, 48), // 28 mm: real knobs are 24-30 mm
-    new THREE.MeshPhysicalMaterial({ color: '#07080b', clearcoat: 1, clearcoatRoughness: 0.07, roughness: 0.5, specularIntensity: 0.35 }));
-  knob.position.z = arm;
-  lever.add(stick, knob);
+  lever.add(...leverArm(arm + PIVOT, metals));
   const leverHit = new THREE.Mesh(new THREE.SphereGeometry(30, 8, 8), new THREE.MeshBasicMaterial({ visible: false }));
-  leverHit.position.set(0, 0, arm - 4);
+  leverHit.position.set(0, 0, arm + PIVOT - 4);
   lever.add(leverHit);
 
   // the tray of the medal machines; machine #2 has a plain base instead
@@ -715,7 +668,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     'DISPLAY.mask', 'STATUS.mask', 'DISPLAY.trim', 'WINDOW.surround', 'PRINT.side', 'PRINT.separator',
     'PRINT.trim.0', 'PRINT.trim.1', 'LCD.foilV.-1', 'LCD.foilV.1', 'LCD.foilH.-1', 'LCD.foilH.1']);
   batchFixed(deck, ['DECK.wing']);
-  batchFixed(shelf, ['INPUT.slot', 'INPUT.guide.-1', 'INPUT.guide.1']);
 
   // --- theme
   const setTheme = async (i: number) => {

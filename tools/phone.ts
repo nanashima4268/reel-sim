@@ -4,6 +4,7 @@
  *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
  * A case is a machine and a view: aim, full or counter (the close-up without one), and `:cash` to pay the credit out
  * into the tray first (machines with a tray), so the medal physics runs. Keep the phone awake and untouched.
+ * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
@@ -78,8 +79,9 @@ async function measure(view: string, secs: number, cash: boolean) {
   return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), games: page.__games!() - before, step: page.__pace?.step };
 }
 
-const { sessionId } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS' } } });
+const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS', ...(process.env.PHONE ? { 'safari:deviceName': process.env.PHONE } : {}) } } });
 const at = `/session/${sessionId}`;
+console.log(`# ${capabilities['safari:deviceName']}, iOS ${capabilities['safari:platformVersion']}`);
 try {
   await call('POST', `${at}/timeouts`, { script: 600000, pageLoad: 120000 });
   mkdirSync('out', { recursive: true });
