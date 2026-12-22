@@ -79,6 +79,7 @@ function stall(b: boolean) {
   s.picture(shelf, [-0.95, 2.45, w], [-0.95, 2.45, -w], [-0.95, 0.85, w], [-0.95, 0.85, -w], [0.85, 1.05]);
   s.plain('#b0602a', [-0.95, 0.96, w], [-0.95, 0.96, -w], [0.04, 0.96, w], [0.04, 0.96, -w], [0.9, 0.7]);
   s.picture(b ? CELL.clothB : CELL.clothA, [0.04, 0.98, w], [0.04, 0.98, -w], [0.04, 0, w], [0.04, 0, -w], [0.75, 0.32]);
+  for (const z of [-w, w]) s.plain('#5a1a16', [-0.95, 0.96, z], [0.04, 0.96, z], [-0.95, 0, z], [0.04, 0, z], [0.6, 0.3]);
   for (const z of [-w, w]) s.post('#7a2418', 0.1, z, 0, 2.62, 0.045, 0.7);
   // the awning: its cloth over the slope, its scalloped edge hanging down in front
   s.picture(CELL.awning, [-1.25, 3.02, w + 0.12], [-1.25, 3.02, -w - 0.12], [0.6, 2.42, w + 0.12], [0.6, 2.42, -w - 0.12], [0.2, 0.42], [0, 0.62]);
@@ -212,7 +213,9 @@ interface Dancer {
 }
 
 const FLOOR = -0.56;
-const TALL = 1.36;
+const TALL = 1.24;
+/** the painted frame is drawn taller than wide by this much: the dancers' faces have to stay clear of its curtain */
+const RAISE = 1.34;
 
 export class FairStage implements World {
   readonly scene = new THREE.Scene();
@@ -252,21 +255,24 @@ export class FairStage implements World {
     this.floor.renderOrder = 1;
     // the frame twice: a darker one further in gives the stage its depth
     const fit = (z: number, k: number) => ((EYE - z) / EYE) * W * k;
-    const inner = sheet(frame, fit(-1.5, 1.02), fit(-1.5, 1.02) * 0.75, 3, '#6a4a78', '#080214');
-    inner.position.set(0, 0.08, -1.5);
-    const outer = sheet(frame, fit(0.12, 1.07), fit(0.12, 1.07) * 0.75, 12);
-    outer.position.set(0, 0, 0.12);
+    const inner = sheet(frame, fit(-1.5, 1.02), fit(-1.5, 1.02) * 0.75 * RAISE, 3, '#6a4a78', '#080214');
+    inner.position.set(0, 0.08 + fit(-1.5, 1.02) * 0.375 * (RAISE - 1), -1.5);
+    const outer = sheet(frame, fit(0.12, 1.07), fit(0.12, 1.07) * 0.75 * RAISE, 12);
+    outer.position.set(0, fit(0.12, 1.07) * 0.375 * (RAISE - 1), 0.12);
     s.add(far, this.floor, this.moon, inner, outer, this.spot, this.lanterns.mesh, this.lanterns.halos, this.petals.mesh, this.sparks.points);
     this.white = this.dancer(white, -1);
-    this.black = this.dancer(black, 1);
+    this.black = this.dancer(black, 1, true);
   }
 
-  private dancer(map: THREE.Texture, side: number): Dancer {
+  /** `turned`: painted looking to the right, shown looking to the left, at the other dancer */
+  private dancer(map: THREE.Texture, side: number, turned = false): Dancer {
     const img = map.image as HTMLImageElement;
     const mesh = new THREE.Mesh(new THREE.PlaneGeometry((TALL * img.width) / img.height, TALL, 20, 24), new THREE.ShaderMaterial({
       vertexShader: DANCER_V, fragmentShader: DANCER_F, transparent: true, depthWrite: false,
-      uniforms: { map: { value: map }, time: { value: 0 }, side: { value: side }, rim: { value: new THREE.Color() }, left: { value: 1 } },
+      uniforms: { map: { value: map }, time: { value: 0 }, side: { value: turned ? -side : side }, rim: { value: new THREE.Color() }, left: { value: 1 } },
     }));
+    const uv = mesh.geometry.attributes.uv;
+    if (turned) for (let i = 0; i < uv.count; i++) uv.setX(i, 1 - uv.getX(i));
     mesh.renderOrder = 11;
     const shade = glow(0, FLOOR + 0.004, 0, 0.9, 6);
     shade.material.blending = THREE.NormalBlending;

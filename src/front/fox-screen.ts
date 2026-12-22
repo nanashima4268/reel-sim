@@ -59,7 +59,7 @@ type Shot =
   | { kind: 'battle'; at: number; ms: number; win: boolean };
 
 /** the duel: how far each dancer stands from the middle in its three games, mm */
-const CLOSE = [0, 46, 34, 26];
+const CLOSE = [0, 37, 31, 26];
 
 const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 /** `a` with `k` of `b` in it (both #rrggbb) */
@@ -545,7 +545,7 @@ export class FoxScreen {
       this.image('dancer-white', wx, 92, 122, res && !res.win ? 1 - u : 1);
     }
     // the name comes on a band when the battle begins (change); the last game says 決着
-    if (!res && step === 3) this.text('決着', SCREEN_W / 2, 24, 18, { fill: '#f3efe4' });
+    if (!res && step === 3) this.text('決着', SCREEN_W / 2, 92, 20, { fill: '#f3efe4' });
     if (step === 1 && !res) this.text('VS', SCREEN_W / 2, 92, 20, { font: ROUND, fill: 'gold' });
   }
 

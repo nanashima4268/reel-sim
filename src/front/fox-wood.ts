@@ -237,12 +237,14 @@ export class FoxWood implements World {
       for (let i = 0; i < 4; i++) uv.setXY(i, (x + 2 + (w - 4) * uv.getX(i)) / 1024, 1 - (y + 2 + (h - 4) * (1 - uv.getY(i))) / 1024);
       const mesh = new THREE.InstancedMesh(g, new THREE.ShaderMaterial({
         side: THREE.DoubleSide,
+        // far away they go into the mist together with the ground they stand on
+        transparent: true,
         uniforms: { map: { value: parts }, fog: { value: new THREE.Color(FOG) }, lit: { value: lit } },
         vertexShader: 'varying vec2 vUv; varying float d; void main(){ vUv=uv; vec4 p=modelViewMatrix*instanceMatrix*vec4(position,1.); d=-p.z; gl_Position=projectionMatrix*p; }',
         fragmentShader: `uniform sampler2D map; uniform vec3 fog; uniform float lit; varying vec2 vUv; varying float d;
           void main(){ vec4 c=texture2D(map,vUv); if(c.a<.5) discard; float lamp=smoothstep(.45,.9,c.r-c.b*.6)*lit;
           vec3 l=c.rgb*mix(vec3(.62,.6,.84),vec3(1.5,1.2,.9),lamp); l*=smoothstep(.6,2.6,d);
-          gl_FragColor=vec4(mix(l,fog,.88*smoothstep(4.,12.,d)*(1.-.5*lamp)),1.);
+          gl_FragColor=vec4(mix(l,fog,.88*smoothstep(4.,12.,d)*(1.-.5*lamp)),1.-smoothstep(7.5,9.5,d));
           #include <colorspace_fragment>
           }`,
       }), spots.length);
