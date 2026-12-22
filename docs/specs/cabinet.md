@@ -1,6 +1,6 @@
 # 3D筐体
 
-範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`door-crystal.ts`・`door-shrine.ts`・`notices.ts`・`fittings.ts`・`controls.ts`・`materials.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`lettering.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`・`fox-screen.ts`。
+範囲：`src/front/` の `cabinet.ts`・`chassis.ts`・`door.ts`・`door-crown.ts`・`door-crystal.ts`・`door-shrine.ts`・`notices.ts`・`fittings.ts`・`controls.ts`・`materials.ts`・`finishes.ts`・`actuators.ts`・`scene.ts`・`print.ts`・`lettering.ts`・`symbols*.ts`・`skin.ts`・`art*.ts`・`cabinet-lights.ts`・`view-control.ts`・`pace.ts`・`fox-mask.ts`・`fox-lcd.ts`・`fox-screen.ts`・`hall.ts`・`neighbours.ts`。
 液晶の中身は [presentation](presentation.md)、下皿のメダルは [medals](medals.md)、台上の表示機は [counter](counter.md)、画面の部品は [ui](ui.md)。
 
 ## 守ること
@@ -117,6 +117,21 @@
 **2号機の結晶**（`crystal`）は、液晶が今見せている色と明るさ（`LcdScreen.tone`）をそのまま映す。結果の前の「ため」では液晶の暗さ（`darkness`）に合わせて消え、題字と同じコマで点く。当たりも外れも同じに消える。連続演出の間は0.38秒周期、継続ジャッジの間は1・2・3ゲーム目の順に1.1・0.65・0.38秒周期で脈打ち（続くかどうかでは変えない）、リールの始動と停止のたびに一瞬明るくなる（何が当たっていても同じ）。告知では全体がそろって約0.42秒周期で点滅し、AT の当選・継続・完走だけは虹色を0.96秒で一周させて最長3.6秒流し、次にリールが回り始めたら消す（周期は [show-timing](../research/show-timing.md) の測定）。「動きを減らす」設定では、脈・点滅・虹色を使わない。液晶に出ていない情報は渡さない。消灯時も、石の面と奥の面が室内の光で見える。
 **2号機の停止ボタン**は、リールが止められる間は青（ナビ中は次に押すものが明るい）、押した後と待機中は赤。押せるかどうかだけを表す。
 
+## 台の周り（`hall.ts`・`neighbours.ts`）
+
+[決定0028](../decisions/0028-hall-around-the-machine.md)、根拠は [research/hall](../research/hall.md)。台は遊技場の島に据え、棚・貸機・隣の台・幕板・床・天井を、台と同じ密度で作る。
+
+- 店は台ごとに違う（`HALL_LOOKS`）。1号機は明るい店（淡い板、石の床、丸い灯り）、2号機は暗い店（黒い板、曲線柄のじゅうたん、線の灯り）、3号機は2010年ごろを思わせる暖かい店（木目の板、赤系のじゅうたん、電球色）。
+- **隣の台は、待機中の自機。** 読み込みの最後に、出目とカウンターの数字を変えて2枚撮り（`photograph`）、同じ形に投影して並べる。撮る前に、液晶・ランプ・カウンターを待機中の姿に置き換えるので、保存した遊技の状態も写らない。数字は決め打ち（`madeUpDays`）。遊技中は何が起きても変わらない。`hall.ts` は遊技の状態を受け取らない（`test/hall.test.ts`）。
+- **手前の物は、台の側面を隠す。** 店を描いた時の奥行きを、台を描く前に書き込む（`HALL.mask`）。これがないと、台だけが島の手前に浮いて見える。筐体の外側に張り出す部品を足すときは、貸機と棚（台の下端・上端）に食い込まないことを横の視点で見る。
+- 台のすぐ周りはくっきり見せ、離れるほど弱くぼかす（`FOCUS`・`SOFT`）。
+- 店は別の画面に描き、背景（`scene.background`）に1枚で貼る。描き直すのはカメラか画面の大きさが変わった時だけで、遊技中の増加は描画命令2つ。
+- 寸法は、台の間隔620 mm、床から台の下端まで640 mm、天井2.9 m。椅子はカメラが届かない4台先から置く。天井は下向きの面だけにし、上から見下ろすと透ける。
+- 貸機・受け皿・椅子は外観だけで、押せない。1・3号機の貸機はメダルの払い出し口を持ち、2号機は「計数」の札を持つ。
+- 明るさの基準：隣の台は自分の台の66%。自分の台の下パネルを1として、黒い物 0.006〜0.05、幕板 0.04〜0.85、床 0.04〜0.9 に収める（[測り方と値](../research/hall.md)）。
+- 店の光は店の中だけを照らす。筐体の光源と環境反射（`finishes.ts` の `hall`）は変えていない。
+- 確かめ方：`node tools/shot.ts <名前> --view full,side,0/1900/1300/0/-100/0,1500/-430/900/0/-50/0`。最後の2つは、回せる範囲の端に近い角度。
+
 ## 描画の速さ（`pace.ts`）
 
 目標は、対応する端末で回転中120fps。原因の調査と数値は [research/rendering](../research/rendering.md)。
@@ -150,4 +165,4 @@
 
 ## 未検証
 
-実端末のタッチ・輝度、iPhone 13 Pro 以外の描画速度、充電していない状態での長時間の発熱、実物との寸法・反射の照合、全イベントを通した発光、実際の周囲の映り込みや消灯時の透過率との定量比較。
+台の周りを加えた後の実端末の描画速度、実端末のタッチ・輝度、iPhone 13 Pro 以外の描画速度、充電していない状態での長時間の発熱、実物との寸法・反射の照合、全イベントを通した発光、実際の周囲の映り込みや消灯時の透過率との定量比較。

@@ -34,7 +34,9 @@ import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter, MOUNT } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
-import { CounterPrinter } from './counter-paint.ts';
+import { CounterPainter, CounterPrinter } from './counter-paint.ts';
+import { FoxScreen } from './fox-screen.ts';
+import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
@@ -1622,8 +1624,41 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
-  hud();
   lcd?.prepare(cab.renderer);
+  {
+    // the neighbours: this cabinet at rest, with made-up figures, whatever the session holds
+    const now = clock();
+    if (lcd) {
+      lcd.update(now, { ...lcdView, stage: { kind: 'normal', scene: 0 }, stopped: [true, true, true] });
+      lcd.render(cab.renderer);
+      cab.lights.scene.copy(lcd.tone);
+    } else if (cab.lcd) {
+      const still = new FoxScreen(cab.lcd.canvas);
+      await still.loaded();
+      still.frame(now, { stage: { kind: 'normal', scene: 0, fires: 0 }, mode: 'normal', art: null, nav: null, stopped: [true, true, true], playing: false });
+      cab.lcd.update();
+    }
+    const lampOut = cab.lamp.emissiveIntensity;
+    cab.lamp.emissiveIntensity = 0;
+    // as at rest in the loop: red on machine #2, out on the others
+    for (const l of cab.stopLeds) ((l.emissiveIntensity = lcdOn ? 1.5 : 0), lcdOn && l.emissive.copy(C_STOP_DONE));
+    cab.tick(now);
+    ctr.tick(now, { kind: null, call: false });
+    const painter = new CounterPainter();
+    const blank = new Uint8ClampedArray(LCD_W * LCD_H * 4);
+    cab.room.furnish(photograph(cab.renderer, cab.scene, 2, (i) => {
+      cab.reels.forEach((r, j) => (r.rotation.x = ((5 + i * 4 + j * (7 + i)) / n) * Math.PI * 2));
+      cab.credit.set(i ? '0' : '36');
+      cab.payout.set('');
+      cab.games.set(i ? '92' : '131');
+      const days = madeUpDays(ctrType, i);
+      ctr.print('face', painter.paint({ kind: 'face', model: { type: ctrType, days, live: null, number: String(Number(ctrNumber) + (i ? 1 : -1)), now: 0 } }));
+      ctr.print('lcd', painter.paint({ kind: 'lcd', model: { ...ctrModel(0), days, best: { hits: 23, max: 2400, chainNet: 900 }, live: null, page: 'main', day: 0 }, rev: -1 - i, now: 0 }));
+    }));
+    ctr.print('lcd', blank);
+    cab.lamp.emissiveIntensity = lampOut;
+  }
+  hud();
   tray?.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();
