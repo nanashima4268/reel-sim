@@ -188,9 +188,9 @@ attribute float surface;
 uniform float travel, aspect, room, time, impact;
 uniform vec2 shake;
 varying vec3 n, pos, localPos;
-varying float kind;
+varying float sort;
 void main() {
-  kind=surface;
+  float kind=surface;
   n=normal;
   localPos=position;
   vec3 v=position;
@@ -210,6 +210,7 @@ void main() {
   }
   #endif
   pos=v;
+  sort=kind;
   // Only the blue mine has minecart tracks.
   if(room>.5 && (surface==4. || (surface==5. && abs(v.x)<1.))) {
     gl_Position=vec4(2.,2.,2.,1.);
@@ -222,13 +223,15 @@ void main() {
 }`;
 const fragmentShader = /* glsl */ `
 varying vec3 n, pos, localPos;
-varying float kind;
+varying float sort;
 uniform float time, room, dark, flash, glow;
 uniform sampler2D grain;
 uniform float impact, crack, face;
 uniform vec3 core, wall;
 uniform vec3 vein;
 void main(){
+  // rounded: some GPUs interpolate even a constant inexactly
+  float kind=floor(sort+.5);
   vec3 N=normalize(n), V=normalize(-pos);
   vec3 L=normalize(vec3(1.7*sin(time*.75)-pos.x,2.4-pos.y,2.8));
   float diff=max(0.,dot(N,L));

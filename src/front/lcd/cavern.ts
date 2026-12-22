@@ -32,10 +32,23 @@ const at = (i: number, k: number) => {
 };
 
 const K = { rock: 0, brass: 1, ruby: 2, lamp: 3, wood: 4, steel: 5, hero: 9 };
-function put(list: THREE.BufferGeometry[], src: THREE.BufferGeometry, kind: number, x = 0, y = 0, z = 0) {
+function put(list: THREE.BufferGeometry[], src: THREE.BufferGeometry, kind: number, x = 0, y = 0, z = 0, unrolled = false) {
   const g = src.index ? src.toNonIndexed() : src;
   for (const k of Object.keys(g.attributes)) if (k !== 'position' && k !== 'normal' && k !== 'uv') g.deleteAttribute(k);
   g.translate(x, y, z);
+  // where the rock's picture lies: over each flat side of the wood, unrolled around the cave
+  const uv = g.attributes.uv as THREE.BufferAttribute;
+  if (kind === K.wood || (kind === K.rock && !unrolled)) {
+    const p = g.attributes.position;
+    const n = g.attributes.normal;
+    const k = kind === K.wood ? 0.5 : 0.26;
+    for (let i = 0; i < p.count; i++) {
+      const [a, b, c] = [Math.abs(n.getX(i)), Math.abs(n.getY(i)), Math.abs(n.getZ(i))];
+      if (a >= b && a >= c) uv.setXY(i, p.getZ(i) * k, p.getY(i) * k);
+      else if (b >= c) uv.setXY(i, p.getX(i) * k, p.getZ(i) * k);
+      else uv.setXY(i, p.getX(i) * k, p.getY(i) * k);
+    }
+  }
   g.setAttribute('surface', new THREE.BufferAttribute(new Float32Array(g.attributes.position.count).fill(kind), 1));
   list.push(g);
 }
@@ -115,7 +128,9 @@ function caveWall(len: number) {
   const f = g.toNonIndexed();
   f.computeVertexNormals();
   const list: THREE.BufferGeometry[] = [];
-  put(list, f, K.rock);
+  // three turns of the picture along the stretch and seven around: it meets itself on every side
+  for (let i = 0; i < f.attributes.uv.count; i++) f.attributes.uv.setXY(i, f.attributes.uv.getX(i) * 3, f.attributes.uv.getY(i) * 7);
+  put(list, f, K.rock, 0, 0, 0, true);
   // stones and hanging rock grown on the wall
   for (let i = 0; i < 26; i++) {
     const s = i % 2 ? 1 : -1;
@@ -144,37 +159,35 @@ const float PITCH=${pitch.toFixed(2)};`;
 const VERT = HEAD + /* glsl */ `
 attribute float surface;
 uniform float span, back; uniform mat4 model;
-varying vec3 pos, N0; varying float kind, along; varying vec3 loc;
+varying vec3 pos, N0; varying float sort; varying vec3 loc; varying vec2 onRock;
 void main(){
-  kind=surface; vec3 v=(model*vec4(position,1.)).xyz; N0=mat3(model)*normal; loc=position;
+  onRock=uv;
+  sort=surface; vec3 v=(model*vec4(position,1.)).xyz; N0=mat3(model)*normal; loc=position;
   #ifdef USE_INSTANCING
   // the nearest first, so that what it hides is never shaded
   float d=mod(-travel,span)+float(gl_InstanceID)*span-span*back;
   v.z-=d;
   #endif
-  along=v.z-travel;
   pos=v;
   gl_Position=vp*vec4(v,1.);
 }`;
 
 const FRAG = HEAD + /* glsl */ `
-varying vec3 pos, N0; varying float kind, along; varying vec3 loc;
+varying vec3 pos, N0; varying float sort; varying vec3 loc; varying vec2 onRock;
 vec3 stone(vec2 uv){ return texture2D(rock,uv).rgb; }
 float bump(vec2 uv){ return texture2D(rock,uv,1.6).g; }
 void main(){
+  // rounded: some GPUs interpolate even a constant inexactly
+  float kind=floor(sort+.5);
   vec3 N=normalize(N0), V=normalize(eye-pos);
   if(dot(N,V)<0.) N=-N;
   bool rocky=kind<.5||kind==4.;
   vec3 alb; float metal=0.;
-  // rock, triplanar and fixed to the mine; the bumps come from the picture's own brightness
-  vec3 q=vec3(pos.xy,along);
-  vec3 w=pow(abs(N),vec3(3.)); w/=w.x+w.y+w.z;
+  // the bumps come from the picture's own brightness
   if(rocky){
-    float s=kind==4.?.5:.13;
-    vec3 t=stone(q.zy*s)*w.x+stone(q.xz*s)*w.y+stone(q.xy*s)*w.z;
-    vec3 t2=stone(q.zy*s*3.7+.3)*w.x+stone(q.xz*s*3.7)*w.y+stone(q.xy*s*3.7)*w.z;
-    alb=t*(.55+1.5*t2.g);
-    float h=bump(q.zy*s)*w.x+bump(q.xz*s)*w.y+bump(q.xy*s)*w.z;
+    vec3 t=stone(onRock);
+    alb=t*(.55+1.5*stone(onRock*3.7+.3).g);
+    float h=bump(onRock);
     vec3 dx=dFdx(pos), dy=dFdy(pos); vec3 r1=cross(dy,N), r2=cross(N,dx); float det=dot(dx,r1);
     vec3 grad=sign(det)*(dFdx(h)*r1+dFdy(h)*r2);
     N=normalize(abs(det)*N-(kind==4.?.4:2.2)*grad/(1.+.12*length(pos-eye)));
@@ -182,14 +195,14 @@ void main(){
   } else if(kind==1.){ alb=vec3(.86,.47,.13); metal=1.; }
   else if(kind==5.){ alb=vec3(.27,.25,.29); metal=1.; }
   else alb=gem;
-  if(metal>.5){ float worn=stone(vec2(q.z+q.x,q.y+q.x)*.6).g; alb*=.35+1.5*worn; N=normalize(N+.35*(worn-.35)*vec3(.5,1.,.3)); }
+  if(metal>.5){ float worn=stone(loc.xy*.6+loc.z*.5).g; alb*=.35+1.5*worn; N=normalize(N+.35*(worn-.35)*vec3(.5,1.,.3)); }
   vec3 c=vec3(0.), R=reflect(-V,N);
   // cool light from above, so that the shadows are blue and never black
   c+=alb*fill*(.55+.45*N.y);
-  // two nearest pairs of lanterns
+  // the two nearest lanterns of this side
   float base=mod(-travel,PITCH)-PITCH*.6; float n0=floor((-pos.z-base)/PITCH);
-  for(int k=0;k<2;k++) for(int s=0;s<2;s++){
-    vec3 l=vec3(s==0?-lampX:lampX,lampY,-(base+(n0+float(k))*PITCH));
+  for(int k=0;k<2;k++){
+    vec3 l=vec3(pos.x<0.?-lampX:lampX,lampY,-(base+(n0+float(k))*PITCH));
     vec3 d=l-pos; float r2=dot(d,d); vec3 L=d*inversesqrt(r2);
     float fl=1.+.09*sin(time*9.+l.x*4.+floor((l.z-travel)/PITCH+.5)*2.4);
     vec3 e=vec3(1.,.5,.17)*lampPower*fl/(.35+r2);
@@ -274,8 +287,9 @@ void main(){ float r=length(gl_PointCoord-.5)*2.; float g=.5*pow(max(0.,1.-r),3.
 const BEAM_V = HEAD + 'uniform vec3 mid; uniform vec2 size; varying vec2 u; void main(){u=uv; gl_Position=vp*vec4(mid+vec3(position.xy*size,0.),1.);}';
 const BEAM_F = HEAD + /* glsl */ `
 uniform float mode; varying vec2 u;
-float h(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}
-float n(vec2 p){vec2 i=floor(p),f=fract(p);f=f*f*(3.-2.*f);return mix(mix(h(i),h(i+vec2(1,0)),f.x),mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x),f.y);}
+uniform sampler2D dots;
+// noise read between random dots: far cheaper than computing it at every pixel
+float n(vec2 p){ return texture2D(dots,p/64.).r; }
 void main(){
   vec3 c; float a;
   if(mode<.5){
@@ -295,6 +309,15 @@ void main(){
   #include <colorspace_fragment>
 }`;
 
+/** 64 x 64 random dots, seamless */
+function randomDots(): THREE.DataTexture {
+  const t = new THREE.DataTexture(Uint8Array.from({ length: 4096 }, (_, i) => 255 * at(i % 64, 31 + (i >> 6))), 64, 64, THREE.RedFormat);
+  t.wrapS = t.wrapT = THREE.RepeatWrapping;
+  t.magFilter = t.minFilter = THREE.LinearFilter;
+  t.needsUpdate = true;
+  return t;
+}
+
 export function cavern(aspect: number, height: number) {
   const cam = new THREE.PerspectiveCamera(58, aspect, 0.1, 80);
   const v3 = (x = 0, y = 0, z = 0) => ({ value: new THREE.Vector3(x, y, z) });
@@ -305,6 +328,7 @@ export function cavern(aspect: number, height: number) {
     lampX: { value: 1.62 }, lampY: { value: -0.1 }, lampPower: { value: 1.7 }, fogStart: { value: 7 }, fogEnd: { value: 40 },
   };
   if (!rock) u.rock.value.needsUpdate = true;
+  const dots = { value: randomDots() };
   const root = new THREE.Group();
   /** `count` copies, `span` apart along the way; returns where it stands */
   const solid = (geo: THREE.BufferGeometry, count: number, span: number) => {
@@ -324,7 +348,7 @@ export function cavern(aspect: number, height: number) {
     root.add(o);
   };
   const sheet = (mode: number, mid: THREE.Vector3, w: number, h: number, order: number) =>
-    add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), light(BEAM_V, BEAM_F, { mode: { value: mode }, mid: { value: mid }, size: { value: new THREE.Vector2(w, h) } })), order);
+    add(new THREE.Mesh(new THREE.PlaneGeometry(1, 1), light(BEAM_V, BEAM_F, { dots, mode: { value: mode }, mid: { value: mid }, size: { value: new THREE.Vector2(w, h) } })), order);
 
   const h = hero();
   solid(trestle(), BAYS, pitch);
