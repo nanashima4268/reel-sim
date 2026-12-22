@@ -138,7 +138,7 @@ test('medals from the lending unit all land and stay in the tray', async () => {
   } finally {
     h.world.free();
   }
-});
+}, 20_000); // 14 s of a hundred medals: near 5 s on a slow machine
 
 test('a medal slides down the chute without a jump, between its walls, and enters the tray where it left', async () => {
   await ready;
@@ -188,4 +188,4 @@ test('medals put into the machine while others are still being lent do not stop 
   } finally {
     h.world.free();
   }
-});
+}, 20_000);
