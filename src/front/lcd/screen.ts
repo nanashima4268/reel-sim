@@ -12,7 +12,7 @@ import { edgeMaterial } from './edges.ts';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import type { RubyTheme } from '../art-m2.ts';
 import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
-import { Background, type BgParams, mixRgb, type Rgb, rgb } from './bg.ts';
+import { Background, type BgParams, type Rgb, rgb } from './bg.ts';
 import {
   clamp01, easeIn, easeOut, gemTexture, glowTexture, paint, pop, Quad, RAINBOW, span, TextQuad,
   type TextStyle, TIER_COLORS, visualRng,
@@ -85,7 +85,12 @@ export interface LcdFrame {
   stopped: boolean[];
   stopsDone: number;
   end: { id: string; name: string; sets: number; games: number; net: number } | null;
+  /** the normal scene last shown: a 前兆 that has not shown itself yet must keep it */
+  scene: number;
 }
+
+/** 0 坑口, 1 坑道, -1 when the stage has a picture of its own */
+const sceneOf = ({ stage: s, scene }: LcdFrame): number => (s.kind === 'normal' ? s.scene : s.kind === 'pre' && (s.phase === 'pre' || s.phase === 'shot') ? scene : -1);
 
 /** end-screen glow colour by screen id */
 const END_GLOW: Record<string, string> = { odd: '#2f7fe0', even: '#2fbf4a', high: '#9b3fe0', ge2: '#dfe6f0', ge4: '#ffcf5a', six: '#ff3040' };
@@ -190,7 +195,7 @@ export class LcdScreen {
   private setText = new TextQuad(figures(46, ['#ffffff', '#ffd27a']));
   private leftNum = new TextQuad(figures(68, ['#ffffff', '#ffd98a'], '#ff9a00'));
   private netText = new TextQuad(figures(62, ['#fff6d0', '#ffc94a']));
-  /** a dark ground that keeps the 継続ジャッジ readable over the bright stone */
+  /** a dark ground that keeps the titles of the 継続ジャッジ and the 掘削3連 readable over bright stone */
   private judgeBack = new Quad(null, 640, 190);
   private judgeTitle = new TextQuad(style(62, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
   private rushTitle = new TextQuad(style(64, '#ffffff'));
@@ -543,35 +548,16 @@ export class LcdScreen {
   private bgParams(t: number, v: LcdFrame): BgParams {
     const th = this.theme;
     const s = v.stage;
-    const wall0 = rgb(th.rock[1]);
     const impact = 1 - span(t - Math.max(...this.stopAt), 0, 410);
-    let p: BgParams = { room: 0, impact: s.kind === 'normal' ? impact * .25 : impact, speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0, gem: rgb(th.ruby[1]), tense: 0 };
-    if (s.kind === 'normal' && s.scene === 1) p = { ...p, wall: mixRgb(wall0, rgb('#203040'), 0.25), core: mixRgb(rgb(th.lamp), rgb('#ffffff'), 0.2), speed: 1.6 };
-    if (s.kind === 'pre') {
-      const deep = s.phase === 'deep' || s.phase === 'deep2' || s.phase === 'rush';
-      if (deep) {
-        p.room = 1;
-        const k = easeOut(span(t, this.stageAt, this.stageAt + 1200));
-        p.wall = mixRgb(p.wall, mixRgb(wall0, rgb(th.ruby[2]), 0.6), k);
-        p.core = mixRgb(p.core, rgb(th.ruby[0]), k);
-        p.speed = 1.2 + 1.8 * k;
-        p.veinGlow = s.phase === 'deep2' ? 1.4 : 0.7;
-      }
-      if (s.phase === 'rush') {
-        p.face = easeOut(span(t, this.stageAt, this.stageAt + 700));
-        p.crack = (s.step - 1) / 3 + 0.2 * easeOut(span(t, this.leverAt, this.leverAt + 400));
-        p.speed = 0.3;
-        p.shake = 3;
-      }
+    const inner = sceneOf(v) === 1;
+    let p: BgParams = { room: 0, impact: s.kind === 'normal' || s.kind === 'pre' ? impact * 0.25 : impact, speed: inner ? 1.6 : 1.2, veinGlow: 0.35, crack: 0, dark: 0, flash: 0, shake: 0, gem: rgb(th.ruby[1]), tense: 0, inner, cut: 0 };
+    if (s.kind === 'pre' && (s.phase === 'deep' || s.phase === 'deep2')) {
+      p = { ...p, room: 1, speed: 1.2 + 1.8 * easeOut(span(t, this.stageAt, this.stageAt + 1200)), veinGlow: s.phase === 'deep2' ? 1.4 : 0.7, impact };
     }
-    if (s.kind === 'cz') {
-      p = { ...p, room: 2, wall: mixRgb(wall0, rgb('#7a5a50'), 0.6), core: rgb(th.ruby[0]), face: 1, crack: 0.15 + 0.08 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
-    }
-    if (s.kind === 'at') {
-      p = { ...p, room: 3, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 7 };
-      if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 3, tense: 1 };
-    }
-    if (s.kind === 'normal' && s.scene === 1) p.wall = rgb('#147bff');
+    if (s.kind === 'pre' && s.phase === 'rush')
+      p = { ...p, room: 2, cut: s.step, crack: (s.step - 1) / 3 + 0.2 * easeOut(span(t, this.leverAt, this.leverAt + 400)), speed: 0.3, shake: 3, veinGlow: 0.7, impact };
+    if (s.kind === 'cz') p = { ...p, room: 2, crack: 0.12 + 0.065 * (v.czGames - v.czLeft), speed: 0.2, veinGlow: 0.8 };
+    if (s.kind === 'at') p = { ...p, room: 3, speed: s.judge ? 3 : 7, tense: s.judge ? 1 : 0 };
     // lever effects that act on the whole screen
     const fx = this.show?.fx;
     const lt = t - this.leverAt;
@@ -641,13 +627,13 @@ export class LcdScreen {
   // --- normal and 前兆
   private drawNormal(t: number, v: LcdFrame) {
     const s = v.stage;
-    let name = '坑口';
-    if (s.kind === 'normal' && s.scene === 1) name = '坑道';
+    let name = sceneOf(v) === 1 ? '坑道' : '坑口';
     if (s.kind === 'pre' && (s.phase === 'deep' || s.phase === 'rush')) name = '深部';
     if (s.kind === 'pre' && s.phase === 'deep2') name = '紅の深部';
     this.stageName.set(name).at(this.stageName.w / 2, 44);
     if (s.kind === 'pre' && s.phase === 'rush') {
       const k = easeOut(span(t, this.stageAt, this.stageAt + 400));
+      this.judgeBack.at(LCD_W / 2, 88, 1, 0, k);
       this.rushTitle.set(`掘削3連　${s.step}`, tierStyle(64, s.title)).at(LCD_W / 2, 62, pop(k), 0, k);
       for (let i = 0; i < 3; i++) {
         const on = i < s.step;
@@ -695,7 +681,7 @@ export class LcdScreen {
     if (s.kind === 'pre' && s.phase === 'rush') return [tier(s.title), 0.6];
     if (s.kind === 'pre' && s.phase === 'deep2') return ['#ff0e34', 0.72];
     if (s.kind === 'pre' && s.phase === 'deep') return ['#ff2a3c', 0.5];
-    return s.kind === 'normal' && s.scene === 1 ? ['#2a5cff', 0.5] : ['#ff5a26', 0.46];
+    return sceneOf(v) === 1 ? ['#2a5cff', 0.5] : ['#ff5a26', 0.46];
   }
 
   /** the iron frame, its stones and band, and what stands on its top edge: the ore lamps or the press order */

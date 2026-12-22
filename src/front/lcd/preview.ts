@@ -6,7 +6,7 @@ import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 import { loadTitleGlyphs } from './announce.ts';
 import { loadLcdFonts } from './draw.ts';
-import { loadRock } from './cavern.ts';
+import { loadRock } from './mine-light.ts';
 
 await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
 
@@ -17,7 +17,7 @@ const only = params.get('only');
 const T = 100000;
 const frame = (f: Partial<LcdFrame>): LcdFrame => ({
   stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: 10,
-  nav: null, stopped: [false, false, false], stopsDone: 0, end: null, ...f,
+  nav: null, stopped: [false, false, false], stopsDone: 0, end: null, scene: 0, ...f,
 });
 const lever = (f: Partial<LeverShow>): LeverShow => ({ fx: 'none', ore: 'none', flash: false, up: false, notice: -1, judgeTier: -1, ...f });
 const pre = (phase: 'pre' | 'deep' | 'deep2' | 'rush' | 'shot', left: number, step = 0, title = 0): Stage => ({ kind: 'pre', phase, left, total: 8, step, title: title as 0, ups: 0 });
@@ -47,14 +47,17 @@ const CASES: Case[] = [
   { name: 'lever-pick5', f: {}, ev: [L(500, { fx: 'pick5' })] },
   { name: 'stop1-ore-red', f: {}, ev: [L(900, { ore: 'red' }), S(300, 1)] },
   { name: 'stop3-flash', f: { stopsDone: 3 }, ev: [L(1500, { ore: 'blue', flash: true }), S(1000, 1), S(500, 2), S(120, 3)] },
+  { name: 'pre-inner', f: { stage: pre('pre', 8), scene: 1 }, since: 2000 },
   { name: 'pre-deep', f: { stage: pre('deep', 5) }, since: 2000 },
   { name: 'pre-deep2', f: { stage: pre('deep2', 5) }, since: 2000 },
   { name: 'rush-1-yellow', f: { stage: pre('rush', 3, 1, 2) }, since: 1000, ev: [L(500, {})] },
+  { name: 'rush-2-yellow', f: { stage: pre('rush', 2, 2, 2) }, since: 1000, ev: [L(500, {})] },
   { name: 'rush-3-red', f: { stage: pre('rush', 1, 3, 3) }, since: 1000, ev: [L(500, { fx: 'quake' })] },
   { name: 'pre-win-cz', f: { stage: pre('rush', 1, 3, 3) }, since: 3000, ev: [A(400, { kind: 'preWin', target: 'cz', hold: 0 })] },
   { name: 'pre-win-direct', f: { stage: pre('rush', 1, 3, 4) }, since: 3000, ev: [A(400, { kind: 'preWin', target: 'direct', hold: 0 })] },
   { name: 'pre-fail', f: { stage: pre('rush', 1, 3, 1) }, since: 3000, ev: [A(500, { kind: 'preFail', quiet: false, hold: 0 })] },
   { name: 'cz', f: { stage: { kind: 'cz', left: 6, games: 10 }, czLeft: 6 }, ev: [L(500, { fx: 'pick2' })] },
+  { name: 'cz-plain', f: { stage: { kind: 'cz', left: 3, games: 10 }, czLeft: 3 }, since: 2000 },
   { name: 'cz-win', f: { stage: { kind: 'cz', left: 4, games: 10 }, czLeft: 4 }, ev: [A(400, { kind: 'czWin', hold: 0 })] },
   { name: 'at-nav', f: atF({ nav: [2, 3, 1], stopsDone: 1, stopped: [false, false, true] }) },
   { name: 'at-notice', f: atF({ nav: null }), ev: [L(400, { fx: 'pick3', notice: 3 })] },

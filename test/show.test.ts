@@ -27,6 +27,24 @@ function run(setting: number, seed: number, games: number, each?: (g: ShowGame, 
 }
 
 describe('machine #2 presentation (Director)', () => {
+  test('a 前兆 that has not shown itself keeps the scene of the normal stage before it', () => {
+    let shown = 0;
+    let begun = 0;
+    let inner = 0;
+    run(0, 11, 60_000, (_g, _at, dir) => {
+      const s = dir.stage;
+      if (s.kind === 'normal') shown = s.scene;
+      else if (s.kind === 'pre' && (s.phase === 'pre' || s.phase === 'shot')) {
+        expect(dir.scene).toBe(shown);
+        begun++;
+        inner += shown;
+      } else shown = dir.scene;
+    });
+    // both scenes were met
+    expect(inner).toBeGreaterThan(0);
+    expect(begun).toBeGreaterThan(inner);
+  });
+
   test('チャンスアップ come at most once a game in the 連続演出, count up to its end, and three are never lost', () => {
     let count = 0;
     let threes = 0;
