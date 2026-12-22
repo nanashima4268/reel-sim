@@ -5,6 +5,7 @@
  * Units: the screen is 2.1 x 1.55 at z = 0.
  */
 import * as THREE from 'three';
+import { edgeMaterial } from './lcd/edges.ts';
 import type { FoxScreen, FoxView } from './fox-screen.ts';
 
 export interface FoxScene {
@@ -269,16 +270,16 @@ export class FoxDepth {
     geo.computeVertexNormals();
     const group = new THREE.Group();
     const mat = new THREE.ShaderMaterial({
-      vertexShader: MASK_V, fragmentShader: MASK_F, alphaToCoverage: true,
+      vertexShader: MASK_V, fragmentShader: MASK_F, transparent: true,
       uniforms: { paint: { value: paint }, tint: { value: new THREE.Color() }, side: { value: side }, dark: { value: dark ? 1 : 0 }, time: { value: 0 } },
     });
     const face = new THREE.Mesh(geo, mat);
     face.renderOrder = 10;
     group.add(face);
-    // a red cord with a tassel hangs from the outer temple
+    // a red cord with a tassel hangs from the outer temple (`transparent`: drawn in order with the mist, not before it)
     const cord = new THREE.Group();
-    const red = new THREE.MeshBasicMaterial({ color: '#a8130f' });
-    const ink = new THREE.MeshBasicMaterial({ color: '#14040a', side: THREE.BackSide });
+    const red = new THREE.MeshBasicMaterial({ color: '#a8130f', transparent: true });
+    const ink = new THREE.MeshBasicMaterial({ color: '#14040a', side: THREE.BackSide, transparent: true });
     const line = new THREE.CatmullRomCurve3([[0, 0], [0.035, -0.06], [0.03, -0.18], [0.02, -0.3]].map(([x, y]) => new THREE.Vector3(side * x, y, 0)));
     const tassel = new THREE.CylinderGeometry(0.012, 0.024, 0.1, 8).translate(side * 0.02, -0.35, 0);
     cord.add(new THREE.Mesh(new THREE.TubeGeometry(line, 20, 0.007, 6), red), new THREE.Mesh(new THREE.TubeGeometry(line, 20, 0.011, 6), ink), new THREE.Mesh(tassel, red), new THREE.Mesh(tassel.clone().scale(1.18, 1.03, 1.18), ink));
@@ -380,6 +381,8 @@ export class FoxPicture {
   /** whether the last picture is in `target` (else in the canvas) */
   solid = false;
   private readonly depth: FoxDepth;
+  /** the solid scene alone; its edges are smoothed as it is copied under the words */
+  private readonly rough: THREE.WebGLRenderTarget;
   private readonly words: THREE.CanvasTexture;
   private readonly sheet: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
   private readonly front = new THREE.Scene();
@@ -389,8 +392,10 @@ export class FoxPicture {
     this.screen = screen;
     this.depth = new FoxDepth(calm);
     const { width, height } = screen.canvas;
+    this.rough = new THREE.WebGLRenderTarget(Math.round(width * FINER), Math.round(height * FINER));
+    this.rough.texture.colorSpace = THREE.SRGBColorSpace;
     // the mask boards read a blurred, small copy of the picture
-    this.target = new THREE.WebGLRenderTarget(Math.round(width * FINER), Math.round(height * FINER), { samples: 4, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
+    this.target = new THREE.WebGLRenderTarget(Math.round(width * FINER), Math.round(height * FINER), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.target.texture.colorSpace = THREE.SRGBColorSpace;
     this.target.texture.anisotropy = 4;
     this.words = new THREE.CanvasTexture(screen.canvas);
@@ -399,7 +404,9 @@ export class FoxPicture {
     this.words.minFilter = THREE.LinearFilter;
     this.words.premultiplyAlpha = true;
     this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.words, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, toneMapped: false }));
-    this.front.add(this.sheet);
+    const under = new THREE.Mesh(this.sheet.geometry, edgeMaterial(this.rough.texture));
+    this.sheet.renderOrder = 1;
+    this.front.add(under, this.sheet);
   }
 
   /** loads the pictures of the solid scenes; without them the 2D screen draws everything itself */
@@ -431,12 +438,10 @@ export class FoxPicture {
     this.sheet.material.opacity = s.over;
     this.depth.update(now, s, this.target.height);
     const prev = renderer.getRenderTarget();
-    const auto = renderer.autoClear;
-    renderer.setRenderTarget(this.target);
+    renderer.setRenderTarget(this.rough);
     renderer.render(this.depth.scene, this.depth.camera);
-    renderer.autoClear = false;
+    renderer.setRenderTarget(this.target);
     renderer.render(this.front, this.flat);
-    renderer.autoClear = auto;
     renderer.setRenderTarget(prev);
   }
 }
