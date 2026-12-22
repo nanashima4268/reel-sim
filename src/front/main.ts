@@ -23,6 +23,7 @@ import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
+import { loadRock } from './lcd/cavern.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
@@ -279,7 +280,7 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
+  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
   const foxLcd = cab.mask ? new FoxLcd(cab, () => sound.fox('board')) : null;
   const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {

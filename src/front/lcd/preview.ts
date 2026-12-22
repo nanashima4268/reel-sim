@@ -6,8 +6,9 @@ import { RUBY_THEMES } from '../art-m2.ts';
 import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 import { loadTitleGlyphs } from './announce.ts';
 import { loadLcdFonts } from './draw.ts';
+import { loadRock } from './cavern.ts';
 
-await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
+await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];
@@ -61,6 +62,8 @@ const CASES: Case[] = [
   { name: 'at-add100', f: atF({ setLeft: 137 }), ev: [A(400, { kind: 'add', games: 100, tier: 5 })] },
   { name: 'at-wide', f: atF({ set: 12, setLeft: 237, net: 2138 }) },
   { name: 'at-judge3', f: atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), ev: [L(600, { judgeTier: 3 })] },
+  { name: 'at-judge1', f: atF({ stage: { kind: 'at', judge: 1 }, setLeft: 3 }), since: 2500 },
+  { name: 'at-gap', f: atF({ gapLeft: 4 }) },
   { name: 'at-cont', f: atF({ set: 3, setLeft: 50 }), ev: [A(400, { kind: 'cont', set: 3, hold: 0 })] },
   { name: 'limit', f: atF({}), ev: [A(400, { kind: 'limit', screen: null })] },
   ...['odd', 'even', 'high', 'ge2', 'ge5'].map((id) => ({ name: `end-${id}`, f: { end: { id, name: id, sets: 1, games: 50, net: 98 } } })),
@@ -104,7 +107,7 @@ const show = (scr: LcdScreen) => {
 };
 const root = document.getElementById('root')!;
 for (const c of params.has('perf') ? [] : CASES) {
-  if (only && c.name !== only) continue;
+  if (only !== null && c.name !== only) continue;
   const scr = new LcdScreen(theme);
   const cueLog: string[] = [];
   scr.onCue = (cue) => cueLog.push(JSON.stringify(cue));
@@ -149,4 +152,52 @@ for (const c of params.has('perf') ? [] : CASES) {
   fig.append(out, cap);
   root.append(fig);
 }
-(window as unknown as { __ready: boolean }).__ready = true;
+/** frames of a case as JPEG data URLs, from its first event on and for `ms` after its shot */
+async function clip(name: string, ms: number, fps: number): Promise<string[]> {
+  const c = CASES.find((x) => x.name === name)!;
+  const scr = new LcdScreen(theme);
+  const f = frame(c.f);
+  const evs = [...(c.ev ?? [])].sort((a, b) => b[0] - a[0]);
+  const start = T - Math.max(c.since ?? 0, evs.length ? evs[0][0] : 0, 16);
+  const out: string[] = [];
+  let ei = 0;
+  let next = start;
+  for (let t = start; t <= T + ms; t += 1000 / 60) {
+    while (ei < evs.length && T - evs[ei][0] <= t) evs[ei++][1](scr, t);
+    scr.update(t, f);
+    if (t < next - 1) continue;
+    next += 1000 / fps;
+    show(scr);
+    out.push(renderer.domElement.toDataURL('image/jpeg', 0.92));
+  }
+  return out;
+}
+/** the pause before a result must not give it away: how many bytes of the screen differ between a win and a loss while it lasts */
+function same(): Record<string, number> {
+  const HOLD = 1500;
+  const rush = { stage: pre('rush', 1, 3, 3) };
+  const pairs: [string, Partial<LcdFrame>, Outcome, Outcome][] = [
+    ['前兆', rush, { kind: 'preWin', target: 'direct', hold: HOLD }, { kind: 'preFail', quiet: false, hold: HOLD }],
+    ['CZ', { stage: { kind: 'cz', left: 1, games: 10 }, czLeft: 1 }, { kind: 'czWin', hold: HOLD }, { kind: 'czFail', hold: HOLD } as Outcome],
+    ['継続', atF({ stage: { kind: 'at', judge: 3 }, setLeft: 1 }), { kind: 'cont', set: 3, hold: HOLD }, { kind: 'end', hold: HOLD } as Outcome],
+  ];
+  const shots = (f: Partial<LcdFrame>, o: Outcome) => {
+    const scr = new LcdScreen(theme);
+    const out: Uint8Array[] = [];
+    for (let t = T - 400; t < T + HOLD; t += 1000 / 60) {
+      if (t >= T && t < T + 1000 / 60) scr.settle(t, after(o));
+      scr.update(t, frame(f));
+      if (Math.round((t - T) / (1000 / 60)) % 6) continue;
+      scr.render(renderer);
+      const px = new Uint8Array(LCD_W * LCD_H * 4);
+      renderer.readRenderTargetPixels(scr.target, 0, 0, LCD_W, LCD_H, px);
+      out.push(px);
+    }
+    return out;
+  };
+  return Object.fromEntries(pairs.map(([name, f, win, loss]) => {
+    const [a, b] = [shots(f, win), shots(f, loss)];
+    return [name, a.reduce((n, px, i) => n + px.reduce((m, v, k) => m + (v === b[i][k] ? 0 : 1), 0), 0)];
+  }));
+}
+Object.assign(window, { __ready: true, __clip: clip, __same: same });

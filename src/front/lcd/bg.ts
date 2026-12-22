@@ -1,3 +1,4 @@
+import { cavern } from './cavern.ts';
 import { gallery } from './gallery.ts';
 import * as THREE from 'three';
 
@@ -26,6 +27,9 @@ export interface BgParams {
   flash: number;
   /** screen shake in px */
   shake: number;
+  /** colour of the stone of the AT's cave, and 1 = the last games of a set */
+  gem: Rgb;
+  tense: number;
 }
 
 function noiseTexture(): THREE.DataTexture {
@@ -78,7 +82,10 @@ function noiseTexture(): THREE.DataTexture {
 
 // Only a procedural roughness field is shared. All visible surfaces have depth.
 let grain: THREE.DataTexture | undefined;
+/** the AT's room is the cave; the others are galleries */
+const CAVE = 3;
 export class Background {
+  private cave: ReturnType<typeof cavern>;
   private tunnel: ReturnType<typeof gallery>;
   readonly mesh: THREE.Group;
   private z = 0;
@@ -86,16 +93,25 @@ export class Background {
   private shake = new THREE.Vector2();
   constructor(w: number, h: number) {
     this.tunnel = gallery((grain ??= noiseTexture()), w / h);
-    this.mesh = this.tunnel.mesh;
+    this.cave = cavern(w / h, h);
+    this.mesh = new THREE.Group();
+    this.mesh.add(this.tunnel.mesh, this.cave.mesh);
   }
   prepare(draw: () => void) {
+    this.cave.mesh.visible = false;
+    this.tunnel.mesh.visible = true;
     this.tunnel.prepare(draw);
+    this.cave.mesh.visible = true;
+    draw();
   }
   update(t: number, p: BgParams, h: number) {
     const dt = this.last < 0 ? 0 : Math.min(0.1, (t - this.last) / 1000);
     this.last = t;
     this.z += dt * p.speed;
     this.shake.set((p.shake * Math.sin(t / 21)) / h, (p.shake * Math.cos(t / 17)) / h);
-    this.tunnel.update(t, this.z, p, this.shake);
+    const cave = p.room === CAVE;
+    this.cave.mesh.visible = cave;
+    this.tunnel.mesh.visible = !cave;
+    (cave ? this.cave : this.tunnel).update(t, this.z, p, this.shake);
   }
 }

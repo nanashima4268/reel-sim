@@ -25,6 +25,7 @@
 |[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
 |[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 |[graphics-fidelity](plans/graphics-fidelity.md)|1〜3号機の絵と3Dモデルの高画質化・高精細化|
+|[lcd-fidelity](plans/lcd-fidelity.md)|2・3号機の液晶の中の映像（立体・背景・題字）|
 
 ## 決定
 
@@ -39,6 +40,7 @@
 |[reels](research/reels.md)|実機の配列・役・出目の計測、1・2号機との差、似すぎの確かめ方|
 |[reels-art](research/reels-art.md)|2009〜2010年のボーナス＋ART機の数値・配列・RT の計測、3号機との差|
 |[presentation](research/presentation.md)、[書体](research/presentation-fonts.md)|液晶・演出の型、書体の候補と権利|
+|[lcd-picture](research/lcd-picture.md)|液晶の絵・立体・動き・明るさ・色の計測（現行のメダルレス機と2010年のART機）、2・3号機との差|
 |[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
