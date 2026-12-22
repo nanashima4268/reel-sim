@@ -1560,6 +1560,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
+      cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && state !== 'idle' && stopsDone >= 1 ? 1 : 0) : 0, t, state !== 'idle');
       cab.lights.scene.copy(lcd.tone);
       cab.lights.veil = lcd.darkness;
       // the show and its cues go on; only the picture waits while nobody can see it
