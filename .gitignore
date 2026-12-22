@@ -8,6 +8,7 @@ public/sounds/music/*
 !public/sounds/music/b7-suspense.mp3
 !public/sounds/music/b8-pixel-sprinter.mp3
 !public/sounds/music/b10-the-rush.mp3
-# machine #3's music is made here (tools/synth/m3.py)
+# music made here (tools/synth/m2_music.py, m3.py)
+!public/sounds/music/m2-*.mp3
 !public/sounds/music/m3-*.mp3
 __pycache__/

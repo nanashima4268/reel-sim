@@ -37,7 +37,7 @@ describe('sound bank', () => {
   const shipped = new Set([...machines.flatMap(effectsOf), ...musicFiles()]);
 
   it('ships only the selected tracks', () => {
-    expect(musicFiles().sort()).toEqual(['music/b10-the-rush', 'music/b7-suspense', 'music/b8-pixel-sprinter', 'music/m3-art', 'music/m3-big', 'music/m3-normal', 'music/m3-pre', 'music/m3-reg']);
+    expect(musicFiles().sort()).toEqual(['music/b10-the-rush', 'music/b7-suspense', 'music/b8-pixel-sprinter', 'music/m2-cz', 'music/m2-normal', 'music/m3-art', 'music/m3-big', 'music/m3-normal', 'music/m3-pre', 'music/m3-reg']);
   });
   it('machine #3 no longer borrows machine #2 announcements', () => {
     expect(effectsOf(3).filter((f) => f.startsWith('m2-'))).toEqual([]);

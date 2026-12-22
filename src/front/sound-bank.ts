@@ -37,7 +37,10 @@ const t = (file: string, db = 0, rate = 1): Take => ({ file, db, rate });
 export type MachineNo = 1 | 2 | 3;
 export const fileOf = (file: string, machine: MachineNo) => file.replace('#', String(machine));
 
-// The o#-* and m2-* files carry their final level (tools/synth/), so they play at 0 dB.
+// The o#-* files carry their final level (tools/synth/), so they play at 0 dB. Machine #2's calls and music are set apart
+// as on real medalless machines (docs/research/sound-m2-music.md): at the first settings a call is about 10 dB over the
+// music of the CZ and the AT, and normal play is 8 dB under them.
+const CALL = -6;
 export const BANK = {
   // --- operation: the electronic sounds are each machine's own, the mechanical ones are shared
   bet: { bus: 'op', label: 'MAX BET（メダル3枚ぶんの3つの刻み）', takes: [[t('o#-bet')]], voices: 1 },
@@ -62,28 +65,28 @@ export const BANK = {
   'fx.lantern': { bus: 'notice', label: 'レバー予告：ランタン', takes: [[t('o2-lantern')]], voices: 1, on: '2' },
   'fx.rock': { bus: 'notice', label: 'レバー予告：落石', takes: [[t('o2-rock')]], voices: 1, on: '2' },
   'fx.quake': { bus: 'notice', label: 'レバー予告：地響き', takes: [[t('o2-quake')]], voices: 1, duck: true, on: '2' },
-  'fx.pick0': { bus: 'notice', label: 'レバー予告：つるはし（白）', takes: [[t('m2-pick0')]], voices: 1, duck: true, on: '2' },
-  'fx.pick1': { bus: 'notice', label: 'レバー予告：つるはし（青）', takes: [[t('m2-pick1')]], voices: 1, duck: true, on: '2' },
-  'fx.pick2': { bus: 'notice', label: 'レバー予告：つるはし（黄）', takes: [[t('m2-pick2')]], voices: 1, duck: true, on: '2' },
-  'fx.pick3': { bus: 'notice', label: 'レバー予告：つるはし（赤）', takes: [[t('m2-pick3')]], voices: 1, duck: true, on: '2' },
-  'fx.pick4': { bus: 'notice', label: 'レバー予告：つるはし（金）', takes: [[t('m2-pick4')]], voices: 1, duck: true, on: '2' },
-  'fx.pick5': { bus: 'notice', label: 'レバー予告：つるはし（虹）', takes: [[t('m2-pick5')]], voices: 1, duck: true, on: '2' },
+  'fx.pick0': { bus: 'notice', label: 'レバー予告：つるはし（白）', takes: [[t('m2-pick0', CALL)]], voices: 1, duck: true, on: '2' },
+  'fx.pick1': { bus: 'notice', label: 'レバー予告：つるはし（青）', takes: [[t('m2-pick1', CALL)]], voices: 1, duck: true, on: '2' },
+  'fx.pick2': { bus: 'notice', label: 'レバー予告：つるはし（黄）', takes: [[t('m2-pick2', CALL)]], voices: 1, duck: true, on: '2' },
+  'fx.pick3': { bus: 'notice', label: 'レバー予告：つるはし（赤）', takes: [[t('m2-pick3', CALL)]], voices: 1, duck: true, on: '2' },
+  'fx.pick4': { bus: 'notice', label: 'レバー予告：つるはし（金）', takes: [[t('m2-pick4', CALL)]], voices: 1, duck: true, on: '2' },
+  'fx.pick5': { bus: 'notice', label: 'レバー予告：つるはし（虹）', takes: [[t('m2-pick5', CALL)]], voices: 1, duck: true, on: '2' },
   'ore.blue': { bus: 'notice', label: '第1停止：鉱石ランプ（青）', takes: [[t('o2-oreb')]], voices: 1, on: '2' },
   'ore.red': { bus: 'notice', label: '第1停止：鉱石ランプ（赤。高く、長い）', takes: [[t('o2-orer')]], voices: 1, on: '2' },
-  flash: { bus: 'notice', label: '第3停止：紅玉フラッシュ', takes: [[t('m2-flash')]], voices: 1, duck: true, on: '2' },
+  flash: { bus: 'notice', label: '第3停止：紅玉フラッシュ', takes: [[t('m2-flash', CALL)]], voices: 1, duck: true, on: '2' },
   rumble: { bus: 'notice', label: '前兆に入る（地鳴り）', takes: [[t('o2-rumble')]], voices: 1, on: '2' },
-  hold: { bus: 'notice', label: '結果の前の消灯（当落で同じ音。曲も止まる）', takes: [[t('m2-hold')]], voices: 1, on: '2' },
-  goOn: { bus: 'notice', label: '連続演出が続く', takes: [[t('m2-goon')]], voices: 1, duck: true, on: '2' },
+  hold: { bus: 'notice', label: '結果の前の消灯（当落で同じ音。曲も止まる）', takes: [[t('m2-hold', CALL)]], voices: 1, on: '2' },
+  goOn: { bus: 'notice', label: '連続演出が続く', takes: [[t('m2-goon', CALL)]], voices: 1, duck: true, on: '2' },
   fail: { bus: 'notice', label: '失敗（前兆・CZ）', takes: [[t('o2-fail')]], voices: 1, duck: true, on: '2' },
-  'cz.start': { bus: 'notice', label: 'CZ 開始', takes: [[t('m2-cz')]], voices: 1, duck: true, on: '2' },
-  win: { bus: 'notice', label: 'CZ 成功', takes: [[t('m2-czwin')]], voices: 1, duck: true, on: '2' },
-  'at.start': { bus: 'notice', label: 'AT 開始', takes: [[t('m2-direct')]], voices: 1, duck: true, on: '2' },
-  ceiling: { bus: 'notice', label: '天井', takes: [[t('m2-ceiling')]], voices: 1, duck: true, on: '2' },
-  add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add')]], voices: 1, duck: true, on: '2' },
-  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100')]], voices: 1, duck: true, on: '2' },
+  'cz.start': { bus: 'notice', label: 'CZ 開始', takes: [[t('m2-cz', CALL)]], voices: 1, duck: true, on: '2' },
+  win: { bus: 'notice', label: 'CZ 成功', takes: [[t('m2-czwin', CALL)]], voices: 1, duck: true, on: '2' },
+  'at.start': { bus: 'notice', label: 'AT 開始', takes: [[t('m2-direct', CALL)]], voices: 1, duck: true, on: '2' },
+  ceiling: { bus: 'notice', label: '天井', takes: [[t('m2-ceiling', CALL)]], voices: 1, duck: true, on: '2' },
+  add: { bus: 'notice', label: '上乗せ', takes: [[t('m2-add', CALL)]], voices: 1, duck: true, on: '2' },
+  'add.big': { bus: 'notice', label: '上乗せ（大・虹）', takes: [[t('m2-add100', CALL)]], voices: 1, duck: true, on: '2' },
   notice: { bus: 'notice', label: 'AT 中の先告知', takes: [[t('o2-notice')]], voices: 1, duck: true, on: '2' },
-  cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont')]], voices: 1, duck: true, on: '2' },
-  limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('m2-limit')]], voices: 1, duck: true, on: '2' },
+  cont: { bus: 'notice', label: 'セット継続', takes: [[t('m2-cont', CALL)]], voices: 1, duck: true, on: '2' },
+  limit: { bus: 'notice', label: '有利区間の上限到達', takes: [[t('m2-limit', CALL)]], voices: 1, duck: true, on: '2' },
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('o#-nav')]], voices: 1, on: '23' },
   // --- machine 3 presentation (tools/synth/m3.py; names follow show-m3's FoxLever / FoxOutcome). The music is not lowered
   // for an add (docs/research/sound-m3-show.md); the results after a pause come in on the silence that hold() leaves.
@@ -109,10 +112,10 @@ export const BANK = {
   'm3.judge': { bus: 'notice', label: '対決の最終ゲーム（色で高く）', takes: [[t('m3-judge')]], voices: 1, on: '3' },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('o#-confirm')]], voices: 1 },
   // --- music (candidates; docs/research/sound-assets.md). 1号機 has music only during bonuses.
-  'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
-  'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense')], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
-  'bgm.cz': { bus: 'music', label: '曲：2号機 CZ', takes: [[t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },
-  'bgm.at': { bus: 'music', label: '曲：2号機 AT', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/m2-normal', 1)], [t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
+  'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense', 5)], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
+  'bgm.cz': { bus: 'music', label: '曲：2号機 CZ（160拍/分）', takes: [[t('music/m2-cz', 9)], [t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },
+  'bgm.at': { bus: 'music', label: '曲：2号機 AT', takes: [[t('music/b8-pixel-sprinter', 9)], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
   'bgm.m3normal': { bus: 'music', label: '曲：3号機 通常時（80拍/分）', takes: [[t('music/m3-normal')]], voices: 1, loop: true },
   'bgm.m3pre': { bus: 'music', label: '曲：3号機 前兆（120拍/分）', takes: [[t('music/m3-pre')]], voices: 1, loop: true },
   'bgm.m3art': { bus: 'music', label: '曲：3号機 ART 準備中と ART（140拍/分）', takes: [[t('music/m3-art')]], voices: 1, loop: true },
@@ -129,7 +132,7 @@ export const SCENE_CUE: Record<Exclude<Scene, null>, CueId> = { normal: 'bgm.nor
 export const CUES = Object.keys(BANK) as CueId[];
 
 // Zero-based sound-lab export. Unselected music stays silent until approved.
-export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.pre': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0, 'bgm.m3normal': 0, 'bgm.m3pre': 0, 'bgm.m3art': 0, 'bgm.m3big': 0, 'bgm.m3reg': 0 };
+export const SELECTED: Partial<Record<CueId, number>> = { 'bgm.normal': 0, 'bgm.pre': 0, 'bgm.cz': 0, 'bgm.big': 1, 'bgm.reg': 1, 'bgm.at': 0, 'bgm.m3normal': 0, 'bgm.m3pre': 0, 'bgm.m3art': 0, 'bgm.m3big': 0, 'bgm.m3reg': 0 };
 
 /** the effect files one machine needs (music loads on demand) */
 export const effectsOf = (machine: MachineNo): string[] => {
