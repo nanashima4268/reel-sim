@@ -143,7 +143,10 @@ test('the way into an AT runs through the rainbow until the reels start again; a
   lights.beat(1480);
   expect(hue(lights, 1480)).toBeCloseTo(plain, 2);
   lights.lcd({ cue: 'result', kind: 'preWin', target: 'cz' }, 1000);
+  lights.lcd({ cue: 'result', kind: 'add', games: 50, tier: 3 }, 1000);
   expect(hue(lights, 1480)).toBeCloseTo(plain, 2);
+  lights.lcd({ cue: 'result', kind: 'add', games: 100, tier: 5 }, 1000);
+  expect(hue(lights, 1480)).toBeCloseTo(0.5, 2);
 });
 
 test('in the 連続演出 the crystals jump at a stop, and still go dark in the pause', () => {

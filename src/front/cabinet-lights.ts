@@ -176,7 +176,7 @@ export class CabinetLights {
     else if (c.cue === 'flash' || c.cue === 'pick') this.play('chance', now);
     else if (c.cue === 'result') {
       // the way into an AT, or on with it, is a rainbow; a CZ stays red
-      if (c.kind === 'czWin' || c.kind === 'cont' || c.kind === 'limit' || (c.kind === 'preWin' && c.target !== 'cz')) this.wonAt = now;
+      if (c.kind === 'czWin' || c.kind === 'cont' || c.kind === 'limit' || (c.kind === 'add' && c.tier! >= 5) || (c.kind === 'preWin' && c.target !== 'cz')) this.wonAt = now;
       if (c.kind === 'preWin' || c.kind === 'czWin') this.play(c.target === 'cz' ? 'cz' : 'rush', now);
       else if (c.kind === 'add' || c.kind === 'cont') this.play(c.kind, now);
       else if (c.kind === 'end' || c.kind === 'limit') this.play('finish', now);

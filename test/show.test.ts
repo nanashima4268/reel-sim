@@ -45,6 +45,20 @@ describe('machine #2 presentation (Director)', () => {
     expect(threes).toBeGreaterThan(3);
   });
 
+  test('the pause before an add grows with it', () => {
+    const seen = new Map<number, number[]>();
+    run(5, 33, 60000, (g) => {
+      for (const o of g.after.outcomes) if (o.kind === 'add') seen.set(o.games, [...(seen.get(o.games) ?? []), o.hold]);
+    });
+    const range = (from: number, to: number) => [...seen].filter(([n]) => n >= from && n <= to).flatMap(([, h]) => h);
+    for (const [from, to, min, max] of [[10, 30, 400, 900], [50, 50, 900, 1500], [100, 200, 1500, 2200]]) {
+      const holds = range(from, to);
+      expect(holds.length).toBeGreaterThan(5);
+      expect(Math.min(...holds)).toBeGreaterThanOrEqual(min);
+      expect(Math.max(...holds)).toBeLessThanOrEqual(max);
+    }
+  });
+
   test('the presentation never changes the game: same stops, payouts and AT events as without it', () => {
     for (const [setting, seed] of [[0, 3], [5, 9]]) {
       const m = new Machine(cm, setting, new Rng(seed));
