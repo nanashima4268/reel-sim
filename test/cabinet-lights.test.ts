@@ -120,11 +120,41 @@ test('the crystals of machine #2 take the colour of the screen and go dark with 
 test('on an announcement the crystals blink as one, and hold still when motion is reduced', () => {
   const lights = new CabinetLights();
   lights.scene.setScalar(0.5);
-  lights.lcd({ cue: 'result', kind: 'cont', set: 2 }, 0);
+  lights.lcd({ cue: 'result', kind: 'preWin', target: 'cz' }, 0);
   const at = (t: number, x: number, calm = false) => {
     lights.frame(t, theme, leds(), calm);
     return lights.crystal(new Color(), t, x, calm).r;
   };
   expect(at(420, 0.5)).toBeGreaterThan(2 * at(630, 0.5));
   expect(at(420, 0.5, true)).toBeCloseTo(at(630, 0.5, true), 3);
+});
+
+test('the way into an AT runs through the rainbow until the reels start again; a CZ does not', () => {
+  const hue = (l: CabinetLights, t: number, calm = false) => l.crystal(new Color(), t, 0, calm).getHSL({ h: 0, s: 0, l: 0 }).h;
+  const lights = new CabinetLights();
+  lights.scene.set('#ffb01e');
+  const plain = hue(lights, 1000);
+  lights.lcd({ cue: 'result', kind: 'preWin', target: 'direct' }, 1000);
+  expect(hue(lights, 1480)).toBeCloseTo(0.5, 2);
+  expect(hue(lights, 1960)).toBeCloseTo(hue(lights, 1000), 2);
+  expect(hue(lights, 1480, true)).toBeCloseTo(plain, 2);
+  lights.spin(); // the lever, with the title still on the screen
+  expect(hue(lights, 1480)).toBeCloseTo(0.5, 2);
+  lights.beat(1480);
+  expect(hue(lights, 1480)).toBeCloseTo(plain, 2);
+  lights.lcd({ cue: 'result', kind: 'preWin', target: 'cz' }, 1000);
+  expect(hue(lights, 1480)).toBeCloseTo(plain, 2);
+});
+
+test('in the 連続演出 the crystals jump at a stop, and still go dark in the pause', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(0.4);
+  const at = (t: number) => lights.crystal(new Color(), t, 0, false).r;
+  lights.beat(1000);
+  expect(at(1000)).toBeLessThan(0.41); // normal play does not answer
+  lights.lcd({ cue: 'stage', stage: 'rush', step: 1, tier: 0 }, 0);
+  lights.beat(1000);
+  expect(at(1000)).toBeGreaterThan(1.8 * at(1570));
+  lights.veil = 1;
+  expect(at(1000)).toBe(0);
 });

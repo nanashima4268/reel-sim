@@ -45,6 +45,16 @@ const TONE_MS = 4500;
 const CROWN_TONES = { big: [0xffa21f, 0xff3d5c, 0x9a5cff, 0x2f9dff], reg: [0x22c8ff, 0x35e0b0] };
 /** machine #2's crystals blink together on an announcement (docs/research/cabinet-medalless.md: 0.3-0.5 s on real machines) */
 const BLINK_MS = 420;
+/**
+ * machine #2 in the 連続演出 and on a win, measured on real machines (docs/research/show-timing.md): the side lights
+ * throb every 0.38 s, and run through the rainbow in 0.96 s for as long as a win is shown.
+ */
+const THROB_MS = 380;
+const RAINBOW_MS = 960;
+/** as long as the title stays (TIMING.major in lcd/screen.ts); the reels' next start ends both */
+const WIN_MS = 3600;
+/** how fast the jump at a lever or a stop dies away (design value) */
+const KICK_MS = 160;
 const GUIDE_SWELL_MS = 1500;
 const GUIDE_BLINK_MS = 450;
 /**
@@ -88,6 +98,10 @@ export class CabinetLights {
   /** machine #2: the colour and brightness of the picture now on the screen, and how far the pause before an outcome has darkened it */
   readonly scene = new Color(0);
   veil = 0;
+  /** machine #2: the 連続演出 is on the screen; the last lever or stop in it; since when a win has been shown */
+  private rushing = false;
+  private beatAt = 0;
+  private wonAt = Infinity;
   private holdFrom = 0;
   private holdUntil = 0;
 
@@ -98,6 +112,15 @@ export class CabinetLights {
   spin() {
     this.effect = null;
     this.winAt = -Infinity;
+  }
+
+  /**
+   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 answers. A win's rainbow
+   * ends here with its title, not at the lever: the reels may still have to wait.
+   */
+  beat(now: number) {
+    this.wonAt = Infinity;
+    if (this.rushing) this.beatAt = now;
   }
 
   /** machine #3: the pause before a result, from now for ms */
@@ -123,10 +146,13 @@ export class CabinetLights {
   // Use the LCD's timed cue, including its dramatic pause, never its pending outcome.
   lcd(c: LcdCue, now: number) {
     if (c.cue === 'stage') {
+      this.rushing = c.stage === 'rush' || c.stage === 'shot';
       this.mode = c.stage === 'at' || c.stage === 'judge' ? 'rush' : c.stage === 'cz' ? 'cz' : 'normal';
     } else if (c.cue === 'ore') this.play(c.color === 'red' ? 'strong' : 'replay', now);
     else if (c.cue === 'flash' || c.cue === 'pick') this.play('chance', now);
     else if (c.cue === 'result') {
+      // the way into an AT, or on with it, is a rainbow; a CZ stays red
+      if (c.kind === 'czWin' || c.kind === 'cont' || c.kind === 'limit' || (c.kind === 'preWin' && c.target !== 'cz')) this.wonAt = now;
       if (c.kind === 'preWin' || c.kind === 'czWin') this.play(c.target === 'cz' ? 'cz' : 'rush', now);
       else if (c.kind === 'add' || c.kind === 'cont') this.play(c.kind, now);
       else if (c.kind === 'end' || c.kind === 'limit') this.play('finish', now);
@@ -174,11 +200,17 @@ export class CabinetLights {
 
   /**
    * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
-   * with it during the pause before an outcome, and blink as one on an announcement. They know nothing the screen doesn't show.
+   * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 they throb and jump
+   * at the lever and at every stop, and the way into an AT is a rainbow. They know nothing the screen doesn't show.
    */
   crystal(out: Color, t: number, x: number, calm: boolean) {
+    if (!calm && t >= this.wonAt && t < this.wonAt + WIN_MS) return out.setHSL((((t - this.wonAt) / RAINBOW_MS - x * 0.4) % 1 + 1) % 1, 1, 0.5);
     let level = calm ? 0.92 : 0.9 + 0.1 * Math.cos(2 * Math.PI * (t / 4700 - x * 0.6));
-    if (this.effect && this.strength) {
+    if (this.rushing && !calm) {
+      const age = t - this.beatAt;
+      level = 0.72 + 0.28 * Math.cos((2 * Math.PI * age) / THROB_MS) + 0.9 * Math.exp(-age / KICK_MS);
+    }
+    if (this.effect && this.strength && !(this.rushing && cues[this.effect][2] < 3)) {
       const age = t - this.start;
       if (this.effect === 'finish') level *= 1 - 0.75 * this.strength;
       else if (cues[this.effect][2] >= 2) level *= calm ? 1.25 : 0.82 + 0.62 * Math.tanh(4 * Math.cos((2 * Math.PI * age) / BLINK_MS));

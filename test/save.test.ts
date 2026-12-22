@@ -90,7 +90,7 @@ describe('saved session versions', () => {
         "2a": "1-111cb89aacf2aeae 51bfc35d",
         "2b": "1-91cb5b495d746335 f98b2d3c",
         "m1": "2-1ac676b0d5eb1674 9a761fd4",
-        "m2": "1-bb17538eb8b51b0a 43623051",
+        "m2": "1-88a1021cc5b0bcf8 43623051",
         "m3": "1-9b276ac9dab6a465 fd4fa3d6",
       }
     `);

@@ -465,6 +465,8 @@ async function main() {
   let replayGame = false;
   let lampOn = false;
   let lampAfterStop = false;
+  /** all reels are at rest and the lamp only waits for the third stop button to be let go (docs/research/show-timing.md) */
+  let lampDue = false;
   /** machine #3: ART has been announced on screen (the engine knows it earlier, by the pause before the result) */
   let artShown = false;
   /** machine #3: the presentation of the game in progress, shown when its reels start */
@@ -732,6 +734,7 @@ async function main() {
   const startGame = () => {
     if (!replayGame && !placeBet()) return false;
     if (!restoring) cab.lights.spin();
+    if (lampDue) setLamp(true);
     const r = machine.begin();
     gamesPlayed++;
     lampAfterStop = false;
@@ -809,6 +812,7 @@ async function main() {
       sound.mark('reelStart', lastStart);
       sound.spinStart(physics.accelMs / physics.practiceSpeed);
       if (lcd && leverShow) lcd.lever(lastStart, leverShow);
+      cab.lights.beat(lastStart);
       if (foxLever) {
         foxLcd?.lever(lastStart, foxLever);
         if (foxLever.close) setLamp(true);
@@ -866,6 +870,7 @@ async function main() {
     stopsDone++;
     if (!restoring) foxLcd?.stop(performance.now(), stopsDone);
     if (lcd && !restoring) lcd.stop(t, stopsDone);
+    if (!restoring) cab.lights.beat(t);
     if (navNow) showNav();
     if (stopsDone === 1 && i !== 0 && !navNow && spec.at?.leftFirst && at?.state !== 'at' && !restoring) {
       toast = '左から押さないと抽選を受けません';
@@ -955,7 +960,7 @@ async function main() {
       replayGame = true;
       if (!restoring) sound.replay();
     }
-    if (lampAfterStop) setLamp(true);
+    if (lampAfterStop) restoring ? setLamp(true) : (lampDue = true);
     if (at && dir) {
       const before = at.state;
       if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) atNormalGames++;
@@ -1048,6 +1053,7 @@ async function main() {
       sound.lamp();
     }
     lampOn = on;
+    lampDue = false;
   };
 
   // --- input
@@ -1522,6 +1528,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
     runLater(t);
+    if (lampDue && !holding(-1)) setLamp(true);
     if (foxLcd && foxDir) {
       const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
       foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
