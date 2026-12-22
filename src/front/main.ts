@@ -469,7 +469,7 @@ async function main() {
   let artShown = false;
   /** machine #3: the presentation of the game in progress, shown when its reels start */
   let foxLever: FoxLever | null = null;
-  /** machine #3: results waiting for the end of their pause (live play only; a new game runs them at once) */
+  /** machines #2 and #3: results waiting for the end of their pause (live play only; the next game's reels run them at once) */
   const later: { at: number; run: () => void }[] = [];
   const runLater = (now: number) => {
     for (let i = 0; i < later.length; ) {
@@ -507,20 +507,17 @@ async function main() {
   const diff = () => medals + credit - lent;
   const yenResult = () => Math.round(((medals + credit) / money.exch) * 100 - invest);
   /** what the gauge bar says about hits, as told so far: it stands still while a result waits for its pause (`later`) */
-  let told: Pick<PlayView, 'since' | 'status'> = { since: 0, status: null };
+  let told: Pick<PlayView, 'since' | 'status' | 'hitA' | 'hitB'> = { since: 0, status: null, hitA: 0, hitB: 0 };
   // the gauge bar (src/ui/app/Hud.tsx) reads this snapshot; published only when a game changes
   const hud = () => {
-    if (!later.length) told = { since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null, status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus() };
+    if (!later.length) told = { since: isAt || art ? (atRun || (art && machine.mode !== 'normal') ? null : sinceAt) : machine.mode === 'normal' ? st.sinceBonus : null, status: lcdOn || isAt ? null : machine.mode !== 'normal' ? { label: 'ボーナス', value: machine.mode === 'BB' ? 'BIG中' : 'REG中' } : artStatus(), hitA: isAt ? czCount : bbCount, hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount };
     if (info.get().played !== gamesPlayed) info.update({ played: gamesPlayed });
     play.update({
       idle: state === 'idle',
       yen: money.yen,
       money: money.yen ? yenResult() : diff(),
       games: gamesPlayed,
-      since: told.since,
-      hitA: isAt ? czCount : bbCount,
-      hitB: isAt ? atLog.length + (atRun ? 1 : 0) : rbCount,
-      status: told.status,
+      ...told,
     });
     // credit changed without a count (lending, restoring): show it at once
     if (shownCredit.target !== credit) shownCredit.jump(credit);
@@ -759,7 +756,6 @@ async function main() {
       else lampAfterStop = true;
     }
     if (foxDir && art) {
-      runLater(Infinity);
       const tag = r.mode === 'normal' && r.entry >= 0 ? tagOf[r.entry] : undefined;
       foxLever = foxDir.lever(art, tag, r.mode, art.peek(r.entry, r.mode), r.newBonus !== 0);
       // live, the lever's show starts with the reels (begin); a restored game only needs its state
@@ -804,6 +800,7 @@ async function main() {
     state = 'waiting';
     hud();
     const begin = () => {
+      runLater(Infinity); // the reels cut a pause short on the screen as well (not the lever: it may wait for its 4.1 s)
       lastStart = performance.now();
       for (const m of motions) m.start(lastStart);
       stopped.fill(false);
@@ -964,16 +961,22 @@ async function main() {
       if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) atNormalGames++;
       const evs = at.after(res);
       const tag = res.mode === 'normal' && res.entry >= 0 ? tagOf[res.entry] : undefined;
+      const stageBefore = dir.stage.kind;
       const shown = dir.after(at, tag, evs, res.mode);
       const screen = shown.screen;
-      tallyGame(tally, before, res.mode, tag, evs, screen, { at: spec.at!, order: res.order });
+      tallyGame(tally, spec.at!, show, { before, mode: res.mode, tag, order: res.order, events: evs, stage: [stageBefore, dir.stage.kind], screen });
       if (screen) {
         endScreens.unshift(screen);
         const sc = show.endScreens.find((x) => x.id === screen)!;
         const run = atRun;
         lcdState.end = { id: screen, name: sc.name, sets: at.set, games: run ? run.games + 1 : 0, net: run ? run.net + res.pay - res.bet : 0 };
       }
-      if (!restoring && lcd) lcd.settle(performance.now(), shown);
+      if (!restoring && lcd) {
+        // the LCD tells the result after its pause; what else shows it (below: the counter, the gauge bar, the data) waits
+        const now = performance.now();
+        const told = lcd.settle(now, shown);
+        if (told > now) later.push({ at: told, run: () => undefined });
+      }
       onAtEvents(evs, res);
       navNow = null;
     }
@@ -1033,7 +1036,7 @@ async function main() {
       }
       ctrDirty = true;
     };
-    // machine #3: while a result's pause runs, the counter, the gauge bar and the data screen must not tell it first
+    // while a result's pause runs, the counter, the gauge bar and the data screen must not tell it first
     if (later.length) later.push({ at: Math.max(...later.map((x) => x.at)), run: () => (count(), hud(), renderData()) });
     else count();
     if (!restoring) sound.scene(musicScene());
@@ -1329,7 +1332,6 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   // --- auto play (normal speed; random timing, so small roles can be missed)
   let auto = false;
   let autoNext = 0;
-  let autoReel = 0;
   const keepScreenOn = screenKeeper(document, navigator.wakeLock);
   const toggleAuto = () => {
     sound.unlock();
@@ -1339,16 +1341,14 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   const autoTick = (t: number) => {
     if (!auto || t < autoNext) return;
-    // machine #3: auto play lets a result's pause and its telling finish (a player's own lever may cut them short)
+    // auto play lets a result's pause and its telling finish (a player's own lever may cut them short)
     if (state === 'idle' && !later.length) {
       lever(t);
-      autoReel = 0;
       autoNext = t + 200;
     } else if (state === 'spinning' && spinReady(t)) {
-      // follows the navigation when there is one, otherwise left to right
-      const reel = navNow ? navNow.indexOf(stopsDone + 1) : autoReel;
-      autoReel++;
-      stop(reel, t);
+      // follows the navigation when there is one, otherwise left to right; the player may have stopped some by hand
+      const told = navNow ? navNow.indexOf(stopsDone + 1) : -1;
+      stop(told >= 0 && !stopped[told] ? told : stopped.indexOf(false), t);
       autoNext = t + 180 + Math.random() * 260;
     }
   };
