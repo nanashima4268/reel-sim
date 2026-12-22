@@ -165,6 +165,5 @@ export function struckSteel() {
     roughnessMap,
     normalMap,
     normalScale: new T.Vector2(0.82, 0.82),
-    envMapIntensity: 0.94,
   });
 }
