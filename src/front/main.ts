@@ -27,7 +27,7 @@ import { loadRock } from './lcd/cavern.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { BET_MS, INSERT_MS, LEND_MS, Sound, PAY_MS } from './audio.ts';
+import { BET_MS, INSERT_MS, LEND_MS, LEND_START_MS, Sound, PAY_MS } from './audio.ts';
 import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -37,6 +37,8 @@ import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
 import { CounterPainter, CounterPrinter } from './counter-paint.ts';
 import { FoxScreen } from './fox-screen.ts';
+import { CARD_MS, NOTE_MS } from './hall-lender.ts';
+import { SLIDE_MS } from './lender-chute.ts';
 import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
@@ -436,9 +438,13 @@ async function main() {
   let credit = 0;
   let lent = 0;
   let invest = 0;
-  /** games played at each press of the lending unit, saved with the presses; when its medals began to run, and how many */
+  /** games played at each press of the lending unit, saved with the presses */
   const lends: number[] = [];
-  const lending = { at: -Infinity, n: 0 };
+  /**
+   * The unit itself: when its medals begin to run and how many, when a note and when the card moved, and the yen in
+   * it. Those are not lost money: they count as spent when medals are lent for them, and are given back by 返却.
+   */
+  const lending = { at: -Infinity, n: 0, note: -Infinity, card: -Infinity, yen: 0, touched: null as 'lend' | 'back' | 'call' | null, touch: -Infinity };
   const stored = readPrefs(store.get, params);
   const money = {
     yen: stored.yen,
@@ -678,26 +684,68 @@ async function main() {
     tray?.balance.reconcile(medals);
     if (!tray) fillCredit();
   };
+  const noteEnd = () => lending.note + NOTE_MS;
+  const touchLender = (key: 'lend' | 'back' | 'call', now: number) => {
+    sound.unlock();
+    [lending.touched, lending.touch] = [key, now];
+  };
+  /** 1,000 yen into the slot */
+  const insertNote = () => {
+    const now = performance.now();
+    if (frozen || restoring || now < noteEnd() || now < lending.card + CARD_MS || lending.yen >= 10000) return false;
+    sound.unlock();
+    lending.note = now;
+    lending.yen += 1000;
+    sound.note(NOTE_MS);
+    return true;
+  };
+  /** 貸出: 1,000 yen of what is in it, or of a note put in now */
   const pressLender = () => {
     const now = performance.now();
-    if (frozen || restoring || now < lendEnd() || shownTray.counting(now)) return;
-    sound.unlock();
-    sound.button(1, '', false);
-    lending.at = now + 500; // the note goes in first
+    touchLender('lend', now);
+    if (frozen || restoring || now < lendEnd() || now < lending.card + CARD_MS || shownTray.counting(now)) return sound.panel(false);
+    sound.panel();
+    if (lending.yen < 1000 && !insertNote()) return;
+    lending.yen -= 1000;
+    lending.at = Math.max(now, noteEnd()) + LEND_START_MS;
     lending.n = money.lend;
+    sound.lend(tray ? lending.n : 0, (lending.at - now) / 1000, SLIDE_MS / 1000);
     // with the bet down or the reels turning, these medals are first used in the game after
     lend(gamesPlayed + (state === 'idle' && betPlaced ? 1 : 0));
-    tray?.sync(medals - tray.balance.boxed, money.lend, LEND_MS, 500, true);
+    tray?.sync(medals - tray.balance.boxed, money.lend, LEND_MS, lending.at - now + SLIDE_MS, true);
     hud();
   };
+  /** 返却: the card with what is left */
+  const pressReturn = () => {
+    const now = performance.now();
+    touchLender('back', now);
+    if (frozen || !lending.yen || now < lendEnd() || now < noteEnd()) return sound.panel(false);
+    sound.panel();
+    sound.card();
+    lending.yen = 0;
+    lending.card = now;
+  };
   const showLender = (t: number) => {
-    const out = Math.max(0, Math.min(lending.n, Math.floor((t - lending.at) / LEND_MS)));
+    const { note, card, n, at } = lending;
+    const out = Math.max(0, Math.min(n, Math.floor((t - at) / LEND_MS) + 1));
+    const reading = t < noteEnd();
     const busy = t < lendEnd();
-    cab.room.lender.show({ balance: busy ? 1000 : 0, lent: lent - (busy ? lending.n - out : 0), rate: money.lend, busy });
+    cab.room.lender.show({
+      // the note in the rollers is not counted yet; what is being lent leaves with the first medal
+      balance: lending.yen + (t < at ? 1000 : 0) - (reading ? 1000 : 0),
+      lent: lent - (busy ? n - out : 0),
+      rate: busy ? n : money.lend,
+      state: reading ? 'note' : busy ? 'lend' : t < card + CARD_MS ? 'card' : 'ready',
+      out,
+      touched: t - lending.touch < 160 ? lending.touched : null,
+    });
+    cab.room.lender.move(t, { note: t - note, card: t - card, lending: busy && !reading });
+    return busy || reading || t < card + CARD_MS + 50 || t - lending.touch < 200;
   };
 
   const fillCredit = () => {
     if (medals + credit < spec.bet) {
+      if (lending.yen >= 1000 && performance.now() >= noteEnd()) lending.yen -= 1000; // what is in the unit goes first
       medals += money.lend;
       lent += money.lend;
       invest += 1000;
@@ -1112,8 +1160,10 @@ async function main() {
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
     ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
-    ...cab.room.lender.lend.map((obj) => ({ obj, act: pressLender })),
-    { obj: cab.room.lender.call, act: () => counterPress('call') },
+    { obj: cab.room.lender.lend, act: pressLender },
+    { obj: cab.room.lender.back, act: pressReturn },
+    { obj: cab.room.lender.call, act: () => (touchLender('call', performance.now()), sound.panel(), counterPress('call')) },
+    { obj: cab.room.lender.slot, act: insertNote },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -1600,8 +1650,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     if (!parts.has('lever')) cab.lever.rotation.x = 0;
     ctrFrame(t);
-    showLender(t);
-    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    const serving = showLender(t);
+    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving() && !serving;
     if (!resting) restingSince = t;
     if (!resting || t - drawnAt >= IDLE_MS) {
       cab.renderer.render(cab.scene, cab.camera);

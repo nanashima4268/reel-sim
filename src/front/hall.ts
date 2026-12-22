@@ -1,7 +1,8 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chassis } from './chassis.ts';
-import { LENDER, lender, type LiveLender, liveLender } from './hall-lender.ts';
+import { chute, LENDER, lender, type LiveLender, liveLender } from './hall-lender.ts';
+import { LENDER_AT } from './lender-chute.ts';
 import { merge, props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
 
@@ -78,8 +79,8 @@ const PITCH = 620;
 /** the machine's own width, between the boards */
 const WIDTH = 475;
 /** the lending unit: its distance from the machine it serves, and its front against the machine's */
-const LENDER_GAP = 3;
-const LENDER_Z = -26;
+const LENDER_GAP = LENDER_AT.x - WIDTH / 2;
+const LENDER_Z = LENDER_AT.z;
 const BELOW = 640;
 const HEADROOM = 2900;
 /** bays to each side */
@@ -365,7 +366,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     soft(filler, x0 + 2, x0 + gap - 2, bottom + 1, top - 13, -300, -44, 3);
     show(sides, gap - 4, top - bottom - 16, mid, (top + bottom) / 2, -43.4);
     const service = lender(look);
-    service.position.set(x0 + LENDER_GAP, top - 1.5, LENDER_Z);
+    service.position.set(x0 + LENDER_GAP, top - LENDER_AT.down, LENDER_Z);
     into.add(service);
     const wide = look.medals ? LENDER.medal.w : LENDER.card.w;
     // the narrow board beside the unit: two studs and a printed card in a frame
@@ -378,6 +379,15 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   into = room;
   merge(bay);
   repeat(bay, room);
+  if (look.medals) {
+    const spouts = new T.Group();
+    const one = chute();
+    one.geometry.translate(WIDTH / 2 + LENDER_GAP, top - LENDER_AT.down, LENDER_Z);
+    spouts.add(one);
+    repeat(spouts, room, true);
+    // this machine's own is drawn before the hall, with medals in it (liveLender); here it only throws its shadow
+    into.add(new T.Mesh(one.geometry, new T.MeshStandardMaterial({ colorWrite: false, depthWrite: false })));
+  }
   // what each front throws on the ledge, the boards beside it and the floor
   for (let k = -2; k <= 2; k++) {
     const l = new T.PointLight(look.spill, 150, 1500, 1);
@@ -407,13 +417,14 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   return { room, seats: seats.children, floorY, mirror };
 }
 
-/** one instance of each merged mesh of `bay` for every machine of the island */
-function repeat(bay: T.Object3D, room: T.Object3D) {
+/** one instance of each merged mesh of `bay` for every machine of the island, or for all but this one */
+function repeat(bay: T.Object3D, room: T.Object3D, others = false) {
   const at = new T.Matrix4();
   for (const m of bay.children) {
     if (!(m instanceof T.Mesh)) continue; // emptied groups
-    const all = new T.InstancedMesh(m.geometry, m.material, 2 * LAST + 1);
-    for (let k = -LAST; k <= LAST; k++) all.setMatrixAt(k + LAST, at.makeTranslation(k * PITCH, 0, 0));
+    const bays = Array.from({ length: 2 * LAST + 1 }, (_, i) => i - LAST).filter((k) => k || !others);
+    const all = new T.InstancedMesh(m.geometry, m.material, bays.length);
+    bays.forEach((k, i) => all.setMatrixAt(i, at.makeTranslation(k * PITCH, 0, 0)));
     all.computeBoundingSphere();
     room.add(all);
   }
@@ -597,7 +608,7 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     renderer.toneMapping = tone;
   };
   const own = liveLender(look);
-  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - 1.5, LENDER_Z);
+  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - LENDER_AT.down, LENDER_Z);
   return {
     lender: own,
     furnish({ shape, photos, view }) {

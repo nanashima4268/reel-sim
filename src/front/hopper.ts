@@ -1,5 +1,7 @@
 import R from '@dimforge/rapier3d-compat';
 
+import * as T from 'three';
+import { LIP_SPEED, SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
 
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
@@ -24,8 +26,6 @@ export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 16 };
 /** height of an upright disc's centre at the outlet: its top clears the hood (57 mm) */
 export const EXIT_Y = 4.4;
 export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };
-/** where medals from the lending unit come in, and how fast (units of 10 mm; design values) */
-export const LENT = { x: 16.6, y: 6.2, z: 6.8, vx: -34 };
 /** contact of a medal (with the tray and other medals) and of the tray's walls: fitted, not measured */
 export const CONTACT = { friction: 0.32, restitution: 0.1, wallFriction: 0.4, wallRestitution: 0.08, rolling: 20 };
 
@@ -228,12 +228,16 @@ export class Hopper {
       body.setRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
       body.setTranslation(x, y, z);
     } else if (lent) {
-      // off the end of the lending unit's spout, over the right end of the tray (hall-lender.ts): flat, sliding left
+      // over the lip of the lending unit's chute, as it slid there, its front edge dipping first
+      const p = new T.Vector3(), q = new T.Quaternion();
+      const { along, side } = sliding(id, SLIDE_MS, p, q);
+      toTray(p).divideScalar(10);
+      const v = LIP_SPEED * (0.92 + 0.08 * Math.sin(angle * 2.1)) / 10;
       body
-        .setRotation({ x: Math.sin(0.25 * Math.sin(angle)), y: 0, z: Math.sin(0.3), w: Math.cos(0.3) })
-        .setTranslation(LENT.x + 0.4 * Math.sin(angle), LENT.y, LENT.z + 0.7 * Math.cos(angle * 1.3))
-        .setLinvel(LENT.vx + 9 * Math.sin(angle * 2.1), -12, 5 * Math.sin(angle * 0.7))
-        .setAngvel({ x: 3 * Math.cos(angle), y: 4 * Math.sin(angle), z: 5 });
+        .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+        .setTranslation(p.x, p.y, p.z)
+        .setLinvel(along.x * v, along.y * v, along.z * v)
+        .setAngvel({ x: -5 * side.x, y: 3 * Math.sin(angle), z: -5 * side.z });
     } else {
       // Real payouts (docs/research/medals.md): the disc leaves the outlet upright, its face to the player, and drops
       // almost straight down, a little forward and up to about 20 degrees aside; it lands on its edge and falls over.
@@ -265,8 +269,9 @@ export class Hopper {
       this.nextSample = this.time;
     }
     if (!paid) {
-      this.queue.length = 0;
-      const count = Math.min(total, TRAY_LIMIT);
+      // medals still on their way from the lending unit go on falling, unless more than those are already gone
+      this.queue = this.queue.filter((q) => q.lent).slice(0, Math.max(0, total));
+      const count = Math.min(total - this.queue.length, TRAY_LIMIT);
       if (this.coins.length > count) this.remove(this.coins.length - count);
       while (this.coins.length < count) this.emit(this.coins.length, true);
     } else {
@@ -293,6 +298,19 @@ export class Hopper {
     return Math.min(1, this.remainder / STEP);
   }
 
+  /** the medals in the lending unit's chute, and how many ms each has slid */
+  sliding() {
+    const now = this.time + this.remainder * 1000;
+    const list: { id: number; ms: number }[] = [];
+    for (const { at, id, lent } of this.queue) {
+      if (!lent) continue;
+      const ms = now - (at - SLIDE_MS);
+      if (ms <= 0) break;
+      list.push({ id, ms });
+    }
+    return list;
+  }
+
   advance(now: number, beforeLastStep?: () => void, budgetMs = Infinity) {
     if (!this.active) return false;
     this.remainder += Math.min(0.1, Math.max(0, now - this.last) / 1000);
@@ -311,6 +329,12 @@ export class Hopper {
       this.world.step();
       for (const coin of this.coins) {
         if (!coin.isDynamic() || coin.isSleeping()) continue;
+        if (coin.translation().y < -20) {
+          // now and then one hops off a high pile and over the rim; it is picked up and put back
+          coin.setTranslation({ x: 0, y: 7, z: 7 }, true);
+          coin.setLinvel(zero, true);
+          coin.setAngvel(zero, true);
+        }
         // Resist rotation only while touching another surface.
         let touching = false;
         let impulse = 0;
