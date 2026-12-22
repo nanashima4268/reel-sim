@@ -8,6 +8,7 @@ import { Announce, FACES, flashAt, PALETTES, sinceBeat, TIER_FACES, type Palette
 import { corona, fascia } from './metal.ts';
 import { BAND, cornerPlate, cutStone, FRAME_TOP, ironFrame, LCD_H, LCD_W, rimLight, STAGE_H, STONES, WINDOWS } from './frame.ts';
 import * as THREE from 'three';
+import { edgeMaterial } from './edges.ts';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import type { RubyTheme } from '../art-m2.ts';
 import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
@@ -143,8 +144,8 @@ interface Particle {
 export class LcdScreen {
   readonly target: THREE.WebGLRenderTarget;
   /** the picture above the reels: the only part with solid shapes, so the only one whose edges need smoothing */
-  private stage = new THREE.WebGLRenderTarget(LCD_W, STAGE_H, { samples: 4 });
-  private stageSheet = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, STAGE_H), new THREE.MeshBasicMaterial({ map: this.stage.texture, toneMapped: false, depthTest: false }));
+  private stage = new THREE.WebGLRenderTarget(LCD_W, STAGE_H);
+  private stageSheet = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, STAGE_H), edgeMaterial(this.stage.texture));
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(0, LCD_W, 0, -STAGE_H, -100, 100);
   /** the iron frame around the reels, over the picture */
