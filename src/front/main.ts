@@ -280,6 +280,7 @@ async function main() {
   if (themeIndex) await cab.setTheme(themeIndex);
   if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
   const foxLcd = cab.mask ? new FoxLcd(cab, () => sound.fox('board')) : null;
+  await foxLcd?.picture.load();
   const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
@@ -1624,6 +1625,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   if (viewMode === 'aim') cab.setView('aim');
   hud();
   lcd?.prepare(cab.renderer);
+  foxLcd?.picture.prepare(cab.renderer);
   tray?.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();

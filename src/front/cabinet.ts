@@ -60,7 +60,7 @@ export interface Cabinet {
   setInsets: (top: number, right: number, bottom: number, left: number) => void;
   setTheme: (i: number) => Promise<void>;
   /** LCD screen (lcd layout only): draw on `canvas`, then call `update()`; or show another texture */
-  lcd: { canvas: HTMLCanvasElement; update: () => void; setTexture: (t: THREE.Texture) => void; inView: () => boolean } | null;
+  lcd: { canvas: HTMLCanvasElement; /** of `canvas` */ texture: THREE.Texture; update: () => void; setTexture: (t: THREE.Texture) => void; inView: () => boolean } | null;
   /** the two halves of the fox mask beside the LCD (machine #3) */
   mask: FoxMask | null;
   /** the windows beside the reels that repeat an announcement (machine #3) */
@@ -263,7 +263,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     lcdGlass.material.depthWrite = false;
     scene.add(lcdGlass);
     const screenMat = screen.material;
-    lcd = { canvas: c, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)), inView: () => sees(screen) };
+    lcd = { canvas: c, texture: tex, update: () => (tex.needsUpdate = true), setTexture: (t) => ((screenMat.map = t), (screenMat.needsUpdate = true)), inView: () => sees(screen) };
     if (skin.mask) {
       mask = new FoxMask(rect, tex);
       scene.add(mask.group);
