@@ -83,7 +83,7 @@
 
 ## 3号機「狐宵祭」
 
-決定 [0004](../decisions/0004-m3-concept.md)（時期とモチーフ）と [0015](../decisions/0015-m3-real-machine-feel.md)（案B 変則ライン）。根拠は [research/reels-art](../research/reels-art.md)。規則は5号機の `REG_5`。製作の計画は [m3-production](../plans/m3-production.md)。
+決定 [0004](../decisions/0004-m3-concept.md)（時期とモチーフ）と [0015](../decisions/0015-m3-real-machine-feel.md)（案B 変則ライン）。根拠は [research/reels-art](../research/reels-art.md)。規則は5号機の `REG_5`。
 
 - 21コマ。有効ラインは中段・右上がり・右下がりの3本。リプレイとベルは5コマ以内にあり、必ず引き込む。
 - **左に BAR を狙うと、最初の停止で役が分かる。** 下段 BAR＝はずれ・リプレイ・ベル、中段 BAR＝チェリー、中段スイカ＝弱スイカかチャンス目、上段スイカ＝強スイカ。チェリーが見えたら必ずチェリーが当選している。
