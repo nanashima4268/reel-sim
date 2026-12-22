@@ -136,6 +136,8 @@ export function upsBefore(bits: number, step: number): number {
 
 export class Director {
   stage: Stage = { kind: 'normal', scene: 0 };
+  /** the normal scene last picked: the screen keeps it until a 前兆 shows itself */
+  scene = 0;
   readonly rng: Rng;
   readonly spec: ShowSpec;
   readonly setting: number;
@@ -292,10 +294,12 @@ export class Director {
 
   private normalStage(at: AtController): Stage {
     const scene = this.stage.kind === 'normal' ? this.stage.scene : 0;
+    this.scene = scene;
     if (--this.sceneLeft > 0) return { kind: 'normal', scene };
     this.sceneLeft = this.spec.sceneGames;
     const w = this.spec.highScene;
-    return { kind: 'normal', scene: w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes) };
+    this.scene = w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes);
+    return { kind: 'normal', scene: this.scene };
   }
 
   private hold([a, b]: [number, number]): number {
