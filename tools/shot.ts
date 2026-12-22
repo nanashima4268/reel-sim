@@ -6,9 +6,15 @@
  *   --play "Space +1500 1 2 3 +3000"
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
  *                         switch auto play, shot:<label> for pictures on the way, down:<key> and up:<key> to hold a key
- *                         and let it go. Time passes as fast as it can be drawn
+ *                         and let it go, tap:<name> to touch a part of the scene by its object's name, e.g.
+ *                         tap:LENDER.lend. Time passes as fast as it can be drawn
  *   --base <git ref>      also takes the same pictures of that commit (once; they are kept) and compares, exit code 1 if any differ:
  *                         <machine>-<label>.diff.png shows before, after, and the difference
+ *   --at "<js>"           starts just before the first game for which this is true; `g` is a SceneGame (tools/scene.ts), e.g.
+ *                         "g.outcomes.some((o) => o.kind === 'preFail')". `seed` and `set` in --query choose the session,
+ *                         --lead <n> starts n games earlier
+ *   --film <fps>          films the steps of --play from the first view → out/film/<name>-<machine>.mp4 (ffmpeg),
+ *                         and writes when each step was made to <machine>.txt
  *   --page                the whole page with its controls instead of the cabinet alone
  *   --size 800x1000       --theme 0      --query "seed=31&set=6&wait=0"
  *   --eval "<js>"         prints the value of an expression at the end; `cab` is the cabinet
@@ -19,7 +25,7 @@
  * The page's clock stands still except during the steps (hold()), so lights and effects are at the same point each time.
  */
 import type { Browser, Page } from '@playwright/test';
-import { execFileSync } from 'node:child_process';
+import { execFileSync, spawn } from 'node:child_process';
 import { createHash } from 'node:crypto';
 import { existsSync, mkdirSync, readdirSync, renameSync, rmSync, symlinkSync } from 'node:fs';
 import { readFile, writeFile } from 'node:fs/promises';
@@ -27,7 +33,8 @@ import { tmpdir } from 'node:os';
 import { parseArgs } from 'node:util';
 import type { Cabinet } from '../src/front/cabinet.ts';
 import { devServer, launch, type Server, startServer } from './browser.ts';
-import { HALL } from '../src/machines/registry.ts';
+import { type Save, saveBefore, type SceneGame } from './scene.ts';
+import { HALL, sessionKey } from '../src/machines/registry.ts';
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
@@ -44,12 +51,29 @@ const { values: opt, positionals } = parseArgs({
     before: { type: 'string' },
     time: { type: 'boolean', default: false },
     port: { type: 'string' },
+    at: { type: 'string' },
+    lead: { type: 'string', default: '0' },
+    film: { type: 'string' },
   },
 });
 const views = opt.view.split(',');
 for (const v of views) if (!['focus', 'aim', 'full', 'counter', 'side', 'tray'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
 const [width, height] = (opt.size ?? (opt.page ? '1366x850' : '800x1000')).split('x').map(Number);
 const dir = `out/shot/${positionals[0] ?? 'current'}`;
+
+const query = new URLSearchParams(opt.query);
+const saves = new Map<string, Save>();
+if (opt.at) {
+  const want = new Function('g', `return (${opt.at})`) as (g: SceneGame) => boolean;
+  for (const m of opt.machines.split(',')) {
+    const { save, games } = saveBefore(m, Number(query.get('seed') ?? 31), Number(query.get('set') ?? 6), want, Number(opt.lead));
+    saves.set(m, save);
+    console.log(m, `starts after ${games} games`);
+  }
+  // the save says both; a seed in the address would start a new session
+  query.delete('seed');
+  query.delete('set');
+}
 
 interface Held {
   cab: Cabinet;
@@ -149,6 +173,54 @@ async function each<T, R>(items: T[], f: (item: T) => Promise<R>): Promise<R[]> 
 }
 const pass = (page: Page, ms: number) => page.evaluate((ms) => (window as unknown as Held).__pass(ms), ms);
 
+/** films the first view while time passes, and notes when each step was made */
+async function startFilm(page: Page, machine: string) {
+  const fps = Number(opt.film);
+  mkdirSync('out/film', { recursive: true });
+  const file = `out/film/${positionals[0] ?? 'current'}-${machine}`;
+  const ff = spawn('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', String(fps), '-i', '-', '-vf', 'crop=trunc(iw/2)*2:trunc(ih/2)*2', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-movflags', '+faststart', `${file}.mp4`], { stdio: ['pipe', 'inherit', 'inherit'] });
+  const done = new Promise<void>((ok, bad) => ff.on('close', (code) => (code ? bad(Error('ffmpeg failed')) : ok())).on('error', bad));
+  const fixed = views[0].includes('/') ? views[0].split('/').map(Number) : null;
+  if (!fixed) await page.evaluate(async (view) => {
+    const bridge = '/src/ui/bridge.ts';
+    (await import(/* @vite-ignore */ bridge)).actions.setView(view);
+  }, views[0]);
+  await pass(page, 50);
+  const lines: string[] = [];
+  let at = 0;
+  let shot = 0;
+  return {
+    note: (what: string) => void lines.push(`${(at / 1000).toFixed(2)}\t${what}`),
+    async pass(ms: number) {
+      for (const end = at + ms; at < end - 0.01; ) {
+        const step = Math.min(end - at, (shot * 1000) / fps - at);
+        if (step > 0.01) {
+          await pass(page, step);
+          at += step;
+        }
+        if ((shot * 1000) / fps > at + 0.01) continue;
+        const jpg = await page.evaluate((to) => {
+          const cab = (window as unknown as Held).__cab;
+          const { renderer, scene, camera } = cab;
+          if (to) (camera.position.set(to[0], to[1], to[2]), camera.lookAt(to[3], to[4], to[5]));
+          renderer.render(scene, camera);
+          const url = renderer.domElement.toDataURL('image/jpeg', 0.92).split(',')[1];
+          if (to) cab.aim();
+          return url;
+        }, fixed);
+        ff.stdin.write(Buffer.from(jpg, 'base64'));
+        shot++;
+      }
+    },
+    async end() {
+      ff.stdin.end();
+      await done;
+      await writeFile(`${file}.txt`, lines.join('\n') + '\n');
+      console.log(`${file}.mp4  ${(at / 1000).toFixed(1)} s`);
+    },
+  };
+}
+
 async function shoot(browser: Browser, origin: string, machine: string, who: string): Promise<Pictures> {
   const context = await browser.newContext({ viewport: { width, height } });
   try {
@@ -161,7 +233,9 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
       localStorage.setItem('rs.notice', '1');
       localStorage.setItem(key, theme);
     }, [machine === 'm1' ? 'rs.theme' : `rs.theme.${machine}`, opt.theme]);
-    await page.goto(`${origin}/?m=${machine}&${opt.query}`, { waitUntil: 'commit' });
+    const save = saves.get(machine);
+    if (save) await page.addInitScript(([key, save]) => localStorage.setItem(key, save), [sessionKey(machine), JSON.stringify(save)]);
+    await page.goto(`${origin}/?m=${machine}&${query}`, { waitUntil: 'commit' });
     await page.waitForSelector('#loading', { state: 'detached' });
     if (!(await page.evaluate(() => '__cab' in window))) throw Error(`${who}: this version is too old for this tool (no window.__cab); is the branch behind origin?`);
     if (!opt.page) await page.addStyleTag({ content: '#ui-root, #toast, #nav { display: none !important }' });
@@ -213,8 +287,11 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
         pictures.set(name, Buffer.from(png, 'base64'));
       }
     };
+    const film = opt.film && who === machine ? await startFilm(page, machine) : null;
+    const wait = (ms: number) => (film ? film.pass(ms) : pass(page, ms));
     for (const step of opt.play.split(/\s+/).filter(Boolean)) {
-      if (/^\+\d+$/.test(step)) await pass(page, Number(step.slice(1)));
+      if (!step.startsWith('+')) film?.note(step);
+      if (/^\+\d+$/.test(step)) await wait(Number(step.slice(1)));
       else if (step.startsWith('shot:')) await take(step.slice(5));
       else if (step === 'auto') {
         await page.evaluate(async () => {
@@ -224,12 +301,26 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
       } else if (step.startsWith('down:') || step.startsWith('up:')) {
         const [how, key] = step.split(':');
         await (how === 'down' ? page.keyboard.down(key) : page.keyboard.up(key));
-        await pass(page, 1000 / 60);
+        await wait(1000 / 60);
+      } else if (step.startsWith('tap:')) {
+        const hit = await page.evaluate((name) => {
+          const { scene, camera, renderer } = (window as unknown as Held).__cab;
+          const part = scene.getObjectByName(name);
+          if (!part) return false;
+          const p = part.getWorldPosition(camera.position.clone()).project(camera);
+          const r = renderer.domElement.getBoundingClientRect();
+          const at = { pointerId: 1, isPrimary: true, bubbles: true, button: 0, clientX: r.left + ((p.x + 1) / 2) * r.width, clientY: r.top + ((1 - p.y) / 2) * r.height };
+          for (const type of ['pointerdown', 'pointerup']) renderer.domElement.dispatchEvent(new PointerEvent(type, { ...at, buttons: type === 'pointerdown' ? 1 : 0 }));
+          return true;
+        }, step.slice(4));
+        if (!hit) throw Error(`no part is named ${step.slice(4)}`);
+        await wait(1000 / 60);
       } else {
         await page.keyboard.press(step);
-        await pass(page, 1000 / 60);
+        await wait(1000 / 60);
       }
     }
+    await film?.end();
     await take('');
     if (opt.time) {
       const t = await page.evaluate(() => {

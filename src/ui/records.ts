@@ -64,6 +64,7 @@ function sound(r: unknown): r is Records {
     if (/^rs\.session(\.\w+)?$/.test(k)) {
       const s = JSON.parse(v);
       if (!isObject(s) || typeof s.seed !== 'number' || typeof s.log !== 'string' || !/^[0-9a-z]*$/.test(s.log)) return false;
+      if (s.lends !== undefined && !(Array.isArray(s.lends) && s.lends.every((g) => Number.isInteger(g) && g >= 0))) return false;
     } else if (/\.times$/.test(k)) {
       if (!Array.isArray(JSON.parse(v))) return false;
     } else if (k === 'rs.history') {

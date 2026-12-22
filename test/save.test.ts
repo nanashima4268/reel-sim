@@ -75,6 +75,16 @@ describe('saved session versions', () => {
     expect(Object.keys(LEGACY_VERSION).sort()).toEqual(Object.keys(MACHINES).sort());
   });
 
+  test('presses of the lending unit are optional, and dropped when they make no sense', () => {
+    const lends = (over: object) => {
+      const s = loadSession(save({ ver: version('m1'), ...over }), 'm1', version('m1'));
+      return s.state === 'ok' ? s.save.lends : s.state;
+    };
+    expect(lends({})).toBeUndefined();
+    expect(lends({ lends: [0, 0, 3] })).toEqual([0, 0, 3]);
+    for (const bad of [['1'], [-1], [0.5], 'x', { 0: 1 }]) expect(lends({ lends: bad })).toBeUndefined();
+  });
+
   test('nothing saved, or a broken save, starts a new machine', () => {
     for (const raw of [null, '', '{', '[]', '{"v":2}']) expect(loadSession(raw, 'm1', version('m1')).state).toBe('none');
   });
@@ -90,8 +100,8 @@ describe('saved session versions', () => {
         "2a": "1-111cb89aacf2aeae 51bfc35d",
         "2b": "1-91cb5b495d746335 f98b2d3c",
         "m1": "2-1ac676b0d5eb1674 9a761fd4",
-        "m2": "1-bb17538eb8b51b0a 43623051",
-        "m3": "1-9b276ac9dab6a465 fd4fa3d6",
+        "m2": "1-646554d856e60524 43623051",
+        "m3": "1-6b78e310567c7b24 fd4fa3d6",
       }
     `);
   }, 60_000);

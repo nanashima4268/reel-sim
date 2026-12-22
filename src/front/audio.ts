@@ -40,6 +40,10 @@ const HALL_CAP_DB = -3;
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
 /** ms between medals dropped into the slot by hand (仮値) */
 export const INSERT_MS = 70;
+/** the lending unit lets a medal go this often: 600 a minute, as hoppers of its kind are rated (docs/research/hall.md) */
+export const LEND_MS = 100;
+/** its motor runs this long before the first one (仮値) */
+export const LEND_START_MS = 250;
 /** ms between the three ticks of the bet sound (one per medal) */
 export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */
@@ -528,6 +532,86 @@ export class Sound {
     this.log(`cashout${count}`);
     this.cut('pay', 'payEnd', 'count', 'replay');
     this.play('hopper', { db: -6 });
+  }
+
+  // ------------------------------------------------------------ the lending unit (all made here: no recording is at hand)
+  /** the panel answers a touch */
+  panel(ok = true) {
+    this.log(`panel:${ok}`);
+    this.tone(ok ? 2093 : 740, 0.07, 0.07, 'op', 'sine');
+    if (!ok) this.tone(740, 0.09, 0.07, 'op', 'sine', 0.13);
+  }
+
+  /** a motor behind the plate: hum and gear noise, `dur` s long */
+  private gears(hz: number, dur: number, gain: number, when = 0) {
+    const ctx = this.ctx;
+    if (!ctx || !this.noiseBuf) return;
+    const t = ctx.currentTime + when;
+    const out = ctx.createGain();
+    out.gain.setValueAtTime(0, t);
+    out.gain.linearRampToValueAtTime(gain, t + 0.05);
+    out.gain.setValueAtTime(gain, t + Math.max(0.06, dur - 0.08));
+    out.gain.linearRampToValueAtTime(0, t + dur);
+    const low = ctx.createBiquadFilter();
+    low.type = 'lowpass';
+    low.frequency.value = 1400;
+    low.connect(out).connect(this.bus.mech);
+    for (const [k, level] of [[1, 0.5], [2.02, 0.22], [5.1, 0.1]]) {
+      const o = ctx.createOscillator();
+      const g = ctx.createGain();
+      o.type = 'sawtooth';
+      o.frequency.setValueAtTime(hz * k * 0.7, t);
+      o.frequency.exponentialRampToValueAtTime(hz * k, t + 0.12);
+      g.gain.value = level;
+      o.connect(g).connect(low);
+      o.start(t);
+      o.stop(t + dur + 0.02);
+    }
+    const hiss = ctx.createBufferSource();
+    hiss.buffer = this.noiseBuf;
+    hiss.loop = true;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.frequency.value = 900;
+    band.Q.value = 0.8;
+    hiss.connect(band).connect(out);
+    hiss.start(t);
+    hiss.stop(t + dur + 0.02);
+  }
+
+  /** a note is drawn in, read and stacked; `ms` in all */
+  note(ms: number) {
+    this.log('note');
+    this.gears(150, 0.5, 0.1, 0.28); // rollers
+    this.noise(0.35, 3200, 0.7, 0.05, 'mech', 0.28); // paper
+    this.gears(95, 0.32, 0.12, ms / 1000 - 0.5); // stacker
+    this.noise(0.04, 1300, 1.2, 0.2, 'mech', ms / 1000 - 0.18);
+    this.tone(1568, 0.09, 0.07, 'op', 'sine', ms / 1000);
+    this.tone(2093, 0.14, 0.07, 'op', 'sine', ms / 1000 + 0.09);
+  }
+
+  /** `n` medals leave the hopper from `delay` s on and slide `slide` s down the chute; where they land is `impact` */
+  lend(n: number, delay: number, slide: number) {
+    this.log(`lend${n}`);
+    if (!n) this.play('count', { when: delay }); // straight to the medals held
+    const run = (n * LEND_MS) / 1000;
+    if (n) this.gears(118, LEND_START_MS / 1000 + run, 0.13, Math.max(0, delay - LEND_START_MS / 1000));
+    for (let i = 0; i < n; i++) {
+      const at = delay + (i * LEND_MS) / 1000;
+      const k = 0.75 + 0.25 * Math.sin(i * 2.4);
+      this.noise(0.016, 4300 + 500 * Math.sin(i * 1.7), 1.8, 0.2 * k, 'pay', at); // thrown off the disc
+      this.tone(3860 + 120 * Math.sin(i), 0.05, 0.016 * k, 'pay', 'sine', at);
+      this.noise(slide * 0.7, 2600, 0.9, 0.03 * k, 'pay', at + slide * 0.2); // over the ribs
+      this.noise(0.014, 2100, 1.4, 0.09 * k, 'pay', at + slide * 0.62); // the wall in the bend, and the joint
+    }
+  }
+
+  /** the card comes out of its slot */
+  card() {
+    this.log('card');
+    this.gears(170, 0.45, 0.08);
+    this.noise(0.03, 1900, 1.3, 0.14, 'mech', 0.42);
+    for (let i = 0; i < 3; i++) this.tone(1760, 0.08, 0.06, 'op', 'sine', 0.5 + i * 0.22);
   }
 
   replay() {

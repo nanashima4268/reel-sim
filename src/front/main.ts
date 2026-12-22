@@ -23,10 +23,11 @@ import { ArtController, type ArtEvent } from '../engine/art.ts';
 import { emptyArtTally, estimateArt, tallyArt } from '../engine/estimate-art.ts';
 import { type LcdFrame, LcdScreen } from './lcd/screen.ts';
 import { loadTitleGlyphs } from './lcd/announce.ts';
+import { loadRock } from './lcd/mine-light.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { BET_MS, INSERT_MS, Sound, PAY_MS } from './audio.ts';
+import { BET_MS, INSERT_MS, LEND_MS, LEND_START_MS, Sound, PAY_MS } from './audio.ts';
 import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -34,7 +35,11 @@ import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter, MOUNT } from './counter.ts';
 import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
-import { CounterPrinter } from './counter-paint.ts';
+import { CounterPainter, CounterPrinter } from './counter-paint.ts';
+import { FoxScreen } from './fox-screen.ts';
+import { CARD_MS, NOTE_MS } from './hall-lender.ts';
+import { SLIDE_MS } from './lender-chute.ts';
+import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { drawTape } from './symbols.ts';
@@ -101,6 +106,8 @@ function m2Pays(s: MachineSpec): PayTable {
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
+/** auto play: from the word that an AT is over to the next lever; its end screen follows the word after about 1.3 s */
+const AUTO_END_MS = 4300;
 const LAMP_AT_LEVER = 0.25; // share of bonuses announced at lever time (rest: after the 3rd stop), docs/research/machines.md
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -275,8 +282,9 @@ async function main() {
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
   if (themeIndex) await cab.setTheme(themeIndex);
-  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations()]);
+  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
   const foxLcd = cab.mask ? new FoxLcd(cab, () => sound.fox('board')) : null;
+  await foxLcd?.picture.load();
   const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
@@ -430,6 +438,13 @@ async function main() {
   let credit = 0;
   let lent = 0;
   let invest = 0;
+  /** games played at each press of the lending unit, saved with the presses */
+  const lends: number[] = [];
+  /**
+   * The unit itself: when its medals begin to run and how many, when a note and when the card moved, and the yen in
+   * it. Those are not lost money: they count as spent when medals are lent for them, and are given back by 返却.
+   */
+  const lending = { at: -Infinity, n: 0, note: -Infinity, card: -Infinity, yen: 0, touched: null as 'lend' | 'back' | 'call' | null, touch: -Infinity };
   const stored = readPrefs(store.get, params);
   const money = {
     yen: stored.yen,
@@ -465,6 +480,8 @@ async function main() {
   let replayGame = false;
   let lampOn = false;
   let lampAfterStop = false;
+  /** all reels are at rest and the lamp only waits for the third stop button to be let go (docs/research/show-timing.md) */
+  let lampDue = false;
   /** machine #3: ART has been announced on screen (the engine knows it earlier, by the pause before the result) */
   let artShown = false;
   /** machine #3: the presentation of the game in progress, shown when its reels start */
@@ -653,8 +670,82 @@ async function main() {
   };
 
 
+  /** when the last medal of a press of the lending unit is out */
+  const lendEnd = () => lending.at + lending.n * LEND_MS;
+  /**
+   * The unit beside the machine: 1,000 yen of medals, over its spout into the tray (machine #2: to the medals held).
+   * Money and medals change at once, as with payouts; only what is shown takes its time.
+   */
+  const lend = (games: number) => {
+    lends.push(games);
+    medals += money.lend;
+    lent += money.lend;
+    invest += 1000;
+    tray?.balance.reconcile(medals);
+    if (!tray) fillCredit();
+  };
+  const noteEnd = () => lending.note + NOTE_MS;
+  const touchLender = (key: 'lend' | 'back' | 'call', now: number) => {
+    sound.unlock();
+    [lending.touched, lending.touch] = [key, now];
+  };
+  /** 1,000 yen into the slot */
+  const insertNote = () => {
+    const now = performance.now();
+    if (frozen || restoring || now < noteEnd() || now < lending.card + CARD_MS || lending.yen >= 10000) return false;
+    sound.unlock();
+    lending.note = now;
+    lending.yen += 1000;
+    sound.note(NOTE_MS);
+    return true;
+  };
+  /** 貸出: 1,000 yen of what is in it, or of a note put in now */
+  const pressLender = () => {
+    const now = performance.now();
+    touchLender('lend', now);
+    if (frozen || restoring || now < lendEnd() || now < lending.card + CARD_MS || shownTray.counting(now)) return sound.panel(false);
+    sound.panel();
+    if (lending.yen < 1000 && !insertNote()) return;
+    lending.yen -= 1000;
+    lending.at = Math.max(now, noteEnd()) + LEND_START_MS;
+    lending.n = money.lend;
+    sound.lend(tray ? lending.n : 0, (lending.at - now) / 1000, SLIDE_MS / 1000);
+    // with the bet down or the reels turning, these medals are first used in the game after
+    lend(gamesPlayed + (state === 'idle' && betPlaced ? 1 : 0));
+    tray?.sync(medals - tray.balance.boxed, money.lend, LEND_MS, lending.at - now + SLIDE_MS, true);
+    hud();
+  };
+  /** 返却: the card with what is left */
+  const pressReturn = () => {
+    const now = performance.now();
+    touchLender('back', now);
+    if (frozen || !lending.yen || now < lendEnd() || now < noteEnd()) return sound.panel(false);
+    sound.panel();
+    sound.card();
+    lending.yen = 0;
+    lending.card = now;
+  };
+  const showLender = (t: number) => {
+    const { note, card, n, at } = lending;
+    const out = Math.max(0, Math.min(n, Math.floor((t - at) / LEND_MS) + 1));
+    const reading = t < noteEnd();
+    const busy = t < lendEnd();
+    cab.room.lender.show({
+      // the note in the rollers is not counted yet; what is being lent leaves with the first medal
+      balance: lending.yen + (t < at ? 1000 : 0) - (reading ? 1000 : 0),
+      lent: lent - (busy ? n - out : 0),
+      rate: busy ? n : money.lend,
+      state: reading ? 'note' : busy ? 'lend' : t < card + CARD_MS ? 'card' : 'ready',
+      out,
+      touched: t - lending.touch < 160 ? lending.touched : null,
+    });
+    cab.room.lender.move(t, { note: t - note, card: t - card, lending: busy && !reading });
+    return busy || reading || t < card + CARD_MS + 50 || t - lending.touch < 200;
+  };
+
   const fillCredit = () => {
     if (medals + credit < spec.bet) {
+      if (lending.yen >= 1000 && performance.now() >= noteEnd()) lending.yen -= 1000; // what is in the unit goes first
       medals += money.lend;
       lent += money.lend;
       invest += 1000;
@@ -732,6 +823,7 @@ async function main() {
   const startGame = () => {
     if (!replayGame && !placeBet()) return false;
     if (!restoring) cab.lights.spin();
+    if (lampDue) setLamp(true);
     const r = machine.begin();
     gamesPlayed++;
     lampAfterStop = false;
@@ -786,6 +878,8 @@ async function main() {
     // both start out empty at their new size
     drawnAt = lcdAt = 0;
   };
+  /** a チャンスアップ is told at the first stop; while the reels still wait to start, stopsDone is the last game's */
+  const upTold = () => (state === 'spinning' || state === 'settling') && stopsDone >= 1;
   const lever = (t: number, by?: string) => {
     sound.unlock();
     if (state !== 'idle' || frozen) return;
@@ -809,6 +903,7 @@ async function main() {
       sound.mark('reelStart', lastStart);
       sound.spinStart(physics.accelMs / physics.practiceSpeed);
       if (lcd && leverShow) lcd.lever(lastStart, leverShow);
+      cab.lights.beat(lastStart);
       if (foxLever) {
         foxLcd?.lever(lastStart, foxLever);
         if (foxLever.close) setLamp(true);
@@ -865,7 +960,9 @@ async function main() {
     stopped[i] = true;
     stopsDone++;
     if (!restoring) foxLcd?.stop(performance.now(), stopsDone);
+    if (!restoring && stopsDone === 1 && foxLever?.up) foxLcd?.knock(performance.now());
     if (lcd && !restoring) lcd.stop(t, stopsDone);
+    if (!restoring) cab.lights.beat(t);
     if (navNow) showNav();
     if (stopsDone === 1 && i !== 0 && !navNow && spec.at?.leftFirst && at?.state !== 'at' && !restoring) {
       toast = '左から押さないと抽選を受けません';
@@ -921,7 +1018,7 @@ async function main() {
   });
 
   const save = () => {
-    store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
+    store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ...(lends.length && { lends }), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
   };
 
   /** apply a finished game's result to medals, lamps and statistics */
@@ -955,7 +1052,7 @@ async function main() {
       replayGame = true;
       if (!restoring) sound.replay();
     }
-    if (lampAfterStop) setLamp(true);
+    if (lampAfterStop) restoring ? setLamp(true) : (lampDue = true);
     if (at && dir) {
       const before = at.state;
       if (res.mode === 'normal' && (before === 'normal' || before === 'pre')) atNormalGames++;
@@ -976,6 +1073,8 @@ async function main() {
         const now = performance.now();
         const told = lcd.settle(now, shown);
         if (told > now) later.push({ at: told, run: () => undefined });
+        // auto play leaves the end screen up for a while: the lever takes it away
+        if (screen) autoNext = Math.max(told, now) + AUTO_END_MS;
       }
       onAtEvents(evs, res);
       navNow = null;
@@ -1048,6 +1147,7 @@ async function main() {
       sound.lamp();
     }
     lampOn = on;
+    lampDue = false;
   };
 
   // --- input
@@ -1060,6 +1160,10 @@ async function main() {
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
     ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
+    { obj: cab.room.lender.lend, act: pressLender },
+    { obj: cab.room.lender.back, act: pressReturn },
+    { obj: cab.room.lender.call, act: () => (touchLender('call', performance.now()), sound.panel(), counterPress('call')) },
+    { obj: cab.room.lender.slot, act: insertNote },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -1426,7 +1530,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       safariRate.set({ platform, fps: 0, low: false });
     });
   }
-  const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null };
+  const lcdView: LcdFrame = { stage: { kind: 'normal', scene: 0 }, set: 0, setLeft: 0, gapLeft: 0, net: 0, czLeft: 0, czGames: spec.at?.cz.games ?? 0, nav: null, stopped, stopsDone: 0, end: null, scene: 0 };
   Object.assign(window, { __lcdView: lcdView, __lcdCanvas: cab.lcd?.canvas, __lcd: lcd, __foxLcd: foxLcd, __cab: cab, __pace: pace, __tray: tray }); // for automated checks
   /** screen positions of what the player presses, for tools/ui-check.ts: lever, bet, three stops, three reels */
   const pressPoints = () =>
@@ -1502,6 +1606,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     tray?.tick(t);
     if (lcd && at && dir) {
       lcdView.stage = dir.stage;
+      lcdView.scene = dir.scene;
       lcdView.set = at.set;
       lcdView.setLeft = at.setLeft;
       lcdView.gapLeft = at.gapLeft;
@@ -1511,6 +1616,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
+      cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       cab.lights.scene.copy(lcd.tone);
       cab.lights.veil = lcd.darkness;
       // the show and its cues go on; only the picture waits while nobody can see it
@@ -1522,8 +1628,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       if (navNow && state !== 'idle' && navOrder >= 0) cab.payout.set(`-${navOrder + 1}`);
     }
     runLater(t);
+    if (lampDue && !holding(-1)) setLamp(true);
     if (foxLcd && foxDir) {
       const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
+      cab.lights.duel = foxDir.stage.kind === 'pre' ? foxDir.stage.phase === 'rush' || foxDir.stage.phase === 'shot' : foxDir.stage.kind === 'art' && foxDir.stage.battle > 0;
+      cab.lights.raise(foxDir.stage.kind === 'pre' && foxDir.stage.phase === 'rush' ? foxDir.stage.ups + (foxLever?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
     }
     if (!lcd) {
@@ -1542,7 +1651,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     if (!parts.has('lever')) cab.lever.rotation.x = 0;
     ctrFrame(t);
-    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
+    const serving = showLender(t);
+    const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving() && !serving;
     if (!resting) restingSince = t;
     if (!resting || t - drawnAt >= IDLE_MS) {
       cab.renderer.render(cab.scene, cab.camera);
@@ -1555,7 +1665,12 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     restoring = true;
     const L = saved.log;
     let last: number[] | undefined;
+    const borrowed = [...(saved.lends ?? [])];
+    const borrow = () => {
+      while (borrowed.length && borrowed[0] <= gamesPlayed) lend(borrowed.shift()!);
+    };
     for (let g = 0; g + 6 <= L.length; g += 6) {
+      borrow();
       if (!startGame()) break;
       for (let k = 0; k < 3; k++) {
         const r = parseInt(L[g + 2 * k], 36);
@@ -1568,6 +1683,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       log.push(curPresses);
       last = res.stops;
     }
+    borrow();
     restoring = false;
     if (tray) tray.sync(medals - tray.balance.boxed);
     sound.scene(musicScene());
@@ -1610,8 +1726,42 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
-  hud();
   lcd?.prepare(cab.renderer);
+  foxLcd?.picture.prepare(cab.renderer);
+  {
+    // the neighbours: this cabinet at rest, with made-up figures, whatever the session holds
+    const now = clock();
+    if (lcd) {
+      lcd.update(now, { ...lcdView, stage: { kind: 'normal', scene: 0 }, scene: 0, stopped: [true, true, true] });
+      lcd.render(cab.renderer);
+      cab.lights.scene.copy(lcd.tone);
+    } else if (cab.lcd) {
+      const still = new FoxScreen(cab.lcd.canvas);
+      await still.loaded();
+      still.frame(now, { stage: { kind: 'normal', scene: 0, fires: 0 }, mode: 'normal', art: null, nav: null, stopped: [true, true, true], playing: false });
+      cab.lcd.update();
+    }
+    const lampOut = cab.lamp.emissiveIntensity;
+    cab.lamp.emissiveIntensity = 0;
+    // as at rest in the loop: red on machine #2, out on the others
+    for (const l of cab.stopLeds) ((l.emissiveIntensity = lcdOn ? 1.5 : 0), lcdOn && l.emissive.copy(C_STOP_DONE));
+    cab.tick(now);
+    ctr.tick(now, { kind: null, call: false });
+    const painter = new CounterPainter();
+    const blank = new Uint8ClampedArray(LCD_W * LCD_H * 4);
+    cab.room.furnish(photograph(cab.renderer, cab.scene, 2, (i) => {
+      cab.reels.forEach((r, j) => (r.rotation.x = ((5 + i * 4 + j * (7 + i)) / n) * Math.PI * 2));
+      cab.credit.set(i ? '0' : '36');
+      cab.payout.set('');
+      cab.games.set(i ? '92' : '131');
+      const days = madeUpDays(ctrType, i);
+      ctr.print('face', painter.paint({ kind: 'face', model: { type: ctrType, days, live: null, number: String(Number(ctrNumber) + (i ? 1 : -1)), now: 0 } }));
+      ctr.print('lcd', painter.paint({ kind: 'lcd', model: { ...ctrModel(0), days, best: { hits: 23, max: 2400, chainNet: 900 }, live: null, page: 'main', day: 0 }, rev: -1 - i, now: 0 }));
+    }));
+    ctr.print('lcd', blank);
+    cab.lamp.emissiveIntensity = lampOut;
+  }
+  hud();
   tray?.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();

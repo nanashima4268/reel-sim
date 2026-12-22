@@ -27,6 +27,42 @@ function run(setting: number, seed: number, games: number, each?: (g: ShowGame, 
 }
 
 describe('machine #2 presentation (Director)', () => {
+  test('a 前兆 that has not shown itself keeps the scene of the normal stage before it', () => {
+    let shown = 0;
+    let begun = 0;
+    let inner = 0;
+    run(0, 11, 60_000, (_g, _at, dir) => {
+      const s = dir.stage;
+      if (s.kind === 'normal') shown = s.scene;
+      else if (s.kind === 'pre' && (s.phase === 'pre' || s.phase === 'shot')) {
+        expect(dir.scene).toBe(shown);
+        begun++;
+        inner += shown;
+      } else shown = dir.scene;
+    });
+    // both scenes were met
+    expect(inner).toBeGreaterThan(0);
+    expect(begun).toBeGreaterThan(inner);
+  });
+
+  test('チャンスアップ come at most once a game in the 連続演出, count up to its end, and three are never lost', () => {
+    let count = 0;
+    let threes = 0;
+    let before: Director['stage'] = { kind: 'normal', scene: 0 };
+    run(5, 21, 60000, (g, _at, dir) => {
+      const rush = before.kind === 'pre' && before.phase === 'rush';
+      if (g.lever.up) expect(rush).toBe(true);
+      if (before.kind === 'pre' && rush) count = before.ups + Number(g.lever.up);
+      if (dir.stage.kind === 'pre' && dir.stage.phase === 'rush' && dir.stage.step > 1) expect(dir.stage.ups).toBe(count);
+      if (rush && count === 3) {
+        threes++;
+        expect(g.after.outcomes.some((o) => o.kind === 'preWin')).toBe(true);
+      }
+      before = dir.stage;
+    });
+    expect(threes).toBeGreaterThan(3);
+  });
+
   test('the presentation never changes the game: same stops, payouts and AT events as without it', () => {
     for (const [setting, seed] of [[0, 3], [5, 9]]) {
       const m = new Machine(cm, setting, new Rng(seed));

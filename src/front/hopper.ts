@@ -1,5 +1,7 @@
 import R from '@dimforge/rapier3d-compat';
 
+import * as T from 'three';
+import { LIP_SPEED, SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
 
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
@@ -55,7 +57,7 @@ const restoreSlots = scatter();
 export class Hopper {
   readonly world = new R.World({ x: 0, y: -980.665, z: 0 });
   readonly coins: R.RigidBody[] = [];
-  private queue: { at: number; id: number }[] = [];
+  private queue: { at: number; id: number; lent: boolean }[] = [];
   private time = 0;
   private last = 0;
   private remainder = 0;
@@ -214,7 +216,7 @@ export class Hopper {
     }
   }
 
-  private emit(id: number, restoring = false) {
+  private emit(id: number, restoring = false, lent = false) {
     if (!restoring && this.coins.length >= TRAY_LIMIT - 1) this.remove(SCOOP);
     const i = this.coins.length;
     const angle = id * 2.399963;
@@ -225,6 +227,17 @@ export class Hopper {
       const { x, y, z } = restoreSlots[i];
       body.setRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
       body.setTranslation(x, y, z);
+    } else if (lent) {
+      // over the lip of the lending unit's chute, as it slid there, its front edge dipping first
+      const p = new T.Vector3(), q = new T.Quaternion();
+      const { along, side } = sliding(id, SLIDE_MS, p, q);
+      toTray(p).divideScalar(10);
+      const v = LIP_SPEED * (0.92 + 0.08 * Math.sin(angle * 2.1)) / 10;
+      body
+        .setRotation({ x: q.x, y: q.y, z: q.z, w: q.w })
+        .setTranslation(p.x, p.y, p.z)
+        .setLinvel(along.x * v, along.y * v, along.z * v)
+        .setAngvel({ x: -5 * side.x, y: 3 * Math.sin(angle), z: -5 * side.z });
     } else {
       // Real payouts (docs/research/medals.md): the disc leaves the outlet upright, its face to the player, and drops
       // almost straight down, a little forward and up to about 20 degrees aside; it lands on its edge and falls over.
@@ -249,20 +262,21 @@ export class Hopper {
     this.coins.push(coin);
   }
 
-  sync(total: number, paid: number, now: number, interval: number, delay: number) {
+  sync(total: number, paid: number, now: number, interval: number, delay: number, lent = false) {
     if (!this.active) {
       this.last = now;
       this.remainder = 0;
       this.nextSample = this.time;
     }
     if (!paid) {
-      this.queue.length = 0;
-      const count = Math.min(total, TRAY_LIMIT);
+      // medals still on their way from the lending unit go on falling, unless more than those are already gone
+      this.queue = this.queue.filter((q) => q.lent).slice(0, Math.max(0, total));
+      const count = Math.min(total - this.queue.length, TRAY_LIMIT);
       if (this.coins.length > count) this.remove(this.coins.length - count);
       while (this.coins.length < count) this.emit(this.coins.length, true);
     } else {
       let at = Math.max(this.time + delay, (this.queue.at(-1)?.at ?? -Infinity) + interval);
-      for (let i = total - paid; i < total; i++, at += interval) this.queue.push({ at, id: i });
+      for (let i = total - paid; i < total; i++, at += interval) this.queue.push({ at, id: i, lent });
     }
 
     this.active = true;
@@ -284,6 +298,19 @@ export class Hopper {
     return Math.min(1, this.remainder / STEP);
   }
 
+  /** the medals in the lending unit's chute, and how many ms each has slid */
+  sliding() {
+    const now = this.time + this.remainder * 1000;
+    const list: { id: number; ms: number }[] = [];
+    for (const { at, id, lent } of this.queue) {
+      if (!lent) continue;
+      const ms = now - (at - SLIDE_MS);
+      if (ms <= 0) break;
+      list.push({ id, ms });
+    }
+    return list;
+  }
+
   advance(now: number, beforeLastStep?: () => void, budgetMs = Infinity) {
     if (!this.active) return false;
     this.remainder += Math.min(0.1, Math.max(0, now - this.last) / 1000);
@@ -292,13 +319,22 @@ export class Hopper {
     const start = limited ? performance.now() : 0;
     this.remainder = Math.min(this.remainder, 0.1);
     while (this.remainder >= STEP) {
-      while (this.queue.length && this.queue[0].at <= this.time) this.emit(this.queue.shift()!.id);
+      while (this.queue.length && this.queue[0].at <= this.time) {
+        const { id, lent } = this.queue.shift()!;
+        this.emit(id, false, lent);
+      }
       if (this.checkSupport) this.releaseUnsupported();
       this.impacts();
       if (this.remainder < STEP * 2) beforeLastStep?.();
       this.world.step();
       for (const coin of this.coins) {
         if (!coin.isDynamic() || coin.isSleeping()) continue;
+        if (coin.translation().y < -20) {
+          // now and then one hops off a high pile and over the rim; it is picked up and put back
+          coin.setTranslation({ x: 0, y: 7, z: 7 }, true);
+          coin.setLinvel(zero, true);
+          coin.setAngvel(zero, true);
+        }
         // Resist rotation only while touching another surface.
         let touching = false;
         let impulse = 0;

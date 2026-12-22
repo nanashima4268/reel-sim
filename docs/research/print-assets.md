@@ -3,8 +3,11 @@
 - `public/panels/ruby-lower.webp`（1962×790）・`ruby-sign.webp`（2160×570）は、2号機の下パネルと題字の板の背景。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（個別のモデル名は表示されなかった）。参照に渡したのは、同じく生成した本作の以前の背景と `public/lcd/crew.webp` だけ。cwebp -q 90。題字・配当・注意書きは `src/front/art-m2.ts` で合成する。
 - `public/panels/swallow-lower.webp`（1620×644）・`swallow-reel.webp`（1540×904）・`swallow-sign.webp`（1981×595）は、1号機のパネルの背景。2026-12-16 に gpt-6.2-sol へ依頼し、OpenAI の画像生成で作成（個別のモデル名は表示されなかった）。画風と題材の参照に渡したのは、同じく生成した本作の以前の背景だけ。cwebp -q 90。文字・配当・枠は `src/front/art-m1.ts` で合成する。
 - `public/panels/fox-lower.webp`・`fox-reel.webp`・`fox-bay.webp`・`fox-mask.webp` は、3号機の下パネル・リールの面・液晶の両脇・狐面の板の絵。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（個別のモデル名は表示されなかった）。下パネルは参照画像なし、ほかはその下パネルだけを参照に渡した。狐面の板は、生成した正面の面を左右対称にそろえ、明るさから光の通しやすさ（透明度）を計算して合成した。題字・配当・札・窓は `src/front/art-m3.ts` で合成する。
+- `public/lcd/mine-rock.webp`（768×768）は、2号機のAT中の洞窟の岩肌。2026-12-23 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成（参照画像なし）。上下左右に継ぎ目なく並ぶ。1024×1024 から縮め、cwebp -q 76。
 - `public/lcd/fox-street.webp`・`fox-forest.webp`・`fox-stage.webp`（1120×840）は3号機の液晶の背景。作り方は上の3号機の絵と同じ。
-- `public/lcd/fox-dancer-white.webp`・`fox-dancer-black.webp`（高さ520）・`fox-mask-white.webp`・`fox-mask-black.webp`（高さ300）は、3号機の対決の舞い手と面。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で緑の背景に描かせた。緑を抜いて透明にし、縁の緑を消してから縮めた（WebP 品質86）。
+- `public/lcd/fox-mask-white.webp`・`fox-mask-black.webp`（624×900）は3号機の面。立体の表面に貼るため、2026-12-23 に以前の自作の面（高さ300）を参照に渡して gpt-6.3-astra へ依頼し、陰影のない平らな塗りで描き起こした（内蔵の画像生成。832×1200 から縮小、cwebp -q 84）。
+- `public/lcd/fox-wood-far.webp`・`fox-wood-mid.webp`・`fox-wood-near.webp`（1120×840）・`fox-path.webp`（768×768）・`fox-bark.webp`（384×768）は、3号機の面合わせの遠景・木立・額縁・石畳・木の皮。2026-12-23 に `fox-forest.webp` を参照に渡して同じ方法で作成。
+- `public/lcd/fox-dancer-white.webp`・`fox-dancer-black.webp`（高さ520）は、3号機の対決の舞い手。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で緑の背景に描かせた。緑を抜いて透明にし、縁の緑を消してから縮めた（WebP 品質86）。
 - 上の背景に、実在機の写真やロゴは使っていない。
 - `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols-m3.ts` が3号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）の原画。リールと配当表で共用し、文字もパスで描画する。
 - 書体は [Google Fonts](https://github.com/google/fonts/tree/main/ofl) の各 ofl フォルダから取得。SIL OFL 1.1。下記の書体は配布元の著作権表示・許諾文を public/type/ の同名 .txt に同梱。使用版に予約名指定なし。

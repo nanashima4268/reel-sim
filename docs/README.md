@@ -25,6 +25,7 @@
 |[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
 |[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 |[graphics-fidelity](plans/graphics-fidelity.md)|1〜3号機の絵と3Dモデルの高画質化・高精細化|
+|[lcd-fidelity](plans/lcd-fidelity.md)|2・3号機の液晶の中の映像（立体・背景・題字）|
 
 ## 決定
 
@@ -39,6 +40,7 @@
 |[reels](research/reels.md)|実機の配列・役・出目の計測、1・2号機との差、似すぎの確かめ方|
 |[reels-art](research/reels-art.md)|2009〜2010年のボーナス＋ART機の数値・配列・RT の計測、3号機との差|
 |[presentation](research/presentation.md)、[書体](research/presentation-fonts.md)|液晶・演出の型、書体の候補と権利|
+|[lcd-picture](research/lcd-picture.md)|液晶の絵・立体・動き・明るさ・色の計測（現行のメダルレス機と2010年のART機）、2・3号機との差|
 |[pachinko-visual](research/pachinko-visual.md)|演出画面のコマ単位の計測、共通の型と数値、閃光の上限、2号機との差|
 |[cabinet](research/cabinet.md)、[印刷素材・書体](research/print-assets.md)|筐体の資料、素材の出典|
 |[cabinet-art](research/cabinet-art.md)|2009〜2010年のART機の筐体・液晶・役モノの計測、3号機との差|
@@ -49,12 +51,14 @@
 |[reel-motion](research/reel-motion.md)|リールの起動・回転数・停止後の揺れ・回転中のぶれの実機の測定|
 |[cabinet-lights](research/cabinet-lights.md)|小役の入賞でリールの裏灯が変わるか（2010年ごろのART機・メダルレス機）の実機の測定|
 |[lcd-motion-2010](research/lcd-motion-2010.md)|2010年前後のART機の液晶の切り替わり・カット・題・上乗せ・ための時間の計測|
+|[show-timing](research/show-timing.md)|演出の時刻：告知ランプの点く時点、連続演出のカットと停止操作・側灯の合わせ方、ための長さの計測|
 |[sound-m3-show](research/sound-m3-show.md)|2010年前後のART機の曲の速さ・切り替わり、ための無音、上乗せの音の大きさの計測|
 |[sound-m2-music](research/sound-m2-music.md)|メダルレスのAT機の通常時とCZの曲の作り、曲と告知音の音量の差の計測、2号機との差|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|
 |[cabinet-type](research/cabinet-type.md)|6号機のノーマル機の題字・見出し・札・数字の計測、1号機との差、書体の候補|
+|[hall](research/hall.md)|遊技場の店内の明るさの比・寸法・照明の計測、3台の周りとの差|
 |[medals](research/medals.md)|メダルの寸法、物理モデルの調査と計測|
 |[counter](research/counter.md)|データカウンターの調査と実測|
 |[sound](research/sound.md)、[素材](research/sound-assets.md)、[鳴る時点](research/sound-timing.md)、[パチンコ向けの候補と実機の型](research/pachinko-sound.md)|音の型、素材の出典と加工、時点の計測|

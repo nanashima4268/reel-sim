@@ -4,11 +4,14 @@
  *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
  * A case is a machine and a view: aim, full or counter (the close-up without one), and `:cash` to pay the credit out
  * into the tray first (machines with a tray), so the medal physics runs. Keep the phone awake and untouched.
+ * AT="<js>" starts each case just before the first game for which this is true (as --at of tools/shot.ts), on the origin's own
+ * storage; the save is removed at the end.
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
 import { appendFileSync, mkdirSync } from 'node:fs';
+import { saveBefore, type SceneGame } from './scene.ts';
 
 const [origin, label, cases, seconds = '40'] = process.argv.slice(2);
 if (!origin?.startsWith('https://') || !cases) throw Error('usage: node tools/phone.ts <https origin> <label> <cases> [seconds]');
@@ -87,6 +90,12 @@ try {
   mkdirSync('out', { recursive: true });
   for (const one of cases.split(',')) {
     const [machine, view = '', extra] = one.split(':');
+    const run = (script: string, args: unknown[] = []) => call('POST', `${at}/execute/sync`, { script, args });
+    if (process.env.AT) {
+      const want = (0, eval)(`(g) => (${process.env.AT})`) as (g: SceneGame) => boolean;
+      await call('POST', `${at}/url`, { url: `${origin}/robots.txt` });
+      await run('localStorage.setItem(arguments[0], arguments[1])', [`rs.session.${machine}`, JSON.stringify(saveBefore(machine, 31, 6, want).save)]);
+    }
     await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
     const result = await call('POST', `${at}/execute/async`, {
       script: `const done = arguments[3]; (${measure})(arguments[0], arguments[1], arguments[2]).then(done, (e) => done(String(e)));`,
@@ -94,6 +103,7 @@ try {
     });
     const line = JSON.stringify({ label, case: one, result });
     console.log(line);
+    if (process.env.AT) await run('localStorage.removeItem(arguments[0])', [`rs.session.${machine}`]);
     appendFileSync('out/phone.jsonl', line + '\n');
   }
 } finally {

@@ -1,9 +1,14 @@
+import type * as THREE from 'three';
 import type { FoxLever, FoxOutcome, MaskStep } from '../engine/show-m3.ts';
 import type { Cabinet } from './cabinet.ts';
+import { FoxPicture } from './fox-depth.ts';
 import { FoxScreen, type FoxView } from './fox-screen.ts';
 
 /** how long the mask stays closed after an announcement */
 const HOLD_MS = 1500;
+/** a チャンスアップ: how far the boards knock inwards, and when they turn back (design values) */
+const KNOCK = 0.3;
+const KNOCK_MS = 170;
 /** where the boards stop before a result (docs/specs/presentation-m3.md): one side, or both with a narrow gap */
 const STEP_AT: Record<MaskStep, [number, number]> = { none: [0, 0], half: [1, 0], gap: [0.86, 0.86] };
 
@@ -13,9 +18,12 @@ const STEP_AT: Record<MaskStep, [number, number]> = { none: [0, 0], half: [1, 0]
  */
 export class FoxLcd {
   readonly screen: FoxScreen;
+  readonly picture: FoxPicture;
+  private shown: THREE.Texture;
   private readonly cab: Cabinet;
   private closedAt = -1e9;
   private reopen = false;
+  private knockedAt = 1e18;
   /** a result in progress: the boards wait at `step` until `at`, then close (win) or go back */
   private pending: { at: number; win: boolean } | null = null;
   /** the screen keeps the stage it showed until a result's pause is over: the lottery has already moved on */
@@ -29,6 +37,8 @@ export class FoxLcd {
     this.cab = cab;
     this.onMove = onMove;
     this.screen = new FoxScreen(cab.lcd!.canvas);
+    this.picture = new FoxPicture(this.screen, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.shown = cab.lcd!.texture;
   }
 
   private move(l: number, r: number, now: number) {
@@ -44,6 +54,13 @@ export class FoxLcd {
 
   stop(now: number, n: number) {
     this.screen.stop(now, n);
+  }
+
+  /** a チャンスアップ: both boards knock inwards and go back. Never while a result is coming */
+  knock(now: number) {
+    if (this.pending || this.reopen) return;
+    this.move(KNOCK, KNOCK, now);
+    this.knockedAt = now;
   }
 
   /** a win told now: the boards close at once */
@@ -67,6 +84,10 @@ export class FoxLcd {
 
   tick(now: number, view: FoxView) {
     const p = this.pending;
+    if (now - this.knockedAt >= KNOCK_MS) {
+      this.knockedAt = 1e18;
+      if (!p && !this.reopen) this.move(0, 0, now);
+    }
     if (p && now >= p.at) {
       this.pending = null;
       if (p.win) this.announce(now);
@@ -78,7 +99,16 @@ export class FoxLcd {
     }
     const v = now < this.freeze && this.last ? { ...view, stage: this.last.stage, art: this.last.art } : view;
     this.last = v;
-    if (this.screen.frame(now, v)) this.cab.lcd!.update();
+    if (this.picture.draw(this.cab.renderer, now, v)) {
+      const lcd = this.cab.lcd!;
+      const tex = this.picture.solid ? this.picture.target.texture : lcd.texture;
+      if (tex !== this.shown) {
+        this.shown = tex;
+        lcd.setTexture(tex);
+        this.cab.mask!.light(tex);
+      }
+      if (!this.picture.solid) lcd.update();
+    }
     this.cab.mask!.tick(now);
   }
 }

@@ -100,6 +100,10 @@ const CERTAIN = { lose: [0, 0, 0, 1, 0, 0, 0, 0, 0, 0], win: [0, 0, 0, 2, 0, 0, 
  */
 export const M2_SHOW: ShowSpec = {
   ...M2_TRIAL_SHOW,
+  /** one 55-80 %, two 90-96 %, three certain on real machines (docs/research/show-timing.md) */
+  rushUps: { real: [30, 40, 22, 8], fake: [70, 27, 3, 0] },
+  /** 1.9 s and 1.3-3.7 s on real machines (docs/research/show-timing.md) */
+  hold: { ...M2_TRIAL_SHOW.hold, pre: [1400, 2400], judge: [1400, 2400] },
   /** fake 前兆 after a role that won nothing (chance out of 1), and on any other game */
   fakePre: { cherry: 0.1, suika: 0.16, chance: 0.1, scherry: 0.45, schance: 0.5, ccherry: 0, any: 1 / 700 },
   lever: {

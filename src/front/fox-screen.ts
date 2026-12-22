@@ -1,5 +1,6 @@
 import type { ArtState } from '../engine/art.ts';
 import type { FoxLever, FoxOutcome, FoxStage } from '../engine/show-m3.ts';
+import type { FoxScene } from './fox-depth.ts';
 
 /**
  * Machine #3's LCD picture (docs/specs/presentation-m3.md): a 2D canvas laid out in millimetres of the 210 x 155 mm screen,
@@ -55,6 +56,13 @@ const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
 export class FoxScreen {
+  /** FoxDepth draws the 面合わせ under this canvas, which then holds only the words */
+  under = false;
+  /** what FoxDepth has to show now, or null */
+  scene3: FoxScene | null = null;
+  /** whether the last frame drew on the canvas: while only the solid scene moves, the words stay as they are */
+  redrawn = true;
+  private words = '';
   readonly canvas: HTMLCanvasElement;
   private readonly g: CanvasRenderingContext2D;
   private readonly pics = new Map<Picture, HTMLImageElement>();
@@ -138,6 +146,11 @@ export class FoxScreen {
   }
 
   /** Draws when something moves (at most `fps`); returns whether the canvas changed. */
+  /** resolves when the street is there (or cannot be had), the backdrop of a machine at rest */
+  async loaded() {
+    await this.pics.get('street')?.decode().catch(() => undefined);
+  }
+
   frame(now: number, v: FoxView, fps = 30): boolean {
     if (this.endAt && now >= this.endAt.at) ((this.end = this.endAt.end), (this.endAt = null));
     this.shots = this.shots.filter((s) => now < s.at + s.ms);
@@ -148,8 +161,38 @@ export class FoxScreen {
     if (key === this.still && now - this.drawnAt < every - 2) return false;
     this.still = key;
     this.drawnAt = now;
-    this.draw(now, v);
+    const moving = this.shots.some((s) => now >= s.at && s.kind !== 'part') || now - this.dissolveAt < T.dissolve;
+    this.redrawn = !this.scene3 || moving || this.words !== key;
+    // what was moving on the canvas has to be cleared away once it is over
+    this.words = moving ? '' : key;
+    if (this.redrawn) this.draw(now, v);
+    this.scene3 = this.solid(v.stage, now);
     return true;
+  }
+
+  /** the solid scene of this moment: the masks of the 面合わせ, or their parting while the forest behind comes back */
+  private solid(st: FoxStage, now: number): FoxScene | null {
+    if (!this.under) return null;
+    if (this.facing(st)) {
+      const { gap, push } = this.masks(st, now);
+      const tint = TIER[st.title] === 'rainbow' ? `hsl(${Math.floor(now / 6) % 360}, 90%, 62%)` : TIER[st.title];
+      return { gap, push, since: now - this.stepAt, tint, over: 1 };
+    }
+    const part = this.active('part', now);
+    if (!part) return null;
+    const u = clamp01((now - part.at) / part.ms);
+    return { gap: 26 + ease(u) * 120, push: 1.05 - 0.05 * u, since: 1e4, tint: '#3a3450', over: u * u };
+  }
+
+  private facing(st: FoxStage): st is Extract<FoxStage, { kind: 'pre' }> {
+    return st.kind === 'pre' && (st.phase === 'rush' || st.phase === 'shot');
+  }
+
+  /** each game the masks close in (0.3 s), then the shot pushes in slowly, as a held shot of the time does */
+  private masks(st: Extract<FoxStage, { kind: 'pre' }>, now: number) {
+    const target = st.phase === 'shot' ? 26 : [0, 70, 48, 26][st.step];
+    const gap = (this.gapNow = this.gapFrom + (target - this.gapFrom) * ease((now - this.stepAt) / T.approach));
+    return { gap, push: 1 + 0.05 * clamp01((now - this.stepAt) / 4000) };
   }
 
   private draw(now: number, v: FoxView) {
@@ -171,7 +214,8 @@ export class FoxScreen {
         : st.kind === 'normal' || (st.kind === 'pre' && st.phase === 'pre') ? (this.scene === 1 ? 'forest' : 'street')
           : 'forest';
     this.change(st, v, pic, now);
-    this.backdrop(pic, now);
+    if (this.under && this.facing(st)) g.clearRect(-9, -9, SCREEN_W + 18, SCREEN_H + 18);
+    else this.backdrop(pic, now);
     if (st.kind === 'pre') this.pre(st, now);
     if (st.kind === 'prep') this.veil('rgba(10,6,30,0.35)');
     if (st.kind === 'held') this.held(now);
@@ -192,7 +236,9 @@ export class FoxScreen {
       g.globalAlpha = 1;
     }
     g.setTransform(1, 0, 0, 1, 0, 0);
-    this.snap.getContext('2d')!.drawImage(this.canvas, 0, 0);
+    const keep = this.snap.getContext('2d')!;
+    keep.clearRect(0, 0, this.snap.width, this.snap.height);
+    keep.drawImage(this.canvas, 0, 0);
   }
 
   /** the name of a stage, slid in on a band when it begins */
@@ -315,14 +361,13 @@ export class FoxScreen {
       return;
     }
     // 面合わせ: the white and the black mask come closer each game
-    this.veil('rgba(10,4,20,0.55)');
-    // each game the masks close in (0.3 s), then the shot pushes in slowly, as a held shot of the time does
-    const target = st.phase === 'shot' ? 26 : [0, 70, 48, 26][st.step];
-    const gap = (this.gapNow = this.gapFrom + (target - this.gapFrom) * ease((now - this.stepAt) / T.approach));
-    const push = 1 + 0.05 * clamp01((now - this.stepAt) / 4000);
-    const bob = Math.sin(now / 500) * 1.5;
-    this.image('mask-white', SCREEN_W / 2 - gap * push, 78 + bob, 70 * push);
-    this.image('mask-black', SCREEN_W / 2 + gap * push, 78 - bob, 70 * push);
+    if (!this.under) {
+      this.veil('rgba(10,4,20,0.55)');
+      const { gap, push } = this.masks(st, now);
+      const bob = Math.sin(now / 500) * 1.5;
+      this.image('mask-white', SCREEN_W / 2 - gap * push, 78 + bob, 70 * push);
+      this.image('mask-black', SCREEN_W / 2 + gap * push, 78 - bob, 70 * push);
+    }
     const x0 = SCREEN_W / 2 - 50;
     // the round face: the brush face's わ reads as ち
     this.text('面合わせ', SCREEN_W / 2, 22, 20, { font: ROUND, fill: this.fill(st.title, x0, x0 + 100) });
@@ -606,7 +651,7 @@ export class FoxScreen {
     } else if (s.kind === 'bloom') {
       // an amber bridge into a big moment (white is kept for machine #2's one flash)
       this.amber(1 - u);
-    } else if (s.kind === 'part') {
+    } else if (s.kind === 'part' && !this.under) {
       // the masks pull apart and the dark comes back
       g.globalAlpha = 1 - clamp01(u);
       const gap = 26 + ease(u) * 120;
