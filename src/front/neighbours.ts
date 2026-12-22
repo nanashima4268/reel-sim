@@ -9,7 +9,7 @@ import type { CounterType, Day, Hit, HitKind } from './counter-data.ts';
 export interface Neighbour {
   /** solid parts of the cabinet and its counter, in the cabinet's millimetres */
   shape: T.BufferGeometry;
-  /** pictures of machines at rest that differ in reels and counter figures */
+  /** pictures of machines at rest that differ in reels and counter figures, as they come out on the canvas (ACES, sRGB) */
   photos: T.Texture[];
   /** cabinet millimetres → clip space of the pictures */
   view: T.Matrix4;
@@ -76,40 +76,45 @@ export function photograph(renderer: T.WebGLRenderer, scene: T.Scene, count: num
   camera.position.set(0, mid + 2000 * Math.sin(PITCH), 2000 * Math.cos(PITCH));
   camera.lookAt(0, mid, 0);
   camera.updateMatrixWorld();
+  // On the canvas itself, as in play: a render target would need every material's shader a second time,
+  // which is what takes long while loading. hall.ts undoes the tone curve that comes with it.
   const [w, h] = [Math.round(2 * box.x * PX_PER_MM), Math.round(2 * half * PX_PER_MM)];
-  const raw = new T.WebGLRenderTarget(w, h, { type: T.HalfFloatType, samples: 4 });
+  const size = renderer.getSize(new T.Vector2());
+  const ratio = renderer.getPixelRatio();
+  const before = { background: scene.background, hook: scene.onBeforeRender };
+  scene.background = null;
+  scene.onBeforeRender = () => undefined;
+  renderer.setPixelRatio(1);
+  renderer.setSize(w, h, false);
+  const grab = new T.FramebufferTexture(w, h);
+  // three makes no smaller copies of a grabbed canvas, so each goes through a target that gets them
   const copy = new T.Mesh(new T.PlaneGeometry(2, 2), new T.ShaderMaterial({
-    uniforms: { map: { value: raw.texture } },
+    uniforms: { map: { value: grab } },
     vertexShader: 'varying vec2 vUv; void main() { vUv = uv; gl_Position = vec4(position.xy, 0.0, 1.0); }',
-    // lamps are brighter than 1: kept at a quarter, as a square root, in 8 bits
-    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = vec4(sqrt(clamp(texture2D(map, vUv).rgb * 0.25, 0.0, 1.0)), 1.0); }',
+    fragmentShader: 'uniform sampler2D map; varying vec2 vUv; void main() { gl_FragColor = vec4(texture2D(map, vUv).rgb, 1.0); }',
     depthTest: false, depthWrite: false, toneMapped: false,
   }));
   copy.frustumCulled = false;
   const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
-  const before = { target: renderer.getRenderTarget(), tone: renderer.toneMapping, background: scene.background, hook: scene.onBeforeRender };
-  renderer.toneMapping = T.NoToneMapping;
-  scene.background = null;
-  scene.onBeforeRender = () => undefined;
   const photos: T.Texture[] = [];
   for (let i = 0; i < count; i++) {
     pose(i);
     const photo = new T.WebGLRenderTarget(w, h, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter });
     photo.texture.anisotropy = 4;
-    renderer.setRenderTarget(raw);
-    renderer.clear();
     renderer.render(scene, camera);
+    renderer.copyFramebufferToTexture(grab);
     renderer.setRenderTarget(photo);
     renderer.render(copy, flat);
+    renderer.setRenderTarget(null);
     photos.push(photo.texture);
   }
-  renderer.setRenderTarget(before.target);
-  renderer.toneMapping = before.tone;
-  scene.background = before.background;
-  scene.onBeforeRender = before.hook;
-  raw.dispose();
+  grab.dispose();
   copy.geometry.dispose();
   copy.material.dispose();
+  renderer.setPixelRatio(ratio);
+  renderer.setSize(size.x, size.y, false);
+  scene.background = before.background;
+  scene.onBeforeRender = before.hook;
   return { shape, photos, view: new T.Matrix4().multiplyMatrices(camera.projectionMatrix, camera.matrixWorldInverse) };
 }
 

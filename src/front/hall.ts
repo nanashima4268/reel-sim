@@ -42,7 +42,7 @@ export interface HallLook {
 /** one hall for each machine (decision 0027): a bright one, a dark one, and a warm one of about 2010 */
 export const HALL_LOOKS: Record<string, HallLook> = {
   m1: {
-    fascia: '#c9c1b1', filler: '#857c70', plinth: '#54493f', trim: '#b9b6ae',
+    fascia: '#a9a194', filler: '#857c70', plinth: '#54493f', trim: '#b9b6ae',
     floor: { a: '#958b7a', b: '#817665', tile: 450, rough: 0.28 },
     ceiling: '#d8d2c8', wall: '#c9bda9', light: '#ffe9cf', ambient: 1.35, spot: 1.05, fitting: 'round',
     cove: { color: '#ffe2bd', power: 1.4 }, glow: 0.66, spill: '#7f9dff', grain: 'speckle', lamp: '#35e07c', medals: true,
@@ -123,7 +123,7 @@ function unitPrint(look: HallLook) {
       if (line) ((g.strokeStyle = line), (g.lineWidth = 0.6), g.stroke());
     };
     const word = (text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign = 'center') => {
-      g.font = `700 ${size}px CtrGothic, sans-serif`;
+      g.font = `700 ${size}px sans-serif`;
       g.textAlign = align;
       g.textBaseline = 'middle';
       g.fillStyle = fill;
@@ -542,6 +542,15 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     renderer.setRenderTarget(to);
     renderer.render(pass, flat);
   };
+  {
+    // start on the hall's shaders now, while the rest still loads
+    const tone = renderer.toneMapping;
+    renderer.toneMapping = T.NoToneMapping;
+    renderer.setRenderTarget(sharp);
+    renderer.compile(room, new T.PerspectiveCamera());
+    renderer.setRenderTarget(null);
+    renderer.toneMapping = tone;
+  }
   scene.background = result.texture;
   scene.onBeforeRender = (_r, _s, camera) => {
     if (!ready || !(camera instanceof T.PerspectiveCamera)) return;
@@ -600,12 +609,21 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
           uniform float glow;
           varying vec3 vAt;
           varying vec2 vPhoto;
+          // three's ACESFilmicToneMapping (exposure 1) and sRGB, backwards
+          vec3 scene(vec3 c) {
+            c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
+            c = mat3(0.64303825, 0.05926869, 0.00596190, 0.31118675, 0.93143649, 0.06392902, 0.04577546, 0.00929492, 0.93011838) * min(c, vec3(0.97));
+            vec3 qa = 1.0 - 0.983729 * c;
+            vec3 qb = 0.0245786 - 0.4329510 * c;
+            vec3 qc = -0.000090537 - 0.238081 * c;
+            c = (-qb + sqrt(max(qb * qb - 4.0 * qa * qc, 0.0))) / (2.0 * qa);
+            return max(mat3(1.76474097, -0.14702785, -0.03633683, -0.67577768, 1.16025151, -0.16243644, -0.08896329, -0.01322366, 1.19877327) * c, 0.0) * 0.6;
+          }
           void main() {
             vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
             // slopes away from the photo's camera are not in it: their nearest colour, darker
             float seen = smoothstep(0.02, 0.35, max(abs(n.z), n.y));
-            vec3 c = texture2D(map, vPhoto).rgb;
-            gl_FragColor = vec4(c * c * 4.0 * glow * mix(0.35, 1.0, seen), 1.0);
+            gl_FragColor = vec4(scene(texture2D(map, vPhoto).rgb) * glow * mix(0.35, 1.0, seen), 1.0);
           }`,
         side: T.DoubleSide,
       }));
