@@ -101,6 +101,8 @@ function m2Pays(s: MachineSpec): PayTable {
 const WAIT_MS = 4100; // minimum game interval (interpretation standard)
 // Debug: shorter wait. ?wait=<seconds> or the settings menu (saved per browser).
 const WAIT_CHOICES = [4100, 2000, 1000, 500, 0];
+/** auto play: from the word that an AT is over to the next lever; its end screen follows the word after about 1.3 s */
+const AUTO_END_MS = 4300;
 const LAMP_AT_LEVER = 0.25; // share of bonuses announced at lever time (rest: after the 3rd stop), docs/research/machines.md
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
@@ -981,6 +983,8 @@ async function main() {
         const now = performance.now();
         const told = lcd.settle(now, shown);
         if (told > now) later.push({ at: told, run: () => undefined });
+        // auto play leaves the end screen up for a while: the lever takes it away
+        if (screen) autoNext = Math.max(told, now) + AUTO_END_MS;
       }
       onAtEvents(evs, res);
       navNow = null;

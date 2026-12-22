@@ -158,3 +158,14 @@ test('in the 連続演出 the crystals jump at a stop, and still go dark in the 
   lights.veil = 1;
   expect(at(1000)).toBe(0);
 });
+
+test('the crystals throb faster with every game of the 継続ジャッジ', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(0.4);
+  const at = (t: number) => lights.crystal(new Color(), t, 0, false).r;
+  for (const [step, period] of [[1, 1100], [2, 650], [3, 380]]) {
+    lights.lcd({ cue: 'stage', stage: 'judge', step }, 0);
+    lights.beat(0);
+    expect(at(3 * period)).toBeGreaterThan(5 * at(3.5 * period));
+  }
+});

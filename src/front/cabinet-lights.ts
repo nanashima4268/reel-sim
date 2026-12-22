@@ -50,6 +50,8 @@ const BLINK_MS = 420;
  * throb every 0.38 s, and run through the rainbow in 0.96 s for as long as a win is shown.
  */
 const THROB_MS = 380;
+/** 継続ジャッジ, games 1 to 3: ever faster (design values) */
+const JUDGE_THROB_MS = [1100, 650, THROB_MS];
 const RAINBOW_MS = 960;
 /** as long as the title stays (TIMING.major in lcd/screen.ts); the reels' next start ends both */
 const WIN_MS = 3600;
@@ -98,8 +100,10 @@ export class CabinetLights {
   /** machine #2: the colour and brightness of the picture now on the screen, and how far the pause before an outcome has darkened it */
   readonly scene = new Color(0);
   veil = 0;
-  /** machine #2: the 連続演出 is on the screen; the last lever or stop in it; since when a win has been shown */
+  /** machine #2: the 連続演出 or the 継続ジャッジ is on the screen; the last lever or stop in it; since when a win has been shown */
   private rushing = false;
+  /** machine #2: one throb of the side lights now, ms */
+  private throb = THROB_MS;
   private beatAt = 0;
   private wonAt = Infinity;
   private holdFrom = 0;
@@ -115,7 +119,7 @@ export class CabinetLights {
   }
 
   /**
-   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 answers. A win's rainbow
+   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 and the 継続ジャッジ answer. A win's rainbow
    * ends here with its title, not at the lever: the reels may still have to wait.
    */
   beat(now: number) {
@@ -146,7 +150,8 @@ export class CabinetLights {
   // Use the LCD's timed cue, including its dramatic pause, never its pending outcome.
   lcd(c: LcdCue, now: number) {
     if (c.cue === 'stage') {
-      this.rushing = c.stage === 'rush' || c.stage === 'shot';
+      this.rushing = c.stage === 'rush' || c.stage === 'shot' || c.stage === 'judge';
+      this.throb = c.stage === 'judge' ? JUDGE_THROB_MS[(c.step ?? 3) - 1] : THROB_MS;
       this.mode = c.stage === 'at' || c.stage === 'judge' ? 'rush' : c.stage === 'cz' ? 'cz' : 'normal';
     } else if (c.cue === 'ore') this.play(c.color === 'red' ? 'strong' : 'replay', now);
     else if (c.cue === 'flash' || c.cue === 'pick') this.play('chance', now);
@@ -200,15 +205,15 @@ export class CabinetLights {
 
   /**
    * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
-   * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 they throb and jump
-   * at the lever and at every stop, and the way into an AT is a rainbow. They know nothing the screen doesn't show.
+   * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 and the
+   * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. They know nothing the screen doesn't show.
    */
   crystal(out: Color, t: number, x: number, calm: boolean) {
     if (!calm && t >= this.wonAt && t < this.wonAt + WIN_MS) return out.setHSL((((t - this.wonAt) / RAINBOW_MS - x * 0.4) % 1 + 1) % 1, 1, 0.5);
     let level = calm ? 0.92 : 0.9 + 0.1 * Math.cos(2 * Math.PI * (t / 4700 - x * 0.6));
     if (this.rushing && !calm) {
       const age = t - this.beatAt;
-      level = 0.72 + 0.28 * Math.cos((2 * Math.PI * age) / THROB_MS) + 0.9 * Math.exp(-age / KICK_MS);
+      level = 0.56 + 0.44 * Math.cos((2 * Math.PI * age) / this.throb) + 0.9 * Math.exp(-age / KICK_MS);
     }
     if (this.effect && this.strength && !(this.rushing && cues[this.effect][2] < 3)) {
       const age = t - this.start;
