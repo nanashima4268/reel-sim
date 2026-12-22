@@ -26,7 +26,7 @@ import { loadTitleGlyphs } from './lcd/announce.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { BET_MS, INSERT_MS, Sound, PAY_MS } from './audio.ts';
+import { BET_MS, INSERT_MS, LEND_MS, Sound, PAY_MS } from './audio.ts';
 import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -434,6 +434,9 @@ async function main() {
   let credit = 0;
   let lent = 0;
   let invest = 0;
+  /** games played at each press of the lending unit, saved with the presses; when its medals began to run, and how many */
+  const lends: number[] = [];
+  const lending = { at: -Infinity, n: 0 };
   const stored = readPrefs(store.get, params);
   const money = {
     yen: stored.yen,
@@ -658,6 +661,38 @@ async function main() {
     } else if (toast && !restoring) toastUntil = performance.now() + 2200;
   };
 
+
+  /** when the last medal of a press of the lending unit is out */
+  const lendEnd = () => lending.at + lending.n * LEND_MS;
+  /**
+   * The unit beside the machine: 1,000 yen of medals, over its spout into the tray (machine #2: to the medals held).
+   * Money and medals change at once, as with payouts; only what is shown takes its time.
+   */
+  const lend = (games: number) => {
+    lends.push(games);
+    medals += money.lend;
+    lent += money.lend;
+    invest += 1000;
+    tray?.balance.reconcile(medals);
+    if (!tray) fillCredit();
+  };
+  const pressLender = () => {
+    const now = performance.now();
+    if (frozen || restoring || now < lendEnd() || shownTray.counting(now)) return;
+    sound.unlock();
+    sound.button(1, '', false);
+    lending.at = now + 500; // the note goes in first
+    lending.n = money.lend;
+    // with the bet down or the reels turning, these medals are first used in the game after
+    lend(gamesPlayed + (state === 'idle' && betPlaced ? 1 : 0));
+    tray?.sync(medals - tray.balance.boxed, money.lend, LEND_MS, 500, true);
+    hud();
+  };
+  const showLender = (t: number) => {
+    const out = Math.max(0, Math.min(lending.n, Math.floor((t - lending.at) / LEND_MS)));
+    const busy = t < lendEnd();
+    cab.room.lender.show({ balance: busy ? 1000 : 0, lent: lent - (busy ? lending.n - out : 0), rate: money.lend, busy });
+  };
 
   const fillCredit = () => {
     if (medals + credit < spec.bet) {
@@ -930,7 +965,7 @@ async function main() {
   });
 
   const save = () => {
-    store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
+    store.set(SESSION_KEY, JSON.stringify({ v: 2, seed, set: fixedSetting, hall, log: log.join(''), ...(lends.length && { lends }), ver: version, sum: { games: gamesPlayed, diff: diff(), bb: bbCount, rb: rbCount, ats: atLog.length } } satisfies SavedSession));
   };
 
   /** apply a finished game's result to medals, lamps and statistics */
@@ -1072,6 +1107,8 @@ async function main() {
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
     ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
+    ...cab.room.lender.lend.map((obj) => ({ obj, act: pressLender })),
+    { obj: cab.room.lender.call, act: () => counterPress('call') },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
   const refreshCamera = () => {
@@ -1556,6 +1593,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     }
     if (!parts.has('lever')) cab.lever.rotation.x = 0;
     ctrFrame(t);
+    showLender(t);
     const resting = (state === 'idle' || state === 'waiting') && !parts.size && inset === insetTo && t - leverKick > 400 && t - touchedAt > 400 && !tray?.moving();
     if (!resting) restingSince = t;
     if (!resting || t - drawnAt >= IDLE_MS) {
@@ -1569,7 +1607,12 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     restoring = true;
     const L = saved.log;
     let last: number[] | undefined;
+    const borrowed = [...(saved.lends ?? [])];
+    const borrow = () => {
+      while (borrowed.length && borrowed[0] <= gamesPlayed) lend(borrowed.shift()!);
+    };
     for (let g = 0; g + 6 <= L.length; g += 6) {
+      borrow();
       if (!startGame()) break;
       for (let k = 0; k < 3; k++) {
         const r = parseInt(L[g + 2 * k], 36);
@@ -1582,6 +1625,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       log.push(curPresses);
       last = res.stops;
     }
+    borrow();
     restoring = false;
     if (tray) tray.sync(medals - tray.balance.boxed);
     sound.scene(musicScene());

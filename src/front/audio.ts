@@ -40,6 +40,8 @@ const HALL_CAP_DB = -3;
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
 /** ms between medals dropped into the slot by hand (仮値) */
 export const INSERT_MS = 70;
+/** the lending unit lets a medal go this often (仮値: about 3 s for 50) */
+export const LEND_MS = 60;
 /** ms between the three ticks of the bet sound (one per medal) */
 export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */

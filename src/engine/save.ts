@@ -58,6 +58,8 @@ export interface SavedSession {
   hall: string;
   /** 6 characters per game: reel and press position of each stop, base 36 */
   log: string;
+  /** how many games had been played at each press of the lending unit (absent in older saves, which had only automatic lending) */
+  lends?: number[];
   /** v2 */
   ver?: string;
   sum?: SaveTotals;
@@ -77,6 +79,7 @@ export function loadSession(raw: string | null, key: string, version: string): L
     return { state: 'none' };
   }
   if (!s || typeof s.seed !== 'number' || typeof s.log !== 'string') return { state: 'none' };
+  if (s.lends !== undefined && !(Array.isArray(s.lends) && s.lends.every((g) => Number.isInteger(g) && g >= 0))) delete s.lends;
   const made = s.v === 1 ? LEGACY_VERSION[key] : s.ver;
   return made === version ? { state: 'ok', save: s } : { state: 'outdated', save: s };
 }

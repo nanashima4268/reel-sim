@@ -75,6 +75,16 @@ describe('saved session versions', () => {
     expect(Object.keys(LEGACY_VERSION).sort()).toEqual(Object.keys(MACHINES).sort());
   });
 
+  test('presses of the lending unit are optional, and dropped when they make no sense', () => {
+    const lends = (over: object) => {
+      const s = loadSession(save({ ver: version('m1'), ...over }), 'm1', version('m1'));
+      return s.state === 'ok' ? s.save.lends : s.state;
+    };
+    expect(lends({})).toBeUndefined();
+    expect(lends({ lends: [0, 0, 3] })).toEqual([0, 0, 3]);
+    for (const bad of [['1'], [-1], [0.5], 'x', { 0: 1 }]) expect(lends({ lends: bad })).toBeUndefined();
+  });
+
   test('nothing saved, or a broken save, starts a new machine', () => {
     for (const raw of [null, '', '{', '[]', '{"v":2}']) expect(loadSession(raw, 'm1', version('m1')).state).toBe('none');
   });

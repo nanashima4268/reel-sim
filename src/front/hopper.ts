@@ -24,6 +24,8 @@ export const SETTLE = { vy: 5, speed: 12, travel: 0.07, ticks: 16 };
 /** height of an upright disc's centre at the outlet: its top clears the hood (57 mm) */
 export const EXIT_Y = 4.4;
 export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };
+/** where medals from the lending unit come in, and how fast (units of 10 mm; design values) */
+export const LENT = { x: 16.6, y: 6.2, z: 6.8, vx: -34 };
 /** contact of a medal (with the tray and other medals) and of the tray's walls: fitted, not measured */
 export const CONTACT = { friction: 0.32, restitution: 0.1, wallFriction: 0.4, wallRestitution: 0.08, rolling: 20 };
 
@@ -55,7 +57,7 @@ const restoreSlots = scatter();
 export class Hopper {
   readonly world = new R.World({ x: 0, y: -980.665, z: 0 });
   readonly coins: R.RigidBody[] = [];
-  private queue: { at: number; id: number }[] = [];
+  private queue: { at: number; id: number; lent: boolean }[] = [];
   private time = 0;
   private last = 0;
   private remainder = 0;
@@ -214,7 +216,7 @@ export class Hopper {
     }
   }
 
-  private emit(id: number, restoring = false) {
+  private emit(id: number, restoring = false, lent = false) {
     if (!restoring && this.coins.length >= TRAY_LIMIT - 1) this.remove(SCOOP);
     const i = this.coins.length;
     const angle = id * 2.399963;
@@ -225,6 +227,13 @@ export class Hopper {
       const { x, y, z } = restoreSlots[i];
       body.setRotation({ x: 0, y: Math.sin(angle), z: 0, w: Math.cos(angle) });
       body.setTranslation(x, y, z);
+    } else if (lent) {
+      // off the end of the lending unit's spout, over the right end of the tray (hall-lender.ts): flat, sliding left
+      body
+        .setRotation({ x: Math.sin(0.25 * Math.sin(angle)), y: 0, z: Math.sin(0.3), w: Math.cos(0.3) })
+        .setTranslation(LENT.x + 0.4 * Math.sin(angle), LENT.y, LENT.z + 0.7 * Math.cos(angle * 1.3))
+        .setLinvel(LENT.vx + 9 * Math.sin(angle * 2.1), -12, 5 * Math.sin(angle * 0.7))
+        .setAngvel({ x: 3 * Math.cos(angle), y: 4 * Math.sin(angle), z: 5 });
     } else {
       // Real payouts (docs/research/medals.md): the disc leaves the outlet upright, its face to the player, and drops
       // almost straight down, a little forward and up to about 20 degrees aside; it lands on its edge and falls over.
@@ -249,7 +258,7 @@ export class Hopper {
     this.coins.push(coin);
   }
 
-  sync(total: number, paid: number, now: number, interval: number, delay: number) {
+  sync(total: number, paid: number, now: number, interval: number, delay: number, lent = false) {
     if (!this.active) {
       this.last = now;
       this.remainder = 0;
@@ -262,7 +271,7 @@ export class Hopper {
       while (this.coins.length < count) this.emit(this.coins.length, true);
     } else {
       let at = Math.max(this.time + delay, (this.queue.at(-1)?.at ?? -Infinity) + interval);
-      for (let i = total - paid; i < total; i++, at += interval) this.queue.push({ at, id: i });
+      for (let i = total - paid; i < total; i++, at += interval) this.queue.push({ at, id: i, lent });
     }
 
     this.active = true;
@@ -292,7 +301,10 @@ export class Hopper {
     const start = limited ? performance.now() : 0;
     this.remainder = Math.min(this.remainder, 0.1);
     while (this.remainder >= STEP) {
-      while (this.queue.length && this.queue[0].at <= this.time) this.emit(this.queue.shift()!.id);
+      while (this.queue.length && this.queue[0].at <= this.time) {
+        const { id, lent } = this.queue.shift()!;
+        this.emit(id, false, lent);
+      }
       if (this.checkSupport) this.releaseUnsupported();
       this.impacts();
       if (this.remainder < STEP * 2) beforeLastStep?.();
