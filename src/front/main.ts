@@ -282,6 +282,7 @@ async function main() {
   if (themeIndex) await cab.setTheme(themeIndex);
   if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
   const foxLcd = cab.mask ? new FoxLcd(cab, () => sound.fox('board')) : null;
+  await foxLcd?.picture.load();
   const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
@@ -1675,6 +1676,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
   lcd?.prepare(cab.renderer);
+  foxLcd?.picture.prepare(cab.renderer);
   {
     // the neighbours: this cabinet at rest, with made-up figures, whatever the session holds
     const now = clock();

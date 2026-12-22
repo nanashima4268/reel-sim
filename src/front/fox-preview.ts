@@ -4,6 +4,8 @@
  */
 import './console.css';
 import type { FoxLever, FoxOutcome, FoxStage } from '../engine/show-m3.ts';
+import * as THREE from 'three';
+import { FoxPicture } from './fox-depth.ts';
 import { FoxScreen, type FoxView } from './fox-screen.ts';
 
 await Promise.all([document.fonts.load('32px Matsuri', '狐'), document.fonts.load('32px Omatsuri', '大')]);
@@ -22,6 +24,8 @@ interface Case {
   ev?: Ev[];
   /** stage shown since (ms before the shot) */
   since?: number;
+  /** a stage that changes while the case plays (ms since its start) */
+  steps?: (ms: number) => FoxStage;
 }
 const L = (ms: number, l: Partial<FoxLever>): Ev => [ms, (s, t) => s.lever(t, { fx: 'none', lamp: 'none', flash: false, up: false, close: false, notice: -1, judgeTier: -1, ...l } as FoxLever)];
 const S = (ms: number, n: number): Ev => [ms, (s, t) => s.stop(t, n)];
@@ -46,8 +50,8 @@ const CASES: Case[] = [
   { name: 'rush1', v: { stage: pre('rush', 1, 1) }, since: 3000 },
   { name: 'rush2', v: { stage: pre('rush', 2, 2) }, since: 3000 },
   { name: 'rush3', v: { stage: pre('rush', 3, 3) }, since: 3000 },
-  { name: 'rush-steps', v: { stage: pre('rush', 1, 2) }, since: 200 },
-  { name: 'part', v: { stage: pre('rush', 3, 1) }, since: 3000, ev: [O(500, { kind: 'preFail', quiet: false, step: 'half', hold: 0 })] },
+  { name: 'rush-steps', v: {}, since: 200, steps: (ms) => pre('rush', Math.min(3, 1 + Math.floor(ms / 2600)), 2) },
+  { name: 'part', v: {}, since: 3000, steps: (ms) => (ms < 2500 ? pre('rush', 3, 1) : { kind: 'normal', scene: 1, fires: 0 }), ev: [O(500, { kind: 'preFail', quiet: false, step: 'half', hold: 0 })] },
   { name: 'win-title', v: art(0), since: 6000, ev: [O(3600, { kind: 'artWin', hold: 0 })] },
   { name: 'held', v: { stage: { kind: 'held' } } },
   { name: 'big', v: { mode: 'BB', stage: { kind: 'bonus' } } },
@@ -65,57 +69,132 @@ const CASES: Case[] = [
 
 const view = (c: Case): FoxView => ({ stage: { kind: 'normal', scene: 0, fires: 0 }, mode: 'normal', art: null, nav: null, stopped: [false, false, false], playing: false, ...c.v });
 
+const renderer = new THREE.WebGLRenderer({ preserveDrawingBuffer: true });
+/** `?flat`: the 2D fallback, as if the pictures of the solid scenes had not arrived */
+const flat = params.has('flat');
+
 /** a new screen whose pictures have arrived */
-async function screen(): Promise<FoxScreen> {
+async function screen(): Promise<FoxPicture> {
   const canvas = document.createElement('canvas');
   canvas.width = W;
   canvas.height = H;
   const s = new FoxScreen(canvas);
-  await (s as unknown as { ready?: Promise<unknown> }).ready;
-  const pics = (s as unknown as { pics?: Map<string, HTMLImageElement> }).pics;
-  if (pics) await Promise.all([...pics.values()].map((i) => i.decode()));
-  return s;
+  await Promise.all([...(s as unknown as { pics: Map<string, HTMLImageElement> }).pics.values()].map((i) => i.decode()));
+  const p = new FoxPicture(s, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!flat) {
+    await p.load();
+    p.prepare(renderer);
+  }
+  return p;
+}
+
+const sheet = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.MeshBasicMaterial({ toneMapped: false }));
+const whole = new THREE.Scene();
+whole.add(sheet);
+/** the picture as the cabinet shows it */
+function shown(p: FoxPicture): HTMLCanvasElement {
+  const out = document.createElement('canvas');
+  const from = p.solid ? renderer.domElement : p.screen.canvas;
+  if (p.solid) {
+    renderer.setSize(p.target.width, p.target.height, false);
+    sheet.material.map = p.target.texture;
+    sheet.material.needsUpdate = true;
+    renderer.render(whole, new THREE.OrthographicCamera(-1, 1, 1, -1, -1, 1));
+  }
+  out.width = from.width & ~1;
+  out.height = from.height & ~1;
+  out.getContext('2d')!.drawImage(from, 0, 0);
+  return out;
 }
 
 /** plays a case up to its shot, then on for `ms`; `each` sees every frame */
-async function play(c: Case, ms = 0, each?: (s: FoxScreen, t: number) => void, from = 0): Promise<FoxScreen> {
-  const s = await screen();
+async function play(c: Case, ms = 0, each?: (p: FoxPicture, t: number) => void): Promise<FoxPicture> {
+  const p = await screen();
   const evs = [...(c.ev ?? [])].sort((a, b) => b[0] - a[0]);
-  const start = T - Math.max(c.since ?? 0, evs[0]?.[0] ?? 0, 34) - from;
+  const start = T - Math.max(c.since ?? 0, evs[0]?.[0] ?? 0, 34);
   const v = view(c);
   // what came before the stage of this case, so that its entry plays
-  if (c.since) s.frame(start - 40, view({ name: '', v: {} }));
+  if (c.since) p.draw(renderer, start - 40, view({ name: '', v: {} }));
   for (let i = 0, t = start; t <= T + ms; t += 1000 / 60) {
-    while (i < evs.length && T - evs[i][0] <= t) evs[i++][1](s, t);
-    if (c.name === 'rush-steps') v.stage = pre('rush', Math.min(3, 1 + Math.floor(Math.max(0, t - start) / 2600)), 2);
-    s.frame(t, v);
-    each?.(s, t);
+    while (i < evs.length && T - evs[i][0] <= t) evs[i++][1](p.screen, t);
+    if (c.steps) v.stage = c.steps(t - start);
+    p.draw(renderer, t, v);
+    each?.(p, t);
   }
-  return s;
+  return p;
 }
 
 const root = document.getElementById('root')!;
 for (const c of CASES) {
   if (only !== null && c.name !== only) continue;
-  const s = await play(c);
+  const p = await play(c);
   const fig = document.createElement('figure');
   fig.dataset.name = c.name;
   const cap = document.createElement('figcaption');
   cap.textContent = c.name;
-  fig.append(s.canvas, cap);
+  fig.append(shown(p), cap);
   root.append(fig);
+  p.target.dispose();
 }
 
-/** frames of a case as JPEG data URLs, from its first event on */
+const find = (name: string) => CASES.find((c) => c.name === name)!;
+
+/** frames of a case as JPEG data URLs, from its first event on. All of one size: that of the solid scenes */
 async function clip(name: string, ms: number, fps: number): Promise<string[]> {
   const out: string[] = [];
   let next = -1;
-  await play(CASES.find((c) => c.name === name)!, ms, (s, t) => {
+  await play(find(name), ms, (p, t) => {
     if (next < 0) next = t;
     if (t < next - 1) return;
     next += 1000 / fps;
-    out.push(s.canvas.toDataURL('image/jpeg', 0.92));
+    const c = document.createElement('canvas');
+    c.width = 960;
+    c.height = 708;
+    c.getContext('2d')!.drawImage(shown(p), 0, 0, c.width, c.height);
+    out.push(c.toDataURL('image/jpeg', 0.92));
   });
   return out;
 }
-Object.assign(window, { __ready: true, __clip: clip });
+
+/** how many bytes of the screen differ between a win and a loss while the pause before the result lasts */
+async function same(): Promise<Record<string, number>> {
+  const HOLD = 1500;
+  const pairs: [string, Partial<FoxView>, FoxOutcome, FoxOutcome][] = [
+    ['前兆', { stage: pre('rush', 3, 3) }, { kind: 'preWin', target: 'art', step: 'half', hold: HOLD }, { kind: 'preFail', quiet: false, step: 'half', hold: HOLD }],
+    ['対決', art(3, 1), { kind: 'cont', set: 3, step: 'half', hold: HOLD }, { kind: 'end', sets: 2, games: 100, step: 'half', hold: HOLD }],
+  ];
+  const out: Record<string, number> = {};
+  for (const [name, v, win, loss] of pairs) {
+    const shots = [];
+    for (const o of [win, loss]) {
+      const list: Uint8ClampedArray[] = [];
+      let n = 0;
+      await play({ name, v, since: 1000, ev: [O(HOLD, o)] }, -40, (p, t) => {
+        if (t < T - HOLD || n++ % 6) return;
+        const c = shown(p);
+        list.push(c.getContext('2d')!.getImageData(0, 0, c.width, c.height).data);
+      });
+      shots.push(list);
+    }
+    const [a, b] = shots;
+    out[name] = a.length ? a.reduce((m, px, i) => m + px.reduce((k, x, j) => k + (x === b[i][j] ? 0 : 1), 0), 0) : -1;
+  }
+  return out;
+}
+
+/** ms for one new picture of a case, read back at the end; the first ones build shaders and are not counted */
+async function perf(name: string): Promise<number> {
+  const p = await play(find(name));
+  const v = view(find(name));
+  const px = new Uint8Array(4);
+  const sync = () => (p.solid ? renderer.readRenderTargetPixels(p.target, 0, 0, 1, 1, px) : p.screen.canvas.getContext('2d')!.getImageData(0, 0, 1, 1));
+  const n = 300;
+  let t0 = 0;
+  for (let i = -40; i <= n; i++) {
+    if (i === 1) (sync(), (t0 = performance.now()));
+    p.draw(renderer, T + (i + 41) * 34, v);
+  }
+  sync();
+  return (performance.now() - t0) / n;
+}
+Object.assign(window, { __ready: true, __clip: clip, __same: same, __time: perf });

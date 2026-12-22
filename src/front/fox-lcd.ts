@@ -1,5 +1,7 @@
+import type * as THREE from 'three';
 import type { FoxLever, FoxOutcome, MaskStep } from '../engine/show-m3.ts';
 import type { Cabinet } from './cabinet.ts';
+import { FoxPicture } from './fox-depth.ts';
 import { FoxScreen, type FoxView } from './fox-screen.ts';
 
 /** how long the mask stays closed after an announcement */
@@ -16,6 +18,8 @@ const STEP_AT: Record<MaskStep, [number, number]> = { none: [0, 0], half: [1, 0]
  */
 export class FoxLcd {
   readonly screen: FoxScreen;
+  readonly picture: FoxPicture;
+  private shown: THREE.Texture;
   private readonly cab: Cabinet;
   private closedAt = -1e9;
   private reopen = false;
@@ -33,6 +37,8 @@ export class FoxLcd {
     this.cab = cab;
     this.onMove = onMove;
     this.screen = new FoxScreen(cab.lcd!.canvas);
+    this.picture = new FoxPicture(this.screen, matchMedia('(prefers-reduced-motion: reduce)').matches);
+    this.shown = cab.lcd!.texture;
   }
 
   private move(l: number, r: number, now: number) {
@@ -93,7 +99,16 @@ export class FoxLcd {
     }
     const v = now < this.freeze && this.last ? { ...view, stage: this.last.stage, art: this.last.art } : view;
     this.last = v;
-    if (this.screen.frame(now, v)) this.cab.lcd!.update();
+    if (this.picture.draw(this.cab.renderer, now, v)) {
+      const lcd = this.cab.lcd!;
+      const tex = this.picture.solid ? this.picture.target.texture : lcd.texture;
+      if (tex !== this.shown) {
+        this.shown = tex;
+        lcd.setTexture(tex);
+        this.cab.mask!.light(tex);
+      }
+      if (!this.picture.solid) lcd.update();
+    }
     this.cab.mask!.tick(now);
   }
 }
