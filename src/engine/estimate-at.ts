@@ -1,4 +1,5 @@
-import type { ShowSpec } from './show.ts';
+import type { ShowSpec, Stage } from './show.ts';
+import type { AtEvent } from './at.ts';
 import type { AtSpec, MachineSpec } from './types.ts';
 
 /** What a player of an AT machine can count. Tags are told apart by the LCD's role effects. */
@@ -7,17 +8,58 @@ export interface AtTally {
   games: number;
   /** role count per lottery tag over those games */
   roles: Record<string, number>;
-  /** in the plain normal state (not 前兆/CZ/AT): per tag, how often it came and what it won */
+  /**
+   * while the screen showed plain normal play (no 前兆): per tag, how often it came, and how often the 前兆 that began
+   * with that very game (or the game itself) ended in a CZ / a direct AT. A win counts once it is announced.
+   */
   trials: Record<string, { n: number; cz: number; at: number }>;
+  /** the role whose game began the 前兆 now on screen */
+  opener?: string;
   /** set ends inside AT: continued / ended (zone-limit ends are left out) */
   sets: { cont: number; end: number };
   /** end screens seen, by id */
   screens: Record<string, number>;
-  /**
-   * machines with a hidden 高確: per setting, the log likelihood of every normal-state result so far and the
-   * chance of each number of 高確 games left, given what the player saw (a forward filter)
-   */
-  high?: { logs: number[]; belief: Float64Array[] };
+  /** what the player cannot see between two hits, followed from what they saw; made by the first game */
+  hidden?: Hidden;
+}
+
+/**
+ * A forward filter over the hidden states of normal play. Per setting: the log likelihood of what was announced so far
+ * (given the roles that came), and the chance of each hidden state: `high[g]` = nothing won, g 高確 games left; `cz`,
+ * `direct`, `ceiling` = won, announced in k games (`cz` also keeps the 高確 games, which stand still until the CZ is over:
+ * index k * high.length + g).
+ */
+interface Hidden {
+  logs: number[];
+  high: Float64Array[];
+  pre: { cz: Float64Array; direct: Float64Array; ceiling: Float64Array }[];
+  /** 規定ゲーム数 still possible, as [games, weight] per setting, and the games counted toward it */
+  due: [number, number][][];
+  count: number;
+  /** games counted toward the ceiling, and where it is (an AT that ended in its first set brings it nearer) */
+  since: number;
+  ceiling: number;
+  /** games since the 前兆 on screen began, -1 = none */
+  age: number;
+  /** `pre` may hold something; most games it is empty and is left alone */
+  open: boolean;
+}
+
+/** One finished game as the player saw it. */
+export interface AtGame {
+  /** the AT state when the game started; 'pre' is read as 'normal', since only the machine knows it */
+  before: string;
+  /** mode the game was played in */
+  mode: string;
+  tag: string | undefined;
+  /** the stop order used (index into ORDERS) */
+  order: number;
+  /** what AtController.after() returned; `preStart` and `count` are not used, since the screen does not tell them */
+  events: AtEvent[];
+  /** the stage on screen before and after this game; a 前兆 looks the same whether it is real or fake */
+  stage: [Stage['kind'], Stage['kind']];
+  /** the end screen the Director picked */
+  screen: string | null;
 }
 
 export const emptyTally = (): AtTally => ({ games: 0, roles: {}, trials: {}, sets: { cont: 0, end: 0 }, screens: {} });
@@ -55,17 +97,7 @@ export function estimateAt(spec: MachineSpec, show: ShowSpec, t: AtTally, prior:
       roleLog[s] += xlog(k, p) - t.games * p;
     }
   }
-  // CZ / direct AT per tag in the normal state: categorical (AT is drawn before CZ)
-  if (at.high) t.high?.logs.forEach((l, s) => (czLog[s] += l));
-  else for (const [tag, r] of Object.entries(t.trials)) {
-    const c = at.normal[tag];
-    if (!c) continue;
-    for (let s = 0; s < S; s++) {
-      const pa = (c.at?.[s] ?? 0) / 65536;
-      const pc = (1 - pa) * ((c.cz?.[s] ?? 0) / 65536);
-      czLog[s] += xlog(r.at, pa) + xlog(r.cz, pc) + xlog(r.n - r.at - r.cz, 1 - pa - pc);
-    }
-  }
+  t.hidden?.logs.forEach((l, s) => (czLog[s] = l));
   for (let s = 0; s < S; s++) {
     const pc = at.at.continue[s] / 65536;
     contLog[s] += xlog(t.sets.cont, pc) + xlog(t.sets.end, 1 - pc);
@@ -90,85 +122,226 @@ export function estimateAt(spec: MachineSpec, show: ShowSpec, t: AtTally, prior:
   };
 }
 
-/** One game of the 高確 filter, step by step as AtController.after() plays it. */
-function followHigh(t: AtTally, at: AtSpec, h: NonNullable<AtSpec['high']>, stateBefore: string, mode: string, tag: string | undefined, events: { type: string; reason?: string; target?: string; count?: boolean }[]): void {
+const sum = (w: Float64Array) => w.reduce((a, x) => a + x, 0);
+const longest = (table: [number, number][] | undefined) => Math.max(0, ...(table ?? []).map(([g]) => g));
+/** a [value, weight] table with its weights as shares of 1 */
+const share = (table: [number, number][]) => {
+  const total = table.reduce((a, [, w]) => a + w, 0);
+  return table.map(([g, w]): [number, number] => [g, w / total]);
+};
+
+function startHidden(at: AtSpec): Hidden {
   const S = at.at.continue.length;
-  const N = Math.max(...h.games.map(([g]) => g)) + 1;
-  const total = h.games.reduce((a, [, w]) => a + w, 0);
-  const fresh = () =>
-    Array.from({ length: S }, (_, s) => {
-      const b = new Float64Array(N);
-      const p = h.start[s] / 65536;
-      b[0] = 1 - p;
-      for (const [g, w] of h.games) b[g] += (p * w) / total;
-      return b;
-    });
-  t.high ??= { logs: Array(S).fill(0), belief: fresh() };
-  if (events.some((e) => e.type === 'zoneStart')) t.high.belief = fresh();
-  if (stateBefore !== 'normal' || mode !== 'normal') return;
-  const won = (route: string, start: string) => events.some((e) => !e.count && ((e.type === 'preStart' && e.target === route) || (e.type === start && (start === 'czStart' || e.reason === route))));
-  const result = won('direct', 'atStart') ? 'at' : won('cz', 'czStart') ? 'cz' : 'none';
-  for (let s = 0; s < S; s++) {
-    const b = t.high.belief[s];
-    if (tag && (at.normal[tag] || h.normal[tag])) {
-      const like = (c: { cz?: number[]; at?: number[] } | undefined) => {
-        const pa = (c?.at?.[s] ?? 0) / 65536;
-        const pc = (1 - pa) * ((c?.cz?.[s] ?? 0) / 65536);
-        return result === 'at' ? pa : result === 'cz' ? pc : 1 - pa - pc;
-      };
-      const [low, high] = [like(at.normal[tag]), like(h.normal[tag])];
-      let z = 0;
-      for (let g = 0; g < N; g++) z += b[g] *= g > 0 ? high : low;
-      t.high.logs[s] += Math.log(z);
-      if (z > 0) for (let g = 0; g < N; g++) b[g] /= z;
+  const N = longest(at.high?.games) + 1;
+  const each = <T>(make: (s: number) => T) => Array.from({ length: S }, (_, s) => make(s));
+  const h: Hidden = {
+    logs: Array(S).fill(0),
+    high: each(() => new Float64Array(N)),
+    pre: each(() => ({
+      cz: new Float64Array((longest(at.pre?.cz) + 1) * N),
+      direct: new Float64Array(longest(at.pre?.direct) + 1),
+      ceiling: new Float64Array(longest(at.pre?.ceiling) + 1),
+    })),
+    due: each(() => share(at.counts?.table ?? [])),
+    count: 0,
+    since: 0,
+    ceiling: at.ceiling,
+    age: -1,
+    open: false,
+  };
+  for (let s = 0; s < S; s++) nothingWon(h, s);
+  return h;
+}
+
+/** nothing is won and 高確 is off */
+function nothingWon(h: Hidden, s: number): void {
+  h.high[s].fill(0)[0] = 1;
+  noPre(h, s);
+}
+function noPre(h: Hidden, s: number): void {
+  for (const x of Object.values(h.pre[s])) x.fill(0);
+}
+
+/** 高確: one game passes; the role may start or renew it (the longer of what is left and what is drawn) */
+function tickHigh(b: Float64Array, high: AtSpec['high'], tag: string | undefined, s: number): void {
+  if (!high) return;
+  b[0] += b[1];
+  b.copyWithin(1, 2);
+  b[b.length - 1] = 0;
+  const up = tag ? (high.up[tag]?.[s] ?? 0) / 65536 : 0;
+  if (up === 0) return;
+  const old = Float64Array.from(b);
+  for (let g = 0; g < b.length; g++) b[g] *= 1 - up;
+  for (const [len, w] of share(high.games)) for (let g = 0; g < b.length; g++) b[Math.max(g, len)] += old[g] * up * w;
+}
+
+/** the chance that a fake 前兆 that has run `age` games ends with this one (Director: its length, or 3 games early when quiet) */
+function fakeEnds(show: ShowSpec, age: number): number {
+  let now = 0;
+  let rest = 0;
+  for (const [len, w] of show.fakeLength) {
+    const quiet = len >= 7 ? show.quietFake : 0;
+    for (const [end, p] of [[len, w * (1 - quiet)], [len - 3, w * quiet]]) {
+      if (end >= age) rest += p;
+      if (end === age) now += p;
     }
-    // one game passes; the role may start or renew 高確 (the longer of what is left and what is drawn)
-    b[0] += b[1];
-    b.copyWithin(1, 2);
-    b[N - 1] = 0;
-    const up = tag ? (h.up[tag]?.[s] ?? 0) / 65536 : 0;
-    if (up > 0) {
-      const old = Float64Array.from(b);
-      for (let g = 0; g < N; g++) b[g] *= 1 - up;
-      for (const [len, w] of h.games) for (let g = 0; g < N; g++) b[Math.max(g, len)] += (old[g] * up * w) / total;
+  }
+  return rest > 0 ? now / rest : 1;
+}
+
+/** One game of normal play, step by step as AtController.after() plays it. */
+function step(h: Hidden, at: AtSpec, g: AtGame, off: boolean): void {
+  const tag = off ? undefined : g.tag;
+  const running = h.open;
+  const drawn = tag !== undefined && (at.normal[tag] ?? at.high?.normal[tag]) !== undefined;
+  if (!off) {
+    h.count++;
+    h.since++;
+  }
+  const told = g.events.find((e) => e.type === 'czStart' || e.type === 'atStart');
+  const route = told && (told.type === 'czStart' ? 'cz' : told.reason === 'ceiling' ? 'ceiling' : 'direct');
+  for (let s = 0; s < h.logs.length; s++) {
+    const high = h.high[s];
+    const pre = h.pre[s];
+    const N = high.length;
+    const passed = !off && at.counts !== undefined && h.due[s].some(([games]) => games <= h.count);
+    if (!running && !drawn && !passed && !route && (off || h.since < h.ceiling)) {
+      tickHigh(high, at.high, tag, s); // most games: nothing can be won or announced
+      continue;
     }
+    h.open = true;
+    // what is announced with this game
+    const nowCz = new Float64Array(N);
+    const now = { direct: 0, ceiling: 0 };
+    if (!off && running) {
+      nowCz.set(pre.cz.subarray(N, 2 * N));
+      pre.cz.copyWithin(N, 2 * N).fill(0, Math.max(N, pre.cz.length - N));
+      for (const k of ['direct', 'ceiling'] as const) {
+        now[k] = pre[k][1] ?? 0;
+        pre[k].copyWithin(1, 2).fill(0, Math.max(1, pre[k].length - 1));
+      }
+    }
+    // the lottery of this game: a direct AT, else a CZ, else the ceiling, else 規定ゲーム数
+    const wonCz = new Float64Array(N);
+    const won = { direct: 0, ceiling: 0 };
+    if (drawn)
+      for (let left = 0; left < N; left++) {
+        const c = (left > 0 ? at.high!.normal : at.normal)[tag!];
+        const x = high[left];
+        const direct = x * ((c?.at?.[s] ?? 0) / 65536);
+        won.direct += direct;
+        wonCz[left] = (x - direct) * ((c?.cz?.[s] ?? 0) / 65536);
+        high[left] = x - direct - wonCz[left];
+      }
+    tickHigh(high, at.high, tag, s);
+    tickHigh(wonCz, at.high, tag, s);
+    if (!off && h.since >= h.ceiling) {
+      won.ceiling = sum(high);
+      high.fill(0);
+    }
+    if (!off && at.counts) {
+      const all = h.due[s].reduce((a, [, w]) => a + w, 0);
+      h.due[s] = h.due[s].filter(([games]) => games > h.count);
+      const p = all > 0 ? 1 - h.due[s].reduce((a, [, w]) => a + w, 0) / all : 1;
+      if (p > 0)
+        for (let left = 0; left < N; left++) {
+          wonCz[left] += high[left] * p;
+          high[left] *= 1 - p;
+        }
+    }
+    for (const [k, w] of share(at.pre?.cz ?? [[0, 1]])) for (let left = 0; left < N; left++) k > 0 ? (pre.cz[k * N + left] += wonCz[left] * w) : (nowCz[left] += wonCz[left] * w);
+    for (const r of ['direct', 'ceiling'] as const) for (const [k, w] of share(at.pre?.[r] ?? [[0, 1]])) k > 0 ? (pre[r][k] += won[r] * w) : (now[r] += won[r] * w);
+    if (!route) continue;
+    h.logs[s] += Math.log(route === 'cz' ? sum(nowCz) : now[route]);
+    nothingWon(h, s);
+    if (route === 'cz') high.set(nowCz); // `follow` makes it a share of 1
   }
 }
 
-/**
- * Add one finished game. `stateBefore` = the AT state when the game started, `tag` = its lottery
- * tag, `events` = what the AT layer returned, `screen` = the end screen the Director picked,
- * `how` = the AT numbers and the stop order used (needed by machines with 高確 or the left-first rule).
- */
-export function tallyGame(
-  t: AtTally,
-  stateBefore: string,
-  mode: string,
-  tag: string | undefined,
-  events: { type: string; reason?: string; target?: string; count?: boolean }[],
-  screen: string | null,
-  how?: { at: AtSpec; order: number },
-): void {
-  const off = how?.at.leftFirst === true && how.order >= 2; // the game drew nothing (AtSpec.leftFirst)
-  if (how?.at.high) followHigh(t, how.at, how.at.high, stateBefore, mode, off ? undefined : tag, events);
-  if (mode === 'normal') {
-    t.games++;
-    if (tag) t.roles[tag] = (t.roles[tag] ?? 0) + 1;
-    if (stateBefore === 'normal' && tag && !off) {
-      const r = (t.trials[tag] ??= { n: 0, cz: 0, at: 0 });
-      r.n++;
-      // a win is the CZ/AT start, or the 前兆 that leads to it (the ceiling and 規定ゲーム数 are not role wins)
-      for (const e of events) {
-        if (e.count) continue;
-        if ((e.type === 'preStart' && e.target === 'cz') || e.type === 'czStart') r.cz++;
-        else if ((e.type === 'preStart' && e.target === 'direct') || (e.type === 'atStart' && e.reason === 'direct')) r.at++;
-      }
+/** Follow the hidden states through one game. */
+function follow(h: Hidden, at: AtSpec, show: ShowSpec, g: AtGame, off: boolean): void {
+  const S = h.logs.length;
+  const has = (type: AtEvent['type']) => g.events.some((e) => e.type === type);
+  const told = has('czStart') || has('atStart');
+  if (has('zoneStart')) {
+    h.count = h.since = 0;
+    for (let s = 0; s < S; s++) {
+      nothingWon(h, s);
+      if (!at.high) continue;
+      const p = at.high.start[s] / 65536;
+      h.high[s][0] = 1 - p;
+      for (const [left, w] of share(at.high.games)) h.high[s][left] += p * w;
     }
   }
-  for (const e of events) {
-    if (e.type === 'setStart' && stateBefore === 'at') t.sets.cont++;
-    else if (e.type === 'atEnd') t.sets.end++;
-    else if (e.type === 'zoneEnd' && e.reason === 'limit' && stateBefore === 'at') t.sets.end--;
+  if (g.before === 'normal' && g.mode === 'normal') step(h, at, g, off);
+  for (const e of g.events) {
+    if (e.type === 'czEnd' && !e.success) {
+      h.count = 0;
+      for (let s = 0; s < S; s++) {
+        h.due[s] = share(at.counts?.table ?? []);
+        if (h.since < h.ceiling) continue;
+        // the ceiling was reached before the CZ
+        for (const [k, w] of share(at.pre?.ceiling ?? [])) h.pre[s].ceiling[k] += w;
+        h.high[s].fill(0);
+        h.open = true;
+      }
+    } else if (e.type === 'atEnd') {
+      h.ceiling = at.ceilingShort !== undefined && e.sets === 1 ? at.ceilingShort : at.ceiling;
+      for (let s = 0; s < S; s++) {
+        const pull = at.counts?.pull;
+        const p = pull ? pull.chance[s] / 65536 : 0;
+        h.due[s] = [...share(at.counts?.table ?? []).map(([n, w]): [number, number] => [n, w * (1 - p)]), ...share(pull?.games ?? []).map(([n, w]): [number, number] => [n, w * p])];
+      }
+    } else if (e.type === 'zoneEnd') for (let s = 0; s < S; s++) nothingWon(h, s);
   }
-  if (screen) t.screens[screen] = (t.screens[screen] ?? 0) + 1;
+
+  // what the screen showed: a real 前兆 is always on it; with nothing won, one there is a fake
+  const [was, is] = g.stage;
+  let fake = 1;
+  if (was === 'pre') h.age++;
+  if (is === 'normal' || is === 'pre') {
+    let on: number;
+    if (was === 'pre' && !told) on = 1 - fakeEnds(show, h.age);
+    else on = g.mode === 'normal' ? Math.round((g.tag !== undefined && g.tag in show.fakePre ? show.fakePre[g.tag] : show.fakePre.any) * 65536) / 65536 : 0;
+    fake = is === 'pre' ? on : 1 - on;
+  }
+  if (is !== 'pre') h.age = -1;
+  else if (was !== 'pre') h.age = 0;
+  for (let s = 0; s < S; s++) {
+    const high = h.high[s];
+    const pre = h.pre[s];
+    if (is !== 'pre' && h.open) noPre(h, s);
+    let z = 0;
+    for (let left = 0; left < high.length; left++) z += high[left] *= fake;
+    const real = is === 'pre' ? Object.values(pre) : [];
+    for (const x of real) z += sum(x);
+    if (!told) h.logs[s] += Math.log(z); // an announcement was weighed in `step`
+    for (const x of [high, ...real]) for (let i = 0; i < x.length; i++) x[i] /= z;
+  }
+  if (is !== 'pre') h.open = false;
+}
+
+/** Add one finished game. It uses only what the player saw: a CZ or AT counts once it is announced. */
+export function tallyGame(t: AtTally, at: AtSpec, show: ShowSpec, game: AtGame): void {
+  const g = game.before === 'pre' ? { ...game, before: 'normal' } : game;
+  const off = at.leftFirst === true && g.order >= 2 && g.before !== 'at'; // the game drew nothing (AtSpec.leftFirst)
+  const [was, is] = g.stage;
+  follow((t.hidden ??= startHidden(at)), at, show, g, off);
+  if (g.mode === 'normal') {
+    t.games++;
+    if (g.tag) t.roles[g.tag] = (t.roles[g.tag] ?? 0) + 1;
+    if (g.before === 'normal' && was !== 'pre') {
+      t.opener = off ? undefined : g.tag;
+      if (t.opener) (t.trials[t.opener] ??= { n: 0, cz: 0, at: 0 }).n++;
+    }
+  }
+  for (const e of g.events) {
+    if (e.type === 'czStart' && t.opener) t.trials[t.opener].cz++;
+    else if (e.type === 'atStart' && e.reason === 'direct' && t.opener) t.trials[t.opener].at++;
+    else if (e.type === 'setStart' && g.before === 'at') t.sets.cont++;
+    else if (e.type === 'atEnd') t.sets.end++;
+    else if (e.type === 'zoneEnd' && e.reason === 'limit' && g.before === 'at') t.sets.end--;
+  }
+  if (is !== 'pre') t.opener = undefined;
+  if (g.screen) t.screens[g.screen] = (t.screens[g.screen] ?? 0) + 1;
 }

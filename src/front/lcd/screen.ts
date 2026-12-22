@@ -393,15 +393,18 @@ export class LcdScreen {
     if (stopsDone === 3 && this.show?.flash) for (let i = 0; i < 18; i++) this.spawnGem(t, LCD_W / 2, STAGE_H * 0.45, this.theme.ruby);
   }
 
-  settle(t: number, after: AfterShow) {
+  /** the results of a finished game; returns when the last pause before one of them ends (`t` when there is none) */
+  settle(t: number, after: AfterShow): number {
     this.holds = [];
     let at = t;
+    let told = t;
     let until = -1e9;
     for (const o of after.outcomes) {
       const hold = 'hold' in o ? o.hold : 0;
       if (hold > 0 && !(o.kind === 'preFail' && o.quiet)) this.cue(at, { cue: 'hold', ms: hold });
       if (hold > 0 && !(o.kind === 'preFail' && o.quiet)) this.holds.push({ from: at, to: at + hold });
       at += hold;
+      if (hold > 0) told = at;
       this.outcomes.push({ o, at });
       if (!(o.kind === 'preFail' && o.quiet))
         this.cue(at, {
@@ -419,6 +422,7 @@ export class LcdScreen {
       this.held = { ...this.lastFrame, nav: null, stopped: [true, true, true], stopsDone: 3 };
       this.holdUntil = until;
     }
+    return told;
   }
 
   // --- per frame

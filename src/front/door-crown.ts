@@ -2,6 +2,7 @@ import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
 import { casting, castings, rounded, type Finish, shell } from './door.ts';
+import { extend, skin } from './materials.ts';
 import { roundedRect } from './scene.ts';
 
 /** openings of the small sign and of the lower panel, in mm */
@@ -84,9 +85,12 @@ export function makeCrownDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   strip.magFilter = strip.minFilter = T.LinearFilter;
   strip.needsUpdate = true;
   const resin = new T.MeshPhysicalMaterial({
-    color: '#c01838', roughness: 0.55, specularIntensity: 0.2, clearcoat: 0.22, clearcoatRoughness: 0.12, envMapIntensity: 0.34,
+    color: '#c01838',
   });
-  resin.onBeforeCompile = (shader) => {
+  skin(resin);
+  const before = extend(resin);
+  resin.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.strip = { value: strip };
     shader.vertexShader = 'varying vec3 vPart;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vPart = position;',
@@ -95,16 +99,23 @@ export function makeCrownDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
       .replace('#include <normal_fragment_maps>', `
         #include <normal_fragment_maps>
         // pyramids of 4 mm seen through the smooth outer skin, averaged away at a distance
-        vec2 cellUv = mat2(0.7071,0.7071,-0.7071,0.7071) * vPart.xy / 4.0;
+        // they are moulded on the inside, 7 mm down: the view reaches them at a slant
+        vec3 inEye = normalize((vec4(normalize(vViewPosition), 0.0) * viewMatrix).xyz);
+        vec2 innerAt = vPart.xy - inEye.xy / max(0.35, inEye.z) * 4.7;
+        vec2 cellUv = mat2(0.7071,0.7071,-0.7071,0.7071) * innerAt / 4.0;
         vec2 cellAt = fract(cellUv) - 0.5;
         float seen = 1.0 - smoothstep(0.25, 0.9, length(fwidth(cellUv)) * 1.6);
         vec2 facet = abs(cellAt.x) > abs(cellAt.y) ? vec2(sign(cellAt.x), 0.0) : vec2(0.0, sign(cellAt.y));
-        normal = normalize(normal + vec3(facet * 0.34 * seen, 0.0));
       `)
       .replace('#include <emissivemap_fragment>', `
         #include <emissivemap_fragment>
         vec3 led = texture2D(strip, vec2(vPart.x / 458.0 + 0.5, 0.5)).rgb;
         float facetLight = mix(1.0, 0.72 + 0.5 * dot(facet, vec2(0.6, 0.8)) + 0.5 * (0.5 - max(abs(cellAt.x), abs(cellAt.y))), seen);
+        // unlit, the silvered housing behind sends the room's light back through the pyramids
+        float up = dot(facet, vec2(0.7071, 0.7071));
+        float back = mix(1.0, 1.0 + 0.3 * up + 0.5 * (0.3 - max(abs(cellAt.x), abs(cellAt.y))), seen);
+        float bowl = 0.55 + 0.75 * smoothstep(${y0.toFixed(1)}, ${(top - 14).toFixed(1)}, vPart.y);
+        diffuseColor.rgb = (diffuseColor.rgb * 1.2 + vec3(0.02, 0.004, 0.004)) * back * bowl;
         // light from behind outshines the resin's own tint
         diffuseColor.rgb *= 1.0 - 0.85 * max(led.r, max(led.g, led.b));
         // each LED makes a soft pool of its own colour; the resin keeps the light from bleaching out

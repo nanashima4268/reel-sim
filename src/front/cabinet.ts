@@ -11,7 +11,8 @@ import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushBu
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { type Hall, HALL_LOOKS, installHall } from './hall.ts';
-import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
+import { hall, glazing, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
+import { board, cover, flakePaint, gilt, glossBlack, grainBlack, plating } from './materials.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import type { Chassis } from './chassis.ts';
 import { FoxMask } from './fox-mask.ts';
@@ -79,13 +80,7 @@ function panelMat(foil: boolean, table = false) {
   tex.colorSpace = THREE.SRGBColorSpace;
   tex.anisotropy = 8;
   const mat = laminate(tex, foil);
-  if (table) {
-    mat.roughness = 0.52;
-    mat.specularIntensity = 0.2;
-    mat.clearcoat = 0.065;
-    mat.clearcoatRoughness = 0.48;
-    mat.envMapIntensity = 0.12;
-  }
+  cover(mat, table);
   return { tex, mat };
 }
 
@@ -162,14 +157,16 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   // metal-flake paint under a clear coat: lit mostly by diffusion, so a face turned to the player is not a
   // mirror of the player (decision 0023). The themes' metalness is that of the flakes.
-  const frameMat = new THREE.MeshPhysicalMaterial({ color: '#ddd', clearcoat: 0.6, clearcoatRoughness: 0.06 });
+  const frameMat = flakePaint();
   // a theme at metalness 1 is plating, not paint: it stays a mirror
   const paint = (metalness: number) => (metalness >= 1 ? 1 : metalness * 0.3);
-  const chrome = new THREE.MeshStandardMaterial({ color: '#dcdde2', metalness: 1, roughness: 0.105 });
-  const black = mouldedABS();
+  const chrome = plating();
+  const black = grainBlack();
+  const gloss = glossBlack();
 
   // Original design dimensions in mm. Keep the drum cavity clear to z = -256.
-  const graphite = new THREE.MeshStandardMaterial({ color: '#40424a', metalness: 0.26, roughness: 0.34 });
+  // grey moulded resin: the same grain, shallower, with a little metal in the paint
+  const graphite = grainBlack('#3b3d44', 0.045, { metalness: 0.15, roughness: 0.46 });
   const block = (id: string, mat: THREE.Material, w: number, h: number, d: number,
     x: number, y: number, z: number, radius = 2, parent: THREE.Object3D = scene) => {
     const mesh = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, radius), mat);
@@ -178,10 +175,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     parent.add(mesh);
     return mesh;
   };
-  // gilt: a plated mirror like the chrome, so it shows the hall's lights and darks rather than one flat yellow
-  const brass = new THREE.MeshStandardMaterial({
-    color: '#f4c66e', metalness: 1, roughness: 0.2, emissive: '#30190a',
-  });
+  const brass = gilt();
   // --- reels
   const R = ch.reelRadius;
   const axisZ = -R - 6;
@@ -265,7 +259,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     screen.name = 'LCD.screen';
     const lcdGlass = new THREE.Mesh(
       new THREE.PlaneGeometry(w, h),
-      glazing(1.49, 0.085),
+      glazing(1.49),
     );
     lcdGlass.position.copy(screen.position).setZ(7);
     lcdGlass.name = 'LCD.glass';
@@ -322,7 +316,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
   const glass = new THREE.Mesh(
     new THREE.PlaneGeometry(windowsW + 12, ch.windowH + 12),
-    glazing(1.52, 0.065),
+    glazing(1.52),
   );
   glass.material.depthWrite = false;
   glass.position.set(0, 0, 9);
@@ -330,7 +324,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
 
   const lens = new THREE.MeshPhysicalMaterial({ ior: 1.58, roughness: 0.09, clearcoat: 0.65, transparent: true,
     opacity: 0.21, color: '#8593b0', depthWrite: false });
-  const finish = { chrome, graphite, black, brass, frame: frameMat, lens };
+  const finish = { chrome, graphite, black, brass, frame: frameMat, lens, gloss, board: board() };
   const crownDoor = crown ? makeCrownDoor(scene, finish, ch) : null;
   const crystalDoor = isLcd ? makeCrystalDoor(scene, finish, ch) : null;
   const shrineDoor = skin.layout === 'shrine' ? makeShrineDoor(scene, finish, ch) : null;
@@ -342,7 +336,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const sw = new THREE.Shape();
   swallowPath(sw);
   // machine #1's lamp sinks into the print until it is lit
-  if (crown) Object.assign(lampMat, { opacity: LAMP_OFF, roughness: 0.6, envMapIntensity: 0.1 }).color.set('#060c38');
+  if (crown) Object.assign(lampMat, { opacity: LAMP_OFF, roughness: 0.6 }).color.set('#060c38');
   if (crown) lampMat.emissive.set('#d86a00');
   const lampEdge = lampMat.clone();
   lampEdge.emissive.set('#a02800');
@@ -457,8 +451,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     return piece;
   };
   // A convex lower edge and swept ends surround a single smoked stop bank.
-  const lacquer = new THREE.MeshPhysicalMaterial({color:'#090b13',roughness:0.22,
-    clearcoat:0.52,clearcoatRoughness:0.17,envMapIntensity:0.13});
+  const lacquer = glossBlack();
   fascia('rim',chrome,2*half+17,64,0,16);
   fascia('face',lacquer,2*half+12,59,2,14);
   const outline = new THREE.Shape();
@@ -595,8 +588,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     };
     const height = 31;
     for (const [id,mat,y,d,inset] of [
-      ['basin',black,2,9,0],['apron',crown ? black : frameMat,10,height-11,15],
-      ['bead',chrome,height,2,15],['rim',black,height+3,4,15],
+      ['basin',black,2,9,0],['apron',crown ? gloss : frameMat,14,height-15,15],
+      ['bead',chrome,height,2,15],['rim',gloss,height+3,4,15],
     ] as const) {
       const path = new THREE.Shape();
       path.moveTo(-201,-22);
@@ -687,7 +680,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     shrineDoor?.resin.color.set(t.resin ?? t.gem);
     for (const pnl of Object.values(panels)) pnl.mat.emissiveIntensity = t.glow * 0.84;
     // the name plate leans back under the hall's lights: keep them off the gold
-    if (isLcd) Object.assign(panels.top.mat, { envMapIntensity: 0.06, clearcoat: 0.05, roughness: 0.55, specularIntensity: 0.25 });
+    if (isLcd) Object.assign(panels.top.mat, { specularIntensity: 0.2 });
     const art = await skin.panels(i, pays, {
       top: [topW, Y.top[1] - Y.top[0]],
       pay: Y.pay ? [ch.panelW, Y.pay[1] - Y.pay[0]] : [0, 0],
@@ -746,6 +739,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     occlusion.bake(renderer, scene);
     const moving = new Set<THREE.Object3D>([...stopButtons, lever, bet.g]);
     occlusion.install(scene, (o) => {
+      // light travels inside the crown's resin: nothing beside it darkens its roots
+      if (o.name === 'CROWN.lens') return true;
       for (let p: THREE.Object3D | null = o; p; p = p.parent) if (moving.has(p)) return true;
       return false;
     });

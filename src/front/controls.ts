@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { extend, skin } from './materials.ts';
 import { turned } from './fittings.ts';
 
 /**
@@ -13,9 +14,12 @@ export type Metals = Record<'chrome' | 'graphite' | 'black' | 'lacquer', T.Mater
  */
 export function capResin(color: string, led: string, edge: number, depth = 3.2) {
   const mat = new T.MeshPhysicalMaterial({
-    color, emissive: led, emissiveIntensity: 0, roughness: 0.2, clearcoat: 1, clearcoatRoughness: 0.07, envMapIntensity: 0.42,
+    color, emissive: led, emissiveIntensity: 0,
   });
-  mat.onBeforeCompile = (shader) => {
+  skin(mat);
+  const before = extend(mat);
+  mat.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.reflector = { value: new T.Vector2(edge, depth) };
     shader.vertexShader = 'varying vec3 vCap; varying vec3 vCapEye;\n' + shader.vertexShader.replace('#include <begin_vertex>', `
       #include <begin_vertex>
@@ -31,7 +35,12 @@ export function capResin(color: string, led: string, edge: number, depth = 3.2) 
       float lens = (cos(cell.x) + cos(0.5 * cell.x + 0.866 * cell.y) + cos(0.5 * cell.x - 0.866 * cell.y)) / 3.0;
       lens *= 1.0 - smoothstep(0.9, 2.4, length(fwidth(cell)));
       float slope = under.y / reflector.x;
-      diffuseColor.rgb *= mix(0.42, 0.86 + 0.3 * lens - 0.22 * slope, inside);
+      // the clear wall is fluted and silvered behind: light and dark ribs round the face
+      float turn = atan(under.y, under.x) * 36.0;
+      float rib = 0.5 + 0.5 * cos(turn);
+      rib = mix(0.5, rib, 1.0 - smoothstep(0.7, 2.2, 36.0 * length(fwidth(under)) / max(away, 1.0)));
+      vec3 wall = mix(diffuseColor.rgb, vec3(0.5, 0.42, 0.42), 0.25) * (0.3 + 0.8 * rib * (0.7 + 0.5 * under.y / max(away, 1.0)));
+      diffuseColor.rgb = mix(wall, diffuseColor.rgb * (0.9 + 0.55 * lens + 0.3 * slope), inside);
       // a bright line where the wall meets the reflector
       diffuseColor.rgb *= 1.0 + 0.9 * exp(-pow((away - reflector.x - 0.5) * 2.2, 2.0));
       float fall = away / reflector.x;
@@ -54,7 +63,7 @@ export function pushButton(radius: number, color: string, led: string, metals: M
     // seat, then a slim ring; a dark gap of 0.6 mm is left around the cap
     g.add(turned([[r + 3.6, 0], [r + 3.6, 0.8], [r + 3, 1.4], [r + 0.6, 1.4], [r + 0.6, -1], [0, -1]], black));
     const ring = rim === 'chrome' ? chrome : new T.MeshPhysicalMaterial({
-      color: '#3a3c44', roughness: 0.16, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 1,
+      color: '#3a3c44', roughness: 0.16, metalness: 0.55, clearcoat: 1, clearcoatRoughness: 0.03,
     });
     g.add(turned([[r + 3, 1], [r + 3, 2.2], [r + 2.6, 3], [r + 1.9, 3.4], [r + 1.2, 3.3], [r + 0.75, 2.8], [r + 0.6, 1.8], [r + 0.6, 0]], ring));
   }
@@ -104,7 +113,7 @@ export const PIVOT = 10;
  */
 export function leverSeat({ chrome, black }: Metals, lever: T.Group, below: number) {
   const g = new T.Group();
-  const rubber = new T.MeshStandardMaterial({ color: '#1b1c21', roughness: 0.62, envMapIntensity: 0.5 });
+  const rubber = new T.MeshStandardMaterial({ color: '#1b1c21', roughness: 0.62 });
   rubber.onBeforeCompile = (shader) => {
     shader.uniforms.shaft = { value: lever.matrix };
     const turn = `

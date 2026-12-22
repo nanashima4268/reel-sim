@@ -39,7 +39,7 @@ export interface HallLook {
   medals: boolean;
 }
 
-/** one hall for each machine (decision 0027): a bright one, a dark one, and a warm one of about 2010 */
+/** one hall for each machine (decision 0028): a bright one, a dark one, and a warm one of about 2010 */
 export const HALL_LOOKS: Record<string, HallLook> = {
   m1: {
     fascia: '#a9a194', filler: '#857c70', plinth: '#54493f', trim: '#b9b6ae',

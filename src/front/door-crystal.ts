@@ -4,6 +4,7 @@ import type { Chassis } from './chassis.ts';
 import { capResin, pushButton } from './controls.ts';
 import { casting, castings, rounded, type Finish, shell } from './door.ts';
 import { legend, turned } from './fittings.ts';
+import { extend, skin } from './materials.ts';
 import { roundedRect } from './scene.ts';
 
 /** openings of the name plate and of the lower panel, in mm */
@@ -107,9 +108,14 @@ const polygon = (points: [number, number][], side = 1) => new T.Shape(points.map
  */
 function crystal(strip: T.DataTexture) {
   const resin = new T.MeshPhysicalMaterial({
-    color: '#8a0c24', roughness: 0.1, specularIntensity: 1, clearcoat: 1, clearcoatRoughness: 0.03, envMapIntensity: 0.9,
+    color: '#8a0c24',
   });
-  resin.onBeforeCompile = (shader) => {
+  skin(resin);
+  // cut stone mirrors more than a flat cover: its facets are what tells it from paint
+  resin.specularIntensity = 1;
+  const before = extend(resin);
+  resin.onBeforeCompile = (shader, renderer) => {
+    before(shader, renderer);
     shader.uniforms.strip = { value: strip };
     shader.vertexShader = 'attribute float rise; attribute float tone; attribute vec3 corner; varying vec3 vCorner; varying vec3 vAt; varying float vTone; varying float vRise;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vTone = tone; vRise = rise; vCorner = corner; vAt = position;',
@@ -177,7 +183,7 @@ function sheet() {
   // shape UVs are in millimetres
   map.repeat.set(1 / 6.24, 1 / 3.6);
   map.anisotropy = 8;
-  return new T.MeshStandardMaterial({ map, roughness: 0.42, metalness: 0.35, envMapIntensity: 0.5 });
+  return new T.MeshStandardMaterial({ map, roughness: 0.42, metalness: 0.35 });
 }
 
 /**
