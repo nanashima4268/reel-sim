@@ -2,6 +2,7 @@ import * as T from 'three';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chassis } from './chassis.ts';
+import { props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
 
 /**
@@ -37,6 +38,12 @@ export interface HallLook {
   /** the lending unit's lamp, and whether it hands out medals */
   lamp: string;
   medals: boolean;
+  /** covers of the stools and banners, medal boxes, and whether there are ashtrays on the ledge */
+  seat: string;
+  box: string;
+  ashtrays: boolean;
+  /** what the plating and the gloss show (finishes.ts): this machine's front as the opposite row, how bright unlit surfaces are, and the gain that keeps the mean */
+  mirror: { front: Record<'frame' | 'sign' | 'screen' | 'lower' | 'side', string>; base: number; gain: number };
 }
 
 /** one hall for each machine (decision 0028): a bright one, a dark one, and a warm one of about 2010 */
@@ -46,18 +53,24 @@ export const HALL_LOOKS: Record<string, HallLook> = {
     floor: { a: '#958b7a', b: '#817665', tile: 450, rough: 0.28 },
     ceiling: '#d8d2c8', wall: '#c9bda9', light: '#ffe9cf', ambient: 1.35, spot: 1.05, fitting: 'round',
     cove: { color: '#ffe2bd', power: 1.4 }, glow: 0.66, spill: '#7f9dff', grain: 'speckle', lamp: '#35e07c', medals: true,
+    seat: '#b3262e', box: '#c8281e', ashtrays: false,
+    mirror: { front: { frame: '#a9a7ae', sign: '#c8303a', screen: '#2c4fd6', lower: '#5b74d8', side: '#8d8c96' }, base: 0.3, gain: 0.892 },
   },
   m2: {
     fascia: '#30303a', filler: '#24242b', plinth: '#1b1b20', trim: '#6a6c78',
     floor: { a: '#4a3350', b: '#241b2b', tile: 700, rough: 0.85 },
     ceiling: '#1b1c22', wall: '#20202a', light: '#dfe8ff', ambient: 0.7, spot: 0.9, fitting: 'line',
     cove: { color: '#6a7dff', power: 1.2 }, glow: 0.66, spill: '#ff8a5c', grain: 'plain', lamp: '#4aa8ff', medals: false,
+    seat: '#3b3f8f', box: '#3b3f8f', ashtrays: false,
+    mirror: { front: { frame: '#1c1c20', sign: '#c4702c', screen: '#5c6c98', lower: '#b8482c', side: '#b01e36' }, base: 0.5, gain: 2.016 },
   },
   m3: {
     fascia: '#8d5f3c', filler: '#4a2f22', plinth: '#3a241b', trim: '#a88a58',
     floor: { a: '#6e2a26', b: '#43171b', tile: 700, rough: 0.92 },
     ceiling: '#b7a184', wall: '#8a6a4a', light: '#ffd09a', ambient: 1, spot: 1.5, fitting: 'round',
     cove: { color: '#ffc27a', power: 1.4 }, glow: 0.66, spill: '#ff9a78', grain: 'wood', lamp: '#ff7a2a', medals: true,
+    seat: '#8f2f1c', box: '#d06a1a', ashtrays: true,
+    mirror: { front: { frame: '#3a2468', sign: '#c08a34', screen: '#b0486c', lower: '#8a3c78', side: '#c23020' }, base: 0.3, gain: 1.599 },
   },
 };
 
@@ -261,7 +274,24 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   });
   tiles.wrapS = tiles.wrapT = T.RepeatWrapping;
   tiles.repeat.set(16000 / tile / 2, 10000 / tile / 2);
-  const floor = new T.Mesh(new T.PlaneGeometry(16000, 10000), new T.MeshStandardMaterial({ map: tiles, roughness: rough }));
+  const ground = new T.MeshStandardMaterial({ map: tiles, roughness: rough });
+  /** what a polished floor shows; drawn by installHall */
+  const mirror = rough < 0.5 ? { map: { value: null as T.Texture | null }, size: { value: new T.Vector2(1, 1) } } : null;
+  if (mirror) {
+    ground.onBeforeCompile = (shader) => {
+      Object.assign(shader.uniforms, { mirrorMap: mirror.map, mirrorSize: mirror.size });
+      shader.fragmentShader = shader.fragmentShader
+        .replace('#include <common>', '#include <common>\nuniform sampler2D mirrorMap;\nuniform vec2 mirrorSize;')
+        .replace('#include <opaque_fragment>', `
+          float glance = pow(1.0 - saturate(dot(normal, normalize(vViewPosition))), 4.0);
+          vec2 at = gl_FragCoord.xy / mirrorSize;
+          // polish is not a mirror: sharp near the foot of things, soft above
+          vec3 image = 0.5 * textureLod(mirrorMap, at, 1.5).rgb + 0.5 * textureLod(mirrorMap, at, 3.5).rgb;
+          outgoingLight += min(image, vec3(4.0)) * (0.07 + 0.6 * glance);
+          #include <opaque_fragment>`);
+    };
+  }
+  const floor = new T.Mesh(new T.PlaneGeometry(16000, 10000), ground);
   floor.rotation.x = -Math.PI / 2;
   floor.position.set(0, floorY, 0);
   room.add(floor);
@@ -285,10 +315,22 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   }
   room.add(new T.HemisphereLight(look.light, new T.Color(look.floor.a), look.ambient));
   for (const x of [-1500, 0, 1500]) {
-    const s = new T.SpotLight(look.light, 9 * look.spot, 0, 0.95, 0.9, 0);
+    const s = new T.SpotLight(look.light, 1, 0, 0.95, 0.9, 0);
     s.position.set(x, ceilingY - 20, 900);
+    if (!x) {
+      // its shadows are drawn once: nothing in the hall moves
+      s.castShadow = true;
+      s.shadow.mapSize.set(2048, 2048);
+      s.shadow.camera.near = 300;
+      s.shadow.camera.far = 4000;
+      s.shadow.radius = 5;
+      s.shadow.bias = -0.0004;
+      s.shadow.normalBias = 3;
+      s.shadow.autoUpdate = false;
+    }
     s.target.position.set(x, floorY, 700);
-    s.intensity = 0.9 * look.spot;
+    // the middle one does most of the work, so that its shadows are not filled in by the others
+    s.intensity = (x ? 0.45 : 1.8) * look.spot;
     room.add(s, s.target);
   }
 
@@ -310,7 +352,6 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   const steel = matte('#a9abb0', 0.34, 1);
   const black = matte('#0d0d10', 0.4);
   const joint = matte('#020203', 1);
-  const cloth = matte('#15151a', 0.8);
   /** with rounded edges, which is what catches the light */
   const soft = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, r = 3) => {
     const m = new T.Mesh(new RoundedBoxGeometry(x1 - x0, y1 - y0, z1 - z0, 3, r), mat);
@@ -407,12 +448,8 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     soft(lamp, u + 14, u + UNIT.w - 14, uy + UNIT.h - 26, uy + UNIT.h - 12, -14, -1, 5);
     soft(steel, u + 12, u + UNIT.w - 12, uy + UNIT.h - 101, uy + UNIT.h - 96, -12, -5, 2); // lip of the note slot
     if (look.medals) {
-      // spout and the cup it drops into
+      // spout
       soft(steel, u + 24, u + 60, uy + 24, uy + 62, -12, 14, 6);
-      const cup = new T.Mesh(new T.CylinderGeometry(30, 24, 34, 28, 1, true), steel);
-      cup.material.side = T.DoubleSide;
-      cup.position.set(u + 42, bottom + 18, 18);
-      room.add(cup);
     }
     // the narrow board beside the unit: two studs and a printed card in a frame
     const n = u + UNIT.w + (x0 + gap - u - UNIT.w) / 2;
@@ -420,21 +457,6 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     // under the machine and its counter
     show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
     show(pool, 330, 130, x, top + 0.8, -50).rotation.x = -Math.PI / 2;
-    // stools only beyond the reach of the camera (2.1 m to the side): a nearer one would stand before its lens
-    if (Math.abs(k) > 3) {
-      const seat = floorY + 480;
-      soft(cloth, x - 195, x + 195, seat, seat + 75, 420, 800, 34);
-      soft(cloth, x - 175, x + 175, seat + 110, seat + 420, 795, 840, 22).rotation.x = -0.12;
-      for (const [r, y, h] of [[27, floorY + 240, 480], [190, floorY + 8, 16]]) {
-        const c = new T.Mesh(new T.CylinderGeometry(r, r, h, 28), steel);
-        c.position.set(x, y, 610);
-        room.add(c);
-      }
-      const ring = new T.Mesh(new T.TorusGeometry(165, 9, 8, 36), steel);
-      ring.rotation.x = Math.PI / 2;
-      ring.position.set(x, floorY + 170, 610);
-      room.add(ring);
-    }
     // what each front throws on the ledge, the boards beside it and the floor
     if (Math.abs(k) <= 2) {
       const l = new T.PointLight(look.spill, 150, 1500, 1);
@@ -442,12 +464,31 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
       room.add(l);
     }
   }
+  props(room, look, { pitch: PITCH, width: WIDTH, last: LAST, top, bottom, floorY, ceilingY });
   merge(room);
-  return room;
+  const seats = new T.Group();
+  const one = stool(look);
+  merge(one);
+  for (let k = -LAST; k <= LAST; k++) {
+    const c = one.clone();
+    c.position.set(k * PITCH, floorY, 0);
+    // turned a little, as people leave them
+    c.rotation.y = 0;
+    c.name = 'HALL.stool';
+    seats.add(c);
+  }
+  room.add(seats);
+  room.traverse((o) => {
+    if (!(o instanceof T.Mesh)) return;
+    const m = o.material as T.Material;
+    o.receiveShadow = true;
+    o.castShadow = !m.transparent && !(m instanceof T.MeshBasicMaterial);
+  });
+  return { room, seats: seats.children, floorY, mirror };
 }
 
 /** nothing in the hall moves: one mesh for each material */
-function merge(room: T.Scene) {
+function merge(room: T.Object3D) {
   room.updateMatrixWorld();
   const parts = new Map<T.Material, T.Mesh[]>();
   room.traverse((o) => {
@@ -505,7 +546,7 @@ export interface Hall {
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
 export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: HallLook, ch: Chassis): Hall {
-  const room = buildHall(look, ch, scene.environment!);
+  const { room, seats, floorY, mirror } = buildHall(look, ch, scene.environment!);
   const target = (more: T.RenderTargetOptions = {}) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false, ...more });
   const sharp = target({ samples: 4, depthBuffer: true, depthTexture: new T.DepthTexture(1, 1) });
   const blurs = SOFT.map(() => [target(), target()]);
@@ -530,6 +571,26 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
   mask.name = 'HALL.mask';
   mask.renderOrder = -1000;
   mask.frustumCulled = false;
+  // the same view from under the floor, for the polish; the clip plane cuts off what lies below it
+  const below = mirror ? target({ depthBuffer: true, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter }) : null;
+  const under = new T.PerspectiveCamera();
+  const flip = new T.Matrix4().makeScale(1, -1, 1).setPosition(0, 2 * floorY, 0);
+  if (mirror) mirror.map.value = below!.texture;
+  const ray = new T.Ray();
+  const box = new T.Box3();
+  const hit = new T.Vector3();
+  /** a stool is left out while it stands between the camera and this machine, or in the camera's face */
+  const clear = (eye: T.Vector3, x: number) => {
+    box.min.set(x - 225, floorY, 390);
+    box.max.set(x + 225, floorY + 990, 880);
+    if (box.distanceToPoint(eye) < 420) return false;
+    for (const [tx, ty] of [[-225, ch.bottom], [225, ch.bottom], [-225, ch.bottom + 330], [225, ch.bottom + 330], [0, ch.bottom]]) {
+      ray.origin.copy(eye);
+      ray.direction.set(tx, ty, 90).sub(eye).normalize();
+      if (ray.intersectBox(box, hit)) return false;
+    }
+    return true;
+  };
   const pass = new T.Mesh(new T.PlaneGeometry(2, 2), blur);
   pass.frustumCulled = false;
   const flat = new T.OrthographicCamera(-1, 1, 1, -1, 0, 1);
@@ -566,6 +627,22 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     const before = renderer.getRenderTarget();
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
+    for (const s of seats) s.visible = clear(camera.position, s.position.x);
+    if (below && mirror) {
+      below.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
+      mirror.size.value.set(w, h);
+      // reflecting the room instead of the camera keeps the picture the right way round
+      under.projectionMatrix.copy(camera.projectionMatrix);
+      under.projectionMatrixInverse.copy(camera.projectionMatrixInverse);
+      under.matrixAutoUpdate = under.matrixWorldAutoUpdate = false;
+      under.matrixWorld.multiplyMatrices(flip, camera.matrixWorld);
+      under.matrixWorldInverse.copy(under.matrixWorld).invert();
+      renderer.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -(floorY + 3))];
+      renderer.setRenderTarget(below);
+      renderer.clear();
+      renderer.render(room, under);
+      renderer.clippingPlanes = [];
+    }
     renderer.setRenderTarget(sharp);
     renderer.clear();
     renderer.render(room, camera);
@@ -596,19 +673,19 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
       const skins = photos.map((map) => new T.ShaderMaterial({
         uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow } },
         vertexShader: /* glsl */ `
-          uniform mat4 view;
           varying vec3 vAt;
-          varying vec2 vPhoto;
+          varying vec3 vEye;
           void main() {
             vAt = position;
-            vPhoto = (view * vec4(position, 1.0)).xy * 0.5 + 0.5;
+            vEye = cameraPosition - (modelMatrix * vec4(position, 1.0)).xyz;
             gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
           }`,
         fragmentShader: /* glsl */ `
           uniform sampler2D map;
           uniform float glow;
+          uniform mat4 view;
           varying vec3 vAt;
-          varying vec2 vPhoto;
+          varying vec3 vEye;
           // three's ACESFilmicToneMapping (exposure 1) and sRGB, backwards
           vec3 scene(vec3 c) {
             c = mix(c / 12.92, pow((c + 0.055) / 1.055, vec3(2.4)), step(0.04045, c));
@@ -621,8 +698,10 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
           }
           void main() {
             vec3 n = normalize(cross(dFdx(vAt), dFdy(vAt)));
-            // slopes away from the photo's camera are not in it: their nearest colour, darker
+            n = faceforward(n, -vEye, n);
+            // slopes away from the photo's camera are not in it: the colour a little inside their edge, darker
             float seen = smoothstep(0.02, 0.35, max(abs(n.z), n.y));
+            vec2 vPhoto = (view * vec4(vAt - n * 18.0 * (1.0 - seen), 1.0)).xy * 0.5 + 0.5;
             gl_FragColor = vec4(scene(texture2D(map, vPhoto).rgb) * glow * mix(0.35, 1.0, seen), 1.0);
           }`,
         side: T.DoubleSide,
@@ -632,8 +711,19 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
         if (!k) continue;
         const m = new T.Mesh(shape, skins[Math.abs(k > 0 ? k : k + 1) % skins.length]);
         m.position.x = k * PITCH;
+        m.castShadow = Math.abs(k) <= 3;
         room.add(m);
       }
+      // this machine throws a shadow too, though it is not drawn here
+      const own = new T.Mesh(shape, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+      own.castShadow = true;
+      room.add(own);
+      // only the hall has lights that cast shadows, so the cabinet's shaders stay as they are
+      renderer.shadowMap.enabled = true;
+      renderer.shadowMap.type = T.PCFShadowMap;
+      room.traverse((o) => {
+        if (o instanceof T.SpotLight && o.castShadow) o.shadow.needsUpdate = true;
+      });
       ready = true;
       scene.add(mask);
       seen.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
