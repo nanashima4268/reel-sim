@@ -1,6 +1,7 @@
 import * as T from 'three';
 import type { CabinetLights } from './cabinet-lights.ts';
 import type { Chassis } from './chassis.ts';
+import { capResin, pushButton } from './controls.ts';
 import { casting, castings, rounded, type Finish, shell } from './door.ts';
 import { legend, turned } from './fittings.ts';
 import { roundedRect } from './scene.ts';
@@ -334,28 +335,47 @@ export function makeCrystalDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   };
 }
 
-/** What replaces the medal slot on the console top: a push button, a small pad, and the credit display with its count button. */
-export function medallessDeck(shelf: T.Group, finish: Finish, credit: T.Texture) {
-  const { chrome, graphite, black } = finish;
+/** What replaces the medal slot on the console top: a push button, a small four-way pad, and the credit display with its count button. */
+export function medallessDeck(shelf: T.Group, finish: Finish, lacquer: T.Material, credit: T.Texture) {
+  const { chrome, graphite, black, lens } = finish;
   const outline = (w: number, h: number, lean: number) => polygon([[-w / 2 + lean, h / 2], [w / 2 - lean, h / 2], [w / 2, -h / 2], [-w / 2, -h / 2]]);
   const at = (mesh: T.Object3D, x: number, y: number, z: number, name: string) => {
     mesh.position.set(x, y, z);
     mesh.name = name;
     shelf.add(mesh);
   };
-  at(casting(outline(84, 27, 6), 4, 2, chrome), 4, -5, 1, 'PUSH.rim');
-  const clear = new T.MeshPhysicalMaterial({
-    color: '#7a1424', roughness: 0.12, clearcoat: 1, clearcoatRoughness: 0.04, emissive: '#ff1c38', emissiveIntensity: 0.34, envMapIntensity: 0.8,
-  });
-  at(casting(outline(76, 20, 6), 6, 2, clear), 4, -5, 2, 'PUSH.cap');
-  at(legend('PUSH', 34, 9, '#fff4f0'), 4, -5, 10.2, 'PUSH.text');
-  for (const [x, w] of [[-58, 12], [-57, 12]]) at(casting(outline(w, 7, 1), 2, 0.8, graphite), x, x === -58 ? 4 : -9, 2, 'PAD.key');
+  // plated tub, dark gap, and a cut block of the same resin as the other buttons
+  at(casting(outline(84, 27, 6), 4, 2, chrome, 4, 5), 4, -5, 1, 'PUSH.rim');
+  at(casting(outline(79, 22.6, 6), 1, 0.4, black), 4, -5, 6.4, 'PUSH.gap');
+  const clear = capResin('#7a1424', '#ff1c38', 60);
+  clear.emissiveIntensity = 0.34;
+  at(casting(outline(71, 15.4, 5.6), 5, 3.4, clear, 4, 6), 4, -5, 2.2, 'PUSH.cap');
+  at(legend('PUSH', 34, 9, '#fff4f0'), 4, -5, 10.75, 'PUSH.text');
 
-  at(casting(outline(96, 38, 8), 7, 2, black), 117, -6, 1, 'CREDIT.body');
+  at(turned([[11, 0], [11, 1.2], [10.2, 2.2], [9, 2.4], [8.4, 1.6], [0, 1.4]], black), -57, -4, 1.4, 'PAD.seat');
+  const cross = new T.Shape();
+  const arm = 7.2, half = 2.5;
+  for (const [i, [x, y]] of [[half, arm], [half, half], [arm, half], [arm, -half], [half, -half], [half, -arm], [-half, -arm], [-half, -half], [-arm, -half], [-arm, half], [-half, half], [-half, arm]].entries()) {
+    if (i) cross.lineTo(x, y);
+    else cross.moveTo(x, y);
+  }
+  at(casting(cross, 1.6, 0.7, graphite, 4, 4), -57, -4, 2.6, 'PAD.key');
+
+  // a lacquered pod with the display under smoked glass in a slim plated frame
+  at(casting(outline(95, 37, 8), 6, 3, lacquer, 8, 7), 117, -6, 1, 'CREDIT.body');
   const digits = new T.Mesh(new T.PlaneGeometry(34, 15), new T.MeshBasicMaterial({ map: credit, toneMapped: false }));
-  at(digits, 99, -3, 10.2, 'CREDIT.digits');
-  at(legend('CREDIT', 26, 5.4), 99, 9, 10.2, 'CREDIT.text');
-  at(legend('計数', 18, 6.4), 141, 8, 10.2, 'COUNT.text');
-  at(turned([[10, 0], [10, 2.4], [8.6, 3.6], [8, 2], [0, 2]], chrome), 141, -6, 10, 'COUNT.rim');
-  at(turned([[7.6, 0], [7.6, 3], [6.6, 4], [0, 4.4]], new T.MeshPhysicalMaterial({ color: '#eef1f6', roughness: 0.3, clearcoat: 0.8 })), 141, -6, 11, 'COUNT.cap');
+  at(digits, 99, -5, 10.15, 'CREDIT.digits');
+  const frame = new T.Shape();
+  roundedRect(frame, -19.6, -10, 39.2, 20, 3);
+  const opening = new T.Path();
+  roundedRect(opening, -18.4, -8.8, 36.8, 17.6, 2.2);
+  frame.holes.push(opening);
+  at(casting(frame, 0.6, 0.45, chrome), 99, -5, 10.2, 'CREDIT.frame');
+  const glass = lens.clone();
+  glass.opacity = 0.07;
+  at(new T.Mesh(new T.PlaneGeometry(36.8, 17.6), glass), 99, -5, 10.7, 'CREDIT.glass');
+  at(legend('CREDIT', 26, 5), 99, 9, 10.2, 'CREDIT.text');
+  at(legend('計数', 18, 6), 141, 9, 10.2, 'COUNT.text');
+  const count = pushButton(7.4, '#eef1f6', '#000000', { chrome, graphite, black, lacquer }, 'chrome', 2.4).g;
+  at(count, 141, -8, 9.6, 'COUNT.button');
 }

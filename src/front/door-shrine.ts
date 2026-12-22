@@ -58,9 +58,10 @@ export function makeShrineDoor(scene: T.Scene, finish: Finish, ch: Chassis) {
   const [lowerLow, lowerHigh] = ch.panels.lower;
 
   // --- one frame round the LCD bay and the reel panel, deep enough to shade them like a hood
-  const hole: [number, number, number] = [w - 1, reelLow + 0.5, bayHigh - 4];
+  // its lower rail runs under the console top, clear of the buttons and the medal entry standing there
+  const hole: [number, number, number] = [w - 1, reelLow - 8.5, bayHigh - 4];
   add(casting(collar(467, reelLow - 12, top - 3, hole, 10), 34, 3, frame).geometry, frame, 0, 0, 2);
-  add(casting(collar(w + 6, reelLow - 3, bayHigh, [w - 4, reelLow + 2, bayHigh - 6], 7), 1.5, 0.8, brass).geometry, brass, 0, 0, 38);
+  add(casting(collar(w + 6, reelLow - 11, bayHigh, [w - 4, reelLow - 8, bayHigh - 6], 7), 1.5, 0.8, brass).geometry, brass, 0, 0, 38);
   // cheeks that carry the console down to the lower panel
   for (const s of [-1, 1]) box(frame, 16, 98, 66, s * 229.5, -150, 0, 5);
 
