@@ -21,7 +21,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
   - 1号機：柔らかい電子音（ト長調）。停止の低い音は、ユーザーの選択で実機の中央値より弱い。
   - 2号機：石と金属（ニ調。告知の `m2-*` と同じ）。
   - 3号機：太鼓・拍子木・鈴・弦（半音のない5音）。
-  - ファイルは最終の音量で書き出し、`sound-bank.ts` は 0dB で鳴らす。
+  - ファイルは最終の音量で書き出し、`sound-bank.ts` は 0dB で鳴らす（2号機の告知 `m2-*` だけ −6dB）。
 - 機械の音（レバー、ボタン、制動、ホッパー）と曲は素材（決定 [0008](../decisions/0008-sound-from-assets.md)）。
 - 貸機の音（画面の応答、紙幣の搬送、ホッパー、樋を滑る音、カード）は、`audio.ts` がその場で合成する。実物の音は測れていないため、すべて**仮**。皿に落ちる音は払い出しと同じ `impact`。
 - 2号機の告知（`m2-*.mp3`）は波形合成で作る（決定 [0012](../decisions/0012-synthesized-announcements.md)）。録音や素材は使わず、`tools/synth/` が計算だけで書き出す。作り方の決まり：
@@ -31,7 +31,11 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
   - 虹の場面（つるはしの虹、直撃、100G、完走）は、同じ鋭い音を約0.1秒間隔で7〜10回繰り返してから着地する。
   - 題字の着地（合図の 0.10〜0.24秒後）と、終盤の「決め」に一撃を合わせる。時刻は `src/front/lcd/announce.ts` に従う。
 - 停止は、押した瞬間に電子音とボタンの音、0.12秒後にボタンが戻る音、止まった瞬間に小さな機械音。電子音は左中右・第1〜第3停止で同じで、次の停止で前の音を0.01秒で止める。受け付けた押下で停止予定時刻が決まり次第、制動音とモーターの減衰を Web Audio に予約する。すべりで停止順が変わるときは未来の減衰だけを時刻順に組み直し、最後の停止から80 ms後に発振を終える。
-- 曲：前兆は Suspense、BIG と AT は Pixel Sprinter、REG は The Rush。2号機の通常時と CZ は未選曲で無音。
+- 曲：前兆は Suspense、BIG と AT は Pixel Sprinter、REG は The Rush。
+- 2号機の通常時と CZ の曲は波形合成（決定 [0030](../decisions/0030-m2-music-measured.md)）。`tools/synth/m2_music.py` が `music/m2-normal`・`music/m2-cz` を書き出す。
+  - 通常時（24小節・69秒）：拍のない弦の響きに、電気ピアノが少しだけ鳴る。隙間を多くする。
+  - CZ（32小節・48秒、160拍/分）：ひずんだギター、ドラム、弦の16分の刻み、金管。途切れさせない。告知の音とぶつからないように、和音は3度の音を抜き、旋律は D E G A B♭ C だけにする。
+- 2号機の曲と告知の音量の差は、メダルレス機の測定に合わせる（[research/sound-m2-music](../research/sound-m2-music.md)）。初期設定で、告知の最大は CZ・AT の曲より約10 dB、停止音は約8 dB 大きい。曲ごとの調整は `sound-bank.ts` の dB（CZ・AT +9、前兆 +5、通常時 +1）。1・3号機は、この基準ではまだ見直していない。
 - 3号機の曲と演出の音は波形合成（決定 [0025](../decisions/0025-m3-music-synthesized.md)）。`tools/synth/m3.py` が `m3-*` と `music/m3-*` を書き出す。速さは当時の台を測った値に合わせ、通常時 80、前兆 120、ART 準備中と ART 140（拍/分。[research/sound-m3-show](../research/sound-m3-show.md)）。ボーナス中の速さは測った値ではなく設計で、BIG 152、REG 138。楽器と調は o3-* と同じで、前兆だけ E♭・B♭ にして暗くする。曲はファイル全体で約 −17 dBFS（他の曲と同じ）。
   - BIG（`m3-big`、32小節・51秒）：笛の旋律に、ドラム・電子音・動く和音を足した祭りのバンド。旋律は D E G A B だけで作り、伴奏だけ C と F♯ を使う。
   - REG（`m3-reg`、16小節・28秒）：小さな太鼓と鉦に、短く弾む笛。
@@ -143,8 +147,8 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
 - 出力：`node tools/sound-record.ts <m1|m2|m3> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
-- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
+- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
 ## 未検証
 
-実端末での聞こえ方と長時間の音量の釣り合い（音割れは、最も重なる組み合わせを同じ経路で計算して0件）、1日分のオートでの鳴り残り、画面を隠した時の止まり方（今回は試していない）、ボタンを押している長さ（0.12秒は仮値）。
+2号機の前兆の曲の大きさ（実機の値を測れていない）、実端末での聞こえ方と長時間の音量の釣り合い（音割れは、最も重なる組み合わせを同じ経路で計算して0件）、1日分のオートでの鳴り残り、画面を隠した時の止まり方（今回は試していない）、ボタンを押している長さ（0.12秒は仮値）。
