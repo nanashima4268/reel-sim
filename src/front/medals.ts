@@ -160,8 +160,8 @@ export async function createTray(scene: T.Scene, floor: number, impact: NonNulla
   }
   return {
     balance: new MedalBalance(),
-    sync: (total: number, paid = 0, interval = 90, delay = 0) =>
-      hopper.sync(total, paid, performance.now(), interval, delay),
+    sync: (total: number, paid = 0, interval = 90, delay = 0, lent = false) =>
+      hopper.sync(total, paid, performance.now(), interval, delay, lent),
     tick,
     moving: () => hopper.moving || lifted.length > 0,
     prepare,

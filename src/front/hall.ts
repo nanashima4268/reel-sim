@@ -1,6 +1,7 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import type { Chassis } from './chassis.ts';
+import { LENDER, lender, type LiveLender, liveLender } from './hall-lender.ts';
 import { merge, props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
 
@@ -76,6 +77,9 @@ export const HALL_LOOKS: Record<string, HallLook> = {
 const PITCH = 620;
 /** the machine's own width, between the boards */
 const WIDTH = 475;
+/** the lending unit: its distance from the machine it serves, and its front against the machine's */
+const LENDER_GAP = 3;
+const LENDER_Z = -26;
 const BELOW = 640;
 const HEADROOM = 2900;
 /** bays to each side */
@@ -120,89 +124,6 @@ function board(color: string, grain: HallLook['grain']) {
   });
   t.wrapS = t.wrapT = T.RepeatWrapping;
   return t;
-}
-
-/** front of the unit between two machines, 84 × 700 mm: lamp, note slot, screen, card slot, lock, label */
-const UNIT = { w: 84, h: 700, px: 4 };
-function unitPrint(look: HallLook) {
-  return canvas(UNIT.w * UNIT.px, UNIT.h * UNIT.px, (g) => {
-    g.scale(UNIT.px, UNIT.px);
-    const rect = (x: number, y: number, w: number, h: number, r: number, fill: string | CanvasGradient, line?: string) => {
-      g.beginPath();
-      g.roundRect(x, y, w, h, r);
-      g.fillStyle = fill;
-      g.fill();
-      if (line) ((g.strokeStyle = line), (g.lineWidth = 0.6), g.stroke());
-    };
-    const word = (text: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign = 'center') => {
-      g.font = `700 ${size}px sans-serif`;
-      g.textAlign = align;
-      g.textBaseline = 'middle';
-      g.fillStyle = fill;
-      g.fillText(text, x, y);
-    };
-    const body = g.createLinearGradient(0, 0, UNIT.w, 0);
-    body.addColorStop(0, '#24252a');
-    body.addColorStop(0.12, '#15161a');
-    body.addColorStop(1, '#101115');
-    rect(0, 0, UNIT.w, UNIT.h, 3, body);
-    // joints of the modules it is built from
-    for (const y of [66, 176, 330, 432, 540, 628]) {
-      rect(0, y, UNIT.w, 0.9, 0, '#000');
-      rect(0, y + 0.9, UNIT.w, 0.5, 0, '#3a3c44');
-    }
-    // speaker and sensor
-    for (let i = 0; i < 5; i++) for (let j = 0; j < 9; j++) rect(26 + j * 4, 40 + i * 4, 1.8, 1.8, 0.9, '#000');
-    rect(12, 44, 8, 8, 4, '#050506', '#4a4c55');
-    // note slot
-    rect(9, 80, 66, 40, 3, '#1c1e24', '#4b4e58');
-    rect(15, 94, 54, 5, 2.5, '#000', '#7d808a');
-    word('紙幣', 42, 86.5, 5, '#c9ccd4');
-    for (let i = 0; i < 5; i++) rect(18 + i * 10, 104, 6, 2.4, 1, '#2fae62');
-    word('1000  5000  10000', 42, 112.5, 4.4, '#9da1ac');
-    // amount, lit
-    rect(13, 130, 58, 34, 2, '#050608', '#3c3f49');
-    word('残高', 18, 137, 4.6, '#8d93a3', 'left');
-    word('0', 66, 150, 15, '#ff6a3a', 'right');
-    // screen
-    rect(13, 186, 58, 134, 3, '#07080b', '#43464f');
-    const blue = g.createLinearGradient(0, 190, 0, 316);
-    blue.addColorStop(0, '#2d64b4');
-    blue.addColorStop(1, '#12284f');
-    rect(17, 190, 50, 126, 1.5, blue);
-    word('遊技メダル', 42, 200, 6, '#fff');
-    for (const [i, t] of ['貸出', '再プレイ', '残高照会', '呼出'].entries()) {
-      rect(21, 212 + i * 24, 42, 18, 2.5, i ? '#e6ecf6' : '#ffd35a', '#0b1a36');
-      word(t, 42, 221.5 + i * 24, 7, '#16233e');
-    }
-    // card
-    rect(11, 344, 62, 74, 3, '#1b1d22', '#454852');
-    rect(18, 360, 48, 4, 2, '#000', '#8c909b');
-    word('カード', 42, 352, 5, '#c9ccd4');
-    rect(20, 376, 44, 30, 3, '#0a0b0e', '#5a5e69');
-    g.strokeStyle = '#59a8ff';
-    g.lineWidth = 1.4;
-    for (const r of [4, 7.5, 11]) {
-      g.beginPath();
-      g.arc(42, 396, r, -2.4, -0.75);
-      g.stroke();
-    }
-    // return and lending buttons
-    for (const [x, t, c] of [[24, '返却', '#d8dbe2'], [60, '貸出', '#ffb52e']] as const) {
-      rect(x - 13, 452, 26, 26, 13, '#0a0a0d', '#6a6d77');
-      rect(x - 10, 455, 20, 20, 10, c);
-      word(t, x, 487, 5.4, '#c9ccd4');
-    }
-    // label
-    rect(10, 552, 64, 62, 1.5, '#e9e6dc');
-    rect(10, 552, 64, 13, 1.5, '#a3242c');
-    word('ご利用方法', 42, 559, 6, '#fff');
-    for (let i = 0; i < 7; i++) rect(14, 570 + i * 5.8, 40 + ((i * 17) % 16), 1.5, 0.5, '#6c6a64');
-    if (!look.medals) {
-      rect(14, 642, 56, 34, 2, '#0a0b0e', '#454852');
-      word('計数', 42, 659, 8, '#59a8ff');
-    }
-  });
 }
 
 function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
@@ -420,15 +341,6 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     g.fillRect(0, 0, 64, 64);
   });
   show(fade, 2 * end, 700, 0, floorY + 1, 256).rotation.x = -Math.PI / 2; // under the overhang of the island
-  const front = new T.MeshPhysicalMaterial({ map: unitPrint(look), roughness: 0.3, clearcoat: 0.7, clearcoatRoughness: 0.12 });
-  front.emissive.set('#ffffff');
-  front.emissiveMap = front.map;
-  front.emissiveIntensity = 0.32; // its screen and figures are lit; the dark body hardly shows it
-  const lamp = lit(look.lamp, 2.6);
-  const casing = new T.MeshPhysicalMaterial({ color: '#25272d', roughness: 0.32, clearcoat: 0.5, clearcoatRoughness: 0.15 });
-  const slit = lit('#3be08a', 1.8);
-  const cap = (color: string) => new T.MeshPhysicalMaterial({ color, emissive: color, emissiveIntensity: 0.35, roughness: 0.3, clearcoat: 0.8 });
-  const [pale, amber] = [cap('#c9ccd2'), cap('#f0a020')];
   const bay = new T.Group();
   into = bay;
   {
@@ -452,54 +364,12 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     // between this machine and the next: a board and the unit that lends medals
     soft(filler, x0 + 2, x0 + gap - 2, bottom + 1, top - 13, -300, -44, 3);
     show(sides, gap - 4, top - bottom - 16, mid, (top + bottom) / 2, -43.4);
-    const u = x0 + 8;
-    const uy = bottom + 58;
-    soft(black, u, u + UNIT.w, uy - 4, uy + UNIT.h, -60, -10, 4);
-    show(front, UNIT.w - 5, UNIT.h - 5, u + UNIT.w / 2, uy + UNIT.h / 2 - 2, -9.4);
-    soft(lamp, u + 14, u + UNIT.w - 14, uy + UNIT.h - 26, uy + UNIT.h - 12, -14, -1, 5);
-    // in relief over the print: places are those of unitPrint, from its top left
-    const px = (v: number) => u + 2.5 + (v * (UNIT.w - 5)) / UNIT.w;
-    const py = (v: number) => uy + UNIT.h - 4.5 - (v * (UNIT.h - 5)) / UNIT.h;
-    const on = (m: T.Material, x: number, y: number, w: number, h: number, deep: number, r = 1.5) => soft(m, px(x), px(x + w), py(y + h), py(y), -10, -10 + deep, r);
-    const rim = (x: number, y: number, w: number, h: number, t: number, deep: number) => {
-      on(casing, x - t, y - t, w + 2 * t, t, deep);
-      on(casing, x - t, y + h, w + 2 * t, t, deep);
-      on(casing, x - t, y, t, h, deep);
-      on(casing, x + w, y, t, h, deep);
-    };
-    const round = (m: T.Material, x: number, y: number, r0: number, r1: number, deep: number) => {
-      const c = new T.Mesh(new T.CylinderGeometry(r1, r0, deep, 32), m);
-      c.rotation.x = Math.PI / 2;
-      c.position.set(px(x), py(y), -10 + deep / 2);
-      into.add(c);
-    };
-    // mouth of the note slot: two lips with the slit between, lit along its edge
-    on(casing, 11, 90, 62, 4.4, 13, 2);
-    on(casing, 11, 98.6, 62, 4.4, 17, 2);
-    on(joint, 14, 94, 56, 5, 2, 0.6);
-    on(slit, 15, 97.6, 54, 1, 12, 0.4);
-    rim(13, 130, 58, 34, 1.6, 3.4);
-    rim(13, 186, 58, 134, 2.4, 5);
-    on(casing, 14, 356.5, 56, 3.6, 9, 1.6);
-    on(casing, 14, 364, 56, 3.6, 11, 1.6);
-    on(joint, 17, 359.6, 50, 4.6, 2, 0.6);
-    for (const [x, m] of [[24, pale], [60, amber]] as const) {
-      round(casing, x, 465, 14, 12.6, 5);
-      round(m, x, 465, 10, 8.8, 8.6);
-    }
-    round(steel, 42, 522, 9, 8.4, 6); // lock of the service door
-    on(joint, 41.2, 518, 1.6, 8, 6.4, 0.3);
-    for (const [x, y] of [[6, 60], [78, 60], [6, 534], [78, 534], [6, 694], [78, 694]]) round(steel, x, y, 2.6, 1.8, 2);
-    if (look.medals) {
-      // spout: a hood over the opening, and the chute the medals slide down
-      on(casing, 20, 634, 44, 7, 27, 3);
-      for (const x of [20, 59]) on(casing, x, 638, 5, 48, 22, 2);
-      on(joint, 25, 641, 34, 34, 1.4, 0.6);
-      const chute = soft(steel, px(25), px(59), py(684), py(680), -12, 22, 1.4);
-      chute.rotation.x = 0.42;
-    }
+    const service = lender(look);
+    service.position.set(x0 + LENDER_GAP, top - 1.5, LENDER_Z);
+    into.add(service);
+    const wide = look.medals ? LENDER.medal.w : LENDER.card.w;
     // the narrow board beside the unit: two studs and a printed card in a frame
-    const n = u + UNIT.w + (x0 + gap - u - UNIT.w) / 2;
+    const n = x0 + LENDER_GAP + wide + (gap - LENDER_GAP - wide) / 2;
     for (const y of [bottom + 30, top - 40]) stud(n, y, -43);
     // under the machine and its counter
     show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
@@ -540,7 +410,8 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
 /** one instance of each merged mesh of `bay` for every machine of the island */
 function repeat(bay: T.Object3D, room: T.Object3D) {
   const at = new T.Matrix4();
-  for (const m of [...bay.children] as T.Mesh[]) {
+  for (const m of bay.children) {
+    if (!(m instanceof T.Mesh)) continue; // emptied groups
     const all = new T.InstancedMesh(m.geometry, m.material, 2 * LAST + 1);
     for (let k = -LAST; k <= LAST; k++) all.setMatrixAt(k + LAST, at.makeTranslation(k * PITCH, 0, 0));
     all.computeBoundingSphere();
@@ -589,6 +460,8 @@ const SOFT = [2.6, 9];
 export interface Hall {
   /** puts the neighbours in; the hall is not drawn before */
   furnish(n: Neighbour): void;
+  /** the unit at this machine */
+  lender: LiveLender;
 }
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
@@ -723,7 +596,10 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     renderer.setRenderTarget(before);
     renderer.toneMapping = tone;
   };
+  const own = liveLender(look);
+  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - 1.5, LENDER_Z);
   return {
+    lender: own,
     furnish({ shape, photos, view }) {
       const skins = photos.map((map) => new T.ShaderMaterial({
         uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow } },
@@ -770,14 +646,14 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
         room.add(m);
       }
       // this machine throws a shadow too, though it is not drawn here
-      const own = new T.Mesh(shape, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
-      own.castShadow = true;
-      room.add(own);
+      const shadow = new T.Mesh(shape, new T.MeshBasicMaterial({ colorWrite: false, depthWrite: false }));
+      shadow.castShadow = true;
+      room.add(shadow);
       room.traverse((o) => {
         if (o instanceof T.SpotLight && o.castShadow) o.shadow.needsUpdate = true;
       });
       ready = true;
-      scene.add(mask);
+      scene.add(mask, own.group);
       seen.set(0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0);
     },
   };

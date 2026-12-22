@@ -115,3 +115,24 @@ test('restored pile is silent, yields a scoop at capacity and rings on metal', a
     h.world.free();
   }
 });
+
+test('medals from the lending unit all land and stay in the tray', async () => {
+  await ready;
+  const h = new Hopper();
+  try {
+    h.sync(100, 50, 0, 60, 0, true);
+    h.sync(150, 50, 0, 60, 0, true); // a second press on top of the first
+    for (let t = 16; t < 9000; t += 16) h.advance(t);
+    expect(h.coins.length).toBe(100);
+    for (const c of h.coins) {
+      const { x, y, z } = c.translation();
+      expect(Math.abs(x)).toBeLessThan(19.5);
+      expect(y).toBeGreaterThan(1.2);
+      expect(y).toBeLessThan(7);
+      expect(z).toBeGreaterThan(2);
+      expect(z).toBeLessThan(12);
+    }
+  } finally {
+    h.world.free();
+  }
+});
