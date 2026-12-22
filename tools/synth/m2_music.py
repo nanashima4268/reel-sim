@@ -1,11 +1,10 @@
 """Machine #2's music for normal play and the CZ, computed only (no recording goes in).
 
-    python3 tools/synth/m2_music.py [name...]              out/m2/m2-*.wav and .mp3
-    python3 tools/synth/m2_music.py heard normal_a cz_a    out/m2/heard-*.mp3: a stretch of play at the machine's own levels
+    python3 tools/synth/m2_music.py [normal|cz]    out/m2/m2-*.wav and public/sounds/music/m2-*.mp3
+    python3 tools/synth/m2_music.py heard          out/m2/heard.mp3: a stretch of play at the machine's own levels
 
 The frame follows six medalless AT machines (docs/research/sound-m2-music.md): normal play is quiet, sustained and full of
-gaps, 8 to 18 dB under the CZ; the CZ is dense and even, a band with strings and brass at about 160 a minute, or an
-orchestra at 110. Tunes, riffs and sounds are our own. Chords leave the third out and the tunes keep to D E G A Bb C, so
+gaps, 8 to 18 dB under the CZ; the CZ is dense and even, a band with strings and brass at about 160 a minute. Tunes, riffs and sounds are our own. Chords leave the third out and the tunes keep to D E G A Bb C, so
 they agree with the o2-* and m2-* sounds (D). Notes are MIDI numbers, times seconds.
 """
 import os
@@ -148,14 +147,6 @@ def cymbal(d, seed=0, lo=4500):
 
 
 @memo
-def drum(f, d):
-    """orchestral bass drum / timpani"""
-    t = T(d * 1.6)
-    x = sum(g * np.sin(TAU * f * r * (1 + 0.04 * np.exp(-t / 0.05)) * t) * np.exp(-t * k / d) for r, g, k in ((1, 1, 3), (1.5, 0.5, 4), (1.99, 0.35, 6)))
-    return ease(np.tanh(1.5 * x) + 0.3 * filt(rnd(int(f * 3), len(t)), 150, 2500, 1) * np.exp(-t / 0.025), 0.001)
-
-
-@memo
 def epiano(n, d):
     """electric piano: a soft tine"""
     t = T(d)
@@ -178,7 +169,7 @@ def breath(d, seed, lo=300, hi=2400):
     return filt(rnd(seed, len(t)), lo, hi, 1) * np.sin(np.pi * t / d) ** 2
 
 
-VOICES = (guitar, strings, brass, lead, bassline, kick, snare, tom, cymbal, drum, epiano, pad, breath)
+VOICES = (guitar, strings, brass, lead, bassline, kick, snare, tom, cymbal, epiano, pad, breath)
 
 
 def seq(m, voice, notes, g, q, at=0.0, up=0, pan=0.0, room=0.0, gate=1.0):
@@ -187,7 +178,7 @@ def seq(m, voice, notes, g, q, at=0.0, up=0, pan=0.0, room=0.0, gate=1.0):
 
 
 # ---------------------------------------------------------------- CZ
-def cz_a():
+def cz():
     """band and strings: 160, palm-muted guitars under a bowed figure, horns, a full drum kit (32 bars, 48 s)"""
     q = 60 / 160
     R = dict(D=38, C=36, Bb=34, G=31, A=33, E=40)
@@ -244,49 +235,8 @@ def cz_a():
     return render(body, 128, q, 1.3, 0.5, 1.1)
 
 
-def cz_b():
-    """orchestra: 110, low bowed pulse, big drums far apart, horns that swell (20 bars, 44 s)"""
-    q = 60 / 110
-    R = dict(D=38, C=36, Bb=34, G=43, A=33)
-    roots = 'D D Bb Bb C C D D  D D Bb Bb G G A A  Bb C D A'.split()
-    m1 = tune('62:3 64:1 | 69:4 | 70:3 69:1 | 67:2 64:2 | 67:3 69:1 | 72:2 67:2 | 69:4 | -:4', 32)
-    m2 = tune('74:3 76:1 | 81:3 79:1 | 82:2 81:1 79:1 | 79:2 74:2 | 79:2 81:1 82:1 | 84:2 82:1 79:1 | 81:4 | -:1 81:1 82:1 84:1', 32)
-    m3 = tune('86:2 84:1 82:1 | 84:2 82:1 79:1 | 81:4 | -:4', 16)
-
-    def body(m):
-        for bar, r in enumerate(roots):
-            o, n, late = bar * 4, R[r], bar >= 8
-            low = n if n < 40 else n - 12
-            for k in range(8):
-                acc = k in (0, 3, 6)
-                m.add((o + k / 2) * q, strings(low + 12, round(q * 0.4, 4), 1900, 0.012), 0.62 if acc else 0.38, 0.35, 0.15)
-                m.add((o + k / 2) * q, strings(low + 24 + (0, 7, 5, 7)[k % 4], round(q * 0.36, 4), 3200, 0.012), 0.36 if acc else 0.24, -0.4, 0.25)
-                if late:
-                    for h in (0, 0.25):
-                        m.add((o + k / 2 + h) * q, strings(low + 36 + (0, 2, 7, 2)[(2 * k + int(h * 4)) % 4], round(q * 0.2, 4), 5000, 0.008), 0.2, -0.6, 0.3)
-            for k, g in ((0, 1.0), (1.5, 0.6), (3, 0.7), (3.5, 0.5)) if late else ((0, 1.0), (3, 0.6)):
-                m.add((o + k) * q, drum(52, 0.9), 0.62 * g, -0.1, 0.35)
-                m.add((o + k) * q, drum(hz(low + 12), 0.6), 0.3 * g, 0.3, 0.3)
-            for k in range(8):
-                m.add((o + k / 2) * q, cymbal(0.03, k, 6500), 0.14, 0.5)
-            late and m.add((o + 2) * q, snare(2, 0.5), 0.45, 0.1, 0.5)
-            m.add(o * q, brass(low + 12, 3.4 * q, 0.6), 0.36, 0.25, 0.4)
-            m.add(o * q, brass(low + 19, 3.4 * q, 0.6), 0.28, 0.35, 0.4)
-            if bar % 4 == 0:
-                m.add(o * q, cymbal(1.0, bar % 3, 2500), 0.45, 0.2, 0.3)
-            if bar % 8 == 7:
-                for k in range(8):
-                    m.add((o + 2 + k / 4) * q, tom(80 + 6 * k, 0.4), 0.22 + 0.05 * k, -0.3 + 0.08 * k, 0.35)
-        seq(m, brass, m1, 0.6, q, 0, 0, 0, 0.5)
-        seq(m, strings, m2, 0.62, q, 32, 0, -0.2, 0.5)
-        seq(m, brass, m2, 0.46, q, 32, -12, 0.2, 0.5)
-        seq(m, strings, m3, 0.7, q, 64, 0, -0.2, 0.5)
-        seq(m, brass, m3, 0.55, q, 64, -12, 0.2, 0.5)
-    return render(body, 80, q, 2.2, 0.8, 0.5)
-
-
 # ---------------------------------------------------------------- normal play
-def normal_a():
+def normal():
     """a stage at rest: 84, slow air and strings, a few notes of electric piano with room between them (24 bars, 69 s)"""
     q = 60 / 84
     ch = dict(D=(38, 57, 62, 64), G=(43, 55, 62, 69), C=(36, 55, 60, 67), A=(33, 57, 64, 67), Bb=(34, 58, 62, 69))
@@ -312,38 +262,7 @@ def normal_a():
     return render(body, 96, q, 2.6, 0.9, 1.0)
 
 
-def normal_b():
-    """a stage on the move: 90, the same quiet air with a soft beat and a low pulse (24 bars, 64 s)"""
-    q = 60 / 90
-    ch = dict(D=(38, 57, 62, 64), G=(43, 55, 62, 69), C=(36, 55, 60, 67), A=(33, 57, 64, 67), Bb=(34, 58, 62, 69))
-    roots = 'D D C C G G D D  D D C C Bb Bb A A  G G D D C C A A'.split()
-    m1 = tune('74:1 -:1 76:.5 74:.5 69:1 | -:4 | 72:1 -:1 74:.5 72:.5 67:1 | -:4 | 74:1 -:1 76:.5 79:.5 76:1 | -:4 | 74:1.5 72:.5 69:2 | -:4', 32)
-    m2 = tune('81:1 -:1 79:.5 76:.5 74:1 | -:4 | 79:1 -:1 76:.5 74:.5 72:1 | -:4 | 74:1.5 72:.5 70:2 | -:4 | 69:1 72:1 76:2 | -:4', 32)
-    m3 = tune('-:4 | 79:1.5 81:.5 74:2 | -:4 | 76:1.5 74:.5 69:2 | -:4 | 72:1.5 74:.5 67:2 | -:4 | 69:2 -:2', 32)
-
-    def body(m):
-        for bar, r in enumerate(roots):
-            low, *tri = ch[r]
-            o = bar * 4
-            if bar % 2 == 0:
-                for j, n in enumerate(tri):
-                    m.add(o * q, pad(n, 7.6 * q, 1700), 0.42, -0.5 + 0.5 * j, 0.45)
-            for k, g in ((0, 1), (0.75, 0.6), (2.5, 0.7)):
-                m.add((o + k) * q, bassline(low + 12, round(q * 0.7, 4)), 0.26 * g)
-            m.add(o * q, kick(), 0.34).add((o + 2.5) * q, kick(), 0.24)
-            m.add((o + 1) * q, snare(1, 0.2), 0.15, 0.1, 0.5).add((o + 3) * q, snare(2, 0.2), 0.20, 0.1, 0.5)
-            for k in range(8):
-                m.add((o + k / 2) * q, cymbal(0.025, k, 6500), 0.20 if k % 2 else 0.05, 0.4)
-            for k in range(8):
-                m.add((o + k / 2) * q, epiano(tri[(0, 1, 2, 1)[k % 4]], 0.5), 0.13 - 0.04 * (k % 2), -0.4, 0.4)
-        for i, tn in enumerate((m1, m2, m3)):
-            for b, n, d in tn:
-                m.add((i * 32 + b) * q, epiano(n, 1.8), 0.42, 0.15, 0.5)
-                m.add((i * 32 + b) * q + 0.75 * q, epiano(n, 1.2), 0.12, -0.6, 0.6)
-    return render(body, 96, q, 1.8, 0.7, 1.0)
-
-
-ALL = dict(normal_a=normal_a, normal_b=normal_b, cz_a=cz_a, cz_b=cz_b)
+ALL = dict(normal=normal, cz=cz)
 
 
 def save(path, y, *args):
@@ -387,12 +306,12 @@ def heard(nor, cz):
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     if sys.argv[1:2] == ['heard']:
-        y = heard(ALL[sys.argv[2]](), ALL[sys.argv[3]]())
-        save(f'{OUT}heard-{sys.argv[2]}-{sys.argv[3]}.mp3', y, '-b:a', '192k')
-        print(sys.argv[2:], f'{y.shape[1] / SR:.1f}s peak {np.abs(y).max():.2f}')
+        y = heard(normal(), cz())
+        save(f'{OUT}heard.mp3', y, '-b:a', '192k')
+        print(f'{y.shape[1] / SR:.1f}s peak {np.abs(y).max():.2f}')
         sys.exit()
     for k in sys.argv[1:] or ALL:
         y = ALL[k]()
         save(f'{OUT}m2-{k}.wav', y)
-        save(f'{OUT}m2-{k}.mp3', y, '-b:a', '160k')
+        save(f'{ROOT}/public/sounds/music/m2-{k}.mp3', y, '-ar', '44100', '-b:a', '160k')
         print(k, f'{y.shape[1] / SR:.1f}s peak {np.abs(y).max():.2f}')
