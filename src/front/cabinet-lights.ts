@@ -50,6 +50,9 @@ const BLINK_MS = 420;
  * throb every 0.38 s, and run through the rainbow in 0.96 s for as long as a win is shown.
  */
 const THROB_MS = 380;
+const WHITE = new Color(1, 1, 1);
+/** how fast the flash of a チャンスアップ settles (design value) */
+const RAISE_MS = 200;
 /** 継続ジャッジ, games 1 to 3: ever faster (design values) */
 const JUDGE_THROB_MS = [1100, 650, THROB_MS];
 const RAINBOW_MS = 960;
@@ -64,6 +67,8 @@ const GUIDE_BLINK_MS = 450;
  * docs/research/lcd-motion-2010.md). The same for every result. Amber, vermilion, violet, teal, gold: no white.
  */
 const HOLD_STEP_MS = 100;
+/** machine #3, one step at every lever and stop of the 面合わせ and the 面比べ: the same order whatever was drawn (docs/research/show-timing.md) */
+const DUEL_TONES = [0xff4a1c, 0xffa21f, 0xa05cff, 0x22d8c0];
 const HOLD_TONES = [0xffa21f, 0xff4a1c, 0xa05cff, 0x22d8c0, 0xffd23a];
 type Mode = 'normal' | 'big' | 'reg' | 'rush' | 'cz' | 'notice';
 
@@ -105,7 +110,13 @@ export class CabinetLights {
   /** machine #2: one throb of the side lights now, ms */
   private throb = THROB_MS;
   private beatAt = 0;
+  /** machines #2 and #3: チャンスアップ told so far in the 連続演出, and when the last one was */
+  private raised = 0;
+  private raisedAt = -1e9;
   private wonAt = Infinity;
+  /** machine #3: the 面合わせ or the 面比べ is on the screen, and how often the reels started or stopped in it */
+  duel = false;
+  private beats = 0;
   private holdFrom = 0;
   private holdUntil = 0;
 
@@ -119,12 +130,20 @@ export class CabinetLights {
   }
 
   /**
-   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 and the 継続ジャッジ answer. A win's rainbow
+   * machine #2: the reels started or one was stopped, whatever was drawn. Only the 連続演出 and the 継続ジャッジ answer, and machine #3's duels. A win's rainbow
    * ends here with its title, not at the lever: the reels may still have to wait.
    */
   beat(now: number) {
     this.wonAt = Infinity;
-    if (this.rushing) this.beatAt = now;
+    if (this.rushing || this.duel) this.beatAt = now;
+    this.beats = this.duel ? this.beats + 1 : 0;
+  }
+
+  /** machines #2 and #3: how many チャンスアップ the 連続演出 on the screen has told */
+  raise(n: number, now: number, live: boolean) {
+    // a restored game shows what is lit, without the flash
+    if (n > this.raised) this.raisedAt = live ? now : -1e9;
+    this.raised = n;
   }
 
   /** machine #3: the pause before a result, from now for ms */
@@ -206,7 +225,8 @@ export class CabinetLights {
   /**
    * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
    * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 and the
-   * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. They know nothing the screen doesn't show.
+   * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. A チャンスアップ
+   * lights a third of them, from below, until the 連続演出 ends. They know nothing the presentation hasn't told.
    */
   crystal(out: Color, t: number, x: number, calm: boolean) {
     if (!calm && t >= this.wonAt && t < this.wonAt + WIN_MS) return out.setHSL((((t - this.wonAt) / RAINBOW_MS - x * 0.4) % 1 + 1) % 1, 1, 0.5);
@@ -214,6 +234,11 @@ export class CabinetLights {
     if (this.rushing && !calm) {
       const age = t - this.beatAt;
       level = 0.56 + 0.44 * Math.cos((2 * Math.PI * age) / this.throb) + 0.9 * Math.exp(-age / KICK_MS);
+    }
+    if (this.raised) {
+      // a third of the crystal per チャンスアップ, in the title's colour: it flashes up white and stays
+      if (x <= this.raised / 3 + 0.01) return out.copy(this.scene).lerp(WHITE, calm ? 0 : 0.92 * Math.exp(-(t - this.raisedAt) / RAISE_MS)).multiplyScalar(1.5 * (1 - this.veil));
+      level *= 0.35;
     }
     if (this.effect && this.strength && !(this.rushing && cues[this.effect][2] < 3)) {
       const age = t - this.start;
@@ -225,7 +250,7 @@ export class CabinetLights {
 
   /**
    * The side light guides of machine #3 at `x` (0 bottom, 1 top): a low glow in normal play, a slow swell in the
-   * ART, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
+   * ART, another colour at every lever and stop of a duel, and one blink of the whole guide on an announcement (docs/research/cabinet-art-look.md: 1.4-1.6 s and 0.45 s on real machines).
    */
   guide(out: Color, t: number, x: number, calm: boolean) {
     if (t >= this.holdFrom && t < this.holdUntil) {
@@ -236,6 +261,12 @@ export class CabinetLights {
     const lively = this.mode !== 'normal';
     const wave = calm ? 0 : Math.cos(2 * Math.PI * (t / GUIDE_SWELL_MS - x * (lively ? 0.8 : 0.3)));
     out.copy(this.base).multiplyScalar(lively ? 0.6 + 0.3 * wave : 0.2 + 0.03 * wave);
+    if (this.duel && !calm) out.setHex(DUEL_TONES[this.beats % DUEL_TONES.length]).multiplyScalar(0.6 + 0.6 * Math.exp(-(t - this.beatAt) / KICK_MS));
+    if (this.duel && this.raised) {
+      // as on machine #2: a third for every チャンスアップ, in warm amber
+      if (x <= this.raised / 3 + 0.01) return out.setHex(0xffa21f).lerp(WHITE, calm ? 0.15 : 0.15 + 0.8 * Math.exp(-(t - this.raisedAt) / RAISE_MS)).multiplyScalar(1.15);
+      out.multiplyScalar(0.45);
+    }
     if (!this.effect || !this.strength) return out;
     const weight = cues[this.effect][2];
     // an ordinary win is the reels' business; the guide only warms a little

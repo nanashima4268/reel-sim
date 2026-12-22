@@ -146,6 +146,11 @@ export class FoxScreen {
   }
 
   /** Draws when something moves (at most `fps`); returns whether the canvas changed. */
+  /** resolves when the street is there (or cannot be had), the backdrop of a machine at rest */
+  async loaded() {
+    await this.pics.get('street')?.decode().catch(() => undefined);
+  }
+
   frame(now: number, v: FoxView, fps = 30): boolean {
     if (this.endAt && now >= this.endAt.at) ((this.end = this.endAt.end), (this.endAt = null));
     this.shots = this.shots.filter((s) => now < s.at + s.ms);
