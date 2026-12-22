@@ -2,7 +2,7 @@ import type { ArtController, ArtEvent } from './art.ts';
 import { ORDERS } from './control.ts';
 import type { Machine } from './machine.ts';
 import { Rng } from './rng.ts';
-import type { LeverRow, PrePhase, Tier } from './show.ts';
+import { drawUps, type LeverRow, type PrePhase, type Tier, upsBefore } from './show.ts';
 
 /**
  * Presentation lottery of machine #3 (docs/specs/presentation-m3.md): bonus + ART. Like `Director` it reads what the
@@ -33,6 +33,8 @@ export interface FoxShowSpec {
   deepUp: { real: number; fake: number };
   /** 連続演出 title tier weights */
   rushTitle: { real: number[]; fake: number[] };
+  /** 連続演出 of 3 games: weights of 0..3 チャンスアップ. The more, the likelier the win; 3 never on a fake one */
+  rushUps: { real: number[]; fake: number[] };
   /**
    * Lever effects by context and tag (`weak` = every tag without a row). normal: win = a bonus or ART is won this game.
    * pre: win = the 前兆 is real or a win comes this game. art (prep and ART): win = a bonus or an add this game.
@@ -64,7 +66,7 @@ export interface FoxShowSpec {
 export type FoxStage =
   | { kind: 'normal'; scene: number; fires: number }
   /** 前兆 (an ART, a bonus or fake: the screen must not tell them apart beyond the designed tiers) */
-  | { kind: 'pre'; phase: PrePhase; left: number; total: number; step: number; title: Tier }
+  | { kind: 'pre'; phase: PrePhase; left: number; total: number; step: number; title: Tier; ups: number }
   /** a bonus is announced and waits to be lined up */
   | { kind: 'held' }
   | { kind: 'bonus' }
@@ -77,6 +79,8 @@ export interface FoxLever {
   fx: FoxFx;
   lamp: Lamp;
   flash: boolean;
+  /** 連続演出: a チャンスアップ comes at this game's first stop */
+  up: boolean;
   /** the mask boards close at the lever: a bonus announced now */
   close: boolean;
   /** ART add announced at the lever: tier 3 red, 5 rainbow; -1 none */
@@ -108,7 +112,7 @@ export interface FoxGame {
   newBonus: boolean;
 }
 
-const NO_LEVER: FoxLever = { fx: 'none', lamp: 'none', flash: false, close: false, notice: -1, judgeTier: -1 };
+const NO_LEVER: FoxLever = { fx: 'none', lamp: 'none', flash: false, up: false, close: false, notice: -1, judgeTier: -1 };
 type Route = 'lever' | 'stop' | 'rush';
 
 export class FoxDirector {
@@ -128,6 +132,9 @@ export class FoxDirector {
   private quiet = false;
   private up = false;
   private title: Tier = 0;
+  /** the games of the 連続演出 with a チャンスアップ (bits), from a stream of its own */
+  private ups = 0;
+  private readonly upRng: Rng;
   private sceneLeft: number;
   private firesLeft = 0;
   private fires = 0;
@@ -141,6 +148,7 @@ export class FoxDirector {
   constructor(spec: FoxShowSpec, seed: number) {
     this.spec = spec;
     this.rng = new Rng(seed);
+    this.upRng = new Rng((seed ^ 0x3c3c3c3c) >>> 0);
     this.sceneLeft = spec.sceneGames;
   }
 
@@ -174,7 +182,7 @@ export class FoxDirector {
     const row = rows[t] ?? rows.weak;
     const fx: FoxFx = close ? 'mask5' : FOX_FX[this.pickW(hit ? row.win : row.lose)];
     this.lastLever = { ctx, tag: t, hit };
-    return (this.lever0 = { fx, lamp, flash, close, notice, judgeTier });
+    return (this.lever0 = { fx, lamp, flash, up: !close && this.stage.kind === 'pre' && this.stage.phase === 'rush' && !!(this.ups & (1 << (this.stage.step - 1))), close, notice, judgeTier });
   }
 
   /** After ArtController.after(). */
@@ -216,6 +224,7 @@ export class FoxDirector {
         this.clearPre();
         this.rushTotal = this.rushLeft = this.pick(sp.bonusRush);
         this.title = this.pickW(sp.rushTitle.real) as Tier;
+        this.ups = drawUps(this.upRng, sp.rushUps.real);
         this.truth = 'bonus';
         this.firesLeft = 0;
         this.stage = this.preStage(this.rushLeft, this.rushTotal, prev);
@@ -254,6 +263,7 @@ export class FoxDirector {
         } else {
           this.up = this.chance(sp.deepUp.real);
           this.title = this.pickW(sp.rushTitle.real) as Tier;
+          this.ups = drawUps(this.upRng, sp.rushUps.real);
         }
         this.truth = 'art';
         this.firesLeft = 0;
@@ -286,6 +296,7 @@ export class FoxDirector {
       this.quiet = this.fakeTotal >= 7 && this.chance(sp.quietFake);
       this.up = this.chance(sp.deepUp.fake);
       this.title = this.pickW(sp.rushTitle.fake) as Tier;
+      this.ups = drawUps(this.upRng, sp.rushUps.fake);
       this.truth = 'fake';
       this.firesLeft = 0;
       this.stage = this.preStage(this.fakeLeft, this.fakeTotal, prev);
@@ -323,7 +334,7 @@ export class FoxDirector {
     // a 前兆 a real one took over never steps back out of its stage
     if (prev.kind === 'pre' && phase === 'pre' && prev.phase !== 'pre' && prev.phase !== 'shot') phase = prev.phase === 'deep2' || this.up ? 'deep2' : 'deep';
     const step = phase === 'rush' ? 4 - left : 0;
-    return { kind: 'pre', phase, left, total, step, title: this.title };
+    return { kind: 'pre', phase, left, total, step, title: this.title, ups: upsBefore(this.ups, step) };
   }
 
   private normalStage(art: ArtController): FoxStage {
