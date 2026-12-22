@@ -110,7 +110,7 @@ export class CabinetLights {
   /** machine #2: one throb of the side lights now, ms */
   private throb = THROB_MS;
   private beatAt = 0;
-  /** machine #2: チャンスアップ told so far in the 連続演出, and when the last one was */
+  /** machines #2 and #3: チャンスアップ told so far in the 連続演出, and when the last one was */
   private raised = 0;
   private raisedAt = -1e9;
   private wonAt = Infinity;
@@ -139,7 +139,7 @@ export class CabinetLights {
     this.beats = this.duel ? this.beats + 1 : 0;
   }
 
-  /** machine #2: how many チャンスアップ the 連続演出 on the screen has told */
+  /** machines #2 and #3: how many チャンスアップ the 連続演出 on the screen has told */
   raise(n: number, now: number, live: boolean) {
     // a restored game shows what is lit, without the flash
     if (n > this.raised) this.raisedAt = live ? now : -1e9;
@@ -262,6 +262,11 @@ export class CabinetLights {
     const wave = calm ? 0 : Math.cos(2 * Math.PI * (t / GUIDE_SWELL_MS - x * (lively ? 0.8 : 0.3)));
     out.copy(this.base).multiplyScalar(lively ? 0.6 + 0.3 * wave : 0.2 + 0.03 * wave);
     if (this.duel && !calm) out.setHex(DUEL_TONES[this.beats % DUEL_TONES.length]).multiplyScalar(0.6 + 0.6 * Math.exp(-(t - this.beatAt) / KICK_MS));
+    if (this.duel && this.raised) {
+      // as on machine #2: a third for every チャンスアップ, in warm amber
+      if (x <= this.raised / 3 + 0.01) return out.setHex(0xffa21f).lerp(WHITE, calm ? 0.15 : 0.15 + 0.8 * Math.exp(-(t - this.raisedAt) / RAISE_MS)).multiplyScalar(1.15);
+      out.multiplyScalar(0.45);
+    }
     if (!this.effect || !this.strength) return out;
     const weight = cues[this.effect][2];
     // an ordinary win is the reels' business; the guide only warms a little

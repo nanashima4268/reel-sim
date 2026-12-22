@@ -828,6 +828,8 @@ async function main() {
     // both start out empty at their new size
     drawnAt = lcdAt = 0;
   };
+  /** a チャンスアップ is told at the first stop; while the reels still wait to start, stopsDone is the last game's */
+  const upTold = () => (state === 'spinning' || state === 'settling') && stopsDone >= 1;
   const lever = (t: number, by?: string) => {
     sound.unlock();
     if (state !== 'idle' || frozen) return;
@@ -908,6 +910,7 @@ async function main() {
     stopped[i] = true;
     stopsDone++;
     if (!restoring) foxLcd?.stop(performance.now(), stopsDone);
+    if (!restoring && stopsDone === 1 && foxLever?.up) foxLcd?.knock(performance.now());
     if (lcd && !restoring) lcd.stop(t, stopsDone);
     if (!restoring) cab.lights.beat(t);
     if (navNow) showNav();
@@ -1560,7 +1563,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       lcdView.stopsDone = stopsDone;
       lcdView.end = lcdState.end;
       lcd.update(t, lcdView);
-      cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && state !== 'idle' && stopsDone >= 1 ? 1 : 0) : 0, t, state !== 'idle');
+      cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       cab.lights.scene.copy(lcd.tone);
       cab.lights.veil = lcd.darkness;
       // the show and its cues go on; only the picture waits while nobody can see it
@@ -1576,6 +1579,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     if (foxLcd && foxDir) {
       const shown = artShown && art ? { state: art.state, left: art.left, set: art.set, net: atRun?.net ?? 0 } : null;
       cab.lights.duel = foxDir.stage.kind === 'pre' ? foxDir.stage.phase === 'rush' || foxDir.stage.phase === 'shot' : foxDir.stage.kind === 'art' && foxDir.stage.battle > 0;
+      cab.lights.raise(foxDir.stage.kind === 'pre' && foxDir.stage.phase === 'rush' ? foxDir.stage.ups + (foxLever?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       foxLcd.tick(t, { stage: foxDir.stage, mode: machine.mode, art: shown, nav: state === 'idle' ? null : navNow, stopped, playing: state !== 'idle' });
     }
     if (!lcd) {
