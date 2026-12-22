@@ -23,7 +23,6 @@
 |文書|内容|
 |---|---|
 |[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
-|[m3-production](plans/m3-production.md)|3号機「狐宵祭」の液晶・役モノ・図柄・音|
 |[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 |[graphics-fidelity](plans/graphics-fidelity.md)|1〜3号機の絵と3Dモデルの高画質化・高精細化|
 
@@ -50,6 +49,7 @@
 |[reel-motion](research/reel-motion.md)|リールの起動・回転数・停止後の揺れ・回転中のぶれの実機の測定|
 |[cabinet-lights](research/cabinet-lights.md)|小役の入賞でリールの裏灯が変わるか（2010年ごろのART機・メダルレス機）の実機の測定|
 |[lcd-motion-2010](research/lcd-motion-2010.md)|2010年前後のART機の液晶の切り替わり・カット・題・上乗せ・ための時間の計測|
+|[show-timing](research/show-timing.md)|演出の時刻：告知ランプの点く時点、連続演出のカットと停止操作・側灯の合わせ方、ための長さの計測|
 |[sound-m3-show](research/sound-m3-show.md)|2010年前後のART機の曲の速さ・切り替わり、ための無音、上乗せの音の大きさの計測|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
@@ -84,7 +84,7 @@
 
 ## 計画の型
 
-複数の段階や担当にまたがる作業だけに作る。ファイル名は作業の内容（例：`m3-production.md`）。ほかの会話に引き継いでも、その文書だけで再開できるように書く。
+複数の段階や担当にまたがる作業だけに作る。ファイル名は作業の内容（例：`m2-cabinet.md`）。ほかの会話に引き継いでも、その文書だけで再開できるように書く。
 
 ```markdown
 # 題名
