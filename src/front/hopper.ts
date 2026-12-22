@@ -3,6 +3,7 @@ import R from '@dimforge/rapier3d-compat';
 import * as T from 'three';
 import { LIP_SPEED, SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
+import { MASS, SPREAD } from './mint.ts';
 
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
 // 1.6 mm edge. Coordinates are local to BASE.pan with +Z toward the player.
@@ -10,13 +11,13 @@ export { TRAY_LIMIT } from './medal-balance.ts';
 // 480 Hz: at 240 Hz a resting pile sank into itself by about g·dt²/erp (0.28 mm) a layer, up to 2 mm deep (Issue #62)
 export const STEP = 1 / 480;
 export const ready = R.init();
-const mass = 0.006;
+const mass = MASS / 1000;
 // Tuned normal contact speed (10 mm/s per unit) for waking a settled disc.
 const wakeSpeed = 30;
 const radius = 1.25,
   thickness = 0.16;
-const transverse = (mass * (3 * radius ** 2 + thickness ** 2)) / 12;
-const inertia = { x: transverse, y: (mass * radius ** 2) / 2, z: transverse };
+const transverse = (SPREAD * mass * (3 * radius ** 2 + thickness ** 2)) / 12;
+const inertia = { x: transverse, y: (SPREAD * mass * radius ** 2) / 2, z: transverse };
 const zero = { x: 0, y: 0, z: 0 };
 /** exit pose and speed (units of 10 mm, rad), fitted to filmed payouts; tools/medal-motion.ts may override them */
 /** contact solver passes per step */
@@ -251,6 +252,7 @@ export class Hopper {
         .setAngvel({ x: E.spin * Math.cos(angle), y: 0, z: E.spin * 0.5 * Math.sin(angle + 1) });
     }
     const coin = this.world.createRigidBody(body);
+    coin.userData = id; // which medal it is: its own look goes with it
     this.world.createCollider(
       R.ColliderDesc.roundCylinder(0.06, 1.23, 0.02)
         .setMassProperties(mass, zero, inertia, { ...zero, w: 1 })
@@ -360,7 +362,7 @@ export class Hopper {
           impulse = Math.max(impulse, mass * Math.hypot(v.x - before.x, v.y - before.y + 980.665 * STEP, v.z - before.z));
         }
         // kg·(10 mm)/s to N·s. Ignore resting loads and solver chatter.
-        if (impulse > 0.09) {
+        if (impulse > 15 * mass) {
           this.lastHit = this.time;
           this.onHit?.(metal, impulse / 100);
         }

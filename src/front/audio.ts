@@ -5,6 +5,7 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
+import { RING } from './mint.ts';
 import { BANK, SELECTED, SCENE_CUE, effectsOf, fileOf, type Bus, type CueDef, type CueId, type MachineNo, type Scene, type Take } from './sound-bank.ts';
 
 // ---------------------------------------------------------------- settings (shared with the settings UI)
@@ -507,11 +508,14 @@ export class Sound {
   impact(metal: boolean, impulse: number) {
     if (!this.ctx || this.machine === 2 || this.ctx.currentTime - this.lastImpact < 0.032) return;
     this.lastImpact = this.ctx.currentTime;
-    const gain = Math.min(1, impulse / 0.005);
-    // A short polymer knock vs two inharmonic modes of steel.
+    const gain = Math.min(1, impulse / 0.0043);
+    // A short polymer knock vs the two lowest modes of a free steel disc, which the pile soon damps.
     this.noise(0.023, metal ? 5400 : 1700, 1.6, gain * 0.32, 'pay');
-    this.tone(metal ? 3860 : 780, metal ? 0.085 : 0.035, gain * 0.065, 'pay');
-    if (metal) this.tone(6370, 0.046, gain * 0.026, 'pay');
+    if (!metal) return this.tone(780, 0.035, gain * 0.065, 'pay');
+    // no two medals are quite alike
+    const own = 1 + 0.03 * Math.sin(this.lastImpact * 977);
+    this.tone(RING[0] * own, 0.09, gain * 0.075, 'pay');
+    this.tone(RING[1] * own, 0.04, gain * 0.03, 'pay');
   }
 
   /** payout of `count` medals, one step each and the last one its own sound; `overflow` of them go past the credit limit */
@@ -600,7 +604,7 @@ export class Sound {
       const at = delay + (i * LEND_MS) / 1000;
       const k = 0.75 + 0.25 * Math.sin(i * 2.4);
       this.noise(0.016, 4300 + 500 * Math.sin(i * 1.7), 1.8, 0.2 * k, 'pay', at); // thrown off the disc
-      this.tone(3860 + 120 * Math.sin(i), 0.05, 0.016 * k, 'pay', 'sine', at);
+      this.tone(RING[0] * (1 + 0.03 * Math.sin(i)), 0.05, 0.018 * k, 'pay', 'sine', at);
       this.noise(slide * 0.7, 2600, 0.9, 0.03 * k, 'pay', at + slide * 0.2); // over the ribs
       this.noise(0.014, 2100, 1.4, 0.09 * k, 'pay', at + slide * 0.62); // the wall in the bend, and the joint
     }

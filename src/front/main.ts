@@ -277,7 +277,7 @@ async function main() {
   const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.machine = skin.id === 'm3' ? 3 : lcdOn ? 2 : 1;
-  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, (metal, impulse) => sound.impact(metal, impulse)) : null;
+  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, { deck: cab.chassis.panels.lower[1] - 22, reach: 95, width: 472 }, (metal, impulse) => sound.impact(metal, impulse)) : null;
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
@@ -1749,7 +1749,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     ctr.tick(now, { kind: null, call: false });
     const painter = new CounterPainter();
     const blank = new Uint8ClampedArray(LCD_W * LCD_H * 4);
-    cab.room.furnish(photograph(cab.renderer, cab.scene, 2, (i) => {
+    const neighbour = photograph(cab.renderer, cab.scene, 2, (i) => {
       cab.reels.forEach((r, j) => (r.rotation.x = ((5 + i * 4 + j * (7 + i)) / n) * Math.PI * 2));
       cab.credit.set(i ? '0' : '36');
       cab.payout.set('');
@@ -1757,7 +1757,9 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       const days = madeUpDays(ctrType, i);
       ctr.print('face', painter.paint({ kind: 'face', model: { type: ctrType, days, live: null, number: String(Number(ctrNumber) + (i ? 1 : -1)), now: 0 } }));
       ctr.print('lcd', painter.paint({ kind: 'lcd', model: { ...ctrModel(0), days, best: { hits: 23, max: 2400, chainNet: 900 }, live: null, page: 'main', day: 0 }, rev: -1 - i, now: 0 }));
-    }));
+    });
+    cab.room.furnish(neighbour);
+    tray?.mirror(neighbour);
     ctr.print('lcd', blank);
     cab.lamp.emissiveIntensity = lampOut;
   }
