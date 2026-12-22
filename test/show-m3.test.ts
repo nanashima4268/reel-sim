@@ -44,6 +44,27 @@ describe('machine #3 presentation (FoxDirector)', () => {
     for (const [setting, seed] of [[0, 3], [5, 9]]) expect(play(setting, seed, 30000, true).hash).toBe(play(setting, seed, 30000, false).hash);
   }, 60_000);
 
+  test('チャンスアップ come only in the 3-game 連続演出, and three of them are never lost', () => {
+    const m = new Machine(cm, 5, new Rng(3));
+    const art = new ArtController(cm, 5, new Rng(4));
+    const dir = new FoxDirector(M3_SHOW, 5);
+    const prng = new Rng(6);
+    let threes = 0;
+    for (let i = 0; i < 60000; i++) {
+      const before = dir.stage;
+      const g = playFox(m, art, dir, tagOf, prng);
+      const rush = before.kind === 'pre' && before.phase === 'rush';
+      if (g.lever.up) expect(rush).toBe(true);
+      if (before.kind !== 'pre' || !rush) continue;
+      const ups = before.ups + Number(g.lever.up);
+      if (dir.stage.kind === 'pre' && dir.stage.phase === 'rush' && dir.stage.step > 1) expect(dir.stage.ups).toBe(ups);
+      if (ups !== 3) continue;
+      threes++;
+      expect(g.outcomes.some((o) => o.kind === 'preWin' || o.kind === 'bonus') || dir.stage.kind === 'bonus').toBe(true);
+    }
+    expect(threes).toBeGreaterThan(1);
+  }, 60_000);
+
   test('the same seed gives the same presentation', () => {
     expect(play(2, 21, 20000, true).shows).toEqual(play(2, 21, 20000, true).shows);
   }, 60_000);

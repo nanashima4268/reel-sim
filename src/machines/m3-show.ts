@@ -18,6 +18,8 @@ export const M3_SHOW: FoxShowSpec = {
   quietFake: 0.3,
   deepUp: { real: 0.45, fake: 0.12 },
   rushTitle: { real: [7, 13, 25, 30, 15, 5], fake: [50, 38, 27, 14, 2, 0] },
+  /** one 55-80 %, two 90-96 %, three certain on real machines (docs/research/presentation.md) */
+  rushUps: { real: [30, 40, 22, 8], fake: [168, 29, 3, 0] },
   lever: {
     normal: {
       weak: row([9600, 300, 40, 10, 34, 10, 8, 3, 1, 0], [5000, 1000, 600, 600, 600, 600, 600, 600, 300, 100]),

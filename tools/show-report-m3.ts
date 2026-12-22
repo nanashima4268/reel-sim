@@ -20,13 +20,14 @@ const DAY = 8000;
 export const TARGET: Record<string, [number, number]> = {
   'normal:mask0': [0.05, 0.1], 'normal:mask1': [0.1, 0.2], 'normal:mask2': [0.2, 0.35], 'normal:mask3': [0.4, 0.6], 'normal:mask4': [0.7, 0.9], 'normal:mask5': [1, 1],
   'title:0': [0.08, 0.15], 'title:1': [0.15, 0.25], 'title:2': [0.3, 0.45], 'title:3': [0.5, 0.65], 'title:4': [0.75, 0.9], 'title:5': [1, 1],
+  'ups:0': [0.12, 0.25], 'ups:1': [0.55, 0.7], 'ups:2': [0.8, 0.96], 'ups:3': [1, 1],
   'judge:0': [0.22, 0.35], 'judge:1': [0.35, 0.5], 'judge:2': [0.5, 0.65], 'judge:3': [0.65, 0.8], 'judge:4': [0.85, 0.95], 'judge:5': [1, 1],
   'pre:enter': [0.28, 0.38], 'pre:deep2': [0.55, 0.75], 'pre:quiet': [0, 0], 'pre:long': [1, 1],
   'step:none': [0.15, 0.35], 'step:half': [0.45, 0.55], 'step:gap': [0.75, 0.85],
   'fires:3': [1, 1],
 };
 /** orders that must rise: [prefix, count] */
-const ORDERED: [string, number][] = [['normal:mask', 6], ['title:', 6], ['judge:', 6]];
+const ORDERED: [string, number][] = [['normal:mask', 6], ['title:', 6], ['ups:', 4], ['judge:', 6]];
 
 type Count = { n: number; hit: number };
 const add = (m: Map<string, Count>, k: string, hit: boolean) => {
@@ -44,19 +45,20 @@ export function simulate(cm: CompiledMachine, setting: number, seed: number, gam
   const dir = new FoxDirector(M3_SHOW, seed ^ 0x0f0f0f0f);
   const prng = new Rng(seed ^ 7);
   const c = new Map<string, Count>();
-  let cur: { games: number; deep2: boolean; title: number; quiet: boolean } | null = null;
+  let cur: { games: number; deep2: boolean; title: number; ups: number; quiet: boolean } | null = null;
   for (let i = 0; i < games; i++) {
     const before = dir.stage;
     if (before.kind === 'normal' && art.state === 'normal') {
       add(c, `scene:${before.scene}`, art.highLeft > 0);
     }
     if (before.kind === 'pre') {
-      cur ??= { games: 0, deep2: false, title: -1, quiet: false };
+      cur ??= { games: 0, deep2: false, title: -1, ups: -1, quiet: false };
       cur.games++;
       if (before.phase === 'deep2') cur.deep2 = true;
       if (before.phase === 'rush' || before.phase === 'shot') cur.title = before.title;
     }
     const g = playFox(m, art, dir, tagOf, prng);
+    if (cur && before.kind === 'pre' && before.phase === 'rush') cur.ups = before.ups + Number(g.lever.up);
     const L = dir.lastLever;
     if (L) {
       add(c, `${L.ctx}:${g.lever.fx}`, L.hit);
@@ -81,6 +83,7 @@ export function simulate(cm: CompiledMachine, setting: number, seed: number, gam
       add(c, 'pre:enter', real);
       if (cur.deep2) add(c, 'pre:deep2', real);
       if (cur.title >= 0 && !cur.quiet) add(c, `title:${cur.title}`, real);
+      if (cur.ups >= 0) add(c, `ups:${cur.ups}`, real);
       if (cur.quiet) add(c, 'pre:quiet', real);
       if (cur.games > 16) add(c, 'pre:long', real);
       cur = null;

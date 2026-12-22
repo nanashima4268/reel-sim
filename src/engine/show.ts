@@ -115,6 +115,25 @@ export interface AfterShow {
 
 const NO_LEVER: LeverShow = { fx: 'none', ore: 'none', flash: false, up: false, notice: -1, judgeTier: -1 };
 
+/** which of the three games of a 連続演出 bring a チャンスアップ (bits), drawn by weights of 0..3 of them */
+export function drawUps(rng: Rng, w?: number[]): number {
+  if (!w) return 0;
+  let v = rng.int(w.reduce((a, b) => a + b, 0));
+  let n = 0;
+  while (v >= w[n]) v -= w[n++];
+  // which games: n of the three, each choice as likely
+  let bits = 0;
+  for (let left = 3, i = 0; i < 3; i++, left--) if (rng.int(left) < n) (bits |= 1 << i), n--;
+  return bits;
+}
+
+/** how many of them came before game `step` (1..3) */
+export function upsBefore(bits: number, step: number): number {
+  let n = 0;
+  for (let i = 0; i < step - 1; i++) n += (bits >> i) & 1;
+  return n;
+}
+
 export class Director {
   stage: Stage = { kind: 'normal', scene: 0 };
   readonly rng: Rng;
@@ -215,7 +234,7 @@ export class Director {
         } else {
           this.up = this.chance(sp.deepUp.real);
           this.title = this.pickW(sp.rushTitle.real) as Tier;
-          this.ups = this.pickUps(sp.rushUps?.real);
+          this.ups = drawUps(this.upRng, sp.rushUps?.real);
         }
         this.realPre = true;
       }
@@ -251,7 +270,7 @@ export class Director {
         this.quiet = this.fakeTotal >= 7 && this.chance(sp.quietFake);
         this.up = this.chance(sp.deepUp.fake);
         this.title = this.pickW(sp.rushTitle.fake) as Tier;
-        this.ups = this.pickUps(sp.rushUps?.fake);
+        this.ups = drawUps(this.upRng, sp.rushUps?.fake);
         this.stage = this.preStage(this.fakeLeft, this.fakeTotal, prev);
       } else this.stage = this.normalStage(at);
     }
@@ -268,9 +287,7 @@ export class Director {
     // a 前兆 that a real one took over never steps back out of its stage
     if (prev.kind === 'pre' && phase === 'pre' && prev.phase !== 'pre') phase = prev.phase === 'deep2' || this.up ? 'deep2' : 'deep';
     const step = phase === 'rush' ? 4 - left : 0;
-    let ups = 0;
-    for (let i = 0; i < step - 1; i++) ups += (this.ups >> i) & 1;
-    return { kind: 'pre', phase, left, total, step, title: this.title, ups };
+    return { kind: 'pre', phase, left, total, step, title: this.title, ups: upsBefore(this.ups, step) };
   }
 
   private normalStage(at: AtController): Stage {
@@ -279,17 +296,6 @@ export class Director {
     this.sceneLeft = this.spec.sceneGames;
     const w = this.spec.highScene;
     return { kind: 'normal', scene: w ? this.pickW(at.highLeft > 0 ? w.high : w.low) : this.rng.int(this.spec.scenes) };
-  }
-
-  private pickUps(w?: number[]): number {
-    if (!w) return 0;
-    let v = this.upRng.int(w.reduce((a, b) => a + b, 0));
-    let n = 0;
-    while (v >= w[n]) v -= w[n++];
-    // which games: n of the three, each choice as likely
-    let bits = 0;
-    for (let left = 3, i = 0; i < 3; i++, left--) if (this.upRng.int(left) < n) (bits |= 1 << i), n--;
-    return bits;
   }
 
   private hold([a, b]: [number, number]): number {
