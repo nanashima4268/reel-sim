@@ -142,6 +142,9 @@ interface Particle {
 
 export class LcdScreen {
   readonly target: THREE.WebGLRenderTarget;
+  /** the picture above the reels: the only part with solid shapes, so the only one whose edges need smoothing */
+  private stage = new THREE.WebGLRenderTarget(LCD_W, STAGE_H, { samples: 4 });
+  private stageSheet = new THREE.Mesh(new THREE.PlaneGeometry(LCD_W, STAGE_H), new THREE.MeshBasicMaterial({ map: this.stage.texture, toneMapped: false, depthTest: false }));
   readonly scene = new THREE.Scene();
   readonly camera = new THREE.OrthographicCamera(0, LCD_W, 0, -STAGE_H, -100, 100);
   /** the iron frame around the reels, over the picture */
@@ -186,7 +189,9 @@ export class LcdScreen {
   private setText = new TextQuad(figures(46, ['#ffffff', '#ffd27a']));
   private leftNum = new TextQuad(figures(68, ['#ffffff', '#ffd98a'], '#ff9a00'));
   private netText = new TextQuad(figures(62, ['#fff6d0', '#ffc94a']));
-  private judgeTitle = new TextQuad(style(46, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
+  /** a dark ground that keeps the 継続ジャッジ readable over the bright stone */
+  private judgeBack = new Quad(null, 640, 190);
+  private judgeTitle = new TextQuad(style(62, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
   private rushTitle = new TextQuad(style(64, '#ffffff'));
   private dots = [0, 1, 2].map(() => new Quad(null, 34, 34));
   private navNums = [0, 1, 2].map(() => new TextQuad(NAV_NEXT));
@@ -222,9 +227,11 @@ export class LcdScreen {
 
   constructor(theme: RubyTheme) {
     this.theme = theme;
-    this.target = new THREE.WebGLRenderTarget(LCD_W, LCD_H);
-    this.target.texture.colorSpace = THREE.LinearSRGBColorSpace;
+    this.target = new THREE.WebGLRenderTarget(LCD_W, LCD_H, { depthBuffer: false });
+    // dark tones are stored in sRGB steps: linear 8 bits show bands
+    this.target.texture.colorSpace = THREE.SRGBColorSpace;
     this.target.texture.anisotropy = 4;
+    this.stage.texture.colorSpace = THREE.SRGBColorSpace;
     this.camera.position.z = 10;
     this.announce = new Announce(LCD_W / STAGE_H, typeof matchMedia === 'function' && matchMedia('(prefers-reduced-motion: reduce)').matches);
     this.veil.tint('#000000');
@@ -232,6 +239,9 @@ export class LcdScreen {
     this.scene.add(this.bg.mesh, this.shards.mesh, this.announce.group, this.veil.mesh);
     this.deskVeil.tint('#000000');
     this.deskCamera.position.z = 10;
+    this.stageSheet.position.set(LCD_W / 2, -STAGE_H / 2, 0);
+    this.stageSheet.renderOrder = -1;
+    this.desk.add(this.stageSheet);
     const front: Quad[] = [
       this.bandBack, this.band, this.iron, this.rim, ...this.stoneGlow, ...this.stones, ...this.oreGlow, ...this.ores, ...this.navNums, this.deskVeil,
     ];
@@ -241,7 +251,7 @@ export class LcdScreen {
     });
     const order: Quad[] = [
       this.lanternGlow, this.lantern, this.cutGlow, this.pick, this.pickText,
-      ...this.corners, this.stageName, this.setText, this.leftNum, this.judgeTitle, ...this.dots,
+      ...this.corners, this.stageName, this.setText, this.leftNum, this.judgeBack, this.judgeTitle, ...this.dots,
       this.rushTitle, this.czLabel, this.czLeft, this.netText, this.endPanel, this.endGlow, this.endGem, this.endTitle, this.endLine, this.endNet,
       this.endName, ...this.rays, this.bannerBack, this.burst, this.banner, this.bannerSub,
     ];
@@ -288,6 +298,19 @@ export class LcdScreen {
     const stone = cutStone(th.ruby, 144);
     this.stones.forEach((q) => q.setTexture(stone, 72, 72));
     this.stoneGlow.forEach((q) => q.setTexture(this.glowTex, 150, 150));
+    this.judgeBack.setTexture(
+      paint(320, 95, (g) => {
+        g.scale(1, 95 / 320);
+        const gr = g.createRadialGradient(160, 160, 40, 160, 160, 160);
+        gr.addColorStop(0, 'rgba(14,2,8,0.96)');
+        gr.addColorStop(0.6, 'rgba(14,2,8,0.84)');
+        gr.addColorStop(1, 'rgba(14,2,8,0)');
+        g.fillStyle = gr;
+        g.fillRect(0, 0, 320, 320);
+      }),
+      640,
+      190,
+    );
     const beams = corona();
     this.rays.forEach((q,i) => q.setTexture(beams, 1650-i*400, 1650-i*400));
     this.dots.forEach((q) =>
@@ -463,7 +486,7 @@ export class LcdScreen {
       }
     const all = this.scene.children;
     for (const o of all) o.visible = o === this.bg.mesh || o === this.announce.group;
-    for (const o of this.desk.children) o.visible = false;
+    for (const o of this.desk.children) o.visible = o === this.stageSheet;
     this.announce.hide();
     this.shards.mesh.renderOrder = 6;
     this.bg.update(t, this.bgParams(t, v), STAGE_H);
@@ -503,21 +526,15 @@ export class LcdScreen {
   /** pixels of the picture, 1 = LCD_W × STAGE_H */
   setScale(s: number) {
     this.target.setSize(Math.round(LCD_W * s), Math.round(LCD_H * s));
+    this.stage.setSize(Math.round(LCD_W * s), Math.round(STAGE_H * s));
   }
 
   render(renderer: THREE.WebGLRenderer) {
     const prev = renderer.getRenderTarget();
-    const auto = renderer.autoClear;
-    const { width, height, viewport } = this.target;
-    const stage = Math.round((height * STAGE_H) / LCD_H);
-    viewport.set(0, height - stage, width, stage);
-    renderer.setRenderTarget(this.target);
+    renderer.setRenderTarget(this.stage);
     renderer.render(this.scene, this.camera);
-    viewport.set(0, 0, width, height);
     renderer.setRenderTarget(this.target);
-    renderer.autoClear = false;
     renderer.render(this.desk, this.deskCamera);
-    renderer.autoClear = auto;
     renderer.setRenderTarget(prev);
   }
 
@@ -527,7 +544,7 @@ export class LcdScreen {
     const s = v.stage;
     const wall0 = rgb(th.rock[1]);
     const impact = 1 - span(t - Math.max(...this.stopAt), 0, 410);
-    let p: BgParams = { room: 0, impact: s.kind === 'normal' ? impact * .25 : impact, speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0 };
+    let p: BgParams = { room: 0, impact: s.kind === 'normal' ? impact * .25 : impact, speed: 1.2, wall: mixRgb(wall0, rgb('#8a6650'), 0.6), vein: rgb(th.ruby[1]), core: rgb(th.lamp), veinGlow: 0.35, face: 0, crack: 0, dark: 0, flash: 0, shake: 0, gem: rgb(th.ruby[1]), tense: 0 };
     if (s.kind === 'normal' && s.scene === 1) p = { ...p, wall: mixRgb(wall0, rgb('#203040'), 0.25), core: mixRgb(rgb(th.lamp), rgb('#ffffff'), 0.2), speed: 1.6 };
     if (s.kind === 'pre') {
       const deep = s.phase === 'deep' || s.phase === 'deep2' || s.phase === 'rush';
@@ -551,7 +568,7 @@ export class LcdScreen {
     }
     if (s.kind === 'at') {
       p = { ...p, room: 3, wall: rgb('#5a3410'), vein: rgb('#ffcf5a'), core: rgb('#fff0b0'), veinGlow: 1.2, speed: 7 };
-      if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 3 };
+      if (s.judge) p = { ...p, wall: mixRgb(rgb('#5a3410'), rgb(th.ruby[2]), 0.5), speed: 3, tense: 1 };
     }
     if (s.kind === 'normal' && s.scene === 1) p.wall = rgb('#147bff');
     // lever effects that act on the whole screen
@@ -764,6 +781,7 @@ export class LcdScreen {
     this.setText.set(`SET ${v.set}`).at(CORNER.w - 12 - this.setText.w / 2, 48);
     this.netText.set(`獲得 ${Math.max(0, v.net)}枚`).at(LCD_W + 16 - this.netText.w / 2, 45);
     if (s.judge) {
+      this.judgeBack.at(LCD_W / 2, 154);
       this.judgeTitle.set('継続ジャッジ').at(LCD_W / 2, 132, 1 + 0.03 * Math.sin(t / 120));
       for (let i = 0; i < 3; i++) {
         this.dots[i].tint(i < s.judge ? '#ff3040' : '#3a3034');
@@ -773,11 +791,11 @@ export class LcdScreen {
       if (jt >= 0) {
         const a = t - this.leverAt - TIMING.cutIn.delay;
         if (a > 0) {
-          this.judgeTitle.set('継続ジャッジ', tierStyle(46, jt));
+          this.judgeTitle.set('継続ジャッジ', tierStyle(62, jt));
           this.cutGlow.tint(jt >= 5 ? RAINBOW[Math.floor(t / 70) % 6] : TIER_COLORS[jt][2]);
           this.cutGlow.at(LCD_W / 2, 150, 0.5, 0, 0.5);
         }
-      } else this.judgeTitle.set('継続ジャッジ', style(46, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
+      } else this.judgeTitle.set('継続ジャッジ', style(62, ['#ffffff', '#ffd0d0'], '#ffffff', '#5a0010', '#ff3040'));
     }
   }
 

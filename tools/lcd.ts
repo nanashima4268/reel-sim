@@ -7,8 +7,14 @@
  *                                       (seed 31, setting 6) is replayed up to that state, then one game
  *                                       is played by keyboard; shots before, at the lever, after the
  *                                       third stop and after the outcome → out/lcd/<name>/play-<target>-*.png
+ *   node tools/lcd.ts <name> --m3       machine #3's LCD instead (fox-preview.html), → out/lcd/<name>/m3-<state>.png
+ *   node tools/lcd.ts <name> [--m3] --clip rush1:3000,art:2000
+ *                                       films states that go on for so many ms → <state>.mp4 (30 fps, needs ffmpeg)
+ *   node tools/lcd.ts <name> --same     compares the pause before a win with the one before a loss, pixel by pixel; exit code 1 if
+ *                                       they differ
  * THEME=0..2 picks the colour scheme.
  */
+import { execFileSync } from 'node:child_process';
 import { mkdir, writeFile } from 'node:fs/promises';
 import { AtController } from '../src/engine/at.ts';
 import { ORDERS } from '../src/engine/control.ts';
@@ -55,15 +61,32 @@ try {
   const page = await browser.newPage({ viewport: { width: 1400, height: 1000 } });
   page.on('pageerror', console.error);
   const motion = process.argv.includes('--motion') ? '&only=normal&motion' : '';
-  await page.goto(`${server.origin}/lcd-preview.html?theme=${theme}${motion}`);
+  const m3 = process.argv.includes('--m3');
+  const clipAt = process.argv.indexOf('--clip');
+  const extra = process.env.QUERY ? '&' + process.env.QUERY : '';
+  await page.goto(`${server.origin}/${m3 ? 'fox' : 'lcd'}-preview.html?theme=${theme}${motion}${clipAt > 0 || process.argv.includes('--same') ? '&only=' : ''}${extra}`);
   await page.waitForFunction(() => '__ready' in window, undefined, { timeout: 60000 });
+  if (process.argv.includes('--same')) {
+    const differ = await page.evaluate(() => (window as unknown as { __same: () => Record<string, number> }).__same());
+    console.log(differ);
+    if (Object.values(differ).some(Boolean)) process.exitCode = 1;
+  }
+  if (clipAt > 0)
+    for (const item of process.argv[clipAt + 1].split(',')) {
+      const [name, ms] = item.split(':');
+      const frames = await page.evaluate(([n, ms]) => (window as unknown as { __clip: (n: string, ms: number, fps: number) => Promise<string[]> }).__clip(n, Number(ms), 30), [name, ms ?? '2000']);
+      const jpegs = Buffer.concat(frames.map((f) => Buffer.from(f.split(',')[1], 'base64')));
+      const file = `${dir}/${m3 ? 'm3-' : ''}${name}.mp4`;
+      execFileSync('ffmpeg', ['-v', 'error', '-y', '-f', 'image2pipe', '-c:v', 'mjpeg', '-r', '30', '-i', '-', '-c:v', 'libx264', '-crf', '18', '-pix_fmt', 'yuv420p', '-vf', 'pad=ceil(iw/2)*2:ceil(ih/2)*2', '-movflags', '+faststart', file], { input: jpegs });
+      console.log(file, `${frames.length} frames`);
+    }
   const shots = await page.evaluate(() =>
     [...document.querySelectorAll('figure')].map((f) => [(f as HTMLElement).dataset.name!, f.querySelector('canvas')!.toDataURL().split(',')[1]]),
   );
-  for (const [name, png] of shots) await writeFile(`${dir}/${name}.png`, Buffer.from(png, 'base64'));
-  console.log(`${shots.length} states → ${dir}`);
+  for (const [name, png] of shots) await writeFile(`${dir}/${m3 ? 'm3-' : ''}${name}.png`, Buffer.from(png, 'base64'));
+  if (shots.length) console.log(`${shots.length} states → ${dir}`);
   const cues = await page.evaluate(() => [...document.querySelectorAll('figure')].map((f) => `${(f as HTMLElement).dataset.name}: ${(f as HTMLElement).dataset.cues ?? ''}`));
-  await writeFile(`${dir}/cues.txt`, cues.join('\n') + '\n');
+  if (!m3 && shots.length) await writeFile(`${dir}/cues.txt`, cues.join('\n') + '\n');
   if (process.argv.includes('--play')) {
     const targets: [string, (s: Stage, at: AtController) => boolean][] = [
       ['normal', (s) => s.kind === 'normal' && s.scene === 0],

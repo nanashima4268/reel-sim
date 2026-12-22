@@ -8,7 +8,7 @@ import { devServer, launch } from './browser.ts';
 const [server, browser] = await Promise.all([devServer(), launch()]);
 try {
   const page = await browser.newPage();
-  await page.goto(`${server.origin}/lcd-preview.html?perf${process.env.SCENE ? '=' + process.env.SCENE : ''}`);
+  await page.goto(`${server.origin}/lcd-preview.html?perf${process.env.SCENE ? '=' + process.env.SCENE : ''}${process.env.QUERY ? '&' + process.env.QUERY : ''}`);
   await page.waitForFunction(() => '__perf' in window, undefined, { timeout: 120000 });
   console.log(JSON.stringify(await page.evaluate(() => (window as unknown as { __perf: unknown }).__perf)));
 } finally {

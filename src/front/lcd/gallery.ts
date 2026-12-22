@@ -132,15 +132,15 @@ function cutStone(r: number) {
   return geometry;
 }
 
-// Separate solid terminals for the four rooms. Coordinates share the moving track's vanishing point.
+// Separate solid terminals for the three rooms. Coordinates share the moving track's vanishing point.
 function chamber(room: number) {
   const { piece, finish } = kit();
   const gold = 1,
     ruby = 2,
     lamp = 3;
-  const z = room === 0 ? -28 : room === 1 ? -10 : room === 2 ? -7.4 : -15;
-  const cy = room === 0 ? 0.75 : room === 3 ? 1.2 : 0.5;
-  const radius = room === 0 ? 3.4 : room === 3 ? 4.3 : 3.4;
+  const z = room === 0 ? -28 : room === 1 ? -10 : -7.4;
+  const cy = room === 0 ? 0.75 : 0.5;
+  const radius = 3.4;
   const ring = (r: number, tube: number, m: number, d: number) => piece(new THREE.TorusGeometry(r, tube, 8, 56), m, 0, cy, z + d);
   piece(new THREE.BoxGeometry(20, 18, 0.5), 0, 0, 1, z - 1.8);
   piece(new THREE.CylinderGeometry(radius, radius, 0.46, 56).rotateX(Math.PI / 2), room === 0 ? 3 : 8, 0, cy, z - 0.44);
@@ -157,10 +157,10 @@ function chamber(room: number) {
       z + 0.05,
       a,
     );
-    if (room === 1 || room === 3)
+    if (room === 1)
       piece(new THREE.BoxGeometry(0.11, 1.35, 0.18), gold, x * (radius - 1.27), cy + y * (radius - 1.27), z - 0.13, a - Math.PI / 2);
   }
-  if (room === 1 || room === 3) {
+  if (room === 1) {
     ring(1.51, 0.095, gold, 0.04);
     ring(1.39, 0.046, lamp, 0.06);
     for (let i = 0; i < 8; i++) {
@@ -169,27 +169,13 @@ function chamber(room: number) {
     }
   }
   if (room !== 0) {
-    const r = room === 2 ? 2.68 : room === 3 ? 2.15 : 1.16;
+    const r = room === 2 ? 2.68 : 1.16;
     const stone = room === 2 ? new THREE.IcosahedronGeometry(r, 1).scale(1, 0.95, 0.61) : cutStone(r);
     piece(stone, 9, 0, cy, z + 0.32, 0.32);
     for (let i = 0; i < 4; i++) {
       const a = ((i + 0.5) * Math.PI) / 2;
       if (room === 2) piece(new THREE.BoxGeometry(1.9, 0.43, 0.61), gold, Math.cos(a) * 3, cy + Math.sin(a) * 3, z + 1.16, a);
     }
-  }
-  if (room === 3) {
-    for (const side of [-1, 1])
-      for (let i = 0; i < 10; i++) {
-        const a = 0.28 + i * 0.093;
-        piece(
-          new THREE.OctahedronGeometry(1).scale(2.3 - i * 0.109, 0.19, 0.27),
-          i % 2 ? gold : lamp,
-          side * (2.4 + 0.085 * i),
-          cy + 1.89 - i * 0.3,
-          z + 0.76,
-          side * a,
-        );
-      }
   }
   return finish();
 }
@@ -212,17 +198,15 @@ void main() {
   float pitch=${pitch.toFixed(1)};
   float depth=mod(float(gl_InstanceID)*pitch-travel,pitch*${bays.toFixed(1)})+.1;
   v.z-=depth;
-  if(room>2.5 && (surface==0. || surface==7.)) kind=1.;
   if(room>.5 && surface==7.) kind=2.;
   if(surface==0. && abs(v.x)>4.1) v.x+=.16*sin(float(gl_InstanceID)*4.+v.y*2.);
   #else
   if(surface==9.) {
     float a=.18*sin(time*.73)+.19*impact;
     mat2 spin=mat2(cos(a),sin(a),-sin(a),cos(a));
-    float centreZ=room<1.5?-9.68:room<2.5?-7.08:-14.68;
+    float centreZ=room<1.5?-9.68:-7.08;
     v.xz=spin*(v.xz-vec2(0.,centreZ))+vec2(0.,centreZ);
     n.xz=spin*n.xz;
-    if(room>2.5)v.y+=.17*sin(time*2.);
   }
   #endif
   pos=v;
@@ -263,14 +247,13 @@ void main(){
   if(kind==6.){
     vec2 floorUV=localPos.xz*vec2(.9,1.);
     float grit=texture2D(grain,floorUV*.47).g;
-    float seam=step(.97,fract(localPos.x*1.5))*step(2.5,room);
-    rgb=mix(light*vec3(.23,.32,.46),vec3(1.,.68,.21),step(2.5,room))*(.21+.73*noise);
+    rgb=light*vec3(.23,.32,.46)*(.21+.73*noise);
     float pool=exp(-1.96*(abs(pos.x)-2.9)*(abs(pos.x)-2.9)-localPos.z*localPos.z*2.);
-    rgb=rgb*(.32+.93*grit)+reflected*(.06+.19*rough)+seam*.3;
+    rgb=rgb*(.32+.93*grit)+reflected*(.06+.19*rough);
     rgb+=vec3(1.,.48,.09)*pool*(.4+rough*.65);
     rgb+=.08*pow(rough,2.)*smoothstep(.3,.5,grit);
   }else if(kind==8.){
-    rgb=mix(vec3(.25,.013,.036),vec3(.97,.52,.08),step(2.5,room))*(.38+noise)+.14*stripe;
+    rgb=vec3(.25,.013,.036)*(.38+noise)+.14*stripe;
   }else if(kind<.5){
     rgb=light*(.05+.42*diff)*noise*(.24+rough)+.13*rim+fracture*.17;
     rgb+=wall*.24*rough;
@@ -300,7 +283,7 @@ void main(){
   vec2 q=pos.xy/max(.01,-pos.z);
   float r=length(q);
   float fog=smoothstep(4.,30.,-pos.z);
-  vec3 haze=room<.5?vec3(.055,.55,.93):room>2.5?vec3(1.,.67,.15):vec3(.94,.075,.025);
+  vec3 haze=room<.5?vec3(.055,.55,.93):vec3(.94,.075,.025);
   rgb=mix(rgb,haze,.55*fog);
   float lantern=length(vec3(abs(pos.x)-3.36,pos.y-1.58,localPos.z));
   rgb+=vec3(1.,.48,.11)*.64*exp(-lantern*1.27);
@@ -378,7 +361,7 @@ export function gallery(grain: THREE.Texture, aspect: number) {
     mesh,
     /** build every room now and let `draw` send it to the GPU, so entering one later costs nothing */
     prepare(draw: () => void) {
-      for (let room = 0; room < 4; room++) {
+      for (let room = 0; room < 3; room++) {
         if (!rooms.has(room)) rooms.set(room, chamber(room));
         far.geometry = rooms.get(room)!;
         draw();
