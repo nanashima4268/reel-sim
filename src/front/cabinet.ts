@@ -10,6 +10,7 @@ import { legend } from './fittings.ts';
 import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushButton, returnButton } from './controls.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { HALL_LOOKS, installHall } from './hall.ts';
 import { hall, glazing, mouldedABS, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
 import type { Chassis } from './chassis.ts';
@@ -747,6 +748,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       return false;
     });
   }
+  installHall(renderer, scene, HALL_LOOKS[skin.id], ch);
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
