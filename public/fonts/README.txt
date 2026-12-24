@@ -10,3 +10,8 @@ ctr-round-black.woff2     M PLUS Rounded 1c Black          ofl/mplusrounded1c/MP
 ctr-gothic-bold.woff2     BIZ UDPGothic Bold               ofl/bizudpgothic/BIZUDPGothic-Bold.ttf
 BIZ UDPGothic licence: ../type/bizudpgothic.txt
 Shared regular, display and numeral fonts: ../type/ (see docs/research/print-assets.md).
+
+Fonts of the lending unit's panel and prints (src/front/lender-screen.ts, hall-lender.ts), subset by tools/lender-fonts.py
+from the same family, downloaded 2026-12-24 from the same place:
+lend-400.woff2            BIZ UDPGothic Regular            original sha256 258d7156c165f2ff774b6efee637c22c3b950de0d8a10e501137061bc8085d01
+lend-700.woff2            BIZ UDPGothic Bold               original sha256 30eba52fc837e8b62c97d4b82e6706583149fb7294e3712dd71a655eaea80a90

@@ -4,7 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HallLook } from './hall.ts';
 import { chuteParts } from './lender-chute.ts';
 import { paperNote } from './lender-note.ts';
-import { atRest, drawScreen, drawTicker, type LenderKey, type LenderView, panelKeys, type Pen, SCREEN, slab, word } from './lender-screen.ts';
+import { atRest, drawScreen, drawTicker, type LenderKey, type LenderView, panelKeys, type Pen, say, SCREEN, slab, word } from './lender-screen.ts';
 import { CARD, NOTE } from './lender-sound.ts';
 
 /**
@@ -542,13 +542,14 @@ function legends() {
   for (const [i, [t, color]] of ([['貸出', '#54e08c'], ['返却', '#dfe6f2'], ['呼出', '#ffb04a']] as const).entries()) {
     const x = 28 + (i - 1) * 18;
     g.shadowColor = color;
-    g.shadowBlur = 5;
+    g.shadowBlur = 3;
     g.strokeStyle = color;
-    g.lineWidth = 0.45;
+    g.lineWidth = 0.32;
     g.beginPath();
     g.roundRect(x - 7, 3, 14, 8, 1.6);
     g.stroke();
-    word(g, t, x, 7.2, 4.4, color);
+    g.shadowBlur = 1.5;
+    say(g, t, x, 7.15, 4.2, color, { track: 0.25 });
   }
   const map = new T.CanvasTexture(c);
   map.colorSpace = T.SRGBColorSpace;

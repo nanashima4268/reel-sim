@@ -43,7 +43,7 @@ import { SLIDE_MS } from './lender-chute.ts';
 import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
-import type { LenderKey, LenderPage } from './lender-screen.ts';
+import { type LenderKey, type LenderPage, lenderType } from './lender-screen.ts';
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type PlayView, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
@@ -245,6 +245,7 @@ async function main() {
     ...(skin.layout === 'shrine' ? [document.fonts.load('32px Matsuri', '狐'), document.fonts.load('32px Omatsuri', '大')] : []),
     document.fonts.load('700 24px Gauge'),
     document.fonts.load('16px PanelUI'),
+    lenderType(),
   ]);
   const lcdOn = skin.layout === 'lcd';
   /** what the LCD shows besides the stage (set by the game flow, drawn every frame) */

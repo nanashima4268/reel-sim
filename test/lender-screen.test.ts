@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs';
 import { expect, test } from 'vitest';
 import { atRest, type LenderPage, type LenderView, panelKeys, SCREEN } from '../src/front/lender-screen.ts';
 
@@ -28,4 +29,10 @@ test('no page is a dead end, and only the call works while the unit is busy', ()
     const back = (balance: number) => panelKeys(medals, { ...atRest(46), balance }).find((k) => k.key === 'back')!.on;
     expect([back(0), back(1000)]).toEqual([false, true]);
   }
+});
+
+test('the type holds every letter that the panel and the unit write (tools/lender-fonts.py)', () => {
+  const has = new Set(readFileSync('tools/lender-chars.txt', 'utf8'));
+  const said = ['lender-screen', 'hall-lender'].flatMap((f) => [...readFileSync(`src/front/${f}.ts`, 'utf8').matchAll(/'([^'\n]*)'|`([^`]*)`/g)].map((m) => m[1] ?? m[2])).join('');
+  expect([...new Set(said)].filter((c) => c > '~' && !has.has(c))).toEqual([]);
 });
