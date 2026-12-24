@@ -1,6 +1,6 @@
 # 音（効果音・曲・音量）
 
-範囲：`src/front/audio.ts`（`Sound`）、`src/front/medal-sound.ts`（メダルの音）、`src/front/sound-bank.ts`（合図と素材の対応）、`public/sounds/`。対象は全機種。
+範囲：`src/front/audio.ts`（`Sound`）、`src/front/medal-sound.ts`（メダルの音）、`src/front/lender-sound.ts`（貸機の音）、`src/front/sound-bank.ts`（合図と素材の対応）、`public/sounds/`。対象は全機種。
 S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の合図は [presentation](presentation.md)。
 
 ## 守ること
@@ -24,7 +24,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
   - ファイルは最終の音量で書き出し、`sound-bank.ts` は 0dB で鳴らす（2号機の告知 `m2-*` だけ −6dB）。
 - 機械の音（レバー、ボタン、制動）と曲は素材（決定 [0008](../decisions/0008-sound-from-assets.md)）。
 - メダルとホッパーの音は、録音を使わず `medal-sound.ts` が計算する（下の「メダルの音」。決定 [0022](../decisions/0022-machine-sounds-synthesized.md) の「ホッパーは素材のまま」は、実物と比べて合わなかったため、この範囲だけ変えた）。
-- 貸機の音のうち、画面の応答、紙幣の搬送、カードは、`audio.ts` がその場で合成する。実物の音は測れていないため**仮**。ホッパー、樋を滑る音、皿に落ちる音は「メダルの音」と同じ作り。
+- 貸機の紙幣とカードの音は `lender-sound.ts` が計算する（下の「貸機の音」）。画面の応答と、紙幣を数え終えた合図の電子音は `audio.ts` の合成で**仮**。ホッパー、樋を滑る音、皿に落ちる音は「メダルの音」と同じ作り。
 - 2号機の告知（`m2-*.mp3`）は波形合成で作る（決定 [0012](../decisions/0012-synthesized-announcements.md)）。録音や素材は使わず、`tools/synth/` が計算だけで書き出す。作り方の決まり：
   - 低音と雑音の土台を途切れさせず、音を細かく刻まない。
   - 音程は、駆け上がって高い一音に着地し、そこで伸ばす。下がって終わるのは失敗だけ。
@@ -55,6 +55,14 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - **箱へ移す時**（140枚目）：両手ですくう音と箱へあける音。**仮**。
 - 全体に、下皿のくぼみの短い反射（操作部の下面、筐体の前面、ひざ）を掛ける。反射の時刻は寸法からの**推定**。
 - 音は、最初に触れた後、1コマ 4 ms までに刻んで計算する（Mac で合計約0.4秒）。終わる前に落ちたメダルは、その音が鳴らないことがある。
+
+## 貸機の音
+
+`src/front/lender-sound.ts`。全機種。測った録音は [research/hall](../research/hall.md) の「紙幣の取り込み」。
+
+- **紙幣**（`NOTE`、差し込んでから）：紙が口に当たって鳴る音 → 0.30秒にローラーが受け、モーターが 0.68秒回って引き込む（紙がこすれる音を重ねる）→ 0.80秒に最後の端が口から抜ける → 0.25秒の間 → 0.23秒の2度目のモーター（引き込みより約8 dB 大きい）→ 収めた板の留まる音 → 1.60秒に合図の電子音。
+- モーターの音程と帯域、2つの長さと音量の差は**測定**。電子音と、板の音の大きさは**仮**。
+- **カード**：短いモーターと留まる音、取られる時の軽い音。**仮**（比べた録音がない）。
 
 ## 音の経路
 
@@ -163,7 +171,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - `npm test`（`test/sound.test.ts`）：設定の読み込み、各台が必要なファイルがあって余分なファイルがないこと、台ごとに別の音であること、払い出しの刻みと最後の1枚の時刻。
 - 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
 - 出力：`node tools/sound-record.ts <m1|m2|m3> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
-- メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
+- メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert|note|card]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
 - 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 

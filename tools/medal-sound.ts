@@ -1,12 +1,13 @@
 /**
  * The sound of medals without a browser: the tray's physics (hopper.ts) and the voices of medal-sound.ts, mixed as audio.ts does.
- *   node tools/medal-sound.ts [out/sound/medals.wav] [medals=13] [ms apart=100] [already in the tray=20] [lend]
+ *   node tools/medal-sound.ts [out/sound/medals.wav] [medals=13] [ms apart=100] [already in the tray=20] [lend|insert|note|card]
  * then compare it with a recording: python3 tools/synth/payout.py <file> [start length]
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
 import { dirname } from 'node:path';
 import { Hopper, ready } from '../src/front/hopper.ts';
 import { SLIDE_MS } from '../src/front/lender-chute.ts';
+import { cardOut, lenderBank, noteIn } from '../src/front/lender-sound.ts';
 import { audible, HOPPER_START_MS, inserting, lending, medalBank, payout, recess, strike, type Voice } from '../src/front/medal-sound.ts';
 
 const [out = 'out/sound/medals.wav', count = '13', apart = '100', before = '20', kind = 'pay'] = process.argv.slice(2);
@@ -14,7 +15,7 @@ const n = Number(count), ms = Number(apart), rest = Number(before);
 const RATE = 48000;
 const START = 300;
 const t0 = performance.now();
-const bank = new Map([...medalBank(RATE)].filter((s) => s !== null));
+const bank = new Map([...medalBank(RATE), ...lenderBank(RATE)].filter((s) => s !== null));
 console.log(`bank: ${bank.size} sounds, ${[...bank.values()].reduce((a, d) => a + d.length, 0) * 4 / 1e6} MB, ${(performance.now() - t0).toFixed(0)} ms`);
 
 await ready;
@@ -51,7 +52,8 @@ h.onTouch = (id) => {
   const v = cut.get(id) as { end?: number } | undefined;
   if (v) v.end = Math.min(v.end ?? Infinity, clock);
 };
-if (kind === 'insert') add(inserting(n, ms), START / 1000);
+if (kind === 'note' || kind === 'card') add(kind === 'note' ? noteIn(0.4) : cardOut(0.4), START / 1000);
+else if (kind === 'insert') add(inserting(n, ms), START / 1000);
 else {
   if (kind === 'lend') add(lending(n, ms, (START + 250) / 1000, SLIDE_MS / 1000, 0.25), 0);
   else add(payout(n, ms), START / 1000);

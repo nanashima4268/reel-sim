@@ -26,8 +26,8 @@ main に入ると https://reel-sim.pman.workers.dev へ自動で公開される�
 |`src/machines/`|[machines](docs/specs/machines.md)、[engine](docs/specs/engine.md)|
 |`src/engine/show.ts`、`src/front/lcd/`、`M2_SHOW`|[presentation](docs/specs/presentation.md)|
 |`src/engine/show-m3.ts`、`src/machines/m3-show.ts`、`src/front/fox-lcd.ts`・`fox-screen.ts`・`fox-depth.ts`・`fox-bits.ts`・`fox-wood.ts`・`fox-fair.ts`|[presentation-m3](docs/specs/presentation-m3.md)|
-|`src/front/audio.ts`・`sound-bank.ts`・`medal-sound.ts`、`public/sounds/`|[sound](docs/specs/sound.md)|
-|`src/front/` の `cabinet`・`door`・`fittings`・`scene`・`print`・`symbols`・`skin`・`art*`・`cabinet-lights`・`hall*`・`neighbours`・`view-control`・`pace`|[cabinet](docs/specs/cabinet.md)|
+|`src/front/audio.ts`・`sound-bank.ts`・`medal-sound.ts`・`lender-sound.ts`、`public/sounds/`|[sound](docs/specs/sound.md)|
+|`src/front/` の `cabinet`・`door`・`fittings`・`scene`・`print`・`symbols`・`skin`・`art*`・`cabinet-lights`・`hall*`・`lender-*`・`neighbours`・`view-control`・`pace`|[cabinet](docs/specs/cabinet.md)|
 |`src/front/` の `hopper`・`medals`・`mint`・`medal-balance`|[medals](docs/specs/medals.md)|
 |`src/front/counter*.ts`|[counter](docs/specs/counter.md)|
 |`src/ui/`、`src/front/console.css`、`index.html`|[ui](docs/specs/ui.md)|

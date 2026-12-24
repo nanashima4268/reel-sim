@@ -1767,6 +1767,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   }
   hud();
   tray?.prepare(cab.prepare);
+  cab.room.lender.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();
   loop();

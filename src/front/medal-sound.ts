@@ -46,8 +46,8 @@ const LEVEL = { pan: 0.95, wall: 0.8, medal: 1.05, ring: 0.06, eject: 0.16, chut
 const VARIANTS = { pan: 6, flat: 6, wall: 5, medal: 10, ring: 8, eject: 4, chute: 5, slot: 4 } as const;
 
 const TAU = 2 * Math.PI;
-type Rng = () => number;
-function random(seed: number): Rng {
+export type Rng = () => number;
+export function random(seed: number): Rng {
   let a = seed | 0;
   return () => {
     a = (a + 0x6d2b79f5) | 0;
@@ -56,7 +56,7 @@ function random(seed: number): Rng {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
 }
-const normal = (r: Rng) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(TAU * r());
+export const normal = (r: Rng) => Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(TAU * r());
 /** a number of its own for medal `id`, 0 to 1 */
 const own = (id: number, k: number) => {
   const s = Math.sin(id * 91.7 + k * 47.3) * 24634.6345;
@@ -77,7 +77,7 @@ const drive = (hz: number, tau: number) => {
   return Math.abs(u - 1) < 1e-3 ? Math.PI / 4 : Math.abs(Math.cos((Math.PI * u) / 2) / (1 - u * u));
 };
 
-class Take {
+export class Take {
   readonly data: Float32Array;
   readonly rate: number;
   constructor(rate: number, seconds: number) {
@@ -129,7 +129,7 @@ class Take {
 }
 
 /** a panel or box: many short modes. The places are the object's own; how much each speaks depends on where it is struck; it speaks best around `middle` */
-function body(seed: number, count: number, lo: number, hi: number, t60: (hz: number) => number, middle: number, octaves: number, spread = 0) {
+export function body(seed: number, count: number, lo: number, hi: number, t60: (hz: number) => number, middle: number, octaves: number, spread = 0) {
   const r = random(seed);
   const places = Array.from({ length: count }, (_, i) => lo * (hi / lo) ** ((i + r()) / count));
   return (strike: Rng): Mode[] => places.map((hz) => ({ hz: hz * (1 + (spread ? 0.06 : 0.004) * normal(strike)), t60: t60(hz) * (0.7 + 0.6 * strike()), gain: (normal(strike) * Math.exp(-((Math.log2(hz / middle) / octaves) ** 2))) / Math.sqrt(count / 12), late: spread * strike() ** 2 }));
@@ -157,7 +157,7 @@ function medal(r: Rng, t60: number): Mode[] {
 }
 
 /** contact times by Hertz, s: 5.2 g of steel at about 1 m/s on steel and on plastic */
-const CONTACT = { steel: 32e-6, plastic: 1.1e-4, face: 2.4e-4 };
+export const CONTACT = { steel: 32e-6, plastic: 1.1e-4, face: 2.4e-4 };
 
 /** a medal on others: hard and bright; it chatters, and those beneath answer, all of them damped by lying on each other */
 function clink(t: Take, r: Rng, at: number, gain: number, bounces: number) {
