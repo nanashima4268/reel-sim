@@ -66,6 +66,9 @@ const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
+/** the names of stages that slide in on a band (nameOf) */
+const NAMES = ['狐の嫁入り', '宵宮', '面合わせ', '祭りの支度', '面比べ'];
+
 /** `wordsOf` a picture without any */
 const NO_WORDS = JSON.stringify([null, null, null, null]);
 
@@ -217,6 +220,28 @@ export class FoxScreen {
   /** the canvas as pixels: sending those to the GPU does not hold up a phone, a canvas does (docs/research/rendering.md) */
   pixels(): Uint8ClampedArray {
     return this.g.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+  }
+
+  /**
+   * Makes the words and pictures that are always the same, while loading: made in play, each held up a phone for about 45 ms
+   * at the moment it appeared (docs/research/rendering.md). Only over the solid scenes.
+   */
+  ready() {
+    if (!this.under || this.kept) return;
+    const now = 1e6;
+    const since = (ms: number) => ({ at: now - ms, ms: 1e4 });
+    for (const text of [...NAMES, 'まだ続く']) this.shot({ kind: 'band', ...since(500), text }, now);
+    for (const [text, sub, tier] of [['狐宵祭', 'ART', 4], ['継続', '第2幕', 4], ['終幕', '', 0]] as const) this.shot({ kind: 'title', ...since(2000), text, sub, tier }, now);
+    this.shot({ kind: 'cut', ...since(500), tier: 0 }, now);
+    for (const tier of [4, 5]) this.shot({ kind: 'add', ...since(700), games: 10, tier }, now);
+    for (const phase of ['deep', 'deep2'] as const) this.pre({ kind: 'pre', phase } as Parameters<FoxScreen['pre']>[0], now);
+    for (let title = 0; title < TIER.length; title++) this.pre({ kind: 'pre', phase: 'rush', step: 1 + (title % 3), title } as Parameters<FoxScreen['pre']>[0], now);
+    this.held(now);
+    for (const mode of ['BB', 'RB']) this.bonus(mode);
+    for (const step of [1, 3]) this.battle(step, now);
+    this.kept = this.plates.size;
+    this.g.setTransform(1, 0, 0, 1, 0, 0);
+    this.g.clearRect(0, 0, this.canvas.width, this.canvas.height);
   }
 
   private place(v: FoxView, now: number): Place {
@@ -391,8 +416,8 @@ export class FoxScreen {
     let p = this.plates.get(key);
     if (!p) {
       p = this.plate(s, size, opt.font ?? BRUSH, opt.fill ?? '#f3efe4', opt.line ?? size * 0.16, opt.base ?? 'middle');
-      // figures change every game: the oldest words go
-      if (this.plates.size > 60) this.plates.delete(this.plates.keys().next().value!);
+      // figures change every game: the oldest words go, but for those made before play
+      if (this.plates.size > this.kept + 60) this.plates.delete([...this.plates.keys()][this.kept]);
       this.plates.set(key, p);
     }
     const g = this.g;
@@ -401,6 +426,8 @@ export class FoxScreen {
     g.drawImage(p.c, x - (at + p.m) * k, y - p.up * k, (p.c.width / p.k) * k, (p.c.height / p.k) * k);
   }
 
+  /** how many of `plates` were made before play (`ready`) */
+  private kept = 0;
   private readonly plates = new Map<string, { c: HTMLCanvasElement; k: number; w: number; m: number; up: number }>();
 
   /** one word as a picture: `m` = its margin, `up` = where its line lies below the top edge, `w` = its width (all mm) */
@@ -417,7 +444,8 @@ export class FoxScreen {
       const c = document.createElement('canvas');
       c.width = Math.ceil((w + 2 * m) * k);
       c.height = Math.ceil((up + size * 1.25 - top + m) * k);
-      const g = c.getContext('2d')!;
+      // like the screen's own canvas: a picture on the GPU would be fetched back when it is first drawn there
+      const g = c.getContext('2d', { willReadFrequently: true })!;
       g.scale(k, k);
       g.font = font;
       g.textBaseline = base;
@@ -476,7 +504,7 @@ export class FoxScreen {
       c = document.createElement('canvas');
       c.width = Math.max(1, Math.round(w * k));
       c.height = Math.max(1, Math.round(h * k));
-      c.getContext('2d')!.drawImage(img, 0, 0, c.width, c.height);
+      c.getContext('2d', { willReadFrequently: true })!.drawImage(img, 0, 0, c.width, c.height);
       this.scaled.set(key, c);
     }
     const g = this.g;

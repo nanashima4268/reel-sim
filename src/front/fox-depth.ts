@@ -83,6 +83,7 @@ export class FoxPicture {
   /** draws every place once before play, so that shaders and textures are not made when it first appears */
   prepare(renderer: THREE.WebGLRenderer) {
     if (!this.screen.under) return;
+    this.screen.ready();
     const s: FoxScene = { place: 'street', mood: 'deep', shake: [0, 0], since: 1e4, masks: null, stage: 'duel', duel: null };
     this.render(renderer, 0, s, 0.5);
     this.render(renderer, 0, { ...s, place: 'wood' }, 0);
