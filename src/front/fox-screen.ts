@@ -70,7 +70,23 @@ const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 const NAMES = ['狐の嫁入り', '宵宮', '面合わせ', '祭りの支度', '面比べ'];
 
 /** `wordsOf` a picture without any */
-const NO_WORDS = JSON.stringify([null, null, null, null]);
+const NO_WORDS = JSON.stringify([null, null, null, null, null, null, null]);
+
+/** heights on the screen from and to, in mm */
+type Rows = [number, number];
+const ALL: Rows = [0, SCREEN_H];
+const join = (a: Rows | null, b: Rows | null): Rows | null => (a && b ? [Math.min(a[0], b[0]), Math.max(a[1], b[1])] : (a ?? b));
+
+/** over the solid scenes: the rows in which a shot moves at `t` ms, or which of its still pictures it holds */
+function motion(s: Shot, t: number): Rows | number {
+  if (s.kind === 'band') return t < T.bandIn || t > T.bandIn + T.bandHold ? [55, 93] : 0;
+  if (s.kind === 'cut') return t < T.cutIn ? ALL : 0;
+  if (s.kind === 'title') return t <= T.gather + [...s.text].length * T.letter || t > s.ms - T.blow ? ALL : 0;
+  if (s.kind === 'add') return t < T.land || t > s.ms - T.addOut ? ALL : t > T.land + 500 ? 1 : 0;
+  return s.kind === 'lantern' ? [0, 24] : ALL;
+}
+/** these draw nothing over the solid scenes, which show them */
+const unseen = (s: Shot) => s.kind === 'part' || s.kind === 'battle';
 
 const loaded = new Map<Picture, HTMLImageElement>();
 /** each picture is fetched once, in the way three's loader fetches it for the solid scenes */
@@ -92,6 +108,9 @@ export class FoxScreen {
   /** 1..0 while the picture before a change of place still shows through */
   fade = 0;
   private words = '';
+  /** where the last frame moved, and what has changed since the pixels were last taken */
+  private moved: Rows | null = null;
+  private dirty: Rows | null = ALL;
   readonly canvas: HTMLCanvasElement;
   private readonly g: CanvasRenderingContext2D;
   private readonly pics = new Map<Picture, HTMLImageElement>();
@@ -193,33 +212,68 @@ export class FoxScreen {
     if (key === this.still && now - this.drawnAt < every - 2) return false;
     this.still = key;
     this.drawnAt = now;
-    const moving = pulses || !!v.art || this.notice >= 0 || this.shots.some((s) => now >= s.at && s.kind !== 'part');
-    const words = moving ? '' : this.wordsOf(v);
-    this.redrawn = !this.under || !this.scene3 || moving || this.words !== words;
-    // what was moving on the canvas has to be cleared away once it is over
+    const words = this.wordsOf(v, now);
+    const moves = this.moves(v, now);
+    // what was moving has to be drawn once more where it came to rest, or cleared away
+    const changed = words !== this.words ? ALL : join(moves, this.moved);
+    this.dirty = join(this.dirty, changed);
+    this.redrawn = !this.under || !this.scene3 || !!changed;
     this.words = words;
-    this.blank = this.under && words === NO_WORDS;
+    this.moved = moves;
+    this.blank = this.under && !moves && words === NO_WORDS;
     if (this.redrawn) this.draw(now, v, place);
     this.fade = this.under ? Math.max(0, 1 - (now - this.dissolveAt) / T.dissolve) : 0;
     this.scene3 = this.under ? this.solid(v, place, now) : null;
     return true;
   }
 
-  /** what `draw` writes while nothing moves: the same words need not be drawn and sent again at every stop */
-  private wordsOf(v: FoxView): string {
+  /** over the solid scenes: what `draw` writes, but for what moves: the same words need not be drawn and sent again */
+  private wordsOf(v: FoxView, now: number): string {
     const st = v.stage;
+    const normal = v.mode === 'normal';
     const orders = v.nav || (st.kind === 'prep' && v.playing);
+    const shots = this.shots.filter((s) => now >= s.at && !unseen(s)).map((s) => [s.kind, s.at, motion(s, now - s.at)]);
     return JSON.stringify([
-      st.kind === 'pre' && st.phase !== 'pre' ? st : null,
-      v.mode === 'normal' ? null : v.mode,
+      st.kind === 'held' ? st.kind : st.kind === 'pre' && st.phase !== 'pre' ? [st.phase, st.step, st.title] : null,
+      normal ? null : v.mode,
       orders ? [v.nav, v.stopped] : null,
-      this.end && v.mode === 'normal' && !v.playing ? this.end : null,
+      this.end && normal && !v.playing ? this.end : null,
+      normal && st.kind === 'art' && st.battle ? [st.battle, this.judge, !!this.active('battle', now)] : null,
+      normal && v.art && st.kind !== 'held' ? [v.art, this.lamp] : null,
+      shots.length ? shots : null,
     ]);
   }
 
-  /** the canvas as pixels: sending those to the GPU does not hold up a phone, a canvas does (docs/research/rendering.md) */
-  pixels(): Uint8ClampedArray {
-    return this.g.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
+  /** over the solid scenes: the rows in which something moves; must cover all that `draw` places by the time */
+  private moves(v: FoxView, now: number): Rows | null {
+    const st = v.stage;
+    let rows: Rows | null = null;
+    if (st.kind === 'held') rows = [22, 116];
+    if (st.kind === 'normal' && st.fires) rows = [7, 29];
+    if (v.mode === 'normal') {
+      if (v.art && st.kind !== 'held') rows = join(rows, [0, 56]); // the hanging lanterns
+      // the glowing frame
+      if (this.notice >= 0 || (st.kind === 'art' && st.battle === 3 && this.judge >= 0)) rows = ALL;
+    }
+    for (const s of this.shots) {
+      const m = now >= s.at && !unseen(s) ? motion(s, now - s.at) : 0;
+      if (typeof m !== 'number') rows = join(rows, m);
+    }
+    return rows;
+  }
+
+  /**
+   * The rows of the canvas that changed since the last call, as pixels: sending those to the GPU does not hold up a phone,
+   * the canvas itself does (docs/research/rendering.md). `y` = the first row from the top.
+   */
+  changes(): { y: number; rows: number; data: Uint8ClampedArray } | null {
+    if (!this.dirty) return null;
+    const { width, height } = this.canvas;
+    const k = width / SCREEN_W;
+    const y = Math.max(0, Math.floor(this.dirty[0] * k) - 1);
+    const rows = Math.min(height, Math.ceil(this.dirty[1] * k) + 1) - y;
+    this.dirty = null;
+    return { y, rows, data: this.g.getImageData(0, y, width, rows).data };
   }
 
   /**
