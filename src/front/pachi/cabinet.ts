@@ -8,6 +8,7 @@ import { Shaders } from '../shaders.ts';
 import { ViewControl } from '../view-control.ts';
 import { buildBoard } from './board.ts';
 import { FRAME as F } from './chassis.ts';
+import type { PachiLcd } from './lcd/picture.ts';
 import { buildDeck, buildFrame, stuff } from './frame.ts';
 
 export type PachiView = 'focus' | 'aim' | 'full';
@@ -19,7 +20,7 @@ const VIEWS: Record<PachiView, [number, number, number]> = {
 };
 
 /** Machine p1 in the round (docs/specs/pachinko.md). Knows the balls and the doors, nothing of draws. */
-export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, picture: CanvasImageSource | null) {
+export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, picture: CanvasImageSource | null, lcd: PachiLcd) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.debug.checkShaderErrors = !import.meta.env.PROD;
@@ -35,7 +36,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   const camera = new T.PerspectiveCamera(28, 1, 10, 8000);
 
   const s = stuff();
-  const field = buildBoard(scene, s, board, picture);
+  const field = buildBoard(scene, s, board, picture, lcd.target.texture);
   await breathe();
   const frame = buildFrame(scene, s);
   await breathe();
@@ -52,6 +53,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   });
   const shaders = new Shaders(renderer);
   shaders.ask({ what: scene, camera, scene });
+  lcd.ask(shaders);
 
   const control = new ViewControl();
   let view: PachiView = 'focus';

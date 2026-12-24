@@ -68,7 +68,7 @@ const seg = (x0: number, y0: number, x1: number, y1: number, half: number, z0: n
   return g.translate((x0 + x1) / 2, (y0 + y1) / 2, (z0 + z1) / 2);
 };
 
-export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: CanvasImageSource | null) {
+export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: CanvasImageSource | null, screen: T.Texture) {
   const p = parts(scene, 'BOARD');
   const printed = print(board, picture);
 
@@ -249,7 +249,7 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   const heart = new T.Vector4(-90, 60, 180, 130);
   const ember = new Strip(4);
   ember.set((_at, c) => c.setRGB(1.0, 0.26, 0.02));
-  const spine: V2[][] = [[[0, 128], [0, 129]], [[-9, 120], [9, 137]], [[-9, 137], [9, 120]], [[0, 114], [0, 148]]];
+  const spine: V2[][] = [[[0, 143], [0, 144]], [[-7, 137], [7, 149]], [[-7, 149], [7, 137]], [[0, 134], [0, 153]]];
   const grey = document.createElement('canvas');
   grey.width = grey.height = 8;
   grey.getContext('2d')!.fillStyle = '#93a5ba';
@@ -262,20 +262,20 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   for (const k of [-1, 1]) {
     const c = new Ice(k > 0 ? 3301 : 6607);
     // arms like a broken star, long to the side and down
-    for (const [deg, len, r] of [[6, 92, 15], [30, 66, 14], [66, 42, 13], [-20, 74, 14], [-50, 52, 13], [-80, 56, 12]]) {
+    for (const [deg, len, r] of [[4, 84, 13], [24, 58, 12], [62, 28, 10], [-14, 62, 12], [-40, 40, 11], [-78, 34, 11]]) {
       const t = ((deg + (c.random() - 0.5) * 8) * Math.PI) / 180;
-      c.shard([5 * Math.cos(t), 128 + 5 * Math.sin(t), 4], [len * Math.cos(t), 128 + len * Math.sin(t), 7], r, 6, 0.75);
+      c.shard([5 * Math.cos(t), 143 + 5 * Math.sin(t), 4], [len * Math.cos(t), 143 + len * Math.sin(t), 7], r, 6, 0.75);
       const u = t + 0.5 * (c.random() < 0.5 ? 1 : -1);
-      c.shard([len * 0.35 * Math.cos(t), 128 + len * 0.35 * Math.sin(t), 6], [len * 0.35 * Math.cos(t) + 24 * Math.cos(u), 128 + len * 0.35 * Math.sin(t) + 24 * Math.sin(u), 10], 6, 5, 0.7);
+      c.shard([len * 0.35 * Math.cos(t), 143 + len * 0.35 * Math.sin(t), 6], [len * 0.35 * Math.cos(t) + 24 * Math.cos(u), 143 + len * 0.35 * Math.sin(t) + 24 * Math.sin(u), 10], 6, 5, 0.7);
     }
-    if (k > 0) c.shard([0, 126, 6], [1, 129, 21], 17, 7, 0.95);
+    if (k > 0) c.shard([0, 141, 6], [1, 144, 21], 14, 7, 0.95);
     const half = new T.Mesh(c.geometry(k < 0), crystalMat);
     half.name = `CRYSTAL.${k}`;
     crystal.add(half);
   }
   scene.add(crystal);
   // the rods it will slide on
-  for (const y of [121, 133]) for (const k of [-1, 1]) {
+  for (const y of [137, 148]) for (const k of [-1, 1]) {
     const rod = new T.CylinderGeometry(1.8, 1.8, 74, 16);
     rod.rotateZ(Math.PI / 2);
     p.add(s.chrome, rod, k * 78, y, -10);
@@ -334,13 +334,7 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   scene.add(shades, balls);
 
   // --- the picture, and the glass before it all
-  const screen = document.createElement('canvas');
-  screen.width = 1040;
-  screen.height = 640;
-  idle(screen);
-  const shown = new T.CanvasTexture(screen);
-  shown.colorSpace = T.SRGBColorSpace;
-  const lcd = new T.Mesh(new T.PlaneGeometry(x1 - x0, y1 - y0), new T.MeshBasicMaterial({ map: shown, toneMapped: false }));
+  const lcd = new T.Mesh(new T.PlaneGeometry(x1 - x0, y1 - y0), new T.MeshBasicMaterial({ map: screen, toneMapped: false }));
   lcd.name = 'LCD';
   lcd.position.set((x0 + x1) / 2, (y0 + y1) / 2, lcdZ + 6.2);
   scene.add(lcd);
@@ -371,27 +365,4 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
     }
   };
   return { place, balls, nails, crystal, strip, ember, moving: [balls, shades, nails, ...wheels, ...[...doors.values()].map((d) => d.mesh)] as T.Object3D[] };
-}
-
-/** a quiet sea at night, until the LCD's own scenes are made (stage 4, step 4) */
-function idle(c: HTMLCanvasElement) {
-  const g = c.getContext('2d')!;
-  const { width: w, height: h } = c;
-  const sky = g.createLinearGradient(0, 0, 0, h);
-  sky.addColorStop(0, '#030a1c');
-  sky.addColorStop(0.55, '#0c2a4e');
-  sky.addColorStop(0.56, '#061529');
-  sky.addColorStop(1, '#020812');
-  g.fillStyle = sky;
-  g.fillRect(0, 0, w, h);
-  g.globalCompositeOperation = 'lighter';
-  for (let x = 0; x < w; x += 2) {
-    const y = h * (0.3 + 0.07 * Math.sin(x / 130) + 0.04 * Math.sin(x / 47 + 1));
-    const ray = g.createLinearGradient(0, y - 120, 0, y + 24);
-    ray.addColorStop(0, 'rgba(20,120,110,0)');
-    ray.addColorStop(0.85, `rgba(40,200,140,${0.14 + 0.08 * Math.sin(x / 19) * Math.sin(x / 61)})`);
-    ray.addColorStop(1, 'rgba(40,200,140,0)');
-    g.fillStyle = ray;
-    g.fillRect(x, y - 120, 2, 144);
-  }
 }
