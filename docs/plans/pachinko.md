@@ -57,7 +57,7 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)　状態：
 
 - 使い回す：`src/front/` の `hall`・`materials`・`occlusion`・`neighbours`・`pace`・`boot`・`craft`・`shaders`、音の合成、液晶の部品、画面UI、配信、撮影と計測の `tools/`。
 - 新しく作る：玉と釘の計算、抽選（特図・普図・保留・大当り・時短）、演出の抽選、盤面・枠・釘・皿、玉の描画と音、玉貸機の中身、データ表示の項目。
-- 先に直す：`src/front/main.ts` はリールと停止ボタンを前提にした1,900行の組み立てで、`src/machines/registry.ts` もスロットの仕様だけを受ける。台の種類で分けられるようにする。スロット3台の結果と絵が変わらないことを確かめる。
+- 分けた：画面の組み立てと台の一覧。スロット用の1,900行（`src/front/slot.ts`）には触れず、パチンコ用を別に作る。
 
 ## 分かったことと途中の決定
 
@@ -80,4 +80,5 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)　状態：
 - 済み：液晶の画風、船と船長の意匠（決定 [0036](../decisions/0036-aurora-lcd-style.md)、2026-12-25）。
 - 済み：枠と盤面の仕上げ（決定 [0037](../decisions/0037-aurora-cabinet-look.md)、2026-12-25）。これで段階2の選択はそろった。
 - 済み：段階3のうち、玉と釘の計算、盤面の案、釘の調整、抽選と規則の検査、試験の模擬、保存（仕様 [pachinko](../specs/pachinko.md)、決定 [0038](../decisions/0038-pachinko-save-state.md)、2026-12-25）。戻り玉は、6割の上限に合わせて約47%にした。
-- 次：台の一覧と `src/front/main.ts` を台の種類で分け、iPhone で Mac と同じ結果になるかを確かめる。段階1の残りは並行して測る。
+- 済み：画面の組み立てを台の種類で分けた。入口は `src/front/main.ts`、スロットは `slot.ts`、パチンコは `pachi/page.ts`（2026-12-25）。
+- 次：iPhone で照合番号が Mac と同じになるかを確かめる（段階3の最後）。その後、段階4の筐体と盤面。段階1の残りは並行して測る。

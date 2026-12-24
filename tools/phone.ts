@@ -4,6 +4,8 @@
  *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
  * A case is a machine and a view: aim, full or counter (the close-up without one), and `:cash` to pay the credit out
  * into the tray first (machines with a tray), so the medal physics runs. Keep the phone awake and untouched.
+ * p1 (a pachinko machine) is not timed but asked for its proof, the number that must be the same on every device
+ * (docs/specs/pachinko.md); the time beside it is what 300 s of play take.
  * AT="<js>" starts each case just before the first game for which this is true (as --at of tools/shot.ts), on the origin's own
  * storage; the save is removed at the end.
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
@@ -102,6 +104,14 @@ try {
   for (const one of cases.split(',')) {
     const [machine, view = '', extra] = one.split(':');
     const run = (script: string, args: unknown[] = []) => call('POST', `${at}/execute/sync`, { script, args });
+    if (machine === 'p1') {
+      await call('POST', `${at}/url`, { url: `${origin}/?m=p1&seed=31` });
+      await call('POST', `${at}/execute/async`, { script: 'const done = arguments[0]; const look = () => (window.__proof ? done(true) : setTimeout(look, 100)); look();', args: [] });
+      const line = JSON.stringify({ label, case: one, result: [await run('return window.__proof()'), await run('return window.__proof()')] });
+      console.log(line);
+      appendFileSync('out/phone.jsonl', line + '\n');
+      continue;
+    }
     if (process.env.AT) {
       const want = (0, eval)(`(g) => (${process.env.AT})`) as (g: SceneGame) => boolean;
       await call('POST', `${at}/url`, { url: `${origin}/robots.txt` });
