@@ -28,13 +28,14 @@ const takenOver = () => new Promise<boolean>((r) => navigator.serviceWorker.addE
 
 /**
  * Before anything is built: a version that was already waiting takes over now. Resolves to true when
- * the page is about to load again. Another window that plays keeps it waiting.
+ * the page is about to load again. Another window that plays keeps it waiting. `told` is called when there is one to wait for.
  */
-export async function switchAtStart(): Promise<boolean> {
+export async function switchAtStart(told: () => void): Promise<boolean> {
   if (!supported || !navigator.serviceWorker.controller) return false;
   try {
     const waiting = (await within(navigator.serviceWorker.getRegistration(), 1000, undefined))?.waiting;
     if (!waiting) return false;
+    told();
     // Chrome lets a version take over only when the old one has nothing left to answer, and it is still
     // answering for this page's own files. Asked during the load, or right after it, every other switch
     // stalled for some 20 s; after a short rest none did (docs/research/pwa.md)

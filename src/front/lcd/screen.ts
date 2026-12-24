@@ -9,6 +9,7 @@ import { corona, fascia } from './metal.ts';
 import { BAND, cornerPlate, cutStone, FRAME_TOP, ironFrame, LCD_H, LCD_W, rimLight, STAGE_H, STONES, WINDOWS } from './frame.ts';
 import * as THREE from 'three';
 import { edgeMaterial } from './edges.ts';
+import type { Shaders } from '../shaders.ts';
 import type { AfterShow, LeverShow, Outcome, Stage } from '../../engine/show.ts';
 import type { RubyTheme } from '../art-m2.ts';
 import { END_ART_H, END_ART_W, drawEndArt, portrait } from './end-art.ts';
@@ -521,6 +522,13 @@ export class LcdScreen {
     return paint(960, 570, (g) => {
       if (!portrait(g, panel, 960, 570)) g.drawImage(this.glowTex.image, 0, 0, 960, 570);
     });
+  }
+
+  /** start on the shaders of every part (shaders.ts) */
+  ask(shaders: Shaders) {
+    this.announce.warm();
+    shaders.ask({ what: this.scene, camera: this.camera, target: this.stage });
+    shaders.ask({ what: this.desk, camera: this.deskCamera, target: this.target });
   }
 
   /** Draw everything once before play: shaders, rooms and pictures would otherwise be made at their first appearance. */

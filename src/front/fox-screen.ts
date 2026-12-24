@@ -66,6 +66,14 @@ const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
+const loaded = new Map<Picture, HTMLImageElement>();
+/** each picture is fetched once, in the way three's loader fetches it for the solid scenes */
+function picture(p: Picture) {
+  const img = loaded.get(p) ?? Object.assign(new Image(), { crossOrigin: 'anonymous', src: `/lcd/fox-${p}.webp` });
+  loaded.set(p, img);
+  return img;
+}
+
 export class FoxScreen {
   /** FoxPicture draws the solid scenes under this canvas, which then holds only the words */
   under = false;
@@ -111,9 +119,8 @@ export class FoxScreen {
     this.snap.width = canvas.width;
     this.snap.height = canvas.height;
     for (const p of PICTURES) {
-      const img = new Image();
-      img.src = `/lcd/fox-${p}.webp`;
-      img.onload = () => (this.still = '');
+      const img = picture(p);
+      img.addEventListener('load', () => (this.still = ''));
       this.pics.set(p, img);
     }
   }

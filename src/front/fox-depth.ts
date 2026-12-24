@@ -6,6 +6,7 @@ import type { FoxScene, World } from './fox-bits.ts';
 import { FairStage, FairStreet } from './fox-fair.ts';
 import { FoxWood } from './fox-wood.ts';
 import { edgeMaterial } from './lcd/edges.ts';
+import type { Shaders } from './shaders.ts';
 import type { FoxScreen, FoxView } from './fox-screen.ts';
 
 /** the solid scenes are drawn this much finer than the 2D screen: solid edges and carved lines show it */
@@ -69,6 +70,13 @@ export class FoxPicture {
     } catch {
       this.screen.under = false;
     }
+  }
+
+  /** start on the shaders of every place (shaders.ts); after `load`, which brings the places' parts */
+  ask(shaders: Shaders) {
+    if (this.screen.under) for (const w of new Set(Object.values(this.worlds))) shaders.ask({ what: w.scene, camera: w.camera, target: this.rough });
+    shaders.ask({ what: this.front, camera: this.flat, target: this.target });
+    shaders.ask({ what: this.copy, camera: this.flat, target: this.old });
   }
 
   /** draws every place once before play, so that shaders and textures are not made when it first appears */

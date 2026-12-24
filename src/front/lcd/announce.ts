@@ -6,6 +6,7 @@
  * Positions use the LCD's height as 1, origin at the centre, y up.
  */
 import * as THREE from 'three';
+import { craft } from '../craft.ts';
 
 /** characters of public/lcd/title-glyphs.webp, in order (tools/lcd-title-glyphs.py) */
 const CHARS = '紅玉ラッシュ鉱脈探索発見！継続完走再掘削強共鳴+0123456789G';
@@ -29,37 +30,6 @@ const spring = (u: number, k = 0.1, f = 30) => (u < 0 ? 0 : Math.exp(-u / k) * M
 // ---- glyphs ------------------------------------------------------------------------------------------
 let atlas: THREE.DataTexture | null = null;
 
-/** squared distance to the nearest zero of `g`, in place (Felzenszwalb and Huttenlocher) */
-function squaredDistance(g: Float32Array, w: number, h: number) {
-  const n = Math.max(w, h);
-  const f = new Float64Array(n);
-  const v = new Int32Array(n);
-  const z = new Float64Array(n + 1);
-  const line = (start: number, step: number, len: number) => {
-    for (let q = 0; q < len; q++) f[q] = g[start + q * step];
-    let k = 0;
-    v[0] = 0;
-    z[0] = -1e12;
-    z[1] = 1e12;
-    for (let q = 1; q < len; q++) {
-      let x: number;
-      do x = (f[q] + q * q - f[v[k]] - v[k] * v[k]) / (2 * q - 2 * v[k]);
-      while (x <= z[k] && --k > -1);
-      k++;
-      v[k] = q;
-      z[k] = x;
-      z[k + 1] = 1e12;
-    }
-    k = 0;
-    for (let q = 0; q < len; q++) {
-      while (z[k + 1] < q) k++;
-      g[start + q * step] = f[v[k]] + (q - v[k]) ** 2;
-    }
-  };
-  for (let x = 0; x < w; x++) line(x, w, h);
-  for (let y = 0; y < h; y++) line(y * w, 1, w);
-}
-
 /** Load the letters and turn each into a distance field (em units, negative inside). */
 export async function loadTitleGlyphs(base = './lcd/'): Promise<void> {
   if (atlas) return;
@@ -77,43 +47,14 @@ export async function loadTitleGlyphs(base = './lcd/'): Promise<void> {
   c.height = H;
   const g = c.getContext('2d', { willReadFrequently: true })!;
   g.drawImage(img, 0, 0);
-  const out = new Uint16Array(W * H);
-  const outside = new Float32Array(CELL * CELL);
-  const inside = new Float32Array(CELL * CELL);
-  for (let i = 0; i < CHARS.length; i++) {
-    const cx = (i % COLS) * CELL;
-    const cy = Math.floor(i / COLS) * CELL;
-    const d = g.getImageData(cx, cy, CELL, CELL).data;
-    for (let j = 0; j < CELL * CELL; j++) {
-      const a = d[j * 4] / 255;
-      outside[j] = a <= 0 ? 1e9 : Math.max(0, 0.5 - a) ** 2;
-      inside[j] = a >= 1 ? 1e9 : Math.max(0, a - 0.5) ** 2;
-    }
-    squaredDistance(outside, CELL, CELL);
-    squaredDistance(inside, CELL, CELL);
-    let s = new Float32Array(CELL * CELL);
-    for (let j = 0; j < s.length; j++) s[j] = (Math.sqrt(outside[j]) - Math.sqrt(inside[j])) / EM;
-    // two light blurs keep the bevels free of pixel steps
-    for (let k = 0; k < 2; k++) {
-      const b = new Float32Array(s.length);
-      for (let y = 0; y < CELL; y++)
-        for (let x = 0; x < CELL; x++) {
-          const l = Math.max(0, x - 1);
-          const r = Math.min(CELL - 1, x + 1);
-          const u = Math.max(0, y - 1) * CELL;
-          const m = y * CELL;
-          const n = Math.min(CELL - 1, y + 1) * CELL;
-          b[m + x] = (s[m + x] * 4 + (s[m + l] + s[m + r] + s[u + x] + s[n + x]) * 2 + s[u + l] + s[u + r] + s[n + l] + s[n + r]) / 16;
-        }
-      s = b;
-    }
-    // stored bottom row first, the way the shader reads it
-    for (let y = 0; y < CELL; y++)
-      for (let x = 0; x < CELL; x++) out[(H - 1 - cy - y) * W + cx + x] = THREE.DataUtils.toHalfFloat(s[y * CELL + x]);
-  }
-  atlas = new THREE.DataTexture(out, W, H, THREE.RedFormat, THREE.HalfFloatType);
+  const ink = g.getImageData(0, 0, W, H).data;
+  atlas = new THREE.DataTexture(new Uint16Array(W * H), W, H, THREE.RedFormat, THREE.HalfFloatType);
   atlas.minFilter = atlas.magFilter = THREE.LinearFilter;
-  atlas.needsUpdate = true;
+  const made = atlas;
+  craft('letters', { ink, count: CHARS.length, cell: CELL, em: EM, cols: COLS, rows: ROWS }, (field) => {
+    made.image.data = field;
+    made.needsUpdate = true;
+  });
 }
 
 // ---- shaders -----------------------------------------------------------------------------------------

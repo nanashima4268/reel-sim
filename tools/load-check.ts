@@ -19,8 +19,9 @@ const visit = async (path: string, missing?: RegExp) => {
   const context = await browser.newContext({ viewport: { width: 1366, height: 850 } });
   await context.addInitScript(() => localStorage.setItem('rs.notice', '1'));
   const page = await context.newPage();
-  const seen = { loads: 0, errors: [] as string[], files: new Set<string>() };
+  const seen = { loads: 0, errors: [] as string[], files: new Set<string>(), unused: [] as string[] };
   page.on('framenavigated', () => seen.loads++);
+  page.on('console', (m) => /preloaded using link preload but not used/.test(m.text()) && seen.unused.push(m.text().split(' ')[2]));
   page.on('pageerror', (e) => seen.errors.push(e.message));
   page.on('response', (r) => r.ok() && seen.files.add(new URL(r.url()).pathname));
   if (missing) await page.route(missing, (r) => r.fulfill({ status: 404, body: '' }));
@@ -35,9 +36,17 @@ try {
     const v = await visit(`?m=${m}&seed=31&set=6&wait=0`);
     await ready(v.page);
     check(`${m} starts, in one load and without errors`, v.seen.loads === 1 && !v.seen.errors.length, [v.seen.loads, ...v.seen.errors]);
+    // src/pwa/loading.ts names what this machine needs: nothing may be missing there, or be fetched for nothing
+    const said = await v.page.evaluate(() => eval('loading.needs[loading.machine].files') as [string][]);
+    const early = new Set(said.map(([url]) => `/${url}`));
+    const late = await v.page.evaluate(() => performance.getEntriesByType('resource').filter((r) => r.startTime < performance.getEntriesByName('load:prepare')[0].startTime).map((r) => new URL(r.name).pathname));
+    const missed = late.filter((f) => /^\/(type|fonts|lcd|panels|assets)\//.test(f) && !/worker-|\.css$|sounds/.test(f) && !early.has(f));
+    check(`${m}: everything it needs is asked for at once`, !missed.length, missed);
+    await v.page.waitForTimeout(6000); // Chrome complains some seconds after the page has loaded
+    check(`${m}: … and nothing else`, !v.seen.unused.length, v.seen.unused);
     await v.close();
   }
-  for (const [name, file] of [['entry script', /assets\/index-.*\.js/], ['library', /assets\/three-.*\.js/], ['style sheet', /assets\/index-.*\.css/], ['script loaded while starting', /assets\/medals-.*\.js/]] as const) {
+  for (const [name, file] of [['entry script', /assets\/index-.*\.js/], ['library', /assets\/three-.*\.js/], ['style sheet', /assets\/index-.*\.css/], ['script loaded while starting', /assets\/medals-.*\.js/], ['physics', /assets\/rapier-.*\.wasm/]] as const) {
     const v = await visit('?m=m1&seed=31', file);
     await again(v.page).waitFor({ timeout: 60_000 });
     await v.page.waitForTimeout(2000);

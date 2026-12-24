@@ -1,8 +1,10 @@
+import { readFileSync, statSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import tailwindcss from '@tailwindcss/vite';
 import react from '@vitejs/plugin-react';
 import { defineConfig, type Plugin } from 'vite';
 import { VitePWA } from 'vite-plugin-pwa';
+import { needs, TRAY_SCRIPTS } from './src/pwa/loading.ts';
 import { machineVersions } from './src/pwa/versions.ts';
 
 /**
@@ -33,12 +35,55 @@ function delivery(): Plugin {
   };
 }
 
+/** Writes into index.html what each machine fetches before it can be played. The development server names the machines only. */
+function loading(): Plugin {
+  const fill = (html: string, data: object) => html.replace('__NEEDS__', () => JSON.stringify(data));
+  return {
+    name: 'loading',
+    transformIndexHtml: {
+      order: 'post',
+      handler(html, { bundle, chunk }) {
+        if (!bundle || !chunk) return fill(html, needs(() => 0));
+        const size = (f: string) => {
+          const part = bundle[f];
+          return part.type === 'chunk' ? Buffer.byteLength(part.code) : Buffer.byteLength(part.source);
+        };
+        const scripts = [chunk.fileName, ...chunk.imports].map((f): [string, number] => [f, size(f)]);
+        const tray = Object.keys(bundle).filter((f) => TRAY_SCRIPTS.test(f)).map((f): [string, number] => [f, size(f)]);
+        if (tray.length !== 3) this.error(`the tray's files have other names: ${tray.join()}`);
+        return fill(html, needs((f) => statSync(new URL(`./public/${f}`, import.meta.url)).size, scripts, tray));
+      },
+    },
+  };
+}
+
+/**
+ * The physics comes with its WebAssembly written into the script as text: a third larger on the way, and decoded while the
+ * page stands still. Published as a file of its own, the browser compiles it as it arrives.
+ */
+function physicsFile(): Plugin {
+  return {
+    name: 'physics-file',
+    apply: 'build',
+    transform(code, id) {
+      if (!/rapier3d-compat\/rapier\.es\.js$/.test(id)) return;
+      const wasm = readFileSync(new URL('./rapier_wasm3d_bg.wasm', `file://${id}`));
+      const written = /\w+\.toByteArray\("([A-Za-z0-9+/=]+)"\)\.buffer/.exec(code);
+      if (!written || !Buffer.from(written[1], 'base64').equals(wasm)) this.error('the physics is packed in another way now');
+      const ref = this.emitFile({ type: 'asset', name: 'rapier.wasm', source: wasm });
+      return { code: code.replace(written[0], () => `import.meta.ROLLUP_FILE_URL_${ref}`), map: null };
+    },
+  };
+}
+
 // The React + Tailwind plugins serve only the HTML UI around the cabinet (src/ui, docs/specs/ui.md).
 export default defineConfig({
   base: './',
   plugins: [
     react(),
     tailwindcss(),
+    loading(),
+    physicsFile(),
     delivery(),
     VitePWA({
       strategies: 'injectManifest',

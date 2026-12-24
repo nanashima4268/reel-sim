@@ -23,6 +23,55 @@
 <meta name="apple-mobile-web-app-title" content="回胴遊技">
 <meta name="claude:search" content="オリジナルのスロット3機種を3Dの筐体で遊べるシミュレーター。リールの回転と停止、ランプや液晶の演出、レバーと停止ボタンを操作し、データを見ながら設定を推測する。">
 <script>
+// The machine of this visit (as firstMachine in src/ui/install.ts) and what it needs (src/pwa/loading.ts): all of it is
+// asked for at once, and the bar shows how much is there. main.ts then calls loadStep for its own work.
+const loading = { needs: __NEEDS__, machine: 'm1', fetched: 1, work: 0, text: '読み込み中' };
+function loadStep(work, text) {
+  loading.work = Math.max(loading.work, work);
+  if (text) loading.text = text;
+  const box = document.getElementById('loading');
+  if (!box || !box.querySelector('i')) return;
+  // files and work each fill their part, so it never goes back
+  const share = 0.4 * loading.fetched + 0.6 * loading.work;
+  box.querySelector('b').textContent = loading.needs[loading.machine].name;
+  box.querySelector('i').style.transform = `scaleX(${share})`;
+  box.querySelector('[role=progressbar]').setAttribute('aria-valuenow', Math.round(100 * share));
+  box.querySelector('p').lastChild.textContent = loading.text;
+}
+{
+  const query = new URLSearchParams(location.search);
+  let last = null;
+  try { last = localStorage.getItem('rs.last'); } catch { /* storage is blocked */ }
+  for (const m of [query.has('app') && last, query.get('m')]) if (m && Object.hasOwn(loading.needs, m)) loading.machine = m;
+  const waiting = new Map();
+  const later = [];
+  addEventListener('load', ({ target }) => target.rel === 'stylesheet' && document.head.append(...later.splice(0)), true);
+  let all = 0;
+  for (const [url, as, cors, bytes] of loading.needs[loading.machine].files) {
+    const link = document.createElement('link');
+    link.rel = as === 'script' ? 'modulepreload' : 'preload';
+    if (as !== 'script') link.as = as;
+    if (cors) link.crossOrigin = 'anonymous';
+    if (as === 'image' || as === 'fetch') link.fetchPriority = 'low';
+    link.href = './' + url;
+    // scripts now; the rest when the style sheet is there, so that this screen shows first
+    if (as === 'script') document.head.append(link);
+    else later.push(link);
+    waiting.set(link.href, bytes);
+    all += bytes;
+  }
+  let got = 0;
+  if (all) loading.fetched = 0;
+  if (all) new PerformanceObserver((list, o) => {
+    for (const { name } of list.getEntries()) {
+      got += waiting.get(name) ?? 0;
+      waiting.delete(name);
+    }
+    loading.fetched = got / all;
+    loadStep(0);
+    if (!waiting.size) o.disconnect();
+  }).observe({ type: 'resource', buffered: true });
+}
 // A file that this page needs is missing or unreachable, mostly because a new version was published
 // meanwhile: load the page again once, then leave it to the player. main.ts calls this too.
 function bootFailed(retry) {
@@ -57,7 +106,15 @@ addEventListener('error', ({ target: t }) => {
 #nav b{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;border-radius:10px;background:#d8102c;color:#fff;font-family:Gauge,sans-serif;font-weight:900;box-shadow:0 0 18px #ff3355aa;border:2px solid #fff}
 #nav b.done{opacity:.25;box-shadow:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
-#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:18px}
+#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:14px}
+#loading p{margin:0;width:min(280px,70vw);text-align:center}
+#loading b{display:block;min-height:1.6em;font-size:20px}
+#loading [role=progressbar]{display:block;height:4px;margin:12px 0 10px;border-radius:2px;background:#ffffff26;overflow:hidden}
+#loading i{display:block;height:100%;border-radius:2px;background:#e8ecef;transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
+#loading p>:last-child{color:#b9c2c9}
+#loading:has(~ #notice):not([role]){z-index:1000;place-items:end center;padding-bottom:calc(env(safe-area-inset-bottom) + 24px);pointer-events:none} /* below the first notice, while it is read */
+@media (max-height:640px){#loading:has(~ #notice):not([role]){padding-bottom:0} #loading:has(~ #notice):not([role]) p>:not([role]){display:none}} /* no room but for the bar */
+#loading.over{z-index:1000;background:inherit} /* the way to another machine: over the one being left */
 #loading[role=alert]{z-index:1000;background:#1c2024;color:#e8ecef;text-align:center} /* above the first notice, which cannot be closed without the script */
 #loading button{display:block;min-height:44px;margin:16px auto 0;padding:8px 24px;border:0;border-radius:8px;background:#e8ecef;color:#1c2024;font:inherit;font-weight:700;cursor:pointer}
 </style>
@@ -69,7 +126,8 @@ addEventListener('error', ({ target: t }) => {
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
 <div id="ui-root"></div>
-<div id="loading">読み込み中…</div>
+<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>読み込み中</span></p></div>
+<script>loadStep(0)</script>
 <div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
   <h2 id="notice-title">回胴模擬遊技台</h2>
   <p>オリジナルの機種を打てるシミュレーターです。実際の遊技とは異なります。</p>
@@ -78,6 +136,10 @@ addEventListener('error', ({ target: t }) => {
   <p class="touch">レバーとボタンは、台を直接タップして動かします。</p>
   <button id="notice-ok" type="button" autofocus>打ち始める</button>
 </div></div>
+<script>
+// already read: gone before it is ever shown (main.ts sees to a first visit)
+try { if (localStorage.getItem('rs.notice') === '1') document.getElementById('notice').remove(); } catch { /* storage is blocked: show it */ }
+</script>
 <script type="module" src="/src/front/main.ts"></script>
 </body>
 </html>

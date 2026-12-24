@@ -4,8 +4,12 @@
  * compiles it once and the rooms look like one place. Colours are linear, positions in design units, the camera at the origin.
  */
 import * as THREE from 'three';
+import { craft } from '../craft.ts';
+import { BREAKS, scatter as at } from '../craft-jobs.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import type { BgParams } from './bg.ts';
+
+export { scatter as at } from '../craft-jobs.ts';
 
 /** length of one bay of the way, a pair of lanterns each */
 export const pitch = 2.8;
@@ -23,12 +27,6 @@ export async function loadRock(base = './lcd/'): Promise<void> {
   rock.wrapS = rock.wrapT = THREE.RepeatWrapping;
   rock.anisotropy = 4;
 }
-
-/** a fixed scatter, the same on every run */
-export const at = (i: number, k: number) => {
-  const x = Math.sin(i * 127.1 + k * 311.7) * 43758.5453;
-  return x - Math.floor(x);
-};
 
 /** what a surface is made of; `azure` is a second stone, `sky` the way out, `face` rock that cracks open */
 export const K = { rock: 0, brass: 1, ruby: 2, lamp: 3, wood: 4, steel: 5, floor: 6, azure: 7, sky: 8, hero: 9, face: 10 };
@@ -269,31 +267,15 @@ function randomDots(): THREE.DataTexture {
 }
 
 let breaks: THREE.DataTexture | null = null;
-/** how rock breaks: pieces around scattered middles, 8 x 8 of them, seamless; the value is the distance to the next break (1 = half a piece) */
+/** how rock breaks (craft-jobs.ts) */
 function brokenRock(): THREE.DataTexture {
-  const [N, C] = [256, 8];
-  const data = new Uint8Array(N * N);
-  const mid = (cx: number, cy: number) => {
-    const i = (((cy + C) % C) * C + ((cx + C) % C)) | 0;
-    return [cx + 0.12 + 0.76 * at(i, 41), cy + 0.12 + 0.76 * at(i, 42)];
-  };
-  for (let y = 0; y < N; y++)
-    for (let x = 0; x < N; x++) {
-      const [px, py] = [(x / N) * C, (y / N) * C];
-      const near: number[][] = [];
-      for (let j = -2; j <= 2; j++) for (let i = -2; i <= 2; i++) near.push(mid(Math.floor(px) + i, Math.floor(py) + j));
-      let a = near[0];
-      const d2 = (m: number[]) => (m[0] - px) ** 2 + (m[1] - py) ** 2;
-      for (const m of near) if (d2(m) < d2(a)) a = m;
-      let d = 1;
-      // the break between two pieces lies halfway between their middles
-      for (const m of near) if (m !== a) d = Math.min(d, (d2(m) - d2(a)) / (2 * Math.hypot(m[0] - a[0], m[1] - a[1])));
-      data[y * N + x] = 255 * Math.min(1, d * 2);
-    }
-  const t = new THREE.DataTexture(data, N, N, THREE.RedFormat);
+  const t = new THREE.DataTexture(new Uint8Array(BREAKS * BREAKS), BREAKS, BREAKS, THREE.RedFormat);
   t.wrapS = t.wrapT = THREE.RepeatWrapping;
   t.magFilter = t.minFilter = THREE.LinearFilter;
-  t.needsUpdate = true;
+  craft('breaks', null, (data) => {
+    t.image.data = data;
+    t.needsUpdate = true;
+  });
   return t;
 }
 

@@ -1,27 +1,18 @@
 import * as T from 'three';
+import { craft } from './craft.ts';
+import { FOLDS, random, SHEET } from './craft-jobs.ts';
 import { NOTE } from './lender-sound.ts';
+
+export { SHEET } from './craft-jobs.ts';
 
 /**
  * The note that goes into the lending unit, as paper: fibres, a watermark, raised ink, folds and the grime along them,
  * and a sheet that sags, keeps its folds and springs up as its last edge leaves the hand.
  * Only size, paper and wear are a real note's. The pattern is our own and says it is a specimen.
  */
-export const SHEET = { w: 76, l: 150 } as const;
 const PX = 7;
 const [W, H] = [SHEET.w * PX, SHEET.l * PX];
 type Pen = CanvasRenderingContext2D;
-
-function random(seed: number) {
-  let a = seed | 0;
-  return () => {
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
-}
-/** where it has been folded, mm along and across, and how sharply */
-const FOLDS = { across: [[75, 1], [37, 0.45], [113, 0.5]], along: [[38.6, 0.4]] } as const;
 
 /** a closed curve of turning circles, as engine-turned patterns are drawn */
 function rosette(g: Pen, x: number, y: number, r: number, petals: number, depth: number, turns: number, ink: string, width = 0.13) {
@@ -95,38 +86,6 @@ function ink(g: Pen, raised: boolean) {
   say('RS031500K', 65.6, 58, 3.6, Math.PI / 2, '#5a2f2a', 'monospace');
   say('RS031500K', 10.6, 122, 3.6, Math.PI / 2, '#5a2f2a', 'monospace');
   for (let i = 0; i < 9; i++) say('SPECIMEN 見本 ', 7.1, 14 + i * 15.6, 1.1, Math.PI / 2, mid, 'sans-serif');
-}
-
-/** height of the paper's surface at each pixel of a small map, mm: crumple, folds, and the ink that stands on it */
-function relief(w: number, h: number) {
-  const r = random(41);
-  const z = new Float32Array(w * h);
-  const at = SHEET.w / w;
-  // creased facets: the distance between the two nearest of scattered points makes ridges
-  for (const [n, deep] of [[70, 0.05], [420, 0.022]] as const) {
-    const cell = Math.sqrt((SHEET.w * SHEET.l) / n);
-    const [cw, ch] = [Math.ceil(SHEET.w / cell) + 2, Math.ceil(SHEET.l / cell) + 2];
-    const pts = Array.from({ length: cw * ch }, () => [r(), r()]);
-    for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-      const [x, y] = [(i * at) / cell + 0.5, (j * at) / cell + 0.5];
-      let [a, b] = [9, 9];
-      for (let q = Math.floor(y) - 1; q <= Math.floor(y) + 1; q++) for (let p = Math.floor(x) - 1; p <= Math.floor(x) + 1; p++) {
-        if (p < 0 || q < 0 || p >= cw || q >= ch) continue;
-        const [u, v] = pts[q * cw + p];
-        const d = (p + u - x) ** 2 + (q + v - y) ** 2;
-        if (d < a) [a, b] = [d, a];
-        else if (d < b) b = d;
-      }
-      z[j * w + i] += deep * Math.min(1, (Math.sqrt(b) - Math.sqrt(a)) * 1.6);
-    }
-  }
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    let v = 0.007 * (r() - 0.5); // felt of the fibres
-    for (const [y, k] of FOLDS.across) v += 0.075 * k * Math.exp(-(((j * at - y) / 0.5) ** 2));
-    for (const [x, k] of FOLDS.along) v += 0.075 * k * Math.exp(-(((i * at - x) / 0.5) ** 2));
-    z[j * w + i] += v;
-  }
-  return z;
 }
 
 function maps() {
@@ -209,27 +168,20 @@ function maps() {
   map.anisotropy = 8;
 
   const [w, h] = [W / 2, H / 2];
-  const z = relief(w, h);
   const plate = canvas(w, h);
   const pg = plate.getContext('2d', { willReadFrequently: true })!;
   pg.scale(PX / 2, PX / 2);
   ink(pg, true);
   const stands = pg.getImageData(0, 0, w, h).data;
-  for (let i = 0; i < z.length; i++) z[i] += (0.03 * stands[4 * i + 3]) / 255;
-  const n = new Uint8Array(4 * w * h);
-  const step = (2 * SHEET.w) / w;
-  for (let j = 0; j < h; j++) for (let i = 0; i < w; i++) {
-    const dx = (z[j * w + Math.min(w - 1, i + 1)] - z[j * w + Math.max(0, i - 1)]) / step;
-    const dy = (z[Math.min(h - 1, j + 1) * w + i] - z[Math.max(0, j - 1) * w + i]) / step;
-    const l = 127 / Math.hypot(dx, dy, 1);
-    n.set([128 - dx * l, 128 + dy * l, 128 + l, 255], 4 * ((h - 1 - j) * w + i));
-  }
-  const normal = new T.DataTexture(n, w, h);
+  const normal = new T.DataTexture(new Uint8Array(4 * w * h), w, h);
   normal.magFilter = T.LinearFilter;
   normal.minFilter = T.LinearMipmapLinearFilter;
   normal.generateMipmaps = true;
   normal.anisotropy = 4;
-  normal.needsUpdate = true;
+  craft('paper', { stands, w, h }, (n) => {
+    normal.image.data = n;
+    normal.needsUpdate = true;
+  });
   return { map, normal };
 }
 

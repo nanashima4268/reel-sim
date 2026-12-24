@@ -5,6 +5,7 @@ import { chute, LENDER, lender, type LiveLender, liveLender } from './hall-lende
 import { LENDER_AT } from './lender-chute.ts';
 import { merge, props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
+import type { Shaders, View } from './shaders.ts';
 
 /**
  * The hall around the machine: the island it stands in, its neighbours, the floor and the ceiling.
@@ -473,10 +474,12 @@ export interface Hall {
   furnish(n: Neighbour): void;
   /** the unit at this machine */
   lender: LiveLender;
+  /** the hall alone, as it is drawn */
+  view: View & { what: T.Scene };
 }
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
-export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: HallLook, ch: Chassis): Hall {
+export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: T.Scene, look: HallLook, ch: Chassis): Hall {
   const { room, seats, floorY, mirror } = buildHall(look, ch, scene.environment!);
   const target = (more: T.RenderTargetOptions = {}) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false, ...more });
   const sharp = target({ samples: 4, depthBuffer: true, depthTexture: new T.DepthTexture(1, 1) });
@@ -531,22 +534,32 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
   let ready = false;
   /** pictures in a row for which the camera was somewhere new */
   let travel = 0;
+  /** a floor that mirrors is drawn with this plane in both pictures: without it in one of them, every shader of the room is built twice */
+  const NO_CUT = 1e6;
+  const cut = new T.Plane(new T.Vector3(0, 1, 0), NO_CUT);
   const draw = (material: T.ShaderMaterial, to: T.WebGLRenderTarget) => {
     pass.material = material;
     renderer.setRenderTarget(to);
     renderer.render(pass, flat);
   };
-  {
-    // only the hall has lights that cast shadows, so the cabinet's shaders stay as they are
-    renderer.shadowMap.enabled = true;
-    renderer.shadowMap.type = T.PCFShadowMap;
-    // start on the hall's shaders now, while the rest still loads
+  // only the hall has lights that cast shadows, so the cabinet's shaders stay as they are
+  renderer.shadowMap.enabled = true;
+  renderer.shadowMap.type = T.PCFShadowMap;
+  /** the renderer as the hall's pictures need it */
+  const as = (run: () => void) => {
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
-    renderer.setRenderTarget(sharp);
-    renderer.compile(room, new T.PerspectiveCamera());
-    renderer.setRenderTarget(null);
+    if (mirror) renderer.clippingPlanes = [cut];
+    run();
+    renderer.clippingPlanes = [];
     renderer.toneMapping = tone;
+  };
+  // start on the hall's shaders now, while the rest still loads
+  const view = { what: room, camera: new T.PerspectiveCamera(), target: sharp, as };
+  shaders.ask(view);
+  for (const material of [blur, focus]) {
+    pass.material = material;
+    shaders.ask({ what: pass, camera: flat, target: result, as });
   }
   scene.background = result.texture;
   scene.onBeforeRender = (_r, _s, camera) => {
@@ -566,6 +579,7 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     const before = renderer.getRenderTarget();
     const tone = renderer.toneMapping;
     renderer.toneMapping = T.NoToneMapping;
+    if (mirror) renderer.clippingPlanes = [cut];
     for (const s of seats) s.visible = clear(camera.position, s.position.x);
     if (below && mirror && !coarse) {
       below.setSize(Math.ceil(w / 2), Math.ceil(h / 2));
@@ -576,18 +590,19 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
       under.matrixAutoUpdate = under.matrixWorldAutoUpdate = false;
       under.matrixWorld.multiplyMatrices(flip, camera.matrixWorld);
       under.matrixWorldInverse.copy(under.matrixWorld).invert();
-      renderer.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -(floorY + 3))];
+      cut.constant = -(floorY + 3);
       // the floor is cut off here, but it would still read the picture that is being drawn
       mirror.map.value = null;
       renderer.setRenderTarget(below);
       renderer.clear();
       renderer.render(room, under);
       mirror.map.value = below.texture;
-      renderer.clippingPlanes = [];
+      cut.constant = NO_CUT;
     }
     renderer.setRenderTarget(sharp);
     renderer.clear();
     renderer.render(room, camera);
+    renderer.clippingPlanes = [];
     const mm = (2 * camera.position.length() * Math.tan((camera.fov * Math.PI) / 360)) / camera.zoom / h;
     let from = sharp.texture;
     blurs.forEach(([across, down], i) => {
@@ -611,9 +626,11 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
     renderer.toneMapping = tone;
   };
   const own = liveLender(look);
+  shaders.ask({ what: own.group, camera: under, scene });
   own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - LENDER_AT.down, LENDER_Z);
   return {
     lender: own,
+    view,
     furnish({ shape, photos, view }) {
       const skins = photos.map((map) => new T.ShaderMaterial({
         uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow } },
