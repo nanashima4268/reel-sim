@@ -173,6 +173,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
 - 出力：`node tools/sound-record.ts <m1|m2|m3> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
 - メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert|note|card]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
+- 長時間：`node tools/day-run.ts <m1|m2|m3>` が、オートで1日分（既定 8,000G）を実時間の数十倍の速さで通し、コンソールのエラー、止まらない音、二重の曲、音割れ（リミッターの後の出力）、進まなくなることを探す。時計と乱数を差し替えるだけで、画面と音は本物の経路を通る。1日分は `--rate 3000 --step 1`（音の有無だけを見る）、音割れは 44100（既定）で短く測る。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
 - 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
