@@ -41,12 +41,13 @@ Issue：[#52](https://github.com/nanashima4268/reel-sim/issues/52)（液晶の�
 ## 進み具合
 
 - 済み：計測、全場面の現状の撮影、2台1場面ずつの試作と決定（2026-12-23）。
-- 済み：段階1、段階2（PR [#79](https://github.com/nanashima4268/reel-sim/pull/79)、[#81](https://github.com/nanashima4268/reel-sim/pull/81)）、段階3（[#86](https://github.com/nanashima4268/reel-sim/pull/86)）、段階5。
-- 次：段階4。素材（屋台・舞台の額縁・石灯籠など13枚）の画像生成を待っている。
+- 済み：段階1、段階2（PR [#79](https://github.com/nanashima4268/reel-sim/pull/79)、[#81](https://github.com/nanashima4268/reel-sim/pull/81)）、段階3（[#86](https://github.com/nanashima4268/reel-sim/pull/86)）、段階4、段階5（[#91](https://github.com/nanashima4268/reel-sim/pull/91)）。
+- 次：iPhone での画質の段と速さの確認。
 
 ## 分かったことと途中の決定
 
 - 描きながらの縁ならし（MSAA）は、4点でも2点でも iPhone 13 Pro が画質の段を下げる（[rendering](../research/rendering.md)）。描いた後に輪郭だけをならす処理に替えた。
+- 段階4の動きの量（隣のコマとの差の中央値、横160画素に縮めて測定）：夜店 0.045、森 0.0165、舞台 0.022、対決 0.031。2010年の7本の幅（0.017〜0.071）に、森はわずかに届かず、ほかは入る。縮める大きさが7本の測定と同じかは不明なので、比較は目安。
 - 描画先を sRGB の8ビットにすると、同じ容量で暗い側の段が増える。
 
 ## 未検証
