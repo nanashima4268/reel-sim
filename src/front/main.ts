@@ -1,3 +1,5 @@
+import { step, tell, timed } from './boot.ts';
+import { crafted } from './craft.ts';
 import { capHeight, leverAngle } from './actuators.ts';
 import { bindView, type CameraCommand } from './view-control.ts';
 import { safariPlatform, slowSamples } from '../ui/safari-fps.ts';
@@ -11,7 +13,7 @@ import { Rng } from '../engine/rng.ts';
 import { loadSession, machineVersion, type SavedSession } from '../engine/save.ts';
 import type { MachineSpec } from '../engine/types.ts';
 import { M2_SHOW } from '../machines/m2-final.ts';
-import { MACHINES as REGISTRY, type MachineEntry, sessionKey } from '../machines/registry.ts';
+import { MACHINES as REGISTRY, type MachineEntry, sessionKey, shortName } from '../machines/registry.ts';
 import { Director, type LeverShow } from '../engine/show.ts';
 import { FoxDirector, type FoxLever, type FoxOutcome } from '../engine/show-m3.ts';
 import { emptyTally, estimateAt, tallyGame } from '../engine/estimate-at.ts';
@@ -134,6 +136,7 @@ const store = {
   },
 };
 
+const loadingScreen = $('loading').cloneNode(true);
 const machineKey = firstMachine(new URLSearchParams(location.search), store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k));
 const SESSION_KEY = sessionKey(machineKey);
 watchInstall();
@@ -202,10 +205,24 @@ function tellRetired(s: SavedSession) {
   ok.focus();
 }
 
+/** another machine is on its way: its loading screen appears at once and goes on in the next page */
+function showLeaving(url = location.href) {
+  const box = loadingScreen.cloneNode(true) as HTMLElement;
+  box.className = 'over';
+  box.querySelector('i')!.style.transform = '';
+  box.querySelector('b')!.textContent = shortName(MACHINES[firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k))]);
+  document.body.append(box);
+}
+
+// gone back to from the next page: this one had already stopped
+window.addEventListener('pageshow', (e) => e.persisted && frozen && location.reload());
+
 async function main() {
-  if (await switchAtStart()) return new Promise<void>(() => undefined); // loading again, in the new version
+  if (await switchAtStart(() => tell(0, '新しい版に替えています'))) return new Promise<void>(() => undefined); // loading again, in the new version
+  timed('files');
   const params = new URLSearchParams(location.search);
   const spec = MACHINES[machineKey].spec();
+  const skin = MACHINES[machineKey].skin;
   const version = machineVersion(machineKey, spec, MACHINES[machineKey].show ?? MACHINES[machineKey].foxShow);
   // a saved session continues unless the URL names a seed or the machine's numbers have changed since
   const loaded = params.has('seed') ? ({ state: 'none' } as const) : loadSession(store.get(SESSION_KEY), machineKey, version);
@@ -215,6 +232,10 @@ async function main() {
   const seed = saved ? saved.seed : Number(params.get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const welcome = document.getElementById('welcome-title');
   if (welcome) welcome.textContent = MACHINES[machineKey].name;
+  // files that are read later on: on their way while the cabinet is built
+  const trayCode = skin.layout === 'lcd' ? null : import('./medals.ts');
+  trayCode?.catch(() => undefined); // told where it is awaited
+  const lcdPictures = skin.layout === 'lcd' ? Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]) : null;
   const cm = new CompiledMachine(spec);
   const isAt = spec.at !== undefined;
   const fixedSetting = saved ? saved.set : Number(params.get('set') ?? outdated?.set ?? 0);
@@ -236,7 +257,6 @@ async function main() {
   const foxDir = art && foxShow ? new FoxDirector(foxShow, (seed ^ 0x0f0f0f0f) >>> 0) : null;
   const tally = emptyTally();
   const tagOf = spec.lottery.map((e) => e.tag);
-  const skin = MACHINES[machineKey].skin;
   document.body.dataset.skin = skin.id;
   // Canvas textures are rasterized once. Wait for the selected face before painting.
   const typeReady = Promise.allSettled([
@@ -277,20 +297,25 @@ async function main() {
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols, ...(skin.cell ?? []))));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
-  const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
-  const sound = new Sound(store);
-  sound.machine = skin.id === 'm3' ? 3 : lcdOn ? 2 : 1;
-  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, { deck: cab.chassis.panels.lower[1] - 22, reach: 95, width: 472 }, { impact: (hit) => sound.impact(hit), touch: (id) => sound.touch(id), scoop: (n) => restoring || sound.scoop(n) }) : null;
+  await step(0.05, '台を組み立てています');
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
-  if (themeIndex) await cab.setTheme(themeIndex);
-  if (lcdOn) await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
+  timed('cabinet');
+  const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin, themeIndex);
+  await step(0.25);
+  timed('parts');
+  const sound = new Sound(store);
+  sound.machine = skin.id === 'm3' ? 3 : lcdOn ? 2 : 1;
+  const tray = trayCode ? await (await trayCode).createTray(cab.scene, cab.chassis.bottom, { deck: cab.chassis.panels.lower[1] - 22, reach: 95, width: 472 }, { impact: (hit) => sound.impact(hit), touch: (id) => sound.touch(id), scoop: (n) => restoring || sound.scoop(n) }) : null;
+  await lcdPictures;
   const foxLcd = cab.mask ? new FoxLcd(cab, () => sound.fox('board')) : null;
   await foxLcd?.picture.load();
+  foxLcd?.picture.ask(cab.shaders);
   const lcd = lcdOn ? new LcdScreen(RUBY_THEMES[themeIndex]) : null;
   if (lcd) {
     cab.lcd!.setTexture(lcd.target.texture);
+    lcd.ask(cab.shaders);
     // the LCD's cues (docs/specs/presentation.md) → sounds (docs/specs/sound.md)
     lcd.onCue = (c) => {
       cab.lights.lcd(c, performance.now());
@@ -321,6 +346,9 @@ async function main() {
   await counterFonts;
   const ctr = buildCounter();
   cab.scene.add(ctr.group);
+  cab.ask(ctr.group);
+  await tray?.prepare(() => cab.ask());
+  await cab.room.lender.prepare(() => cab.ask());
   await printerReady;
   const CTR_KEY = `rs.counter.${machineKey}`;
   /** wall-clock times of today's hits; a restored session replays the games but not the clock */
@@ -1025,6 +1053,7 @@ async function main() {
   /** the page is being replaced: nothing may start or be saved any more */
   const leave = (url?: string) => {
     frozen = true;
+    showLeaving(url);
     void moveTo(url);
   };
   /** updates between games: at once, or after the game being played */
@@ -1582,7 +1611,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     fpsFrames++;
     if (t - fpsT >= 1000) {
       const fps = Math.round((fpsFrames * 1000) / (t - fpsT));
-      if (platform && !document.hidden && !notice.isConnected) {
+      if (platform && !document.hidden && !notice?.isConnected) {
         slow = slowSamples(slow, fps, t - fpsT);
         safariRate.set({ platform, fps, low: slow === 5 });
       }
@@ -1692,6 +1721,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   // --- restore a saved session by replaying its presses through the engine
   if (saved?.log) {
+    await step(0.3, '前回の続きを用意しています');
     restoring = true;
     const L = saved.log;
     let last: number[] | undefined;
@@ -1756,6 +1786,15 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
+  await step(0.4, '絵を仕上げています');
+  // the display's rate, while nothing is drawn yet; again at the end if the shaders have disturbed it
+  const probed = pace.probe();
+  timed('shaders');
+  await cab.shaders.built((share) => tell(0.4 + 0.35 * share));
+  await crafted();
+  timed('draw');
+  await cab.warm((share) => tell(0.75 + 0.2 * share));
+  timed('pictures');
   lcd?.prepare(cab.renderer);
   foxLcd?.picture.prepare(cab.renderer);
   {
@@ -1794,10 +1833,13 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     cab.lamp.emissiveIntensity = lampOut;
   }
   hud();
-  tray?.prepare(cab.prepare);
-  cab.room.lender.prepare(cab.prepare);
-  cab.prepare();
-  await pace.probe();
+  timed('prepare');
+  await tray?.prepare(cab.prepare);
+  await cab.room.lender.prepare(cab.prepare);
+  await cab.prepare();
+  timed('probe');
+  if (!(await probed)) await pace.probe();
+  timed('play');
   loop();
   mountUi($('ui-root'));
   // stays when it reports a missing style sheet: the game would be unusable without it
@@ -1807,15 +1849,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   setTimeout(() => void watchUpdates(machineKey, version, asApp.get()), 5000);
 }
 
-const notice = $('notice');
-try {
-  if (localStorage.getItem('rs.notice') === '1') notice.remove();
-} catch {
-  /* show */
-}
+const notice = document.getElementById('notice'); // index.html has removed it if it was read before
 $('notice-ok')?.addEventListener('click', () => {
   store.set('rs.notice', '1');
-  notice.remove();
+  notice?.remove();
 });
 // Cookie-free Cloudflare Web Analytics, only when a token is given at build time (VITE_CF_BEACON_TOKEN)
 {

@@ -1,0 +1,47 @@
+/**
+ * What the page fetches before a machine can be played, for vite.config.ts: index.html asks for it at once, together with
+ * the scripts, instead of each script asking for it when it gets that far, and shows how much has arrived
+ * (docs/specs/loading.md). tools/load-check.ts tells when a file is missing here or is not needed any more.
+ */
+import { MACHINES, shortName } from '../machines/registry.ts';
+
+/** [address, how it is used, whether it is fetched as the scripts fetch it (CORS), bytes] */
+export type Need = [url: string, as: 'font' | 'image' | 'fetch' | 'script', cors: 0 | 1, bytes: number];
+
+const fonts = (...names: string[]) => names.map((n) => [`${n}.woff2`, 'font', 1] as const);
+/** drawn on canvases (0) or fetched by three's loader (1) */
+const pictures = (cors: 0 | 1, ...names: string[]) => names.map((n) => [`${n}.webp`, 'image', cors] as const);
+const ALL = fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700', 'fonts/ctr-gothic-bold', 'fonts/ctr-round-black');
+const M2 = [...fonts('type/shipporiminchob1', 'type/reggaeone'), ...pictures(0, 'panels/ruby-lower', 'panels/ruby-sign', 'lcd/title-glyphs', 'lcd/crew', 'lcd/treasures'), ...pictures(1, 'lcd/mine-rock')];
+const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
+  m1: [...ALL, ...fonts('type/delagothicone', 'type/shrikhand'), ...pictures(0, 'panels/swallow-lower', 'panels/swallow-reel', 'panels/swallow-sign')],
+  m2: [...ALL, ...M2],
+  m3: [
+    ...ALL,
+    ...fonts('type/delagothicone', 'type/yujiboku', 'type/pottaone'),
+    ...pictures(0, 'panels/fox-lower', 'panels/fox-reel', 'panels/fox-bay'),
+    ...pictures(1, 'panels/fox-mask'),
+    ...pictures(1, ...['street', 'mask-white', 'mask-black', 'dancer-white', 'dancer-black', 'sky', 'torii', 'fair', 'path', 'wood-far', 'wood-near', 'wood-mid', 'bark', 'wood-parts', 'frame', 'floor', 'back'].map((n) => `lcd/fox-${n}`)),
+  ],
+  '2a': [...ALL, ...M2],
+  '2b': [...ALL, ...M2],
+};
+/** the tray of the machines that pay medals out: a script of its own, with the physics */
+export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
+
+/** the data index.html reads: `size` tells the bytes of a file of public/, `scripts` are the page's own and `tray` the tray's files */
+export function needs(size: (file: string) => number, scripts: [string, number][] = [], tray: [string, number][] = []) {
+  return Object.fromEntries(
+    Object.entries(MACHINES).map(([key, m]) => [
+      key,
+      {
+        name: shortName(m),
+        files: [
+          ...scripts.map(([url, bytes]): Need => [url, 'script', 1, bytes]),
+          ...(scripts.length ? FILES[key].map(([url, as, cors]): Need => [url, as, cors, size(url)]) : []),
+          ...(key === 'm1' || key === 'm3' ? tray.map(([url, bytes]): Need => [url, url.endsWith('.wasm') ? 'fetch' : 'script', 1, bytes]) : []),
+        ],
+      },
+    ]),
+  );
+}

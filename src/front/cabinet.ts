@@ -1,3 +1,4 @@
+import { breathe } from './boot.ts';
 import { CabinetLights } from './cabinet-lights.ts';
 import { ViewControl } from './view-control.ts';
 import * as THREE from 'three';
@@ -17,6 +18,7 @@ import { type PayTable, plate, swallowPath } from './art.ts';
 import type { Chassis } from './chassis.ts';
 import { FoxMask } from './fox-mask.ts';
 import { Occlusion } from './occlusion.ts';
+import { Shaders } from './shaders.ts';
 import type { Skin } from './skin.ts';
 import { REEL_FRAG, REEL_VERT, reelGeometry, roundedRect, SegmentDisplay } from './scene.ts';
 
@@ -70,8 +72,13 @@ export interface Cabinet {
   lights: CabinetLights;
   /** the hall around the machine */
   room: Hall;
+  shaders: Shaders;
+  /** start on the shaders of `part`, or of the whole cabinet */
+  ask: (part?: THREE.Object3D) => void;
+  /** draw the cabinet and the hall for the first time, a few parts at a time */
+  warm: (tell: (share: number) => void) => Promise<void>;
   /** draw the whole scene once, also what the camera doesn't see, so that nothing is built during play */
-  prepare: () => void;
+  prepare: () => Promise<void>;
   tick: (t: number) => void;
 }
 
@@ -130,7 +137,7 @@ function batchFixed(parent: THREE.Object3D, names: string[]) {
   }
 }
 
-export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], symbols: number, pays: PayTable, skin: Skin): Promise<Cabinet> {
+export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasElement[], symbols: number, pays: PayTable, skin: Skin, theme = 0): Promise<Cabinet> {
   /** machine #2: a medalless machine whose screen surrounds the reels (door-crystal.ts) */
   const isLcd = skin.layout === 'lcd';
   const ch = skin.chassis;
@@ -143,10 +150,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   const lowerW = crown ? LOWER_W : isLcd ? RUBY_LOWER_W : SHRINE_LOWER_W;
   const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+  // reading the driver's messages makes the page wait for it at every shader
+  renderer.debug.checkShaderErrors = !import.meta.env.PROD;
   renderer.toneMapping = THREE.ACESFilmicToneMapping;
   renderer.toneMappingExposure = 1.0;
   const scene = new THREE.Scene();
   scene.environment = hall(renderer, HALL_LOOKS[skin.id]);
+  await breathe();
   const camera = new THREE.PerspectiveCamera(28, 1, 10, 8000);
   scene.add(new THREE.AmbientLight(0xffffff, 0.3));
   // diffuse fill from the hall's ceiling: lights painted faces, leaves mirrors to the room's image
@@ -692,7 +702,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     setCanvas(panels.reel.tex, art.reel);
     setCanvas(panels.lower.tex, art.lower);
   };
-  await setTheme(0);
+  // its pictures may still be on their way: the rest is built meanwhile
+  const themed = setTheme(theme);
 
   // --- camera
   let view: View = 'focus';
@@ -731,6 +742,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     resize();
   };
 
+  await breathe();
   // Room light that never reaches the roots of parts, drawn once (occlusion.ts). The data counter is
   // built later by the caller and keeps its own shading.
   {
@@ -745,7 +757,11 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       return false;
     });
   }
-  const room = installHall(renderer, scene, HALL_LOOKS[skin.id], ch);
+  await breathe();
+  const shaders = new Shaders(renderer);
+  const ask = (part: THREE.Object3D = scene) => shaders.ask({ what: part, camera, scene });
+  ask();
+  const room = installHall(renderer, shaders, scene, HALL_LOOKS[skin.id], ch);
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
@@ -763,7 +779,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
       lampEdge.emissiveIntensity = on ? 1.6 : 0;
     }
   };
-  const prepare = () => {
+  const prepare = async () => {
     const culled: THREE.Object3D[] = [];
     scene.traverse((o) => {
       if (!o.frustumCulled) return;
@@ -772,7 +788,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     });
     renderer.render(scene, camera);
     for (const o of culled) o.frustumCulled = true;
+    await shaders.finished();
+  };
+  const warm = async (tell: (share: number) => void) => {
+    await shaders.draw({ what: scene, camera }, (x) => tell(0.6 * x));
+    await shaders.draw(room.view, (x) => tell(0.6 + 0.4 * x));
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
-  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, cashButton: cash?.g ?? null, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, room, prepare, tick };
+  await themed;
+  return { scene, camera, renderer, reels, reelUniforms, lamp: lampMat, stopButtons, stopLeds, betButton: bet.g, cashButton: cash?.g ?? null, betLed: bet.ledMat, lever, leverHit, credit, payout, games, lamps, control, aim, setDensity, resize, setView, setFrame, setInsets, setTheme, lcd, mask, notices, chassis: ch, lights, room, shaders, ask, warm, prepare, tick };
 }

@@ -35,9 +35,9 @@ export class Pace {
 
   /**
    * Time the empty display before anything is drawn. A phone that starts out hot may never reach its
-   * own rate in play, and would pass for a 60 Hz one.
+   * own rate in play, and would pass for a 60 Hz one. False when the frames came too unevenly to tell.
    */
-  async probe(frames = 12) {
+  async probe(frames = 12): Promise<boolean> {
     const gaps: number[] = [];
     let last = 0;
     for (let i = 0; i <= frames && !document.hidden; i++) {
@@ -46,6 +46,8 @@ export class Pace {
       last = t;
     }
     this.display(gaps);
+    const sorted = gaps.sort((a, b) => a - b);
+    return gaps.length >= 8 && sorted[Math.floor((2 * gaps.length) / 3)] - sorted[Math.floor(gaps.length / 6)] < 2;
   }
   display(gaps: number[]) {
     if (gaps.length < 8) return;

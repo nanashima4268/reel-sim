@@ -16,6 +16,7 @@
 |[medals](specs/medals.md)|下皿のメダルの物理と描画|
 |[counter](specs/counter.md)|台上のデータカウンター|
 |[ui](specs/ui.md)|台の外側の画面（React）|
+|[loading](specs/loading.md)|読み込み画面、起動に要るファイル、シェーダーと計算の準備|
 |[offline](specs/offline.md)|オフラインでの起動、更新の届け方、サービスワーカーの撤去|
 
 ## 進行中の計画
@@ -67,6 +68,7 @@
 |[ui](research/ui.md)|画面UIの資料|
 |[graphics-fidelity](research/graphics-fidelity.md)|映り込み・素材・光・印刷の細かさの計測、本作との差、高画質化の手法と負荷|
 |[rendering](research/rendering.md)|実端末での描画の計測と、遅れの原因|
+|[loading](research/loading.md)|起動の時間の内訳、シェーダー作成の計測、直し方の比較|
 |[pwa](research/pwa.md)|公開先の応答、キャッシュ・更新・保存の調査と計測|
 
 ## 種類ごとの決まり

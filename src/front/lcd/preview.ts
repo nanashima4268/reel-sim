@@ -7,8 +7,11 @@ import { type LcdFrame, LCD_H, LCD_W, LcdScreen } from './screen.ts';
 import { loadTitleGlyphs } from './announce.ts';
 import { loadLcdFonts } from './draw.ts';
 import { loadRock } from './mine-light.ts';
+import { crafted } from '../craft.ts';
 
 await Promise.all([loadLcdFonts(), loadTitleGlyphs(), loadIllustrations(), loadRock()]);
+new LcdScreen(RUBY_THEMES[0]); // orders what its rooms are made of
+await crafted();
 
 const params = new URLSearchParams(location.search);
 const theme = RUBY_THEMES[Number(params.get('theme') ?? 0)];

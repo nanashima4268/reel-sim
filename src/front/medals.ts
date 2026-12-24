@@ -46,7 +46,11 @@ const OVER = new T.Quaternion(1, 0, 0, 0);
 
 /** `front`: the cabinet over the tray, in its millimetres: underside of the deck, how far that reaches out, width */
 export async function createTray(scene: T.Scene, floor: number, front: { deck: number; reach: number; width: number }, heard: { impact: NonNullable<Hopper['onHit']>; touch: (id: number) => void; scoop: (n: number) => void }) {
-  await ready;
+  await ready.catch((e) => {
+    // its file is gone, as with a missing script: a new version may have been published (index.html, bootFailed)
+    window.dispatchEvent(new Event('vite:preloadError'));
+    throw e;
+  });
   Hopper.rehearse();
   const hopper = new Hopper();
   hopper.onHit = heard.impact;
@@ -113,10 +117,10 @@ export async function createTray(scene: T.Scene, floor: number, front: { deck: n
     }
   }
   /**
-   * Draw one vanishing medal in each finish. Without this the first medal of a session stops the
+   * Draw one vanishing medal in each finish (`draw` may take a while). Without this the first medal of a session stops the
    * game for most of a second on a phone while its shader is built.
    */
-  function prepare(draw: () => void) {
+  async function prepare(draw: () => void | Promise<void>) {
     mesh.setColorAt(0, tint.setScalar(1));
     look.setXY(0, 1, 1);
     mesh.setMatrixAt(0, pose.matrix.makeScale(0, 0, 0));
@@ -126,7 +130,7 @@ export async function createTray(scene: T.Scene, floor: number, front: { deck: n
     for (const [geometry, material] of [[coarse, light], [coarse, steel], [fine, steel]] as const) {
       mesh.geometry = geometry;
       mesh.material = material;
-      draw();
+      await draw();
     }
     [mesh.count, shadow.count] = counts;
     mesh.instanceMatrix.needsUpdate = shadow.instanceMatrix.needsUpdate = true;

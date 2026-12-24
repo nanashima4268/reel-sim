@@ -566,7 +566,7 @@ export interface LiveLender {
   show(v: LenderView): void;
   move(t: number, m: LenderMotion): void;
   /** draw the note and the card once, too small to see: the first note must not wait for its shader */
-  prepare(draw: () => void): void;
+  prepare(draw: () => void | Promise<void>): Promise<void>;
 }
 
 export function liveLender(look: HallLook): LiveLender {
@@ -737,10 +737,10 @@ export function liveLender(look: HallLook): LiveLender {
       }
       if (m.lending) for (const o of [shoulder, head]) glow(o, 0.16 + 0.16 * Math.cos(t / 95));
     },
-    prepare(draw) {
+    async prepare(draw) {
       note.pose(100);
       for (const o of moving) (o.visible = true), o.scale.setScalar(1e-3);
-      draw();
+      await draw();
       for (const o of moving) (o.visible = false), o.scale.setScalar(1);
     },
   };

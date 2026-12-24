@@ -1,20 +1,8 @@
 import * as T from 'three';
+import { craft } from './craft.ts';
+import { EDGE, type Face, FACE_DRAWS, MEDAL, R, SIZE } from './craft-jobs.ts';
 
-/**
- * A medal as struck: 25 mm of ferritic stainless steel, 1.6 mm at its rim (docs/research/medals.md).
- * Millimetres, lying flat, y through its middle. What the shape weighs and how it rings follow from here too.
- */
-export const MEDAL = {
-  radius: 12.5,
-  /** half the thickness, at the rim and in the field */
-  rim: 0.8,
-  field: 0.61,
-  /** the flat of the rim, and where the field begins */
-  flat: [12.12, 10.9],
-  basin: 10.62,
-  /** of the relief: lower than the rim, which is what medals lie on */
-  relief: 0.15,
-} as const;
+export { MEDAL } from './craft-jobs.ts';
 
 /** g, about what catalogues give for medals of this size; and what the shape comes to at 7.7 g/cm³ is 5.3 */
 export const MASS = 5.2;
@@ -26,13 +14,6 @@ export const SPREAD = 1.037;
  */
 export const RING = [10500, 17600] as const;
 
-/** px of one face's square in the maps, and of its radius */
-const SIZE = 512;
-const R = 246;
-/** mm to a pixel */
-const PIXEL = MEDAL.radius / R;
-/** px of the corner outside the disc that holds the plain edge */
-const EDGE = 60;
 
 export function blank(segments = 72) {
   const { radius, rim, field, flat, basin } = MEDAL;
@@ -131,43 +112,13 @@ const DIES: ((g: CanvasRenderingContext2D) => void)[] = [
   },
 ];
 
-/** box blur, three times over: about a Gaussian of `r` px. Not the canvas filter, which Safari does not have */
-function soften(from: Float32Array, r: number) {
-  let a = from;
-  const k = 1 / (2 * r + 1);
-  const sums = new Float32Array(SIZE);
-  for (let pass = 0; pass < 3; pass++) {
-    let b = new Float32Array(a.length);
-    for (let row = 0; row < a.length; row += SIZE) {
-      let sum = 0;
-      for (let x = -r; x < SIZE; x++) {
-        if (x + r < SIZE) sum += a[row + x + r];
-        if (x > r) sum -= a[row + x - r - 1];
-        if (x >= 0) b[row + x] = sum * k;
-      }
-    }
-    a = b;
-    // down all columns together, in the order they lie in memory
-    b = new Float32Array(a.length);
-    sums.fill(0);
-    for (let y = -r; y < SIZE; y++) {
-      const add = (y + r) * SIZE, off = (y - r - 1) * SIZE, to = y * SIZE;
-      if (y + r < SIZE) for (let x = 0; x < SIZE; x++) sums[x] += a[add + x];
-      if (y > r) for (let x = 0; x < SIZE; x++) sums[x] -= a[off + x];
-      if (y >= 0) for (let x = 0; x < SIZE; x++) b[to + x] = sums[x] * k;
-    }
-    a = b;
-  }
-  return a;
-}
-
 /**
  * The maps of both faces side by side, from one height in millimetres: slopes at their true size, how rough each
  * place is, and how much of the room it sees. The rim and the high places are burnished by other medals, the
  * field keeps the satin of the die, and dirt stays at the foot of the relief.
  */
 function strike() {
-  const data = { normal: new Uint8ClampedArray(2 * SIZE * SIZE * 4), surface: new Uint8ClampedArray(2 * SIZE * SIZE * 4) };
+  const faces: Face[] = [];
   let seed = 147;
   const random = () => (seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296;
   const read = (g: CanvasRenderingContext2D) => {
@@ -176,14 +127,10 @@ function strike() {
     for (let i = 0; i < out.length; i++) out[i] = d[4 * i + 3] / 255;
     return out;
   };
-  // plain loops from here on: this runs while the game loads, on phones too
   DIES.forEach((die, side) => {
     const drawn = canvas();
     die(drawn);
     const mask = read(drawn);
-    const near = soften(mask, 1);
-    const wide = soften(mask, 5);
-    const foot = soften(mask, 3);
     // use: hairlines in every direction, and knocks on the rim
     const worn = canvas();
     for (let i = 0; i < 1500; i++) {
@@ -204,56 +151,27 @@ function strike() {
       knocks.ellipse(r * Math.cos(a), r * Math.sin(a), 1 + random() * 2.4, 1 + random(), random() * 3, 0, 7);
       knocks.fill();
     }
-    const dents = soften(read(knocks), 1);
-    const speckle = new Float32Array(SIZE * SIZE);
-    for (let i = 0; i < speckle.length; i++) speckle[i] = random() - 0.5;
-    const wave = soften(speckle, 26);
-    const height = new Float32Array(SIZE * SIZE);
-    for (let i = 0; i < height.length; i++) {
-      // domed, and worn flat at the top
-      const stands = Math.min(0.92, 0.7 * near[i] + 0.38 * wide[i]);
-      height[i] = MEDAL.relief * stands - 0.0016 * lines[i] - 0.018 * dents[i] + 0.35 * wave[i];
-    }
-    for (let y = 0; y < SIZE; y++)
-      for (let x = 0; x < SIZE; x++) {
-        const i = y * SIZE + x;
-        const o = 4 * (y * 2 * SIZE + side * SIZE + x);
-        const r = Math.sqrt((x - SIZE / 2) ** 2 + (y - SIZE / 2) ** 2) * PIXEL;
-        const edge = x < EDGE && y < EDGE;
-        const rim = r > MEDAL.basin;
-        const grain = random() - 0.5;
-        const field = !rim && near[i] < 0.5;
-        let dx = (height[x ? i - 1 : i] - height[x < SIZE - 1 ? i + 1 : i]) / (2 * PIXEL) + grain * (field ? 0.05 : 0.018);
-        let dy = (height[y < SIZE - 1 ? i + SIZE : i] - height[y ? i - SIZE : i]) / (2 * PIXEL) + (random() - 0.5) * (field ? 0.05 : 0.018);
-        if (edge) {
-          dx = (random() - 0.5) * 0.05;
-          dy = 0.05 * Math.sin(y * 1.9) + (random() - 0.5) * 0.05;
-        }
-        const k = 127 / Math.sqrt(dx * dx + dy * dy + 1);
-        data.normal[o] = 128 + dx * k;
-        data.normal[o + 1] = 128 + dy * k;
-        data.normal[o + 2] = 128 + k;
-        data.normal[o + 3] = 255;
-        const slope = Math.abs(near[i] - 0.5) < 0.39 ? 1 : 0;
-        const rough = edge ? 0.3 + 0.05 * Math.sin(y * 0.8) : rim ? 0.2 : field ? 0.33 : 0.21 + 0.1 * slope;
-        // dirt and shade at the foot of what stands up, and along the wall of the rim
-        const crevice = field ? Math.min(1, 1.7 * foot[i] + Math.max(0, 1 - (MEDAL.basin - r) / 0.45)) : 0;
-        data.surface[o] = 255 * (1 - 0.62 * crevice);
-        data.surface[o + 1] = 255 * (rough + 0.05 * lines[i] + 0.16 * crevice + 0.5 * wave[i] + 0.03 * grain);
-        data.surface[o + 3] = 255;
-      }
+    faces.push({ mask, lines, knocks: read(knocks), seed });
+    // the face draws its own numbers from here on: the next side follows them
+    for (let i = 0; i < FACE_DRAWS; i++) random();
   });
-  const texture = (pixels: Uint8ClampedArray) => {
-    const t = new T.DataTexture(pixels, 2 * SIZE, SIZE);
+  const texture = () => {
+    const t = new T.DataTexture(new Uint8ClampedArray(2 * SIZE * SIZE * 4), 2 * SIZE, SIZE);
     t.flipY = true;
     t.magFilter = T.LinearFilter;
     t.minFilter = T.LinearMipmapLinearFilter;
     t.generateMipmaps = true;
     t.anisotropy = 4;
-    t.needsUpdate = true;
     return t;
   };
-  return { normal: texture(data.normal), surface: texture(data.surface) };
+  const maps = { normal: texture(), surface: texture() };
+  craft('medal', { faces }, (data) => {
+    for (const k of ['normal', 'surface'] as const) {
+      maps[k].image.data = data[k];
+      maps[k].needsUpdate = true;
+    }
+  });
+  return maps;
 }
 
 /** how fast the share of light scattered wide grows with roughness: the satin field has much of it, the burnished rim little (fitted to trays in halls, docs/research/graphics-fidelity.md) */

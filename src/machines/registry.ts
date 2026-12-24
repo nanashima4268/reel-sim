@@ -30,6 +30,9 @@ export interface MachineEntry {
   trial?: boolean;
 }
 
+/** its name without its number */
+export const shortName = (m: MachineEntry) => m.name.replace(/^\S*号機\S*\s*/, '');
+
 export const MACHINES: Record<string, MachineEntry> = {
   m1: { name: '1号機 ラッキースワロー', kind: 'ノーマル・5ライン', spec: () => makeM1(M1_PARAMS), reg: REG_6 },
   m2: { name: '2号機 紅玉坑道', kind: 'AT・メダルレス', spec: () => makeM2Form(M2), reg: REG_6, show: M2_SHOW },
