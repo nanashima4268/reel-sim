@@ -11,7 +11,7 @@ from fontTools import subset
 src = pathlib.Path(sys.argv[1])
 root = pathlib.Path(__file__).resolve().parent.parent
 text = ''
-for f in ['src/front/counter-lcd.ts', 'src/front/counter.ts', 'src/front/counter-data.ts', 'src/front/main.ts']:
+for f in ['src/front/counter-lcd.ts', 'src/front/counter.ts', 'src/front/counter-data.ts', 'src/front/slot.ts']:
     p = root / f
     if p.exists():
         # every character inside a string literal

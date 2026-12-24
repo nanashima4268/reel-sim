@@ -188,7 +188,7 @@ const COUNTER_KEYS = [
   ['back', '戻る'],
 ] as const;
 
-/** the counter's LCD, drawn by main.ts into this canvas while the page is open, with its six keys */
+/** the counter's LCD, drawn by slot.ts into this canvas while the page is open, with its six keys */
 function CounterMirror() {
   return (
     <>

@@ -1,6 +1,6 @@
 # 3号機「狐宵祭」の演出の抽選
 
-範囲：`src/engine/show-m3.ts`（`FoxDirector`）、`src/machines/m3-show.ts` の `M3_SHOW`、`src/front/fox-lcd.ts`・`fox-screen.ts`・`fox-depth.ts`・`fox-bits.ts`・`fox-wood.ts`・`fox-fair.ts`（液晶）、`src/front/main.ts` の3号機の結果の扱い。
+範囲：`src/engine/show-m3.ts`（`FoxDirector`）、`src/machines/m3-show.ts` の `M3_SHOW`、`src/front/fox-lcd.ts`・`fox-screen.ts`・`fox-depth.ts`・`fox-bits.ts`・`fox-wood.ts`・`fox-fair.ts`（液晶）、`src/front/slot.ts` の3号機の結果の扱い。
 決定は [0021](../decisions/0021-m3-look.md)（狐面の板の目安、前兆の本物の割合）と [0024](../decisions/0024-m3-show.md)（ボーナスの告知、対決の長さ、高確の示唆）。数値と役は [machines](machines.md) の3号機、2号機の演出は [presentation](presentation.md)。
 
 ## 守ること

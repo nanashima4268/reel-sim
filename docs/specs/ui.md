@@ -41,10 +41,10 @@
 
 ## React と描画ループ
 
-- React は画面UIだけを `#ui-root` に描く。筐体・リール・カウンター・液晶と描画ループは `main.ts` に残す。
-- `src/ui/bridge.ts` が橋渡しをする。`main.ts` は状態の写しを渡し、React は `useSyncExternalStore` で読む。渡すのは1ゲームに数回だけで、**毎フレームは渡さない**（fps は1秒に1回）。
-- 操作は `main.ts` が関数の束を登録し、React から呼ぶ。
-- カウンター液晶の写しは `<canvas>` を登録し、`main.ts` 側が描く。
+- React は画面UIだけを `#ui-root` に描く。筐体・リール・カウンター・液晶と描画ループは `slot.ts` に残す。
+- `src/ui/bridge.ts` が橋渡しをする。`slot.ts` は状態の写しを渡し、React は `useSyncExternalStore` で読む。渡すのは1ゲームに数回だけで、**毎フレームは渡さない**（fps は1秒に1回）。
+- 操作は `slot.ts` が関数の束を登録し、React から呼ぶ。
+- カウンター液晶の写しは `<canvas>` を登録し、`slot.ts` 側が描く。
 - `.tsx` は `src/ui/` の中だけ。`tools/` が読む `bridge.ts` などは `.ts` にする。
 
 キー操作：Space・J・K・L・B・P（精算）は遊技のキー。押している間は停止ボタンとレバーが下がったままになる。Tab で部品に移ったときだけ、Enter・Space・矢印を部品に渡す（`uiOwnsKey`）。マウスで押した後の Space はレバーのまま。台が見えないとき（最初の案内、スマホの全面の画面）は遊技のキーを止める。

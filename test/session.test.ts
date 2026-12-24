@@ -12,7 +12,7 @@ const cm0 = new CompiledMachine(makeM2Form(M2));
 const cm = cm0;
 const tagOf = cm.spec.lottery.map((e) => e.tag);
 
-/** One sitting at machine #2, wired the way src/front/main.ts wires it (same streams, same call order). */
+/** One sitting at machine #2, wired the way src/front/slot.ts wires it (same streams, same call order). */
 class Sitting {
   readonly m: Machine;
   readonly at: AtController;

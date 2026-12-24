@@ -46,7 +46,7 @@ try {
     check(`${m}: … and nothing else`, !v.seen.unused.length, v.seen.unused);
     await v.close();
   }
-  for (const [name, file] of [['entry script', /assets\/index-.*\.js/], ['library', /assets\/three-.*\.js/], ['style sheet', /assets\/index-.*\.css/], ['script loaded while starting', /assets\/medals-.*\.js/], ['physics', /assets\/rapier-.*\.wasm/]] as const) {
+  for (const [name, file] of [['entry script', /assets\/index-.*\.js/], ['page of the slot machines', /assets\/slot-.*\.js/], ['library', /assets\/three-.*\.js/], ['style sheet', /assets\/index-.*\.css/], ['script loaded while starting', /assets\/medals-.*\.js/], ['physics', /assets\/rapier-.*\.wasm/]] as const) {
     const v = await visit('?m=m1&seed=31', file);
     await again(v.page).waitFor({ timeout: 60_000 });
     await v.page.waitForTimeout(2000);
