@@ -7,9 +7,12 @@
  * AT="<js>" starts each case just before the first game for which this is true (as --at of tools/shot.ts), on the origin's own
  * storage; the save is removed at the end.
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
+ * It does not start while another program on this Mac may be using a phone (tests of xcodebuild, devicectl). When a case ends without a result, it
+ * says whether the page was loaded anew or only the answer was lost, and measures that case once more.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
+import { execFileSync } from 'node:child_process';
 import { appendFileSync, mkdirSync } from 'node:fs';
 import { saveBefore, type SceneGame } from './scene.ts';
 
@@ -21,6 +24,14 @@ const call = async (method: string, path: string, body?: unknown) => {
   if (!r.ok) throw Error(`${path}: ${value?.message}`);
   return value;
 };
+
+/** others who drive a phone from this Mac: two at once end each other's session */
+const busy = () =>
+  execFileSync('ps', ['-axo', 'pid=,command='], { encoding: 'utf8', maxBuffer: 1 << 26 })
+    .split('\n')
+    .filter((l) => /^\s*\d+ (\S*\/)?(xcodebuild\s.*\stest(-without-building)?\b|devicectl\s)/.test(l))
+    .map((l) => l.trim().slice(0, 120));
+if (busy().length) throw Error(`the phone is in use:\n${busy().join('\n')}`);
 
 /** runs in the page */
 async function measure(view: string, secs: number, cash: boolean) {
@@ -96,11 +107,19 @@ try {
       await call('POST', `${at}/url`, { url: `${origin}/robots.txt` });
       await run('localStorage.setItem(arguments[0], arguments[1])', [`rs.session.${machine}`, JSON.stringify(saveBefore(machine, 31, 6, want).save)]);
     }
-    await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
-    const result = await call('POST', `${at}/execute/async`, {
-      script: `const done = arguments[3]; (${measure})(arguments[0], arguments[1], arguments[2]).then(done, (e) => done(String(e)));`,
-      args: [view, Number(seconds), extra === 'cash'],
-    });
+    let result: unknown = null;
+    for (let turn = 0; turn < 2 && result === null; turn++) {
+      await call('POST', `${at}/url`, { url: `${origin}/?m=${machine}&seed=31&set=6&wait=0` });
+      await run('window.__measured = true');
+      result = await call('POST', `${at}/execute/async`, {
+        script: `const done = arguments[3]; (${measure})(arguments[0], arguments[1], arguments[2]).then(done, (e) => done(String(e)));`,
+        args: [view, Number(seconds), extra === 'cash'],
+      });
+      if (result === null) {
+        const same = await run('return window.__measured === true');
+        console.log(`# ${one}: no result at ${new Date().toISOString()}; ${same ? 'the page is still the same one' : 'the page was loaded anew'}; in use by others: ${busy().join(' / ') || 'none'}`);
+      }
+    }
     const line = JSON.stringify({ label, case: one, result });
     console.log(line);
     if (process.env.AT) await run('localStorage.removeItem(arguments[0])', [`rs.session.${machine}`]);
