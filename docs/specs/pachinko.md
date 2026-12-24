@@ -1,6 +1,6 @@
 # パチンコ機（玉・盤面・抽選）
 
-範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`、`src/front/pachi/`。枠と盤面は立体で、液晶の中身・音・店・操作はまだない（[計画](../plans/pachinko.md)の段階4の途中）。
+範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`、`src/front/pachi/`。枠と盤面は立体で、液晶は通常時と回転まで。音・店・操作はまだない（[計画](../plans/pachinko.md)の段階4の途中）。
 根拠は [pachinko-machine](../research/pachinko-machine.md)（規則）と [pachinko-board](../research/pachinko-board.md)（計測）。機種の性格は決定 [0035](../decisions/0035-aurora-route.md)。
 
 ## 守ること
@@ -26,6 +26,8 @@
 |`src/front/pachi/frame.ts`|扉、氷、題字、スピーカー、皿、操舵輪のボタン、ハンドル|
 |`src/front/pachi/board.ts`|盤面、釘、レール、入賞口、扉、風車、中央の構造物、玉|
 |`src/front/pachi/ice.ts`|割れた氷の形と材質|
+|`src/engine/pachi/show.ts`（`PachiShow`）|回転ごとの図柄と、止まる時刻|
+|`src/front/pachi/lcd/`|液晶。`picture.ts` が1枚にまとめ、`sea.ts` 海と流氷と極光、`ship.ts` 船、`figures.ts` 図柄と保留、`toon.ts` 塗り分けの光|
 |`tools/pachi.ts`|玉を打って数える（`scan` 強さごと、`check` 食い込みと刻み、`vary` 釘を動かした時、`trace` 玉の道）|
 |`tools/pachi-test.ts`|試験と1日の出玉の模擬|
 
@@ -50,6 +52,18 @@
 - 部品の根元の暗さは回胴と同じ `Occlusion`。斜めの壁が多いので `slanted` を付ける（付けないと地図の段が縞に見える）。
 - 映り込みは `HALL_LOOKS.p1`。店そのものはまだ作っていないので、台の周りは黒い。
 - 上皿の玉は並べただけで動かない。深さ方向の寸法、灯りの色と速さ、扉が引っ込む40ミリ秒は**仮値**。
+
+## 液晶
+
+画風は決定 [0036](../decisions/0036-aurora-lcd-style.md)、時刻は [pachinko-cabinet](../research/pachinko-cabinet.md) の測定。
+
+- **当落は、最後の図柄が止まるまで画面に出さない。** 左右の図柄・止まる時刻・リーチの有無は、同じ乱数なら当たりと外れで同じになる（`test/pachi-show.test.ts`）。当たりにある長さは、外れにも必ずある。
+- 図柄の抽選は `PachiShow` の乱数列だけを使い、当落の抽選を動かさない。液晶は保留の数だけを受け取り、中身を受け取らない。保留の色は1色だけ。
+- 図柄は1〜8。3.0秒の回転では、0.27秒で流れて消え、0.7秒で3つ同時に止まり、約1.5秒で一度だけ光が走る（測定に合わせた）。長い回転は左・右・中の順に止まる（時刻は**仮値**）。
+- 絵は 1040×640 の描画先に、海の場面、図柄の場面の順に描き、輪郭を1回でならす（`edgeMaterial`）。多重サンプルは使わない。
+- 流氷・飛沫・船の揺れは時刻だけで決まる。「動きを減らす」設定では、船・氷・視点・図柄の揺れを止める。
+- 白い閃光は使っていない。
+- 当たりの後の画面、右打ち、リーチの演出、先読み、小さい図柄はまだない（段階5）。小当りは、いまは同じ図柄3つで表す仮の形。
 
 ## 端末どうしの一致
 

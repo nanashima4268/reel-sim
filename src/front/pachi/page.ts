@@ -10,6 +10,7 @@ import { PACHI_MACHINES } from '../../machines/registry.ts';
 import { actions } from '../../ui/bridge.ts';
 import { step, tell } from '../boot.ts';
 import { bindView } from '../view-control.ts';
+import { PachiLcd } from './lcd/picture.ts';
 import { buildCabinet, type PachiView } from './cabinet.ts';
 
 export async function main(key: string) {
@@ -23,7 +24,9 @@ export async function main(key: string) {
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
   await step(0.05, '台を組み立てています');
-  const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null));
+  const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  await lcd.load();
+  const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
 
   const box = document.createElement('div');
   box.id = 'ui-root';
@@ -53,7 +56,7 @@ export async function main(key: string) {
   addEventListener('resize', cab.resize);
   bindView(canvas, cab.control, cab.aim, () => undefined, () => false, () => false);
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
-  Object.assign(window, { __cab: cab, __table: table });
+  Object.assign(window, { __cab: cab, __table: table, __lcd: lcd });
   await step(0.5, '絵を仕上げています');
   await cab.prepare((share) => tell(0.5 + 0.5 * share));
 
@@ -65,9 +68,16 @@ export async function main(key: string) {
     const ms = Math.min(100, Math.max(0, now - last));
     owed += ms * (TICKS / 1000);
     last = now;
-    for (; owed >= 1; owed--) for (const e of table.step()) if (e.t === 'start') spins++;
+    for (; owed >= 1; owed--) for (const e of table.step()) {
+      if (e.t === 'stop') lcd.stop();
+      if (e.t !== 'start') continue;
+      spins++;
+      lcd.start(e.draw, now);
+    }
     cab.field.place(table.world, table.world.open, ms);
     cab.tick(now);
+    const { held: waiting } = table.game.s;
+    lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
     cab.renderer.render(cab.scene, cab.camera);
     const { shot, paid, held } = table.game.s;
     const text = `試作　発射 ${shot}　払い出し ${paid}　回転 ${spins}　保留 ${held[0].length}・${held[1].length}`;
