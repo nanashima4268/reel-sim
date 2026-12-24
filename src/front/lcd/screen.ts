@@ -677,6 +677,8 @@ export class LcdScreen {
     for (const { o, at } of this.outcomes) {
       const ot = t - at;
       if (ot < 0 || ot > 2400 || (o.kind === 'preFail' && o.quiet)) continue;
+      // the end screen brings its own colour with it
+      if (o.kind === 'end' && v.end) break;
       if (o.kind === 'preFail' || o.kind === 'czFail' || o.kind === 'end') return ['#8088a0', 0.3];
       if (o.kind === 'add') return [o.tier >= 5 ? rain : '#ffb01e', 1];
       if (o.kind === 'limit' || (o.kind === 'preWin' && o.target === 'direct')) return [rain, 1];
