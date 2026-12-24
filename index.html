@@ -44,16 +44,19 @@ function loadStep(work, text) {
   try { last = localStorage.getItem('rs.last'); } catch { /* storage is blocked */ }
   for (const m of [query.has('app') && last, query.get('m')]) if (m && Object.hasOwn(loading.needs, m)) loading.machine = m;
   const waiting = new Map();
+  const later = [];
+  addEventListener('load', ({ target }) => target.rel === 'stylesheet' && document.head.append(...later.splice(0)), true);
   let all = 0;
   for (const [url, as, cors, bytes] of loading.needs[loading.machine].files) {
     const link = document.createElement('link');
     link.rel = as === 'script' ? 'modulepreload' : 'preload';
     if (as !== 'script') link.as = as;
     if (cors) link.crossOrigin = 'anonymous';
-    // the page's own scripts and its type come first
     if (as === 'image' || as === 'fetch') link.fetchPriority = 'low';
     link.href = './' + url;
-    document.head.append(link);
+    // scripts now; the rest when the style sheet is there, so that this screen shows first
+    if (as === 'script') document.head.append(link);
+    else later.push(link);
     waiting.set(link.href, bytes);
     all += bytes;
   }
