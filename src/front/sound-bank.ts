@@ -56,7 +56,6 @@ export const BANK = {
   // --- wins
   pay: { bus: 'pay', label: '払い出し（1枚ごとの刻み。最後の1枚の手前まで）', takes: [[t('o#-pay', 2)]], voices: 1 },
   payEnd: { bus: 'pay', label: '払い出しの最後の1枚', takes: [[t('o#-payend', 2)]], voices: 1 },
-  hopper: { bus: 'pay', label: '下皿へ落ちるメダル（クレジット満杯）', takes: [[t('mech-hopper', -8)]], voices: 1, on: '13' },
   count: { bus: 'pay', label: '計数（持ちメダルへ）', takes: [[t('o2-count', 2)]], voices: 1, on: '2' },
   replay: { bus: 'pay', label: 'リプレイ', takes: [[t('o#-replay', 2)]], voices: 1 },
   // --- notice and bonus

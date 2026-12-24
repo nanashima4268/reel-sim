@@ -11,7 +11,6 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | fs-815493 | [Mechanical switch (latch) 02.wav](https://freesound.org/people/xkeril/sounds/815493/) | xkeril | CC0 1.0 |
 | fs-679204 | [12 Volt Solenoid Clicks.wav](https://freesound.org/people/shdwtek/sounds/679204/) | shdwtek | CC0 1.0 |
 | fs-737421 | [Arcade button presses.wav](https://freesound.org/people/Sadiquecat/sounds/737421/) | Sadiquecat | CC0 1.0 |
-| fs-361346 | [slot machine payout.wav](https://freesound.org/people/jack126guy/sounds/361346/) | jack126guy | CC0 1.0 |
 
 ## 切り出し
 
@@ -24,9 +23,8 @@ Freesound は元ファイルの取得にログインが要るため、ページ�
 | `mech-button-0.mp3` | Arcade button presses.wav | `737421.mp3` | 2.99〜3.190 s | highpass=f=150 | +3.1 dB | 3.1 KB | ボタン押下 3.0秒 |
 | `mech-button-1.mp3` | Arcade button presses.wav | `737421.mp3` | 5.145〜5.345 s | highpass=f=150 | +2.4 dB | 3.1 KB | ボタン押下 5.2秒 |
 | `mech-button-2.mp3` | Arcade button presses.wav | `737421.mp3` | 7.295〜7.495 s | highpass=f=150 | +3.9 dB | 3.1 KB | ボタン押下 7.3秒 |
-| `mech-hopper.mp3` | slot machine payout.wav | `361346.mp3` | 0〜3.800 s | highpass=f=200 | +5.6 dB | 45.3 KB | 全体（ループ用） |
 
-合計 71 KB（8 ファイル）。電子音は素材を使わず、`tools/synth/` で計算して作る（決定 [0022](../decisions/0022-machine-sounds-synthesized.md)）。2026-12-17 に、参照のなくなった Kenney の素材と Freesound の3件（メダルの落下・投入）を消した。
+合計 26 KB（7 ファイル）。電子音とメダルの音は素材を使わない。電子音は`tools/synth/` で計算して作る（決定 [0022](../decisions/0022-machine-sounds-synthesized.md)）。2026-12-17 に、参照のなくなった Kenney の素材と Freesound の3件（メダルの落下・投入）を消した。
 
 ## 曲（候補。試聴して選んだものだけを残す）
 

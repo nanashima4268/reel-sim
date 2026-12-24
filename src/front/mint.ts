@@ -20,8 +20,11 @@ export const MEDAL = {
 export const MASS = 5.2;
 /** the field is thinner than the rim, so a medal is a little harder to turn than a plain disc */
 export const SPREAD = 1.037;
-/** Hz: a free steel disc of this size and mean thickness bends in two nodal lines, and in one circle (calculated) */
-export const RING = [11300, 19500] as const;
+/**
+ * Hz: a medal bends in two nodal lines, and in one circle. Middle values of recorded hoppers and payouts
+ * (docs/research/medals.md); a plain steel disc of this size and mean thickness comes to 11,300 and 19,500.
+ */
+export const RING = [10500, 17600] as const;
 
 /** px of one face's square in the maps, and of its radius */
 const SIZE = 512;

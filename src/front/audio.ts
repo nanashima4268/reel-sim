@@ -5,7 +5,8 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
-import { RING } from './mint.ts';
+import { cardOut, lenderBank, noteIn } from './lender-sound.ts';
+import { audible, HOPPER_START_MS, inserting, lending, medalBank, payout, recess, scooping, strike, type Hit, type Voice } from './medal-sound.ts';
 import { BANK, SELECTED, SCENE_CUE, effectsOf, fileOf, type Bus, type CueDef, type CueId, type MachineNo, type Scene, type Take } from './sound-bank.ts';
 
 // ---------------------------------------------------------------- settings (shared with the settings UI)
@@ -41,10 +42,16 @@ const HALL_CAP_DB = -3;
 export const PAY_MS: Record<MachineNo, number> = { 1: 95, 2: 100, 3: 105 };
 /** ms between medals dropped into the slot by hand (仮値) */
 export const INSERT_MS = 70;
+/** ms from a win to the hopper's first medal in the tray: the credit fills up first, and its motor needs its time */
+export const hopperDelay = (pay: number, overflow: number, ms: number) => Math.max(HOPPER_START_MS, (pay - overflow) * ms);
 /** the lending unit lets a medal go this often: 600 a minute, as hoppers of its kind are rated (docs/research/hall.md) */
 export const LEND_MS = 100;
 /** its motor runs this long before the first one (仮値) */
 export const LEND_START_MS = 250;
+/** the medals against the electronic sounds (仮値: at a home machine the medals were the louder ones) */
+const MEDAL_DB = 5;
+/** the physics tells of all the strikes of a frame at once: this much later they are heard in their true rhythm */
+const STRIKE_LAG_MS = 18;
 /** ms between the three ticks of the bet sound (one per medal) */
 export const BET_MS: Record<MachineNo, number> = { 1: 90, 2: 105, 3: 120 };
 /** medals in one o#-pay file; no single win pays more */
@@ -205,6 +212,117 @@ export class Sound {
     // this machine's effects only; music loads on demand
     await Promise.all(effectsOf(this.machine).map((name) => this.fetchBuffer(name)));
     this.startScene();
+    await this.loadMedals();
+  }
+
+  // ------------------------------------------------------------ medals (medal-sound.ts: computed, not recorded)
+  private medalSounds = new Map<string, AudioBuffer>();
+  /** what the medals go through: the recess of the tray, from five places left to right */
+  private places: StereoPannerNode[] = [];
+  private rings = new Map<number, { src: AudioBufferSourceNode; gain: GainNode }>();
+  private audible = audible();
+
+  /** compute the sounds between frames; the first medal may fall before all are ready, and is then silent */
+  private async loadMedals() {
+    const ctx = this.ctx!;
+    const room = ctx.createConvolver();
+    room.normalize = false;
+    const ir = recess(ctx.sampleRate);
+    const buf = ctx.createBuffer(2, ir[0].length, ctx.sampleRate);
+    ir.forEach((d, i) => buf.copyToChannel(d as Float32Array<ArrayBuffer>, i));
+    room.buffer = buf;
+    const level = ctx.createGain();
+    level.gain.value = db(MEDAL_DB);
+    room.connect(level).connect(this.bus.pay);
+    this.places = [-0.4, -0.2, 0, 0.2, 0.4].map((x) => {
+      const p = ctx.createStereoPanner();
+      p.pan.value = x;
+      p.connect(room);
+      return p;
+    });
+    let start = performance.now();
+    const machine = this.machine;
+    for (const made of (function* () {
+      yield* lenderBank(ctx.sampleRate);
+      if (machine !== 2) yield* medalBank(ctx.sampleRate);
+    })()) {
+      if (made) {
+        const b = ctx.createBuffer(1, made[1].length, ctx.sampleRate);
+        b.copyToChannel(made[1] as Float32Array<ArrayBuffer>, 0);
+        this.medalSounds.set(made[0], b);
+      }
+      if (performance.now() - start < 4) continue;
+      await new Promise((r) => setTimeout(r));
+      start = performance.now();
+    }
+  }
+
+  /** play a strike or a run of the hopper, `after` s from now */
+  private medals(list: Voice[], after = 0) {
+    const ctx = this.ctx;
+    if (!ctx || !this.places.length) return;
+    const now = ctx.currentTime + after;
+    for (const v of list) {
+      const buf = this.medalSounds.get(v.sound);
+      if (!buf) continue;
+      const t = now + v.when;
+      const src = ctx.createBufferSource();
+      src.buffer = buf;
+      src.playbackRate.value = v.rate ?? 1;
+      const gain = ctx.createGain();
+      gain.gain.value = v.gain;
+      src.connect(gain).connect(this.places[Math.round(((v.pan ?? 0) + 0.4) * 5)]);
+      if (v.loop !== undefined) {
+        src.loop = true;
+        gain.gain.setValueAtTime(0, t);
+        gain.gain.linearRampToValueAtTime(v.gain, t + 0.03);
+        gain.gain.setValueAtTime(v.gain, t + Math.max(0.03, v.loop - 0.05));
+        gain.gain.linearRampToValueAtTime(0, t + Math.max(0.04, v.loop));
+        src.start(t, (v.from ?? 0) * buf.duration);
+        src.stop(t + v.loop + 0.05);
+      } else src.start(t);
+      const voice = { src, gain };
+      if (v.ring !== undefined) {
+        this.touch(v.ring, t);
+        this.rings.set(v.ring, voice);
+      }
+      src.onended = () => {
+        gain.disconnect();
+        if (v.ring !== undefined && this.rings.get(v.ring) === voice) this.rings.delete(v.ring);
+      };
+    }
+  }
+
+  /** a medal that is touched stops ringing */
+  touch(id: number, at = this.ctx?.currentTime ?? 0) {
+    const old = this.rings.get(id);
+    if (!old) return;
+    this.rings.delete(id);
+    old.gain.gain.setTargetAtTime(0, at, 0.012);
+    old.src.stop(at + 0.08);
+  }
+
+  /** a medal struck the tray, its side or other medals (hopper.ts); heard at the pace it happened, one frame behind the picture */
+  impact(hit: Hit) {
+    if (this.machine !== 2 && this.audible(hit)) this.medals(strike(hit), Math.max(0, hit.at + STRIKE_LAG_MS - performance.now()) / 1000);
+  }
+
+  /** medals put in through the slot */
+  insert(n: number) {
+    this.log(`insert${n}`);
+    if (this.machine !== 2) this.medals(inserting(n, INSERT_MS));
+  }
+
+  /** a double handful goes from the tray into the box */
+  scoop(n: number) {
+    this.log(`scoop${n}`);
+    this.medals(scooping(n));
+  }
+
+  /** the hopper pays `n` medals, the first in the tray HOPPER_START_MS after `after` s */
+  private hopper(n: number, after = 0) {
+    this.log(`hopper${n}`, after);
+    this.medals(payout(n, PAY_MS[this.machine]), after);
   }
 
   // ------------------------------------------------------------ music
@@ -504,20 +622,6 @@ export class Sound {
   }
 
   // ------------------------------------------------------------ wins
-  private lastImpact = -Infinity;
-  impact(metal: boolean, impulse: number) {
-    if (!this.ctx || this.machine === 2 || this.ctx.currentTime - this.lastImpact < 0.032) return;
-    this.lastImpact = this.ctx.currentTime;
-    const gain = Math.min(1, impulse / 0.0043);
-    // A short polymer knock vs the two lowest modes of a free steel disc, which the pile soon damps.
-    this.noise(0.023, metal ? 5400 : 1700, 1.6, gain * 0.32, 'pay');
-    if (!metal) return this.tone(780, 0.035, gain * 0.065, 'pay');
-    // no two medals are quite alike
-    const own = 1 + 0.03 * Math.sin(this.lastImpact * 977);
-    this.tone(RING[0] * own, 0.09, gain * 0.075, 'pay');
-    this.tone(RING[1] * own, 0.04, gain * 0.03, 'pay');
-  }
-
   /** payout of `count` medals, one step each and the last one its own sound; `overflow` of them go past the credit limit */
   pay(count: number, overflow = 0) {
     const ms = PAY_MS[this.machine];
@@ -528,17 +632,17 @@ export class Sound {
     if (!this.play('payEnd', { when: last, log: '' })) for (let i = 0; i < n; i++) this.tone(1320, 0.04, 0.12, 'pay', 'square', (i * ms) / 1000);
     if (overflow <= 0) return;
     if (this.machine === 2) this.play('count', { when: (n * ms) / 1000 });
-    else if (overflow >= 5) this.play('hopper', { when: (Math.max(0, n - overflow) * ms) / 1000, db: -6 });
+    else this.hopper(overflow, (hopperDelay(count, overflow, ms) - HOPPER_START_MS) / 1000);
   }
 
   /** 精算: the credit leaves through the hopper into the tray, with no win sound */
   cashOut(count: number) {
     this.log(`cashout${count}`);
     this.cut('pay', 'payEnd', 'count', 'replay');
-    this.play('hopper', { db: -6 });
+    this.hopper(count);
   }
 
-  // ------------------------------------------------------------ the lending unit (all made here: no recording is at hand)
+  // ------------------------------------------------------------ the lending unit (motors, paper and card: lender-sound.ts; its medals: medal-sound.ts)
   /** the panel answers a touch */
   panel(ok = true) {
     this.log(`panel:${ok}`);
@@ -546,50 +650,10 @@ export class Sound {
     if (!ok) this.tone(740, 0.09, 0.07, 'op', 'sine', 0.13);
   }
 
-  /** a motor behind the plate: hum and gear noise, `dur` s long */
-  private gears(hz: number, dur: number, gain: number, when = 0) {
-    const ctx = this.ctx;
-    if (!ctx || !this.noiseBuf) return;
-    const t = ctx.currentTime + when;
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0, t);
-    out.gain.linearRampToValueAtTime(gain, t + 0.05);
-    out.gain.setValueAtTime(gain, t + Math.max(0.06, dur - 0.08));
-    out.gain.linearRampToValueAtTime(0, t + dur);
-    const low = ctx.createBiquadFilter();
-    low.type = 'lowpass';
-    low.frequency.value = 1400;
-    low.connect(out).connect(this.bus.mech);
-    for (const [k, level] of [[1, 0.5], [2.02, 0.22], [5.1, 0.1]]) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(hz * k * 0.7, t);
-      o.frequency.exponentialRampToValueAtTime(hz * k, t + 0.12);
-      g.gain.value = level;
-      o.connect(g).connect(low);
-      o.start(t);
-      o.stop(t + dur + 0.02);
-    }
-    const hiss = ctx.createBufferSource();
-    hiss.buffer = this.noiseBuf;
-    hiss.loop = true;
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = 900;
-    band.Q.value = 0.8;
-    hiss.connect(band).connect(out);
-    hiss.start(t);
-    hiss.stop(t + dur + 0.02);
-  }
-
-  /** a note is drawn in, read and stacked; `ms` in all */
+  /** a note is drawn in, read and stacked; `ms` until it is counted */
   note(ms: number) {
     this.log('note');
-    this.gears(150, 0.5, 0.1, 0.28); // rollers
-    this.noise(0.35, 3200, 0.7, 0.05, 'mech', 0.28); // paper
-    this.gears(95, 0.32, 0.12, ms / 1000 - 0.5); // stacker
-    this.noise(0.04, 1300, 1.2, 0.2, 'mech', ms / 1000 - 0.18);
+    this.medals(noteIn(0.4));
     this.tone(1568, 0.09, 0.07, 'op', 'sine', ms / 1000);
     this.tone(2093, 0.14, 0.07, 'op', 'sine', ms / 1000 + 0.09);
   }
@@ -598,23 +662,13 @@ export class Sound {
   lend(n: number, delay: number, slide: number) {
     this.log(`lend${n}`);
     if (!n) this.play('count', { when: delay }); // straight to the medals held
-    const run = (n * LEND_MS) / 1000;
-    if (n) this.gears(118, LEND_START_MS / 1000 + run, 0.13, Math.max(0, delay - LEND_START_MS / 1000));
-    for (let i = 0; i < n; i++) {
-      const at = delay + (i * LEND_MS) / 1000;
-      const k = 0.75 + 0.25 * Math.sin(i * 2.4);
-      this.noise(0.016, 4300 + 500 * Math.sin(i * 1.7), 1.8, 0.2 * k, 'pay', at); // thrown off the disc
-      this.tone(RING[0] * (1 + 0.03 * Math.sin(i)), 0.05, 0.018 * k, 'pay', 'sine', at);
-      this.noise(slide * 0.7, 2600, 0.9, 0.03 * k, 'pay', at + slide * 0.2); // over the ribs
-      this.noise(0.014, 2100, 1.4, 0.09 * k, 'pay', at + slide * 0.62); // the wall in the bend, and the joint
-    }
+    else this.medals(lending(n, LEND_MS, delay, slide, LEND_START_MS / 1000));
   }
 
   /** the card comes out of its slot */
   card() {
     this.log('card');
-    this.gears(170, 0.45, 0.08);
-    this.noise(0.03, 1900, 1.3, 0.14, 'mech', 0.42);
+    this.medals(cardOut(0.4));
     for (let i = 0; i < 3; i++) this.tone(1760, 0.08, 0.06, 'op', 'sine', 0.5 + i * 0.22);
   }
 

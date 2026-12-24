@@ -105,11 +105,17 @@ function section(half: number, wall: number): Point[] {
 }
 
 /** a section drawn along the path between two places, with its ends closed */
-function drawn(from: number, to: number, steps: number, at: (t: number) => Point[], down = 0): T.BufferGeometry {
+function drawn(from: number, to: number, steps: number, at: (t: number) => Point[], half: number, down = 0): T.BufferGeometry {
   const position: number[] = [];
   const index: number[] = [];
+  const color: number[] = [];
   const v = new T.Vector3();
-  const put = (f: Frame, [x, y]: Point) => position.push(...v.copy(f.at).addScaledVector(f.side, x).addScaledVector(f.lift, y - down).toArray());
+  const put = (f: Frame, [x, y]: Point) => {
+    position.push(...v.copy(f.at).addScaledVector(f.side, x).addScaledVector(f.lift, y - down).toArray());
+    // medals have rubbed the tops of the ribs, and a little of the walls, to a dull grey
+    const worn = Math.abs(x) < 10.5 && y > 0.5 && y < 1 ? 7 : Math.abs(x) >= half && y > 1 && y < 9 ? 2.2 : 1;
+    color.push(worn, worn, worn * 1.02);
+  };
   let n = 0;
   for (let i = 0; i <= steps; i++) {
     const t = from + ((to - from) * i) / steps;
@@ -132,6 +138,7 @@ function drawn(from: number, to: number, steps: number, at: (t: number) => Point
   }
   const g = new T.BufferGeometry();
   g.setAttribute('position', new T.Float32BufferAttribute(position, 3));
+  g.setAttribute('color', new T.Float32BufferAttribute(color, 3));
   g.setIndex(index);
   g.computeVertexNormals();
   return g;
@@ -173,9 +180,9 @@ export function chuteParts(): T.BufferGeometry[] {
   const parts: T.BufferGeometry[] = [];
   const { smoothstep } = T.MathUtils;
   // the walls rise out of the neck; the outer ones stay high through the bend
-  parts.push(drawn(0.04, JOINT, 44, (t) => section(HALF, 13 + 5 * smoothstep(t, 0.28, 0.42) - 5 * smoothstep(t, JOINT - 0.12, JOINT - 0.05))));
+  parts.push(drawn(0.04, JOINT, 44, (t) => section(HALF, 13 + 5 * smoothstep(t, 0.28, 0.42) - 5 * smoothstep(t, JOINT - 0.12, JOINT - 0.05)), HALF));
   // cut away toward the lip, so that the medals leave low over the tray
-  parts.push(drawn(JOINT - 0.07, 1, 30, (t) => section(HALF + 3, 19 - 13 * smoothstep(t, 0.86, 1)), STEP_DOWN));
+  parts.push(drawn(JOINT - 0.07, 1, 30, (t) => section(HALF + 3, 19 - 13 * smoothstep(t, 0.86, 1)), HALF + 3, STEP_DOWN));
   // soft collars, each smaller than the last, that let the chute be turned
   for (const [i, t] of [0.135, 0.185, 0.235].entries()) parts.push(collar(t, t + 0.034, 25.5 - i * 1.5, -5.5 + i * 0.6, 25 - i * 2.2));
   const f = frame(JOINT - 0.035);
@@ -185,5 +192,6 @@ export function chuteParts(): T.BufferGeometry[] {
     pin.translate(...f.at.clone().addScaledVector(f.side, s * (HALF + 5.8)).addScaledVector(f.lift, 7).toArray());
     parts.push(pin);
   }
+  for (const g of parts) if (!g.attributes.color) g.setAttribute('color', new T.Float32BufferAttribute(new Float32Array(3 * g.attributes.position.count).fill(1), 3));
   return parts;
 }

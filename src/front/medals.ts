@@ -45,11 +45,12 @@ const own = (id: number, k: number) => {
 const OVER = new T.Quaternion(1, 0, 0, 0);
 
 /** `front`: the cabinet over the tray, in its millimetres: underside of the deck, how far that reaches out, width */
-export async function createTray(scene: T.Scene, floor: number, front: { deck: number; reach: number; width: number }, impact: NonNullable<Hopper['onHit']>) {
+export async function createTray(scene: T.Scene, floor: number, front: { deck: number; reach: number; width: number }, heard: { impact: NonNullable<Hopper['onHit']>; touch: (id: number) => void; scoop: (n: number) => void }) {
   await ready;
   Hopper.rehearse();
   const hopper = new Hopper();
-  hopper.onHit = impact;
+  hopper.onHit = heard.impact;
+  hopper.onTouch = heard.touch;
   const fine = blank(), coarse = blank(28);
   const around = surroundings();
   around.front.value.set(floor, front.deck, front.reach, front.width / 2);
@@ -66,6 +67,7 @@ export async function createTray(scene: T.Scene, floor: number, front: { deck: n
   hopper.onCollect = (removed) => {
     liftStart = performance.now();
     lifted.length = 0;
+    if (removed.length === SCOOP) heard.scoop(SCOOP);
     for (const coin of removed.slice(0, SCOOP)) {
       const p = coin.translation(), q = coin.rotation();
       lifted.push({
