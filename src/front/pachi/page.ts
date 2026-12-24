@@ -1,47 +1,16 @@
 /**
- * A pachinko machine's page. For now a drawing board, not the machine: the board seen flat with the real balls and
- * draws, for looking at nails and for the proof that devices agree. Reached only by its address (?m=p1); the cabinet
- * of stage 4 (docs/plans/pachinko.md) takes its place.
+ * A pachinko machine's page: the machine in the round with the real balls and draws. Reached only by its address
+ * (?m=p1) until the machine is finished (docs/plans/pachinko.md): the LCD, the sounds and the hall are still to come.
  */
-import { BALL_R, type Board } from '../../engine/pachi/physics.ts';
-import { Table } from '../../engine/pachi/table.ts';
 import { TICKS } from '../../engine/pachi/game.ts';
+import { Table } from '../../engine/pachi/table.ts';
 import { proof } from '../../machines/p1-proof.ts';
 import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
-
-const HALF = 236;
-
-/** everything that does not move, drawn once */
-function drawBoard(board: Board, g: CanvasRenderingContext2D) {
-  g.lineWidth = 1.5;
-  g.strokeStyle = '#8ea1ad';
-  for (const r of board.rails) {
-    g.beginPath();
-    g.arc(r.x, r.y, r.r, Math.atan2(r.ay, r.ax), Math.atan2(r.by, r.bx));
-    g.stroke();
-  }
-  for (const w of board.walls) {
-    if (w.door || w.flap) continue;
-    g.beginPath();
-    g.moveTo(w.x0, w.y0);
-    g.lineTo(w.x1, w.y1);
-    g.stroke();
-  }
-  g.fillStyle = '#d9b45a';
-  for (const n of board.nails) {
-    g.beginPath();
-    g.arc(n.x, n.y, 1.6, 0, 7);
-    g.fill();
-  }
-  g.strokeStyle = '#4fb37a';
-  for (const m of board.mouths) {
-    g.beginPath();
-    g.moveTo(m.x0, m.y);
-    g.lineTo(m.x1, m.y);
-    g.stroke();
-  }
-}
+import { actions } from '../../ui/bridge.ts';
+import { step, tell } from '../boot.ts';
+import { bindView } from '../view-control.ts';
+import { buildCabinet, type PachiView } from './cabinet.ts';
 
 export async function main(key: string) {
   const machine = PACHI_MACHINES[key as (typeof PACHI)[number]];
@@ -49,10 +18,15 @@ export async function main(key: string) {
   const seed = Number(new URLSearchParams(location.search).get('seed') ?? crypto.getRandomValues(new Uint32Array(1))[0]);
   const table = new Table(board, machine.spec, seed, 0.006);
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const g = canvas.getContext('2d')!;
-  const still = document.createElement('canvas');
+  const cave = new Image();
+  cave.src = './panels/ice-cave.webp';
+  // the legends are painted once: their face has to be there
+  await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
+  await step(0.05, '台を組み立てています');
+  const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null));
 
   const box = document.createElement('div');
+  box.id = 'ui-root';
   box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:grid;gap:6px;text-align:center';
   const figures = document.createElement('p');
   const proved = document.createElement('p');
@@ -76,62 +50,28 @@ export async function main(key: string) {
   button.addEventListener('click', check);
   (window as unknown as { __proof?: unknown }).__proof = check;
 
-  let scale = 1;
-  let dpr = 1;
-  const place = (c: CanvasRenderingContext2D) => c.setTransform(scale * dpr, 0, 0, -scale * dpr, canvas.width / 2, (HALF * scale + 8) * dpr);
-  const resize = () => {
-    dpr = devicePixelRatio;
-    canvas.width = still.width = innerWidth * dpr;
-    canvas.height = still.height = innerHeight * dpr;
-    scale = Math.min(innerWidth, innerHeight - 180) / (2 * HALF);
-    const s = still.getContext('2d')!;
-    s.fillStyle = '#1c2024';
-    s.fillRect(0, 0, still.width, still.height);
-    place(s);
-    drawBoard(board, s);
-  };
-  addEventListener('resize', resize);
-  resize();
+  addEventListener('resize', cab.resize);
+  bindView(canvas, cab.control, cab.aim, () => undefined, () => false, () => false);
+  actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
+  Object.assign(window, { __cab: cab, __table: table });
+  await step(0.5, '絵を仕上げています');
+  await cab.prepare((share) => tell(0.5 + 0.5 * share));
 
   let last = performance.now();
   let owed = 0;
   let spins = 0;
   const frame = (now: number) => {
     // after a pause play goes on from where it was, instead of catching up
-    owed += Math.min(100, now - last) * (TICKS / 1000);
+    const ms = Math.min(100, Math.max(0, now - last));
+    owed += ms * (TICKS / 1000);
     last = now;
     for (; owed >= 1; owed--) for (const e of table.step()) if (e.t === 'start') spins++;
-    g.setTransform(1, 0, 0, 1, 0, 0);
-    g.drawImage(still, 0, 0);
-    place(g);
-    g.lineWidth = 1.5;
-    g.strokeStyle = '#e0703a';
-    for (const w of board.walls) {
-      if (!w.door || table.world.open.has(w.door)) continue;
-      g.beginPath();
-      g.moveTo(w.x0, w.y0);
-      g.lineTo(w.x1, w.y1);
-      g.stroke();
-    }
-    g.strokeStyle = '#8ea1ad';
-    board.wheels.forEach((w, i) => {
-      const { cx, cy } = table.world.spins[i];
-      const a = Math.atan2(cy, cx);
-      g.beginPath();
-      for (let k = 0; k < w.vanes; k++) {
-        g.moveTo(w.x, w.y);
-        g.lineTo(w.x + w.r * Math.cos(a + (k * 2 * Math.PI) / w.vanes), w.y + w.r * Math.sin(a + (k * 2 * Math.PI) / w.vanes));
-      }
-      g.stroke();
-    });
-    g.fillStyle = '#eef1f3';
-    for (const b of table.world.balls) {
-      g.beginPath();
-      g.arc(b.x, b.y, BALL_R, 0, 7);
-      g.fill();
-    }
+    cab.field.place(table.world, table.world.open, ms);
+    cab.tick(now);
+    cab.renderer.render(cab.scene, cab.camera);
     const { shot, paid, held } = table.game.s;
-    figures.textContent = `試作：盤面と玉の確認　発射 ${shot}　払い出し ${paid}　回転 ${spins}　保留 ${held[0].length}・${held[1].length}`;
+    const text = `試作　発射 ${shot}　払い出し ${paid}　回転 ${spins}　保留 ${held[0].length}・${held[1].length}`;
+    if (figures.textContent !== text) figures.textContent = text;
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);

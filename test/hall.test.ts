@@ -4,10 +4,11 @@ import { expect, test } from 'vitest';
 import { hallScene } from '../src/front/finishes.ts';
 import { HALL_LOOKS } from '../src/front/hall.ts';
 import { madeUpDays } from '../src/front/neighbours.ts';
+import { PACHI } from '../src/machines/names.ts';
 import { HALL } from '../src/machines/registry.ts';
 
 test('every machine has a hall of its own', () => {
-  expect(Object.keys(HALL_LOOKS).sort()).toEqual([...HALL].sort());
+  expect(Object.keys(HALL_LOOKS).sort()).toEqual([...HALL, ...PACHI].sort());
 });
 
 test('the hall and the neighbours cannot know anything about the game', () => {
