@@ -8,7 +8,7 @@ const scope = self as unknown as {
 let painter: Promise<CounterPainter>;
 scope.onmessage = async ({ data }) => {
   if (data.kind === 'open') {
-    painter = CounterPainter.open(data.fonts);
+    painter = CounterPainter.open(data.fonts, data.view);
     return void painter.then(() => scope.postMessage({ kind: 'ready' }), () => scope.postMessage({ kind: 'failed' }));
   }
   const pixels = (await painter).paint(data);

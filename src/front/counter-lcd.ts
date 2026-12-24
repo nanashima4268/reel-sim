@@ -97,16 +97,22 @@ function block(g: C, x: number, y: number, w: number, h: number) {
   rr(g, x, y, w, h, 4);
   g.fillStyle = rim;
   g.fill();
+  // smoked glass: the hall's picture shows through, dim enough for the figures
+  g.save();
   rr(g, x + 2, y + 2, w - 4, h - 4, 3);
-  g.fillStyle = '#05070d';
-  g.fill();
+  g.clip();
+  picture(g);
   const f = g.createLinearGradient(0, y, 0, y + h);
-  f.addColorStop(0, 'rgba(40,58,104,0.92)');
-  f.addColorStop(0.55, 'rgba(14,22,48,0.92)');
-  f.addColorStop(1, 'rgba(8,12,28,0.92)');
-  rr(g, x + 3, y + 3, w - 6, h - 6, 2);
+  f.addColorStop(0, 'rgba(12,16,30,0.5)');
+  f.addColorStop(0.5, 'rgba(6,9,20,0.66)');
+  f.addColorStop(1, 'rgba(3,5,12,0.74)');
   g.fillStyle = f;
-  g.fill();
+  g.fillRect(x, y, w, h);
+  g.strokeStyle = 'rgba(0,0,0,0.55)';
+  g.lineWidth = 2;
+  rr(g, x + 3, y + 3, w - 6, h - 6, 2);
+  g.stroke();
+  g.restore();
 }
 /** label text: gothic bold with a dark outline */
 function label(g: C, s: string, x: number, y: number, size: number, color: string, align: CanvasTextAlign = 'left', weight = 700) {
@@ -191,32 +197,23 @@ function oddsValue(g: C, s: string, x: number, y: number, size: number, pal: Pal
 const fmt = (n: number) => n.toLocaleString('en-US');
 const signed = (n: number) => (n > 0 ? '+' : '') + fmt(n);
 
-/** background: deep navy with soft light streaks (deterministic) */
-function background(g: C) {
+/** the picture the hall has chosen, behind everything */
+let backdrop: CanvasImageSource | null = null;
+export async function loadBackdrop(url: string): Promise<void> {
+  const r = await fetch(url);
+  if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  backdrop = await createImageBitmap(await r.blob());
+  cache = null;
+}
+/** without one (it could not be loaded): plain deep navy */
+function picture(g: C) {
+  if (backdrop) return void g.drawImage(backdrop, 0, 0, LCD_W, LCD_H);
   const b = g.createLinearGradient(0, 0, LCD_W, LCD_H);
-  b.addColorStop(0, '#0a1430');
-  b.addColorStop(0.5, '#060b1c');
-  b.addColorStop(1, '#0c1638');
+  b.addColorStop(0, '#16285c');
+  b.addColorStop(0.5, '#0c1636');
+  b.addColorStop(1, '#182a62');
   g.fillStyle = b;
   g.fillRect(0, 0, LCD_W, LCD_H);
-  g.save();
-  g.globalCompositeOperation = 'lighter';
-  for (let i = 0; i < 7; i++) {
-    const y0 = 60 + i * 62;
-    const s = g.createLinearGradient(0, y0 - 40, 0, y0 + 40);
-    s.addColorStop(0, 'rgba(60,100,200,0)');
-    s.addColorStop(0.5, `rgba(70,110,210,${0.05 + (i % 3) * 0.02})`);
-    s.addColorStop(1, 'rgba(60,100,200,0)');
-    g.fillStyle = s;
-    g.beginPath();
-    g.moveTo(0, y0 - 30);
-    g.bezierCurveTo(260, y0 - 80 + (i % 2) * 60, 520, y0 + 50, 800, y0 - 20);
-    g.lineTo(800, y0 + 20);
-    g.bezierCurveTo(520, y0 + 90, 260, y0 - 30 + (i % 2) * 60, 0, y0 + 10);
-    g.closePath();
-    g.fill();
-  }
-  g.restore();
 }
 
 // ---------- shared parts
@@ -736,7 +733,7 @@ export function drawLcd(g: C, m: LcdModel, rev?: number): void {
 }
 function paint(g: C, m: LcdModel): void {
   g.save();
-  background(g);
+  picture(g);
   const page = m.live && m.page === 'main' ? 'live' : m.page;
   if (page === 'live' && m.live) livePage(g, m);
   else if (page === 'history') historyPage(g, m);
