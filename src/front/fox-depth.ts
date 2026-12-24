@@ -25,6 +25,9 @@ export class FoxPicture {
   /** the solid scene alone; its edges are smoothed as it is copied under the words */
   private readonly rough: THREE.WebGLRenderTarget;
   private readonly words: THREE.DataTexture;
+  /** the changed rows of the words on their way there; never a texture of its own on the GPU */
+  private readonly part = new THREE.DataTexture();
+  private readonly corner = new THREE.Vector2();
   /** the picture a dissolve starts from */
   private readonly old: THREE.WebGLRenderTarget;
   private readonly oldSheet: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -51,6 +54,7 @@ export class FoxPicture {
     this.words.generateMipmaps = false;
     this.words.minFilter = this.words.magFilter = THREE.LinearFilter;
     this.words.premultiplyAlpha = true;
+    this.words.needsUpdate = true;
     this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.words, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, toneMapped: false }));
     const under = new THREE.Mesh(this.sheet.geometry, edgeMaterial(this.rough.texture));
     this.sheet.renderOrder = 1;
@@ -103,9 +107,11 @@ export class FoxPicture {
   }
 
   private render(renderer: THREE.WebGLRenderer, now: number, s: FoxScene, fade: number) {
-    if (this.screen.redrawn && !this.screen.blank) {
-      this.words.image.data = this.screen.pixels();
-      this.words.needsUpdate = true;
+    const part = this.screen.blank ? null : this.screen.changes();
+    if (part) {
+      const { width, height } = this.words.image;
+      this.part.image = { data: part.data, width, height: part.rows };
+      renderer.copyTextureToTexture(this.part, this.words, null, this.corner.set(0, height - part.y - part.rows));
     }
     const world = this.worlds[s.place];
     world.update(now, s, this.target.height);
