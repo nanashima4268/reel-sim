@@ -11,6 +11,8 @@ export const STEP = 1 / 2000;
 const G = 9806.65;
 /** below this closing speed a touch does not bounce, so balls can roll and rest */
 const REST = 25;
+/** on a rail, a closing speed under this share of the speed is sliding, not a hit */
+const GRAZE = 0.02;
 /** a solid sphere: inertia / (mass * radius^2) */
 const INERTIA = 0.4;
 
@@ -33,6 +35,8 @@ export interface Wall {
   x1: number;
   y1: number;
   w?: number;
+  /** a straight part of a rail: no thickness, the rail's material */
+  rail?: boolean;
   /** blocks only balls that have entered the field (the flap at the end of the rail) */
   flap?: boolean;
   /** present only while this door is shut */
@@ -124,12 +128,15 @@ export class Ball {
   wy = 0;
   wz = 0;
   age = 0;
+  /** height when the mouths were last looked at: balls also push each other over the line */
+  seen: number;
   entered = false;
   constructor(id: number, x: number, y: number, z: number) {
     this.id = id;
     this.x = x;
     this.y = y;
     this.z = z;
+    this.seen = y;
   }
 }
 
@@ -156,6 +163,7 @@ interface Solid {
   m: number;
   /** wall: 1 / length^2 */
   inv: number;
+  rail: boolean;
   flap: boolean;
   door: string;
 }
@@ -186,12 +194,12 @@ export class World {
     this.nailK = 1 / Math.sqrt(1 + tuning.lift * tuning.lift);
     this.spins = board.wheels.map(() => ({ cx: 1, cy: 0, w: 0 }));
     this.vanes = board.wheels.map((w) => vaneDirections(w.vanes));
-    const none = { e: 0, f: 0, inv: 0, flap: false, door: '' };
+    const none = { e: 0, f: 0, inv: 0, rail: false, flap: false, door: '' };
     for (const n of board.nails) this.solids.push({ ...none, kind: KIND.nail, a: n.x, b: n.y, c: 0, d: 0, m: BALL_R + tuning.nailR });
     for (const w of board.walls) {
       const dx = w.x1 - w.x0;
       const dy = w.y1 - w.y0;
-      this.solids.push({ ...none, kind: KIND.wall, a: w.x0, b: w.y0, c: dx, d: dy, m: BALL_R + (w.w ?? 0.75), inv: 1 / (dx * dx + dy * dy), flap: !!w.flap, door: w.door ?? '' });
+      this.solids.push({ ...none, kind: KIND.wall, a: w.x0, b: w.y0, c: dx, d: dy, m: BALL_R + (w.rail ? 0 : (w.w ?? 0.75)), inv: 1 / (dx * dx + dy * dy), rail: !!w.rail, flap: !!w.flap, door: w.door ?? '' });
     }
     for (const r of board.rails) this.solids.push({ ...none, kind: KIND.rail, a: r.x, b: r.y, c: r.ax, d: r.ay, e: r.bx, f: r.by, m: r.r });
     this.index();
@@ -257,7 +265,6 @@ export class World {
       s.cy = cy * k;
     }
     for (const b of this.balls) {
-      const y0 = b.y;
       b.vy -= G * h;
       b.vz -= G * t.lean * h;
       b.x += b.vx * h;
@@ -273,6 +280,8 @@ export class World {
         out.push({ ball: b, id: 'foul' });
         continue;
       }
+      const y0 = b.seen;
+      b.seen = b.y;
       for (const m of this.board.mouths)
         if (y0 >= m.y && b.y < m.y && b.x > m.x0 && b.x < m.x1 && b.entered && (!m.door || this.open.has(m.door))) {
           out.push({ ball: b, id: m.id });
@@ -313,12 +322,21 @@ export class World {
         const d2 = dx * dx + dy * dy;
         if (d2 >= s.m * s.m || d2 === 0) continue;
         const d = Math.sqrt(d2);
-        this.hit(b, dx / d, dy / d, 0, s.m - d, plastic, 'wall');
+        this.hit(b, dx / d, dy / d, 0, s.m - d, s.rail ? rail : plastic, s.rail ? 'rail' : 'wall');
       } else {
         const dx = b.x - s.a;
         const dy = b.y - s.b;
-        // left of a and right of b
-        if (s.c * dy - s.d * dx < 0 || dx * s.f - dy * s.e < 0) continue;
+        // past an end (right of a, or left of b) the end itself is touched
+        const pastA = s.c * dy - s.d * dx < 0;
+        if (pastA || dx * s.f - dy * s.e < 0) {
+          const ex = b.x - s.a - s.m * (pastA ? s.c : s.e);
+          const ey = b.y - s.b - s.m * (pastA ? s.d : s.f);
+          const q = ex * ex + ey * ey;
+          if (q >= BALL_R * BALL_R || q === 0) continue;
+          const r = Math.sqrt(q);
+          this.hit(b, ex / r, ey / r, 0, BALL_R - r, rail, 'rail');
+          continue;
+        }
         const d = Math.sqrt(dx * dx + dy * dy);
         const off = d - s.m;
         if (off >= BALL_R || off <= -BALL_R) continue;
@@ -381,7 +399,11 @@ export class World {
     const vn = b.vx * nx + b.vy * ny + b.vz * nz;
     if (vn >= 0) return;
     this.listener?.touch?.(b, what, -vn, nx, ny);
-    const j = -(1 + bounce(m, -vn)) * vn;
+    // sliding along a curve closes on it a little every step: turn the velocity instead of cutting it,
+    // or the ball would lose speed that depends on the step
+    const v2 = b.vx * b.vx + b.vy * b.vy + b.vz * b.vz;
+    const graze = what === 'rail' && vn * vn < GRAZE * GRAZE * v2;
+    const j = -(1 + (graze ? 0 : bounce(m, -vn))) * vn;
     // velocity of the touching point along the surface: v - vn n - R (w x n)
     const tx = b.vx - vn * nx - BALL_R * (b.wy * nz - b.wz * ny);
     const ty = b.vy - vn * ny - BALL_R * (b.wz * nx - b.wx * nz);
@@ -389,6 +411,12 @@ export class World {
     b.vx += nx * j;
     b.vy += ny * j;
     b.vz += nz * j;
+    if (graze) {
+      const k = Math.sqrt(v2 / (v2 - vn * vn));
+      b.vx *= k;
+      b.vy *= k;
+      b.vz *= k;
+    }
     const slip = Math.sqrt(tx * tx + ty * ty + tz * tz);
     if (slip < 1e-9) return;
     const stick = (slip * INERTIA) / (1 + INERTIA);
