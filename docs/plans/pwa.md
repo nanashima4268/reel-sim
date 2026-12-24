@@ -11,7 +11,7 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 
 - 読む仕様：[ui](../specs/ui.md)、[engine](../specs/engine.md) の「保存の版」、[sound](../specs/sound.md)。根拠は [research/pwa](../research/pwa.md)、選択は決定 [0010](../decisions/0010-offline-app.md)。
 - 抽選・出玉・演出を変えない。`rs.*` の既存のキーの名前と形式を変えない。
-- 確かめる端末は iPhone・iPad、Android、Mac。Windows は対象にしない。
+- 確かめる端末は iPhone。Android と Mac の Safari は、確かめる端末がないので未検証のまま終える（2026-12-24、ユーザーの回答）。Windows は対象にしない。
 
 ## 段階と完了条件
 
@@ -47,7 +47,7 @@ Issue：[#21](https://github.com/nanashima4268/reel-sim/issues/21)（段階ご�
 - 段階4：済み（公開済み）。仕様は [ui](../specs/ui.md) の「記録の保存と移動」。iPhone での移行は未検証。
 - 段階5：取り込み済み。仕様は [ui](../specs/ui.md) の「構成」。iPhone・Android の実機では未検証。
 - 段階6：取り込み済み。LINE・X などに貼ったときの表示は未確認。仕様は [ui](../specs/ui.md) の「共有と検索」。
-- 残りは各段階の実機での確認。
+- 残りは iPhone での確認。[#16](https://github.com/nanashima4268/reel-sim/issues/16) でまとめて行う。
 
 ## 分かったことと途中の決定
 

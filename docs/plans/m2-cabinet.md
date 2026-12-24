@@ -31,4 +31,4 @@ Issue：[#47](https://github.com/nanashima4268/reel-sim/issues/47)　状態：�
 ## 進み具合
 
 - 済み：実機の測定、案の決定、段階1〜5の実装、文字の作り直し（決定 [0020](../decisions/0020-m2-lettering.md)）（2026-12-17）。
-- 残り：ユーザーの確認、iPhone の実機での速さ・明るさ・触り心地、できあがりの明るさと動く面積の測り直し（段階6）。
+- 残り：ユーザーの確認、iPhone の実機での速さ・明るさ・触り心地、できあがりの明るさと動く面積の測り直し（段階6）。iPhone での確認は [#16](https://github.com/nanashima4268/reel-sim/issues/16) でまとめて行う。

@@ -8,7 +8,7 @@
 |---|---|
 |[1号機「ラッキースワロー」](https://reel-sim.pman.workers.dev/?m=m1)|ノーマル|
 |[2号機「紅玉坑道」](https://reel-sim.pman.workers.dev/?m=m2)|メダルレスAT|
-|[3号機「狐宵祭」](https://reel-sim.pman.workers.dev/?m=m3)（製作中、絵と音は仮）|ボーナス＋ART（過去の規則）|
+|[3号機「狐宵祭」](https://reel-sim.pman.workers.dev/?m=m3)|ボーナス＋ART（過去の規則）|
 
 ## 動かす
 
