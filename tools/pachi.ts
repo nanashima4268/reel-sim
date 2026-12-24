@@ -11,6 +11,7 @@ import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
 import { type Ball, STEP, World } from '../src/engine/pachi/physics.ts';
 import { Rng } from '../src/engine/rng.ts';
+import { P1 } from '../src/machines/p1.ts';
 import { NAILS, type Nails, p1Board } from '../src/machines/p1-board.ts';
 
 /** a shot leaves every 0.6 s */
@@ -131,12 +132,12 @@ else if (import.meta.main) {
     }
   } else if (what === 'vary') {
     const now = { ...NAILS, ...base.set };
-    const steps: [keyof Nails, number[]][] = [['heso', [-1, -0.5, 0.5, 1]], ['yori', [-0.5, 0.5]], ['yoriX', [-1, -0.5, 0.5, 1]], ['warp', [-2, 2]], ['spill', [-2, 2]], ['side', [-1, 1]], ['feed', [-1.5, 1.5]]];
+    const steps: [keyof Nails, number[]][] = [['heso', [-1, -0.5, 0.5, 1]], ['yori', [-0.5, 0.5]], ['yoriX', [-1, -0.5, 0.5, 1]], ['warp', [-2, 2]], ['spill', [-2, 2]], ['side', [-1, 1]], ['feed', [-1.5, 1.5]], ['rightX', [-4, 4]]];
     const jobs = [{ ...base, speed, set: now }, ...steps.flatMap(([k, ds]) => ds.map((d) => ({ ...base, speed, set: { ...now, [k]: now[k] + d } })))];
     const names = ['as set', ...steps.flatMap(([k, ds]) => ds.map((d) => `${k} ${d > 0 ? '+' : ''}${d}`))];
     (await fireAll(jobs)).forEach((r, i) => {
       const [start, side] = [(r.count.heso ?? 0) / r.shots, (r.count.side ?? 0) / r.shots];
-      const back = start * 3 + side * 5;
+      const back = start * P1.prize.heso + side * P1.prize.side;
       console.log(names[i].padEnd(10), `start ${(start * 100).toFixed(2)} +-${(Math.sqrt(start / r.shots) * 100).toFixed(2)}  side ${(side * 100).toFixed(1)}  returned ${(back * 100).toFixed(1)}%  spins/250 balls ${((start / (1 - back)) * 250).toFixed(1)}  stuck ${r.stuck.length} lost ${r.lost.length}`);
     });
   } else if (what === 'trace') {

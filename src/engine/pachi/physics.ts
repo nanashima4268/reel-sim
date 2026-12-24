@@ -181,7 +181,7 @@ export class World {
   listener: Listener | null = null;
   private solids: Solid[] = [];
   private grid: Solid[][] = [];
-  private nextId = 0;
+  nextId = 0;
   /** unit directions of the vanes, before the wheel turns */
   private vanes: { x: number; y: number }[][];
   private readonly nailK: number;
@@ -248,6 +248,13 @@ export class World {
     const b = new Ball(this.nextId++, x, y, z);
     this.balls.push(b);
     return b;
+  }
+
+  /** put back what a save holds */
+  restore(balls: Ball[], nextId: number, spins: World['spins']): void {
+    this.balls = balls.map((b) => Object.assign(new Ball(b.id, b.x, b.y, b.z), b));
+    this.nextId = nextId;
+    this.spins = spins.map((s) => ({ ...s }));
   }
 
   /** one step; returns the balls that left the board and through what ('foul' for one that rolled back) */

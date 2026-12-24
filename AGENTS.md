@@ -24,6 +24,7 @@ main に入ると https://reel-sim.pman.workers.dev へ自動で公開される�
 |---|---|
 |`src/engine/`（抽選・制御・AT・設定推測・保存）、`test/engine.test.ts`|[engine](docs/specs/engine.md)、[machines](docs/specs/machines.md)|
 |`src/machines/`|[machines](docs/specs/machines.md)、[engine](docs/specs/engine.md)|
+|`src/engine/pachi/`、`src/machines/p1*.ts`、`tools/pachi*.ts`|[pachinko](docs/specs/pachinko.md)|
 |`src/engine/show.ts`、`src/front/lcd/`、`M2_SHOW`|[presentation](docs/specs/presentation.md)|
 |`src/engine/show-m3.ts`、`src/machines/m3-show.ts`、`src/front/fox-lcd.ts`・`fox-screen.ts`・`fox-depth.ts`・`fox-bits.ts`・`fox-wood.ts`・`fox-fair.ts`|[presentation-m3](docs/specs/presentation-m3.md)|
 |`src/front/audio.ts`・`sound-bank.ts`・`medal-sound.ts`・`lender-sound.ts`、`public/sounds/`|[sound](docs/specs/sound.md)|
@@ -54,6 +55,7 @@ npm run build            # 本番ビルド
 node tools/validate.ts   # 1号機の型式試験の模擬（エンジン・1号機の数値を変えたとき）
 node tools/m2.ts         # 2号機（同上）
 node tools/m3.ts F -c    # 3号機（同上）
+node tools/pachi-test.ts # パチンコ1号機（同上）。釘は tools/pachi.ts check・vary
 ```
 
 ブラウザを使うツールは、開発サーバーとブラウザを自分で用意し、GPU で描く（`tools/browser.ts`）。`PORT`・`CHROME`・`SOFT=1`（ソフトウェア描画）は、変えたいときだけ指定する。開発サーバーを手で起動するときは空いているポートを使い、自分が起動したプロセスだけを止める。

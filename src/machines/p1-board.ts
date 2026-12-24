@@ -20,8 +20,10 @@ export interface Nails {
   side: number;
   /** between the end of the steps from the rail and x = -160 */
   feed: number;
+  /** where the right-hand side mouth stands */
+  rightX: number;
 }
-export const NAILS: Nails = { heso: 12.7, yori: 11.25, yoriX: 0, warp: 8, spill: 11.5, side: 12, feed: 11 };
+export const NAILS: Nails = { heso: 12, yori: 11.25, yoriX: 0, warp: 8, spill: 11.5, side: 11.3, feed: 13, rightX: 26 };
 
 const SHAFT = 1.9;
 const OUT = 213;
@@ -84,8 +86,8 @@ export function p1Board(set: Nails = NAILS): Board {
   // steps that throw balls falling along the rail towards the side mouths
   const end = -153 - (set.side + SHAFT) / 2 - set.feed - SHAFT;
   nails.push(...row(-190, -62, end, -62 - (end + 190) * 0.5, 4));
-  // side mouths under the left strip, and one at the right
-  for (const [x, y] of [[-128, -104], [-85, -124]] as const) {
+  // side mouths: two under the left strip, one where the right-hand way ends
+  for (const [x, y] of [[-128, -104], [-85, -124], [set.rightX, -158]] as const) {
     nails.push(...pair(x, y + 8, set.side));
     walls.push(...cup(x, y, 9, 13));
     mouths.push({ id: 'side', x0: x - 9, x1: x + 9, y: y - 2 });

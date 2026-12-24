@@ -22,7 +22,8 @@ describe('the board of pachinko machine #1', () => {
 
   it('takes a full shot down the right to whichever mouth is open', () => {
     const right = { ...job, speed: 3450, shots: 60 };
-    expect(share(fire(right), 'out')).toBe(1);
+    const shut = fire(right);
+    expect(share(shut, 'out') + share(shut, 'side')).toBe(1);
     expect(share(fire({ ...right, doors: ['big'] }), 'big')).toBeGreaterThan(0.95);
     expect(share(fire({ ...right, doors: ['v'] }), 'v')).toBeGreaterThan(0.95);
     expect(share(fire({ ...right, doors: ['den'] }), 'den')).toBeGreaterThan(0.6);
