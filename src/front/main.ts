@@ -27,7 +27,8 @@ import { loadRock } from './lcd/mine-light.ts';
 import { loadLcdFonts } from './lcd/draw.ts';
 import { M1_SKIN } from './art-m1.ts';
 import type { Skin } from './skin.ts';
-import { BET_MS, INSERT_MS, LEND_MS, LEND_START_MS, Sound, PAY_MS } from './audio.ts';
+import { HOPPER_START_MS } from './medal-sound.ts';
+import { BET_MS, hopperDelay, INSERT_MS, LEND_MS, LEND_START_MS, Sound, PAY_MS } from './audio.ts';
 import { Meter } from './meter.ts';
 import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
@@ -277,7 +278,7 @@ async function main() {
   const cab = await buildCabinet(canvas, tapes, spec.reels[0].length, MACHINES[machineKey].pays(spec), skin);
   const sound = new Sound(store);
   sound.machine = skin.id === 'm3' ? 3 : lcdOn ? 2 : 1;
-  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, { deck: cab.chassis.panels.lower[1] - 22, reach: 95, width: 472 }, (metal, impulse) => sound.impact(metal, impulse)) : null;
+  const tray = !lcdOn ? await (await import('./medals.ts')).createTray(cab.scene, cab.chassis.bottom, { deck: cab.chassis.panels.lower[1] - 22, reach: 95, width: 472 }, { impact: (hit) => sound.impact(hit), touch: (id) => sound.touch(id), scoop: (n) => restoring || sound.scoop(n) }) : null;
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
@@ -755,6 +756,7 @@ async function main() {
       // the medals go in through the slot one at a time: the tray empties as the credit counts up
       const now = performance.now();
       shownCredit.count(credit, credit + take, INSERT_MS, now);
+      if (tray) sound.insert(take);
       if (tray) shownTray.count(medals - tray.balance.boxed, medals - take - tray.balance.boxed, INSERT_MS, now);
     }
     credit += take;
@@ -800,13 +802,13 @@ async function main() {
     if (!n) return;
     sound.unlock();
     const now = performance.now();
-    shownCredit.count(credit, 0, PAY_MS[sound.machine], now);
+    shownCredit.count(credit, 0, PAY_MS[sound.machine], now + HOPPER_START_MS);
     shownBet.jump(0);
     medals += n;
     credit = 0;
     if (!replayGame) betPlaced = 0;
     tray.balance.reconcile(medals);
-    tray.sync(medals - tray.balance.boxed, n, PAY_MS[sound.machine], 0);
+    tray.sync(medals - tray.balance.boxed, n, PAY_MS[sound.machine], HOPPER_START_MS);
     sound.cashOut(n);
     hud();
   };
@@ -1045,7 +1047,7 @@ async function main() {
         shownCredit.count(Math.min(50, credit + overflow - res.pay), credit, PAY_MS[sound.machine], now);
         cab.payout.set(String((payShown = 1)));
         sound.pay(res.pay, overflow);
-        if (overflow) tray?.sync(medals, overflow, PAY_MS[sound.machine], (res.pay - overflow) * PAY_MS[sound.machine]);
+        if (overflow) tray?.sync(medals, overflow, PAY_MS[sound.machine], hopperDelay(res.pay, overflow, PAY_MS[sound.machine]));
       }
     } else if (!restoring) cab.payout.set('');
     if (res.completed & cm.replayMask) {

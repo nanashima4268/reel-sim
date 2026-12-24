@@ -2,13 +2,14 @@
  * Records what the game really sends to the speakers (after the limiter), and measures it.
  * Server and browser: tools/browser.ts.
  *   node tools/sound-record.ts <m1|m2|m3> <label> [--play "Space +900 1 +300 2 +300 3 +1500"] [--query "seed=31&set=6"]
- * --play as in tools/shot.ts (keys, +<ms>, auto), but in real time. Default: auto play for 40 s, then the game is finished by hand and 6 s pass,
+ * --play as in tools/shot.ts (keys, +<ms>, auto, tap:<name of an object in the scene>), but in real time. Default: auto play for 40 s, then the game is finished by hand and 6 s pass,
  * so the end must be silent.
  * Writes out/sound/<label>.wav and <label>.json (the cue log) and prints the peak, clipped samples, the level after the end.
  * Checks that the decoded files start at once: the first 8 ms of every operation sound must not be silent.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
 import { parseArgs } from 'node:util';
+import type { Camera, Scene, WebGLRenderer } from 'three';
 import { devServer, launch } from './browser.ts';
 
 const { values: opt, positionals } = parseArgs({
@@ -57,7 +58,14 @@ try {
   await page.waitForTimeout(2500);
   for (const step of opt.play.split(/\s+/).filter(Boolean)) {
     if (step.startsWith('+')) await page.waitForTimeout(Number(step.slice(1)));
-    else if (step === 'auto') await page.getByRole('button', { name: /オート/ }).first().click();
+    else if (step.startsWith('tap:')) {
+      await page.evaluate((name) => {
+        const { scene, camera, renderer } = (window as unknown as { __cab: { scene: Scene; camera: Camera; renderer: WebGLRenderer } }).__cab;
+        const p = scene.getObjectByName(name)!.getWorldPosition(camera.position.clone()).project(camera);
+        const r = renderer.domElement.getBoundingClientRect();
+        for (const type of ['pointerdown', 'pointerup']) renderer.domElement.dispatchEvent(new PointerEvent(type, { pointerId: 1, isPrimary: true, bubbles: true, buttons: type === 'pointerdown' ? 1 : 0, clientX: r.left + ((p.x + 1) / 2) * r.width, clientY: r.top + ((1 - p.y) / 2) * r.height }));
+      }, step.slice(4));
+    } else if (step === 'auto') await page.getByRole('button', { name: /オート/ }).first().click();
     else await page.keyboard.press(step === 'Space' ? ' ' : step);
   }
   const { pcm, rate, log } = await page.evaluate(() => {

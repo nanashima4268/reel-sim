@@ -13,7 +13,6 @@ const SOURCES: Record<string, Src> = {
   'fs-815493': { id: 'fs-815493', title: 'Mechanical switch (latch) 02.wav', url: 'https://freesound.org/people/xkeril/sounds/815493/', author: 'xkeril', license: 'CC0 1.0' },
   'fs-679204': { id: 'fs-679204', title: '12 Volt Solenoid Clicks.wav', url: 'https://freesound.org/people/shdwtek/sounds/679204/', author: 'shdwtek', license: 'CC0 1.0' },
   'fs-737421': { id: 'fs-737421', title: 'Arcade button presses.wav', url: 'https://freesound.org/people/Sadiquecat/sounds/737421/', author: 'Sadiquecat', license: 'CC0 1.0' },
-  'fs-361346': { id: 'fs-361346', title: 'slot machine payout.wav', url: 'https://freesound.org/people/jack126guy/sounds/361346/', author: 'jack126guy', license: 'CC0 1.0' },
 };
 const PATH: Record<string, string> = {};
 
@@ -30,7 +29,6 @@ const CUTS: Cut[] = [
   ['mech-button-0', 'fs-737421', '737421.mp3', 2.99, 0.2, hp(150), 'ボタン押下 3.0秒'],
   ['mech-button-1', 'fs-737421', '737421.mp3', 5.145, 0.2, hp(150), 'ボタン押下 5.2秒'],
   ['mech-button-2', 'fs-737421', '737421.mp3', 7.295, 0.2, hp(150), 'ボタン押下 7.3秒'],
-  ['mech-hopper', 'fs-361346', '361346.mp3', 0, 3.8, hp(200), '全体（ループ用）'],
 ];
 
 /** music candidates: out name, source page, author, license, downloaded file, note */

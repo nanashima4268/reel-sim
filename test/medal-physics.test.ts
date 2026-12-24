@@ -85,14 +85,14 @@ test('single payout rings on actual tray impact, never in free flight', async ()
   const h = new Hopper();
   try {
     const hits: boolean[] = [];
-    h.onHit = (metal) => hits.push(metal);
+    h.onHit = ({ on }) => hits.push(on === 'medal');
     h.sync(1, 1, 0, 90, 0);
     h.advance(25);
     expect(hits).toEqual([]);
     h.advance(160);
     // an upright medal strikes the tray on its edge, then again as it falls flat (docs/research/medals.md)
     expect(hits.length).toBeGreaterThanOrEqual(1);
-    expect(hits.length).toBeLessThanOrEqual(2);
+    expect(hits.length).toBeLessThanOrEqual(12); // and rattles down
     expect(hits.every((metal) => !metal)).toBe(true);
   } finally {
     h.world.free();
@@ -104,7 +104,7 @@ test('restored pile is silent, yields a scoop at capacity and rings on metal', a
   const h = new Hopper();
   try {
     const hits: boolean[] = [], scoops: number[] = [];
-    h.onHit = (metal) => hits.push(metal);
+    h.onHit = ({ on }) => hits.push(on === 'medal');
     h.onCollect = (coins) => scoops.push(coins.length);
     // a full restored pile is still after about 3.1 s at 480 Hz (2.0 s at 240 Hz)
     h.sync(139, 0, 0, 90, 0);

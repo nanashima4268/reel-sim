@@ -7,7 +7,6 @@ Freesound (https://freesound.org), CC0 1.0 — taken from the site's HQ preview 
   xkeril          Mechanical switch (latch) 02    https://freesound.org/people/xkeril/sounds/815493/          (mech-lever)
   shdwtek         12 Volt Solenoid Clicks         https://freesound.org/people/shdwtek/sounds/679204/         (mech-brake-*)
   Sadiquecat      Arcade button presses           https://freesound.org/people/Sadiquecat/sounds/737421/      (mech-button-*)
-  jack126guy      slot machine payout             https://freesound.org/people/jack126guy/sounds/361346/      (mech-hopper)
 
 License text: http://creativecommons.org/publicdomain/zero/1.0/
 
