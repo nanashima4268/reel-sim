@@ -80,7 +80,7 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 ホーム画面や Dock に「回胴遊技」として置ける（決定 [0010](../decisions/0010-offline-app.md)、環境ごとの違いは [research/pwa](../research/pwa.md)）。
 
 - 案内は設定画面の「アプリとして使う」だけに置く。Chrome が追加を申し出たらボタン、iPhone・iPad と Mac の Safari では手順、ほかは一般的な案内を出す。アプリとして開いているときは出さない（`src/ui/install.ts`、`src/ui/app/Install.tsx`）。
-- アプリは `/?app=1` で始まる。`app` があり `m` がないときだけ、最後に1ゲーム終えた台を開く。ブラウザの URL の意味は変えない。
+- アプリは `/?app=1` で始まる。`app` があり `m` がないときだけ、最後に1ゲーム終えた台を開く。`app` がある間は、1号機に替えても `m=m1` を残す（消すと、最後の台に戻ってしまう）。ブラウザの URL の意味は変えない。
 - `public/manifest.webmanifest` の `id` と `start_url` は変えない。`id` を変えると別のアプリとして扱われる。
 - アイコンは `public/favicon.svg` の燕から作る。丸抜き用は、幅の0.4倍の円に絵を収める。作り直しは `node tools/app-assets.ts`。
 
@@ -123,4 +123,4 @@ Safari の案内：非表示の時間を除いて、約1秒ごとの実測が5�
 
 ## 未検証
 
-実端末のタッチ、VoiceOver・TalkBack、Safari・Firefox。
+VoiceOver・TalkBack、Mac の Safari・Firefox、Android での操作・追加・消灯防止・記録の移動、LINE・X などに貼った時の共有の表示。iPhone の操作・追加・消灯防止・記録の移動は、ユーザーが確かめた（2026-12-24）。

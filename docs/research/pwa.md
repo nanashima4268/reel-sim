@@ -1,6 +1,6 @@
 # PWA・キャッシュの調査と計測
 
-2026-12-15 調査。実機では何も確かめていない。手順と段階は計画 [pwa](../plans/pwa.md)、選択は決定 [0010](../decisions/0010-offline-app.md)。
+2026-12-15 調査。調査の時点では、実機では何も確かめていない。選択は決定 [0010](../decisions/0010-offline-app.md)、今の姿は [offline](../specs/offline.md) と [ui](../specs/ui.md)。
 
 ## 公開先の応答（測定）
 
@@ -95,4 +95,4 @@ Screen Wake Lock は Safari 16.4 以降。ホーム画面のアプリでは iOS 
 
 ## 未確認
 
-- iPhone のアプリの中での、ファイルの書き出しと読み込み。
+- Android のアプリと Mac の Safari での、追加と記録の移動（確かめる端末がない）。
