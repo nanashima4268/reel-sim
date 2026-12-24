@@ -32,7 +32,7 @@ try {
         process.exitCode = 1;
       }
     });
-    await page.route('**/src/front/main.ts*', async (route) => {
+    await page.route('**/src/front/slot.ts*', async (route) => {
       const response = await route.fetch();
       const body = (await response.text())
         .replace('requestAnimationFrame(loop)', 'window.stepFrame = loop')

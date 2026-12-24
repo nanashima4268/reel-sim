@@ -108,7 +108,7 @@ try {
         localStorage.setItem('rs.notice', '1');
         localStorage.setItem('rs.session.m2', JSON.stringify({ v: 2, seed: 31, set: 6, hall: 'even', log, ver }));
       }, [theme, log, versionOf('m2')] as const);
-      await p.route('**/src/front/main.ts*', async (route) => {
+      await p.route('**/src/front/slot.ts*', async (route) => {
         const response = await route.fetch();
         const body = (await response.text()).replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
         await route.fulfill({ response, body });
@@ -148,7 +148,7 @@ try {
     const p = await browser.newPage({ viewport: { width: 800, height: 1000 } });
     p.setDefaultTimeout(120000);
     await p.addInitScript((t) => localStorage.setItem('rs.theme.m2', String(t)), theme);
-    await p.route('**/src/front/main.ts*', async (route) => {
+    await p.route('**/src/front/slot.ts*', async (route) => {
       const response = await route.fetch();
       const body = (await response.text()).replace('cab.renderer.render(', 'window.cab = cab; cab.renderer.render(');
       await route.fulfill({ response, body });

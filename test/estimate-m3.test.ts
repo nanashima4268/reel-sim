@@ -12,7 +12,7 @@ const cm = new CompiledMachine(makeM3Form(M3));
 const tagOf = cm.spec.lottery.map((e) => e.tag);
 const flat = Array(6).fill(1 / 6);
 
-/** machine #3 played with its presentation; `each` gets every game as src/front/main.ts hands it to the tally */
+/** machine #3 played with its presentation; `each` gets every game as src/front/slot.ts hands it to the tally */
 function play(setting: number, seed: number, games: number, each: (g: ArtGame, art: ArtController, i: number) => void) {
   const m = new Machine(cm, setting, new Rng(seed));
   const art = new ArtController(cm, setting, new Rng((seed ^ 0x2468ace0) >>> 0));

@@ -48,10 +48,23 @@ function loading(): Plugin {
           const part = bundle[f];
           return part.type === 'chunk' ? Buffer.byteLength(part.code) : Buffer.byteLength(part.source);
         };
-        const scripts = [chunk.fileName, ...chunk.imports].map((f): [string, number] => [f, size(f)]);
+        // the entry, one kind's page, and everything the two import: main.ts would ask for the page only when it runs
+        const scripts = (page: string) => {
+          const at = Object.values(bundle).find((c) => c.type === 'chunk' && c.facadeModuleId?.endsWith(page));
+          if (!at) return this.error(`no script of its own for ${page}`);
+          const all = new Set<string>();
+          const add = (f: string) => {
+            const part = bundle[f];
+            if (all.has(f) || part?.type !== 'chunk') return;
+            all.add(f);
+            part.imports.forEach(add);
+          };
+          [chunk.fileName, at.fileName].forEach(add);
+          return [...all].map((f): [string, number] => [f, size(f)]);
+        };
         const tray = Object.keys(bundle).filter((f) => TRAY_SCRIPTS.test(f)).map((f): [string, number] => [f, size(f)]);
         if (tray.length !== 3) this.error(`the tray's files have other names: ${tray.join()}`);
-        return fill(html, needs((f) => statSync(new URL(`./public/${f}`, import.meta.url)).size, scripts, tray));
+        return fill(html, needs((f) => statSync(new URL(`./public/${f}`, import.meta.url)).size, { slot: scripts('/src/front/slot.ts'), pachi: scripts('/src/front/pachi/page.ts'), tray }));
       },
     },
   };

@@ -1,7 +1,7 @@
 import { Shards } from './shards.ts';
 /**
  * The machine #2 LCD, drawn with WebGL into a render target that the cabinet shows on its screen.
- * It only shows what main.ts tells it (the Director's decisions and the AT numbers); it decides
+ * It only shows what slot.ts tells it (the Director's decisions and the AT numbers); it decides
  * nothing about the game. Timings are in TIMING (仮値, docs/specs/presentation.md).
  */
 import { Announce, FACES, flashAt, PALETTES, sinceBeat, TIER_FACES, type Palette, type Title } from './announce.ts';
@@ -161,7 +161,7 @@ export class LcdScreen {
   readonly tone = new THREE.Color();
   darkness = 0;
   theme: RubyTheme;
-  /** receives sound cues (set by main.ts) */
+  /** receives sound cues (set by slot.ts) */
   onCue: ((c: LcdCue) => void) | null = null;
   private cues: { at: number; c: LcdCue }[] = [];
 
@@ -393,7 +393,7 @@ export class LcdScreen {
     this.makeStatic();
   }
 
-  // --- events from main.ts
+  // --- events from slot.ts
   lever(t: number, show: LeverShow) {
     this.leverAt = t;
     this.sparked = false;

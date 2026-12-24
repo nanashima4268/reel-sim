@@ -1,6 +1,6 @@
 /**
- * The bridge between the game (src/front/main.ts) and the React UI (src/ui, docs/specs/ui.md).
- * main.ts publishes plain snapshots of what the player can see; React reads them with
+ * The bridge between the game (src/front/slot.ts) and the React UI (src/ui, docs/specs/ui.md).
+ * slot.ts publishes plain snapshots of what the player can see; React reads them with
  * useSyncExternalStore. Publishing happens when a game or a setting changes, never per frame.
  * Plain TypeScript without JSX, so it stays importable from anywhere.
  */
@@ -39,7 +39,7 @@ export function applyThemeAttributes(skin: string, themeId: string) {
 /** aim: the reels as large as they fit, for timing the stops */
 export type ViewMode = 'focus' | 'aim' | 'full' | 'counter';
 
-/** what the floating readout and the dock show (published by main.ts after every game) */
+/** what the floating readout and the dock show (published by slot.ts after every game) */
 export interface PlayView {
   machineName: string;
   /** AT machine: the two hit counters are CZ and AT instead of BIG and REG */
@@ -100,7 +100,7 @@ export interface DataView {
   history: TableView;
   /** this machine: hall, seed, money */
   meta: { label: string; value: string }[];
-  /** 差枚 after every game (the same array main.ts keeps; read only) */
+  /** 差枚 after every game (the same array slot.ts keeps; read only) */
   slump: readonly number[];
 }
 
@@ -162,7 +162,7 @@ export interface TuneView {
 /** what the panel shows; 'none' is play itself. about, calib and tune are reached from settings */
 export type Screen = 'none' | 'data' | 'pick' | 'settings' | 'about' | 'calib' | 'tune' | 'records';
 
-/** what the UI can ask the game to do; main.ts fills these in */
+/** what the UI can ask the game to do; slot.ts fills these in */
 export interface Actions {
   counterPress(key: import('../front/counter-ui.ts').CounterKey): void;
   toggleAuto(): void;

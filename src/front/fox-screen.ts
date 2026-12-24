@@ -34,7 +34,7 @@ const STAND_IN: Record<Place, string> = { street: '', wood: 'rgba(6,30,44,0.6)',
 const TIER = ['#f3efe4', '#3f9bff', '#ffd23a', '#ff3b2f', '#ffbf1f', 'rainbow'];
 const RAINBOW = ['#ff3b3b', '#ffb02e', '#ffe94a', '#4ee06a', '#3fa8ff', '#b05cff'];
 const STEP_KANJI = ['', '壱', '弐', '参'];
-/** fonts loaded by main.ts for the shrine layout */
+/** fonts loaded by slot.ts for the shrine layout */
 const BRUSH = 'Matsuri, serif';
 const ROUND = 'Omatsuri, sans-serif';
 

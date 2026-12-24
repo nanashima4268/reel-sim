@@ -1,6 +1,6 @@
 # パチンコ機（玉・盤面・抽選）
 
-範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`。画面・音はまだない（[計画](../plans/pachinko.md)の段階4から）。
+範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`、`src/front/pachi/`。筐体・液晶・音はまだない（[計画](../plans/pachinko.md)の段階4から）。
 根拠は [pachinko-machine](../research/pachinko-machine.md)（規則）と [pachinko-board](../research/pachinko-board.md)（計測）。機種の性格は決定 [0035](../decisions/0035-aurora-route.md)。
 
 ## 守ること
@@ -19,6 +19,8 @@
 |`game.ts`（`PachiGame`）|特図1・2、普図、保留4個、大当り、小当りと V、時短、打ち止め。時間は同じ刻みの整数で数える|
 |`table.ts`（`Table`）|上の2つと発射装置をつなぐ。保存と復元|
 |`rules.ts`|数値だけで分かる規則の検査|
+|`src/machines/p1-proof.ts`|300秒の遊技を1つの番号にまとめ、端末どうしの一致を確かめる|
+|`src/front/pachi/page.ts`|試作の画面。盤面を平らに描き、玉と抽選を動かす。`?m=p1` でだけ開き、機種の一覧には出さない|
 |`tools/pachi.ts`|玉を打って数える（`scan` 強さごと、`check` 食い込みと刻み、`vary` 釘を動かした時、`trace` 玉の道）|
 |`tools/pachi-test.ts`|試験と1日の出玉の模擬|
 
@@ -29,6 +31,15 @@
 - レールの上を滑る玉は、速度を切らずに向きを変える。切ると、失う速さが刻みの細かさで変わる。
 - 間隔 d の2本の釘に玉が乗って止まらないためには、並びの傾きを asin(d ÷ 12.9) より急にする（4.6 mm なら21度、5 mm なら23度）。それ以外のすき間は 11 mm より広くとる。
 - 入賞口は、前に調べた時の高さと今の高さの間をまたいだかで見る。玉どうしの押し合いでもまたぐため。
+
+## 端末どうしの一致
+
+同じ種と操作なら、どの端末でも最後の桁まで同じ結果にする。`?m=p1` の画面の「この端末の計算を照合」が出す番号と、`test/p1-proof.test.ts` の番号を比べる。盤面・釘・計算・抽選を変えたら番号も変わるので、検査の番号を書き換え、iPhone で1回確かめる。
+
+|実行した所|番号|時間|
+|---|---|---|
+|Mac（Node.js、Chromium）|3924631292|約0.2秒|
+|iPhone|未確認（`tools/phone.ts` の `p1`）|—|
 
 ## 1号機「極光航路」（仮称）
 

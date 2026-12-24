@@ -3,7 +3,7 @@
  * the scripts, instead of each script asking for it when it gets that far, and shows how much has arrived
  * (docs/specs/loading.md). tools/load-check.ts tells when a file is missing here or is not needed any more.
  */
-import { MACHINES, shortName } from '../machines/registry.ts';
+import { MACHINES, PACHI_MACHINES, shortName } from '../machines/registry.ts';
 
 /** [address, how it is used, whether it is fetched as the scripts fetch it (CORS), bytes] */
 export type Need = [url: string, as: 'font' | 'image' | 'fetch' | 'script', cors: 0 | 1, bytes: number];
@@ -32,19 +32,24 @@ const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
 /** the tray of the machines that pay medals out: a script of its own, with the physics */
 export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
 
-/** the data index.html reads: `size` tells the bytes of a file of public/, `scripts` are the page's own and `tray` the tray's files */
-export function needs(size: (file: string) => number, scripts: [string, number][] = [], tray: [string, number][] = []) {
-  return Object.fromEntries(
-    Object.entries(MACHINES).map(([key, m]) => [
-      key,
-      {
-        name: shortName(m),
-        files: [
-          ...scripts.map(([url, bytes]): Need => [url, 'script', 1, bytes]),
-          ...(scripts.length ? FILES[key].map(([url, as, cors]): Need => [url, as, cors, size(url)]) : []),
-          ...(key === 'm1' || key === 'm3' ? tray.map(([url, bytes]): Need => [url, url.endsWith('.wasm') ? 'fetch' : 'script', 1, bytes]) : []),
-        ],
-      },
-    ]),
-  );
+/** the page's own scripts by the kind of machine, and the tray's files */
+export interface Built {
+  slot: [string, number][];
+  pachi: [string, number][];
+  tray: [string, number][];
+}
+/** the data index.html reads: `size` tells the bytes of a file of public/; without `built` (the development server) only the names */
+export function needs(size: (file: string) => number, built?: Built) {
+  const script = ([url, bytes]: [string, number]): Need => [url, 'script', 1, bytes];
+  const of = (key: string, m: { name: string }, files: Need[]) => [key, { name: shortName(m), files: built ? files : [] }] as const;
+  return Object.fromEntries([
+    ...Object.entries(MACHINES).map(([key, m]) =>
+      of(key, m, [
+        ...(built?.slot ?? []).map(script),
+        ...FILES[key].map(([url, as, cors]): Need => [url, as, cors, size(url)]),
+        ...(key === 'm1' || key === 'm3' ? (built?.tray ?? []).map(([url, bytes]): Need => [url, url.endsWith('.wasm') ? 'fetch' : 'script', 1, bytes]) : []),
+      ]),
+    ),
+    ...Object.entries(PACHI_MACHINES).map(([key, m]) => of(key, m, (built?.pachi ?? []).map(script))),
+  ]);
 }

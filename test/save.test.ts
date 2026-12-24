@@ -16,7 +16,7 @@ import { M3_SHOW } from '../src/machines/m3-show.ts';
 import type { FoxShowSpec } from '../src/engine/show-m3.ts';
 import { makeM3Form } from '../src/machines/m3.ts';
 
-/** the machines as src/front/main.ts offers them */
+/** the machines as src/front/slot.ts offers them */
 const MACHINES: Record<string, { spec: MachineSpec; show?: ShowSpec | FoxShowSpec }> = {
   m1: { spec: makeM1(M1_PARAMS) },
   m2: { spec: makeM2Form(M2), show: M2_SHOW },
