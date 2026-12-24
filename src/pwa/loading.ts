@@ -29,7 +29,7 @@ const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
   '2a': [...ALL, ...M2],
   '2b': [...ALL, ...M2],
 };
-const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic'), ...pictures(0, 'panels/ice-cave-a')] };
+const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic'), ...pictures(0, 'panels/ice-cave')] };
 /** the tray of the machines that pay medals out: a script of its own, with the physics */
 export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
 

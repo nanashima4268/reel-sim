@@ -19,7 +19,7 @@ export async function main(key: string) {
   const table = new Table(board, machine.spec, seed, 0.006);
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const cave = new Image();
-  cave.src = `./panels/ice-cave-${new URLSearchParams(location.search).get('cave') ?? 'a'}.webp`;
+  cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
   await step(0.05, '台を組み立てています');
