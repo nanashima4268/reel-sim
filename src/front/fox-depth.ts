@@ -14,7 +14,7 @@ const FINER = 1.5;
 
 /**
  * The solid scene is drawn into a target; the canvas, then holding only the words, is laid over it and sent to the GPU only
- * when it changed. Without the pictures of the solid scenes the 2D canvas is everything.
+ * when they changed. Without the pictures of the solid scenes the 2D canvas is everything.
  */
 export class FoxPicture {
   readonly screen: FoxScreen;
@@ -24,7 +24,7 @@ export class FoxPicture {
   private readonly worlds: Record<FoxScene['place'], World>;
   /** the solid scene alone; its edges are smoothed as it is copied under the words */
   private readonly rough: THREE.WebGLRenderTarget;
-  private readonly words: THREE.CanvasTexture;
+  private readonly words: THREE.DataTexture;
   /** the picture a dissolve starts from */
   private readonly old: THREE.WebGLRenderTarget;
   private readonly oldSheet: THREE.Mesh<THREE.PlaneGeometry, THREE.MeshBasicMaterial>;
@@ -45,10 +45,11 @@ export class FoxPicture {
     this.target = new THREE.WebGLRenderTarget(Math.round(width * FINER), Math.round(height * FINER), { depthBuffer: false, generateMipmaps: true, minFilter: THREE.LinearMipmapLinearFilter });
     this.target.texture.colorSpace = THREE.SRGBColorSpace;
     this.target.texture.anisotropy = 4;
-    this.words = new THREE.CanvasTexture(screen.canvas);
+    this.words = new THREE.DataTexture(new Uint8ClampedArray(width * height * 4), width, height);
+    this.words.flipY = true;
     this.words.colorSpace = THREE.SRGBColorSpace;
     this.words.generateMipmaps = false;
-    this.words.minFilter = THREE.LinearFilter;
+    this.words.minFilter = this.words.magFilter = THREE.LinearFilter;
     this.words.premultiplyAlpha = true;
     this.sheet = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: this.words, transparent: true, premultipliedAlpha: true, depthTest: false, depthWrite: false, toneMapped: false }));
     const under = new THREE.Mesh(this.sheet.geometry, edgeMaterial(this.rough.texture));
@@ -95,12 +96,16 @@ export class FoxPicture {
     if (!this.screen.frame(now, v)) return false;
     const s = this.screen.scene3;
     this.solid = !!s;
+    this.sheet.visible = !this.screen.blank;
     if (s) this.render(renderer, now, s, this.screen.fade);
     return true;
   }
 
   private render(renderer: THREE.WebGLRenderer, now: number, s: FoxScene, fade: number) {
-    if (this.screen.redrawn) this.words.needsUpdate = true;
+    if (this.screen.redrawn && !this.screen.blank) {
+      this.words.image.data = this.screen.pixels();
+      this.words.needsUpdate = true;
+    }
     const world = this.worlds[s.place];
     world.update(now, s, this.target.height);
     const prev = renderer.getRenderTarget();

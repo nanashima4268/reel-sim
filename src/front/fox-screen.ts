@@ -66,6 +66,9 @@ const ease = (u: number) => 1 - (1 - Math.min(1, Math.max(0, u))) ** 3;
 const mix = (a: string, b: string, k: number) => '#' + [1, 3, 5].map((i) => Math.round(parseInt(a.slice(i, i + 2), 16) * (1 - k) + parseInt(b.slice(i, i + 2), 16) * k).toString(16).padStart(2, '0')).join('');
 const clamp01 = (u: number) => Math.min(1, Math.max(0, u));
 
+/** `wordsOf` a picture without any */
+const NO_WORDS = JSON.stringify([null, null, null, null]);
+
 const loaded = new Map<Picture, HTMLImageElement>();
 /** each picture is fetched once, in the way three's loader fetches it for the solid scenes */
 function picture(p: Picture) {
@@ -81,6 +84,8 @@ export class FoxScreen {
   scene3: FoxScene | null = null;
   /** whether the last frame drew on the canvas: while only the solid scene moves, the words stay as they are */
   redrawn = true;
+  /** over the solid scenes: there are no words at the moment */
+  blank = false;
   /** 1..0 while the picture before a change of place still shows through */
   fade = 0;
   private words = '';
@@ -114,7 +119,8 @@ export class FoxScreen {
 
   constructor(canvas: HTMLCanvasElement) {
     this.canvas = canvas;
-    this.g = canvas.getContext('2d')!;
+    // the words are read back in play (pixels)
+    this.g = canvas.getContext('2d', { willReadFrequently: true })!;
     this.snap = document.createElement('canvas');
     this.snap.width = canvas.width;
     this.snap.height = canvas.height;
@@ -185,13 +191,32 @@ export class FoxScreen {
     this.still = key;
     this.drawnAt = now;
     const moving = pulses || !!v.art || this.notice >= 0 || this.shots.some((s) => now >= s.at && s.kind !== 'part');
-    this.redrawn = !this.under || !this.scene3 || moving || this.words !== key;
+    const words = moving ? '' : this.wordsOf(v);
+    this.redrawn = !this.under || !this.scene3 || moving || this.words !== words;
     // what was moving on the canvas has to be cleared away once it is over
-    this.words = moving ? '' : key;
+    this.words = words;
+    this.blank = this.under && words === NO_WORDS;
     if (this.redrawn) this.draw(now, v, place);
     this.fade = this.under ? Math.max(0, 1 - (now - this.dissolveAt) / T.dissolve) : 0;
     this.scene3 = this.under ? this.solid(v, place, now) : null;
     return true;
+  }
+
+  /** what `draw` writes while nothing moves: the same words need not be drawn and sent again at every stop */
+  private wordsOf(v: FoxView): string {
+    const st = v.stage;
+    const orders = v.nav || (st.kind === 'prep' && v.playing);
+    return JSON.stringify([
+      st.kind === 'pre' && st.phase !== 'pre' ? st : null,
+      v.mode === 'normal' ? null : v.mode,
+      orders ? [v.nav, v.stopped] : null,
+      this.end && v.mode === 'normal' && !v.playing ? this.end : null,
+    ]);
+  }
+
+  /** the canvas as pixels: sending those to the GPU does not hold up a phone, a canvas does (docs/research/rendering.md) */
+  pixels(): Uint8ClampedArray {
+    return this.g.getImageData(0, 0, this.canvas.width, this.canvas.height).data;
   }
 
   private place(v: FoxView, now: number): Place {
