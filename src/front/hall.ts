@@ -577,9 +577,12 @@ export function installHall(renderer: T.WebGLRenderer, scene: T.Scene, look: Hal
       under.matrixWorld.multiplyMatrices(flip, camera.matrixWorld);
       under.matrixWorldInverse.copy(under.matrixWorld).invert();
       renderer.clippingPlanes = [new T.Plane(new T.Vector3(0, 1, 0), -(floorY + 3))];
+      // the floor is cut off here, but it would still read the picture that is being drawn
+      mirror.map.value = null;
       renderer.setRenderTarget(below);
       renderer.clear();
       renderer.render(room, under);
+      mirror.map.value = below.texture;
       renderer.clippingPlanes = [];
     }
     renderer.setRenderTarget(sharp);
