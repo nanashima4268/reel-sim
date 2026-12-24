@@ -24,4 +24,4 @@
 
 - [0019](0019-m2-cabinet-of-its-day.md) の画面の枠、[0021](0021-m3-look.md) の画風、[0014](0014-m2-real-machine-feel.md)・[0024](0024-m3-show.md) の演出は引き継ぐ。
 - 3号機が2010年の台として立体を使うのは、時代の点ではどちらもありえる（立体がはっきり見えたのは7本中3本）。
-- 残りの場面への広げ方は、計画 [lcd-fidelity](../plans/lcd-fidelity.md)。
+- 残りの場面への広げ方は、Issue [#52](https://github.com/nanashima4268/reel-sim/issues/52)。

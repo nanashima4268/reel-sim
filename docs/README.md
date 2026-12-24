@@ -17,16 +17,13 @@
 |[counter](specs/counter.md)|台上のデータカウンター|
 |[ui](specs/ui.md)|台の外側の画面（React）|
 |[loading](specs/loading.md)|読み込み画面、起動に要るファイル、シェーダーと計算の準備|
-|[offline](specs/offline.md)|オフラインでの起動、更新の届け方、サービスワーカーの撤去|
+|[offline](specs/offline.md)|ファイルの配信とキャッシュ、オフラインでの起動、更新の届け方、サービスワーカーの撤去|
 
 ## 進行中の計画
 
 |文書|内容|
 |---|---|
-|[m2-cabinet](plans/m2-cabinet.md)|2号機「紅玉坑道」の筐体・図柄・光・液晶の作り直し|
-|[pwa](plans/pwa.md)|アプリとしての追加、オフライン、キャッシュ、記録の移行|
 |[graphics-fidelity](plans/graphics-fidelity.md)|1〜3号機の絵と3Dモデルの高画質化・高精細化|
-|[lcd-fidelity](plans/lcd-fidelity.md)|2・3号機の液晶の中の映像（立体・背景・題字）|
 
 ## 決定
 
@@ -90,7 +87,7 @@
 
 ## 計画の型
 
-複数の段階や担当にまたがる作業だけに作る。ファイル名は作業の内容（例：`m2-cabinet.md`）。ほかの会話に引き継いでも、その文書だけで再開できるように書く。
+複数の段階や担当にまたがる作業だけに作る。ファイル名は作業の内容（例：`graphics-fidelity.md`）。ほかの会話に引き継いでも、その文書だけで再開できるように書く。
 
 ```markdown
 # 題名
