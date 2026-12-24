@@ -54,6 +54,7 @@
 |[show-timing](research/show-timing.md)|演出の時刻：告知ランプの点く時点、連続演出のカットと停止操作・側灯の合わせ方、ための長さの計測|
 |[sound-m3-show](research/sound-m3-show.md)|2010年前後のART機の曲の速さ・切り替わり、ための無音、上乗せの音の大きさの計測|
 |[sound-m2-music](research/sound-m2-music.md)|メダルレスのAT機の通常時とCZの曲の作り、曲と告知音の音量の差の計測、2号機との差|
+|[sound-m1-m3-balance](research/sound-m1-m3-balance.md)|6号機のノーマル機と2010年前後のART機の、曲と操作音・告知の音量の差の計測、1・3号機との差|
 |[cabinet-medalless](research/cabinet-medalless.md)|メダルレスのAT機の筐体・図柄・光・液晶の計測、2号機との差|
 |[lettering](research/lettering.md)|メダルレスのAT機の文字（数字・題字・単位）の計測、2号機との差|
 |[cabinet-normal](research/cabinet-normal.md)|6号機のノーマル機の筐体・図柄・光の計測、1号機との差|

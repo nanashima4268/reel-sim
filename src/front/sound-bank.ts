@@ -41,6 +41,9 @@ export const fileOf = (file: string, machine: MachineNo) => file.replace('#', St
 // as on real medalless machines (docs/research/sound-m2-music.md): at the first settings a call is about 10 dB over the
 // music of the CZ and the AT, and normal play is 8 dB under them.
 const CALL = -6;
+// Machines #1 and #3 likewise (docs/research/sound-m1-m3-balance.md): the bonus music of #1 is as loud as its stop sound, as
+// on the normal machines measured; on #3 the calls and the operation sounds stand about 10 dB over the music.
+const CALL3 = -3;
 export const BANK = {
   // --- operation: the electronic sounds are each machine's own, the mechanical ones are shared
   bet: { bus: 'op', label: 'MAX BET（メダル3枚ぶんの3つの刻み）', takes: [[t('o#-bet')]], voices: 1 },
@@ -90,39 +93,39 @@ export const BANK = {
   nav: { bus: 'notice', label: '押し順ナビ', takes: [[t('o#-nav')]], voices: 1, on: '23' },
   // --- machine 3 presentation (tools/synth/m3.py; names follow show-m3's FoxLever / FoxOutcome). The music is not lowered
   // for an add (docs/research/sound-m3-show.md); the results after a pause come in on the silence that hold() leaves.
-  'm3.lantern': { bus: 'notice', label: 'レバー予告：提灯', takes: [[t('m3-lantern')]], voices: 1, on: '3' },
-  'm3.drum': { bus: 'notice', label: 'レバー予告：太鼓', takes: [[t('m3-drum')]], voices: 1, on: '3' },
-  'm3.dark': { bus: 'notice', label: 'レバー予告：暗転', takes: [[t('m3-dark')]], voices: 1, duck: true, on: '3' },
-  'm3.mask0': { bus: 'notice', label: 'レバー予告：狐面（白）', takes: [[t('m3-mask0')]], voices: 1, on: '3' },
-  'm3.mask1': { bus: 'notice', label: 'レバー予告：狐面（青）', takes: [[t('m3-mask1')]], voices: 1, on: '3' },
-  'm3.mask2': { bus: 'notice', label: 'レバー予告：狐面（黄）', takes: [[t('m3-mask2')]], voices: 1, duck: true, on: '3' },
-  'm3.mask3': { bus: 'notice', label: 'レバー予告：狐面（赤）', takes: [[t('m3-mask3')]], voices: 1, duck: true, on: '3' },
-  'm3.mask4': { bus: 'notice', label: 'レバー予告：狐面（金）', takes: [[t('m3-mask4')]], voices: 1, duck: true, on: '3' },
-  'm3.mask5': { bus: 'notice', label: 'レバー予告：狐面（虹）', takes: [[t('m3-mask5')]], voices: 1, duck: true, on: '3' },
+  'm3.lantern': { bus: 'notice', label: 'レバー予告：提灯', takes: [[t('m3-lantern', CALL3)]], voices: 1, on: '3' },
+  'm3.drum': { bus: 'notice', label: 'レバー予告：太鼓', takes: [[t('m3-drum', CALL3)]], voices: 1, on: '3' },
+  'm3.dark': { bus: 'notice', label: 'レバー予告：暗転', takes: [[t('m3-dark', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.mask0': { bus: 'notice', label: 'レバー予告：狐面（白）', takes: [[t('m3-mask0', CALL3)]], voices: 1, on: '3' },
+  'm3.mask1': { bus: 'notice', label: 'レバー予告：狐面（青）', takes: [[t('m3-mask1', CALL3)]], voices: 1, on: '3' },
+  'm3.mask2': { bus: 'notice', label: 'レバー予告：狐面（黄）', takes: [[t('m3-mask2', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.mask3': { bus: 'notice', label: 'レバー予告：狐面（赤）', takes: [[t('m3-mask3', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.mask4': { bus: 'notice', label: 'レバー予告：狐面（金）', takes: [[t('m3-mask4', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.mask5': { bus: 'notice', label: 'レバー予告：狐面（虹）', takes: [[t('m3-mask5', CALL3)]], voices: 1, duck: true, on: '3' },
   'm3.board': { bus: 'mech', label: '狐面の板が動く', takes: [[t('m3-board')]], voices: 2, on: '3' },
-  'm3.win': { bus: 'notice', label: 'ART 当選', takes: [[t('m3-win')]], voices: 1, duck: true, on: '3' },
-  'm3.start': { bus: 'notice', label: 'ART 開始（準備中の後）', takes: [[t('m3-start')]], voices: 1, duck: true, on: '3' },
-  'm3.fail': { bus: 'notice', label: '前兆の失敗', takes: [[t('m3-fail')]], voices: 1, duck: true, on: '3' },
-  'm3.goon': { bus: 'notice', label: '連続演出が続く', takes: [[t('m3-goon')]], voices: 1, duck: true, on: '3' },
-  'm3.add': { bus: 'notice', label: '上乗せ', takes: [[t('m3-add')]], voices: 1, on: '3' },
-  'm3.addbig': { bus: 'notice', label: '上乗せ（虹）', takes: [[t('m3-addbig')]], voices: 1, on: '3' },
-  'm3.cont': { bus: 'notice', label: 'セット継続', takes: [[t('m3-cont')]], voices: 1, duck: true, on: '3' },
-  'm3.end': { bus: 'notice', label: 'ART 終了', takes: [[t('m3-end')]], voices: 1, duck: true, on: '3' },
-  'm3.notice': { bus: 'notice', label: 'ART 中の上乗せの先告知（虹は速く）', takes: [[t('m3-notice')]], voices: 1, on: '3' },
-  'm3.judge': { bus: 'notice', label: '対決の最終ゲーム（色で高く）', takes: [[t('m3-judge')]], voices: 1, on: '3' },
+  'm3.win': { bus: 'notice', label: 'ART 当選', takes: [[t('m3-win', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.start': { bus: 'notice', label: 'ART 開始（準備中の後）', takes: [[t('m3-start', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.fail': { bus: 'notice', label: '前兆の失敗', takes: [[t('m3-fail', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.goon': { bus: 'notice', label: '連続演出が続く', takes: [[t('m3-goon', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.add': { bus: 'notice', label: '上乗せ', takes: [[t('m3-add', CALL3)]], voices: 1, on: '3' },
+  'm3.addbig': { bus: 'notice', label: '上乗せ（虹）', takes: [[t('m3-addbig', CALL3)]], voices: 1, on: '3' },
+  'm3.cont': { bus: 'notice', label: 'セット継続', takes: [[t('m3-cont', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.end': { bus: 'notice', label: 'ART 終了', takes: [[t('m3-end', CALL3)]], voices: 1, duck: true, on: '3' },
+  'm3.notice': { bus: 'notice', label: 'ART 中の上乗せの先告知（虹は速く）', takes: [[t('m3-notice', CALL3)]], voices: 1, on: '3' },
+  'm3.judge': { bus: 'notice', label: '対決の最終ゲーム（色で高く）', takes: [[t('m3-judge', CALL3)]], voices: 1, on: '3' },
   confirm: { bus: 'op', label: '音量の確認音', takes: [[t('o#-confirm')]], voices: 1 },
   // --- music (candidates; docs/research/sound-assets.md). 1号機 has music only during bonuses.
   'bgm.normal': { bus: 'music', label: '曲：2号機 通常時', takes: [[t('music/m2-normal', 1)], [t('music/b1-crystal-cave')], [t('music/b2-deep-humidity')], [t('music/i-night-cave')]], voices: 1, loop: true },
   'bgm.pre': { bus: 'music', label: '曲：2号機 前兆', takes: [[t('music/b7-suspense', 5)], [t('music/b5-dark-shrine')], [t('music/b4-insistent')]], voices: 1, loop: true },
   'bgm.cz': { bus: 'music', label: '曲：2号機 CZ（160拍/分）', takes: [[t('music/m2-cz', 9)], [t('music/b5-dark-shrine')], [t('music/b4-insistent')], [t('music/b7-suspense')]], voices: 1, loop: true },
   'bgm.at': { bus: 'music', label: '曲：2号機 AT', takes: [[t('music/b8-pixel-sprinter', 9)], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
-  'bgm.m3normal': { bus: 'music', label: '曲：3号機 通常時（80拍/分）', takes: [[t('music/m3-normal')]], voices: 1, loop: true },
-  'bgm.m3pre': { bus: 'music', label: '曲：3号機 前兆（120拍/分）', takes: [[t('music/m3-pre')]], voices: 1, loop: true },
-  'bgm.m3art': { bus: 'music', label: '曲：3号機 ART 準備中と ART（140拍/分）', takes: [[t('music/m3-art')]], voices: 1, loop: true },
-  'bgm.m3big': { bus: 'music', label: '曲：3号機 BIG 中（152拍/分）', takes: [[t('music/m3-big')]], voices: 1, loop: true },
-  'bgm.m3reg': { bus: 'music', label: '曲：3号機 REG 中（138拍/分）', takes: [[t('music/m3-reg')]], voices: 1, loop: true },
-  'bgm.big': { bus: 'music', label: '曲：1号機 BIG 中', takes: [[t('music/b10-the-rush')], [t('music/b8-pixel-sprinter')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
-  'bgm.reg': { bus: 'music', label: '曲：1号機 REG 中', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush')], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.m3normal': { bus: 'music', label: '曲：3号機 通常時（80拍/分）', takes: [[t('music/m3-normal', 9)]], voices: 1, loop: true },
+  'bgm.m3pre': { bus: 'music', label: '曲：3号機 前兆（120拍/分）', takes: [[t('music/m3-pre', 9)]], voices: 1, loop: true },
+  'bgm.m3art': { bus: 'music', label: '曲：3号機 ART 準備中と ART（140拍/分）', takes: [[t('music/m3-art', 9)]], voices: 1, loop: true },
+  'bgm.m3big': { bus: 'music', label: '曲：3号機 BIG 中（152拍/分）', takes: [[t('music/m3-big', 9)]], voices: 1, loop: true },
+  'bgm.m3reg': { bus: 'music', label: '曲：3号機 REG 中（138拍/分）', takes: [[t('music/m3-reg', 9)]], voices: 1, loop: true },
+  'bgm.big': { bus: 'music', label: '曲：1号機 BIG 中', takes: [[t('music/b10-the-rush')], [t('music/b8-pixel-sprinter', 17)], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
+  'bgm.reg': { bus: 'music', label: '曲：1号機 REG 中', takes: [[t('music/b8-pixel-sprinter')], [t('music/b10-the-rush', 16)], [t('music/i-cloud-dancer')]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 
 export type CueId = keyof typeof BANK;

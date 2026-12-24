@@ -3,7 +3,7 @@
  * Server and browser: tools/browser.ts.
  *   node tools/sound-record.ts <m1|m2|m3> <label> [--play "Space +900 1 +300 2 +300 3 +1500"] [--query "seed=31&set=6"]
  * --play as in tools/shot.ts (keys, +<ms>, auto), but in real time. Default: auto play for 40 s, then the game is finished by hand and 6 s pass,
- * so the end must be silent.
+ * so the end must be silent. --level and --music are the sound settings (0-10; the loudest level and the first music setting when absent).
  * Writes out/sound/<label>.wav and <label>.json (the cue log) and prints the peak, clipped samples, the level after the end.
  * Checks that the decoded files start at once: the first 8 ms of every operation sound must not be silent.
  */
@@ -13,7 +13,7 @@ import { devServer, launch } from './browser.ts';
 
 const { values: opt, positionals } = parseArgs({
   allowPositionals: true,
-  options: { play: { type: 'string', default: 'auto +40000 auto +1200 1 +250 2 +250 3 +6000' }, query: { type: 'string', default: 'seed=31&set=6' }, port: { type: 'string' }, level: { type: 'string', default: '10' } },
+  options: { play: { type: 'string', default: 'auto +40000 auto +1200 1 +250 2 +250 3 +6000' }, query: { type: 'string', default: 'seed=31&set=6' }, port: { type: 'string' }, level: { type: 'string', default: '10' }, music: { type: 'string', default: '7' } },
 });
 const [machine = 'm1', label = machine] = positionals;
 
@@ -48,7 +48,7 @@ try {
   const page = await browser.newPage({ viewport: { width: 800, height: 1000 } });
   page.on('pageerror', (e) => console.error('page error', e.message));
   await page.addInitScript(tap);
-  await page.addInitScript((level) => localStorage.setItem('rs.sound', JSON.stringify({ v: 1, level })), Number(opt.level));
+  await page.addInitScript((v) => localStorage.setItem('rs.sound', JSON.stringify({ v: 1, ...v })), { level: Number(opt.level), music: Number(opt.music) });
   await page.goto(`${server.origin}/?m=${machine}&${opt.query}&soundlog=1`);
   await page.waitForFunction(() => '__soundLog' in window);
   await page.click('#notice-ok').catch(() => {});
