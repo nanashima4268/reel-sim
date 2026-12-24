@@ -5,6 +5,7 @@
  *
  *   cue ─ bus (op / mech / pay / notice / music×duck) ─ player level ─ hall cap ─ limiter ─ out
  */
+import { cardOut, lenderBank, noteIn } from './lender-sound.ts';
 import { audible, HOPPER_START_MS, inserting, lending, medalBank, payout, recess, scooping, strike, type Hit, type Voice } from './medal-sound.ts';
 import { BANK, SELECTED, SCENE_CUE, effectsOf, fileOf, type Bus, type CueDef, type CueId, type MachineNo, type Scene, type Take } from './sound-bank.ts';
 
@@ -211,7 +212,7 @@ export class Sound {
     // this machine's effects only; music loads on demand
     await Promise.all(effectsOf(this.machine).map((name) => this.fetchBuffer(name)));
     this.startScene();
-    if (this.machine !== 2) await this.loadMedals();
+    await this.loadMedals();
   }
 
   // ------------------------------------------------------------ medals (medal-sound.ts: computed, not recorded)
@@ -240,7 +241,11 @@ export class Sound {
       return p;
     });
     let start = performance.now();
-    for (const made of medalBank(ctx.sampleRate)) {
+    const machine = this.machine;
+    for (const made of (function* () {
+      yield* lenderBank(ctx.sampleRate);
+      if (machine !== 2) yield* medalBank(ctx.sampleRate);
+    })()) {
       if (made) {
         const b = ctx.createBuffer(1, made[1].length, ctx.sampleRate);
         b.copyToChannel(made[1] as Float32Array<ArrayBuffer>, 0);
@@ -637,7 +642,7 @@ export class Sound {
     this.hopper(count);
   }
 
-  // ------------------------------------------------------------ the lending unit (all made here; its medals: medal-sound.ts)
+  // ------------------------------------------------------------ the lending unit (motors, paper and card: lender-sound.ts; its medals: medal-sound.ts)
   /** the panel answers a touch */
   panel(ok = true) {
     this.log(`panel:${ok}`);
@@ -645,50 +650,10 @@ export class Sound {
     if (!ok) this.tone(740, 0.09, 0.07, 'op', 'sine', 0.13);
   }
 
-  /** a motor behind the plate: hum and gear noise, `dur` s long */
-  private gears(hz: number, dur: number, gain: number, when = 0) {
-    const ctx = this.ctx;
-    if (!ctx || !this.noiseBuf) return;
-    const t = ctx.currentTime + when;
-    const out = ctx.createGain();
-    out.gain.setValueAtTime(0, t);
-    out.gain.linearRampToValueAtTime(gain, t + 0.05);
-    out.gain.setValueAtTime(gain, t + Math.max(0.06, dur - 0.08));
-    out.gain.linearRampToValueAtTime(0, t + dur);
-    const low = ctx.createBiquadFilter();
-    low.type = 'lowpass';
-    low.frequency.value = 1400;
-    low.connect(out).connect(this.bus.mech);
-    for (const [k, level] of [[1, 0.5], [2.02, 0.22], [5.1, 0.1]]) {
-      const o = ctx.createOscillator();
-      const g = ctx.createGain();
-      o.type = 'sawtooth';
-      o.frequency.setValueAtTime(hz * k * 0.7, t);
-      o.frequency.exponentialRampToValueAtTime(hz * k, t + 0.12);
-      g.gain.value = level;
-      o.connect(g).connect(low);
-      o.start(t);
-      o.stop(t + dur + 0.02);
-    }
-    const hiss = ctx.createBufferSource();
-    hiss.buffer = this.noiseBuf;
-    hiss.loop = true;
-    const band = ctx.createBiquadFilter();
-    band.type = 'bandpass';
-    band.frequency.value = 900;
-    band.Q.value = 0.8;
-    hiss.connect(band).connect(out);
-    hiss.start(t);
-    hiss.stop(t + dur + 0.02);
-  }
-
-  /** a note is drawn in, read and stacked; `ms` in all */
+  /** a note is drawn in, read and stacked; `ms` until it is counted */
   note(ms: number) {
     this.log('note');
-    this.gears(150, 0.5, 0.1, 0.28); // rollers
-    this.noise(0.35, 3200, 0.7, 0.05, 'mech', 0.28); // paper
-    this.gears(95, 0.32, 0.12, ms / 1000 - 0.5); // stacker
-    this.noise(0.04, 1300, 1.2, 0.2, 'mech', ms / 1000 - 0.18);
+    this.medals(noteIn(0.4));
     this.tone(1568, 0.09, 0.07, 'op', 'sine', ms / 1000);
     this.tone(2093, 0.14, 0.07, 'op', 'sine', ms / 1000 + 0.09);
   }
@@ -703,8 +668,7 @@ export class Sound {
   /** the card comes out of its slot */
   card() {
     this.log('card');
-    this.gears(170, 0.45, 0.08);
-    this.noise(0.03, 1900, 1.3, 0.14, 'mech', 0.42);
+    this.medals(cardOut(0.4));
     for (let i = 0; i < 3; i++) this.tone(1760, 0.08, 0.06, 'op', 'sine', 0.5 + i * 0.22);
   }
 

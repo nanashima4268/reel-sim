@@ -43,6 +43,7 @@ import { SLIDE_MS } from './lender-chute.ts';
 import { madeUpDays, photograph } from './neighbours.ts';
 import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
+import { type LenderKey, type LenderPage, lenderType } from './lender-screen.ts';
 import { drawTape } from './symbols.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type PlayView, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
@@ -244,6 +245,7 @@ async function main() {
     ...(skin.layout === 'shrine' ? [document.fonts.load('32px Matsuri', '狐'), document.fonts.load('32px Omatsuri', '大')] : []),
     document.fonts.load('700 24px Gauge'),
     document.fonts.load('16px PanelUI'),
+    lenderType(),
   ]);
   const lcdOn = skin.layout === 'lcd';
   /** what the LCD shows besides the stage (set by the game flow, drawn every frame) */
@@ -445,7 +447,7 @@ async function main() {
    * The unit itself: when its medals begin to run and how many, when a note and when the card moved, and the yen in
    * it. Those are not lost money: they count as spent when medals are lent for them, and are given back by 返却.
    */
-  const lending = { at: -Infinity, n: 0, note: -Infinity, card: -Infinity, yen: 0, touched: null as 'lend' | 'back' | 'call' | null, touch: -Infinity };
+  const lending = { at: -Infinity, n: 0, note: -Infinity, card: -Infinity, yen: 0, touched: null as LenderKey | null, touch: -Infinity, page: 'home' as LenderPage, light: 1, loans: [] as number[] };
   const stored = readPrefs(store.get, params);
   const money = {
     yen: stored.yen,
@@ -681,12 +683,13 @@ async function main() {
     lends.push(games);
     medals += money.lend;
     lent += money.lend;
+    lending.loans.push(money.lend);
     invest += 1000;
     tray?.balance.reconcile(medals);
     if (!tray) fillCredit();
   };
   const noteEnd = () => lending.note + NOTE_MS;
-  const touchLender = (key: 'lend' | 'back' | 'call', now: number) => {
+  const touchLender = (key: LenderKey, now: number) => {
     sound.unlock();
     [lending.touched, lending.touch] = [key, now];
   };
@@ -696,6 +699,7 @@ async function main() {
     if (frozen || restoring || now < noteEnd() || now < lending.card + CARD_MS || lending.yen >= 10000) return false;
     sound.unlock();
     lending.note = now;
+    lending.page = 'home';
     lending.yen += 1000;
     sound.note(NOTE_MS);
     return true;
@@ -704,6 +708,7 @@ async function main() {
   const pressLender = () => {
     const now = performance.now();
     touchLender('lend', now);
+    lending.page = 'home';
     if (frozen || restoring || now < lendEnd() || now < lending.card + CARD_MS || shownTray.counting(now)) return sound.panel(false);
     sound.panel();
     if (lending.yen < 1000 && !insertNote()) return;
@@ -720,28 +725,52 @@ async function main() {
   const pressReturn = () => {
     const now = performance.now();
     touchLender('back', now);
+    lending.page = 'home';
     if (frozen || !lending.yen || now < lendEnd() || now < noteEnd()) return sound.panel(false);
     sound.panel();
     sound.card();
     lending.yen = 0;
     lending.card = now;
   };
+  /** the keys of its panel that only turn its pages, set its light or call someone */
+  const pressPanel = (key: LenderKey) => {
+    const now = performance.now();
+    if (key === 'lend') return pressLender();
+    if (key === 'back') return pressReturn();
+    touchLender(key, now);
+    if (key === 'call') counterPress('call');
+    else if (now < lendEnd() || now < noteEnd() || now < lending.card + CARD_MS) return sound.panel(false);
+    else if (key === 'dim' || key === 'mid' || key === 'bright') lending.light = ['dim', 'mid', 'bright'].indexOf(key);
+    else lending.page = key;
+    sound.panel();
+  };
   const showLender = (t: number) => {
+    // left alone, it goes back to its first page
+    if (lending.page !== 'home' && t - lending.touch > 20000) lending.page = 'home';
     const { note, card, n, at } = lending;
     const out = Math.max(0, Math.min(n, Math.floor((t - at) / LEND_MS) + 1));
     const reading = t < noteEnd();
     const busy = t < lendEnd();
+    const carding = t < card + CARD_MS;
+    const working = reading || busy || carding;
     cab.room.lender.show({
+      page: lending.page,
+      loans: busy && out < n ? lending.loans.slice(0, -1) : lending.loans,
+      held: medals - (busy ? n - out : 0),
+      paid: t - noteEnd() < 1500,
+      light: lending.light,
+      // six pictures a second while something is on its way, none while nothing is
+      beat: working ? Math.floor(t / 160) : 0,
       // the note in the rollers is not counted yet; what is being lent leaves with the first medal
       balance: lending.yen + (t < at ? 1000 : 0) - (reading ? 1000 : 0),
       lent: lent - (busy ? n - out : 0),
       rate: busy ? n : money.lend,
-      state: reading ? 'note' : busy ? 'lend' : t < card + CARD_MS ? 'card' : 'ready',
+      state: reading ? 'note' : busy ? 'lend' : carding ? 'card' : 'ready',
       out,
       touched: t - lending.touch < 160 ? lending.touched : null,
     });
     cab.room.lender.move(t, { note: t - note, card: t - card, lending: busy && !reading });
-    return busy || reading || t < card + CARD_MS + 50 || t - lending.touch < 200;
+    return working || t < card + CARD_MS + 50 || t - noteEnd() < 1600 || t - lending.touch < 200;
   };
 
   const fillCredit = () => {
@@ -749,6 +778,7 @@ async function main() {
       if (lending.yen >= 1000 && performance.now() >= noteEnd()) lending.yen -= 1000; // what is in the unit goes first
       medals += money.lend;
       lent += money.lend;
+      lending.loans.push(money.lend);
       invest += 1000;
     }
     const take = Math.min(50 - credit, medals);
@@ -1162,9 +1192,7 @@ async function main() {
     ...cab.reels.map((r, i) => ({ obj: r, act: (t: number, by?: string) => stop(i, t, by) })),
     { obj: cab.betButton, act: () => (sound.unlock(), placeBet(), grab('bet', performance.now())) },
     ...(cab.cashButton ? [{ obj: cab.cashButton, act: (_t: number, by?: string) => pressCash(by) }] : []),
-    { obj: cab.room.lender.lend, act: pressLender },
-    { obj: cab.room.lender.back, act: pressReturn },
-    { obj: cab.room.lender.call, act: () => (touchLender('call', performance.now()), sound.panel(), counterPress('call')) },
+    ...cab.room.lender.keys.map(({ obj, key }) => ({ obj, act: () => pressPanel(key) })),
     { obj: cab.room.lender.slot, act: insertNote },
     ...ctr.targets.map((tg) => ({ obj: tg.obj, act: () => counterPress(tg.key) })),
   ];
@@ -1767,6 +1795,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   }
   hud();
   tray?.prepare(cab.prepare);
+  cab.room.lender.prepare(cab.prepare);
   cab.prepare();
   await pace.probe();
   loop();
