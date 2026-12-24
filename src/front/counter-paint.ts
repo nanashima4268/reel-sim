@@ -4,10 +4,10 @@
  * Pixels rather than canvases: iOS Safari stalls for a long time when a canvas is uploaded to WebGL.
  */
 import { drawFace, FACE_H, FACE_PX, FACE_W, type FaceModel } from './counter-face.ts';
-import { drawLcd, LCD_H, LCD_W, type LcdModel, loadCounterFonts } from './counter-lcd.ts';
+import { drawLcd, LCD_H, LCD_W, type LcdModel, loadBackdrop, loadCounterFonts } from './counter-lcd.ts';
 
 export type PaintJob =
-  | { kind: 'open'; fonts: string }
+  | { kind: 'open'; fonts: string; view: string }
   | { kind: 'face'; model: FaceModel }
   /** `model` comes only when the data or the page changed (a new `rev`); other frames move the clock */
   | { kind: 'lcd'; model: LcdModel | null; rev: number; now: number };
@@ -25,8 +25,9 @@ export class CounterPainter {
   private readonly lcd = context(LCD_W, LCD_H);
   private model: LcdModel | null = null;
 
-  static async open(fonts: string) {
-    await loadCounterFonts(fonts).catch(() => undefined);
+  /** `view`: the picture behind the LCD's data */
+  static async open(fonts: string, view: string) {
+    await Promise.all([loadCounterFonts(fonts), loadBackdrop(view)].map((p) => p.catch(() => undefined)));
     return new CounterPainter();
   }
 
@@ -54,8 +55,8 @@ export class CounterPrinter {
     this.show = show;
   }
 
-  /** resolves once the fonts are in; falls back to this thread where a worker can't draw text */
-  async open(fonts: string) {
+  /** resolves once the fonts and the picture are in; falls back to this thread where a worker can't draw text */
+  async open(fonts: string, view: string) {
     const ready = await new Promise<boolean>((done) => {
       try {
         const w = new Worker(new URL('./counter-worker.ts', import.meta.url), { type: 'module' });
@@ -68,7 +69,7 @@ export class CounterPrinter {
           this.show(data.kind, data.pixels);
           if (data.kind === 'face' && this.nextFace) this.face(this.nextFace);
         };
-        w.postMessage({ kind: 'open', fonts } satisfies PaintJob);
+        w.postMessage({ kind: 'open', fonts, view } satisfies PaintJob);
         setTimeout(() => done(false), 10000);
       } catch {
         done(false);
@@ -77,7 +78,7 @@ export class CounterPrinter {
     if (ready) return;
     this.worker?.terminate();
     this.worker = null;
-    this.local = await CounterPainter.open(fonts);
+    this.local = await CounterPainter.open(fonts, view);
   }
 
   private send(job: Exclude<PaintJob, { kind: 'open' }>) {

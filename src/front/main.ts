@@ -41,7 +41,7 @@ import { FoxScreen } from './fox-screen.ts';
 import { CARD_MS, NOTE_MS } from './hall-lender.ts';
 import { SLIDE_MS } from './lender-chute.ts';
 import { madeUpDays, photograph } from './neighbours.ts';
-import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadBackdrop, loadCounterFonts, rateLabel } from './counter-lcd.ts';
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { type LenderKey, type LenderPage, lenderType } from './lender-screen.ts';
 import { drawTape } from './symbols.ts';
@@ -267,13 +267,15 @@ async function main() {
   /** lamp timing is a pure function of the game number, so replaying a saved session reproduces it */
   const lampAtLever = (g: number) => new Rng((seed ^ Math.imul(g + 1, 0x9e3779b1)) >>> 0).next() / 4294967296 < LAMP_AT_LEVER;
 
-  // the counter's fonts and its drawing thread load while the cabinet is built
-  const counterFonts = loadCounterFonts('./fonts/').catch(() => undefined);
+  // the counter's fonts, the picture on its LCD and its drawing thread load while the cabinet is built
+  // (here as well: the neighbours' counters are drawn on this thread)
+  const hallView = new URL(`./panels/hall-view-${skin.id === 'm3' ? 3 : lcdOn ? 2 : 1}.webp`, location.href).href;
+  const counterFonts = Promise.all([loadCounterFonts('./fonts/'), loadBackdrop(hallView)].map((p) => p.catch(() => undefined)));
   const printer = new CounterPrinter((what, pixels) => {
     ctr.print(what, pixels);
     if (what === 'lcd') counterCopy?.getContext('2d')!.putImageData(new ImageData(pixels, LCD_W, LCD_H), 0, 0);
   });
-  const printerReady = printer.open(new URL('./fonts/', location.href).href);
+  const printerReady = printer.open(new URL('./fonts/', location.href).href, hallView);
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols, ...(skin.cell ?? []))));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;

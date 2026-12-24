@@ -1,5 +1,5 @@
 /** Dev-only page (counter-preview.html): every LCD page of each machine from simulated play. */
-import { drawLcd, HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts, rateLabel } from './counter-lcd.ts';
+import { drawLcd, HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, type LcdPage, loadCounterFonts, rateLabel, loadBackdrop } from './counter-lcd.ts';
 import { drawFace, FACE_H, FACE_PX, FACE_W, segWindow } from './counter-face.ts';
 import { simulateDays } from './counter-sim.ts';
 
@@ -12,6 +12,7 @@ async function run() {
   await loadCounterFonts('./fonts/');
   const root = document.getElementById('root')!;
   for (const machine of ['m1', 'm2', 'm3'] as const) {
+    await loadBackdrop(`./panels/hall-view-${machine[1]}.webp`);
     // setting 4, fixed seed, seven days of differing length (oldest first, today last)
     const sim = simulateDays(machine, 3, 31, [5200, 7400, 1900, 6100, 3300, 8000, 3412]);
     const days = [sim.today, ...sim.store.days];

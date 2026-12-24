@@ -30,6 +30,8 @@ export interface CounterRig {
 
 const LIGHT_COLOR: Record<HitKind, THREE.Color> = { BB: new THREE.Color('#ff2a2a'), RB: new THREE.Color('#ffc21a'), AT: new THREE.Color('#ff7a12') };
 
+const CALL_COLOR = new THREE.Color('#ff3030');
+
 /** chamfered rectangle shape centred on the origin */
 function chamfer(w: number, h: number, c: number): THREE.Shape {
   const s = new THREE.Shape();
@@ -176,12 +178,40 @@ export function buildCounter(): CounterRig {
   const ledPos: THREE.Vector3[] = [];
   for (let i = 0; i < 46; i++) ledPos.push(new THREE.Vector3(fx(5 + i * 10), FACE_H + 1.2, -4));
   for (const sx of [-1, 1]) for (let i = 0; i < 20; i++) ledPos.push(new THREE.Vector3(sx * (FACE_W / 2 + 1.2), FACE_H - 5 - i * 10, -4));
+  /** how far along the strip an LED is from the middle of the top edge, 0 to 1 */
+  const reach = FACE_W / 2 + FACE_H;
+  const way = ledPos.map((p) => (Math.abs(p.y - (FACE_H + 1.2)) < 0.01 ? Math.abs(p.x) : FACE_W / 2 + FACE_H - p.y) / reach);
   // LEDs touch each other so the strip reads as one light guide; a milky cover softens the joints
   const leds = new THREE.InstancedMesh(new THREE.BoxGeometry(10.2, 10.2, 4.4), new THREE.MeshBasicMaterial({ toneMapped: false }), ledPos.length);
-  const diffuser = new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.35, roughness: 0.6, depthWrite: false });
+  const diffuser = new THREE.MeshPhysicalMaterial({ color: '#ffffff', transparent: true, opacity: 0.1, roughness: 0.6, depthWrite: false });
   box('CTR.light.cover.top', diffuser, FACE_W + 6, 4.2, 6, 0, FACE_H + 1.2, -4, 1.5, head);
   for (const sx of [-1, 1]) box('CTR.light.cover.' + sx, diffuser, 4.2, FACE_H - 2, 6, sx * (FACE_W / 2 + 1.2), FACE_H / 2, -4, 1.5, head);
   leds.name = 'CTR.light';
+  // what the strip throws on the glossy front beside it and, less, on the air around it: one ribbon along the strip,
+  // brightest on it and gone at both edges
+  const ACROSS: [number, number][] = [[-13, 0], [-5, 0.12], [-1.2, 0.7], [1.2, 0.7], [4, 0.16], [9, 0]];
+  const left = ledPos.map((p, i) => ({ p, i })).filter(({ p }) => p.x < -FACE_W / 2 && p.y < FACE_H - 13).reverse();
+  const right = ledPos.map((p, i) => ({ p, i })).filter(({ p }) => p.x > FACE_W / 2 && p.y < FACE_H - 13);
+  const across = ledPos.map((p, i) => ({ p, i })).slice(0, 46);
+  const path = [
+    ...left.map(({ p, i }) => ({ x: p.x, y: p.y, nx: -1, ny: 0, i })),
+    { x: -FACE_W / 2 - 1.2, y: FACE_H + 1.2, nx: -1, ny: 1, i: 0 },
+    ...across.map(({ p, i }) => ({ x: p.x, y: p.y, nx: 0, ny: 1, i })).slice(2, -2),
+    { x: FACE_W / 2 + 1.2, y: FACE_H + 1.2, nx: 1, ny: 1, i: 45 },
+    ...right.map(({ p, i }) => ({ x: p.x, y: p.y, nx: 1, ny: 0, i })),
+  ];
+  const ribbon = new THREE.BufferGeometry();
+  ribbon.setAttribute('position', new THREE.Float32BufferAttribute(path.flatMap((q) => ACROSS.flatMap(([d]) => [q.x + q.nx * d, q.y + q.ny * d, -1.2])), 3));
+  const lit = new THREE.Float32BufferAttribute(new Float32Array(path.length * ACROSS.length * 3), 3);
+  ribbon.setAttribute('color', lit);
+  const faces: number[] = [];
+  for (let i = 0; i + 1 < path.length; i++) for (let j = 0; j + 1 < ACROSS.length; j++) {
+    const v = i * ACROSS.length + j;
+    faces.push(v, v + ACROSS.length, v + 1, v + 1, v + ACROSS.length, v + ACROSS.length + 1);
+  }
+  ribbon.setIndex(faces);
+  const glow = new THREE.Mesh(ribbon, new THREE.MeshBasicMaterial({ vertexColors: true, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, toneMapped: false, side: THREE.DoubleSide }));
+  glow.name = 'CTR.light.glow';
   const mtx = new THREE.Matrix4();
   ledPos.forEach((p, i) => {
     const top = Math.abs(p.y - (FACE_H + 1.2)) < 0.01;
@@ -189,8 +219,11 @@ export function buildCounter(): CounterRig {
     leds.setMatrixAt(i, mtx);
     leds.setColorAt(i, new THREE.Color('#9aa7b8'));
   });
-  head.add(leds);
+  head.add(leds, glow);
 
+  const calm = matchMedia('(prefers-reduced-motion: reduce)');
+  /** what the strip was last lit for: at rest it does not change */
+  let shown = '';
   const pressedUntil: Record<string, number> = {};
   const white = new THREE.Color('#c9d3e2');
   const c = new THREE.Color();
@@ -211,18 +244,28 @@ export function buildCounter(): CounterRig {
     },
     tick(now, light) {
       for (const [id, g] of Object.entries(keyGroups)) g.position.z = now < (pressedUntil[id] ?? 0) ? -3.2 : -2;
-      // placeholder lighting until it is designed (docs/specs/counter.md)
-      const n = ledPos.length;
-      for (let i = 0; i < n; i++) {
-        if (light.call) c.set(Math.floor(now / 350) % 2 ? '#ff3030' : '#3a0808');
+      const lamp = light.call ? 'call' : (light.kind ?? 'rest');
+      if (lamp === 'rest' && shown === 'rest') return;
+      shown = lamp;
+      // only the hit's signal and the call button change the light; the pace is a design value
+      const still = calm.matches;
+      const blink = still ? 1 : 0.5 - 0.5 * Math.cos((now / 700) * Math.PI * 2);
+      for (let i = 0; i < ledPos.length; i++) {
+        if (light.call) c.copy(CALL_COLOR).multiplyScalar(0.12 + 1.3 * blink);
         else if (light.kind) {
-          const wave = 0.35 + 0.65 * Math.max(0, Math.sin(((i / n) * 6 - now / 160) * Math.PI));
-          c.copy(LIGHT_COLOR[light.kind]).multiplyScalar(wave * 1.6);
-        } else c.copy(white).multiplyScalar(0.95);
+          // two lights run from the middle of the top edge down both sides, each with a tail
+          const u = (((now / 1100 - way[i]) % 0.5) + 0.5) % 0.5;
+          c.copy(LIGHT_COLOR[light.kind]).multiplyScalar(still ? 0.8 : 0.28 + 1.1 * Math.min(1, u / 0.05) * Math.max(0, 1 - u / 0.34) ** 2);
+        } else c.copy(white).multiplyScalar(0.16);
         leds.setColorAt(i, c);
       }
-      if (leds.instanceColor) leds.instanceColor.needsUpdate = true;
-      callMat.emissiveIntensity = light.call ? (Math.floor(now / 350) % 2 ? 1.6 : 0.2) : 0.35;
+      path.forEach(({ i }, k) => {
+        leds.getColorAt(i, c);
+        c.multiplyScalar((lamp === 'rest' ? 0.5 : 1) * Math.min(1, k / 2, (path.length - 1 - k) / 2));
+        ACROSS.forEach(([, g], j) => lit.setXYZ(k * ACROSS.length + j, c.r * g, c.g * g, c.b * g));
+      });
+      leds.instanceColor!.needsUpdate = lit.needsUpdate = true;
+      callMat.emissiveIntensity = light.call ? 0.2 + 1.4 * blink : 0.35;
       callMat.emissive.set(light.call ? '#ff4a3a' : '#ffffff');
     },
     center,
