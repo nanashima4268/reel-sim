@@ -4,8 +4,9 @@ import { BALL_R, type Board, TUNING, type Wall, type World } from '../../engine/
 import { glazing } from '../finishes.ts';
 import { calmCurves, PANE, patch, plating } from '../materials.ts';
 import { FRAME as F } from './chassis.ts';
-import { parts, polygon, screw, type Stuff } from './frame.ts';
+import { parts, polygon, type Stuff } from './frame.ts';
 import { type Behind, dice, glowMap, Ice, iceResin, Strip, type V2 } from './ice.ts';
+import { buildCrystal, buildMouths, buildWheels } from './works.ts';
 
 /** px per mm of the print behind the nails */
 const PRINT = 4;
@@ -103,7 +104,6 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
 
   // --- everything of clear resin the balls touch
   const resin = calmCurves(new T.MeshPhysicalMaterial({ color: '#7fa2c4', roughness: 0.08, specularIntensity: 1, emissive: '#2f6db0', emissiveIntensity: 0.22, transparent: true, opacity: 0.62 }));
-  const cover = calmCurves(new T.MeshPhysicalMaterial({ color: '#5f86ac', roughness: 0.06, specularIntensity: 1, transparent: true, opacity: 0.3, emissive: '#2f6db0', emissiveIntensity: 0.12 }));
   const doors = new Map<string, { mesh: T.Mesh; shut: number }>();
   const doorMat = calmCurves(new T.MeshStandardMaterial({ color: '#d6dbe3', metalness: 1, roughness: 0.18 }));
   const bars: T.BufferGeometry[] = [];
@@ -130,70 +130,7 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   walls.renderOrder = 2;
   scene.add(walls);
 
-  // --- mouths: a dark throat, a lamp behind frosted ice, a clear front
-  const amber = new T.MeshStandardMaterial({ color: '#3a1202', roughness: 0.3, emissive: '#ffffff', emissiveIntensity: 1.1 });
-  const white = new T.MeshStandardMaterial({ color: '#0c2840', roughness: 0.3, emissive: '#ffffff', emissiveIntensity: 0.9 });
-  for (const [lamp, edge, core] of [[amber, 'vec3(1.0, 0.13, 0.008)', 'vec3(1.0, 0.6, 0.18)'], [white, 'vec3(0.02, 0.2, 0.7)', 'vec3(0.5, 0.85, 1.0)']] as const) patch(lamp, `lamp${edge}`, [['emissivemap_fragment', `
-    // a small domed lens: its LED shows in the middle
-    float facing = saturate(dot(normalize(vNormal), normalize(vViewPosition)));
-    totalEmissiveRadiance *= mix(${edge}, ${core}, pow(facing, 14.0)) * (0.2 + 1.1 * pow(facing, 4.0));
-  `]]);
-  /** a domed lens, w by h */
-  const bulb = (mat: T.Material, x: number, y: number, z: number, w: number, h: number) => {
-    const g = new T.SphereGeometry(1, 20, 10, 0, Math.PI * 2, 0, Math.PI / 2);
-    g.rotateX(Math.PI / 2);
-    g.scale(w / 2, h / 2, 3.5);
-    g.computeVertexNormals();
-    p.add(mat, g, x, y, z);
-  };
-  const dark = new T.MeshBasicMaterial({ color: '#050b18' });
-  for (const m of board.mouths) {
-    const mid = (m.x0 + m.x1) / 2, half = (m.x1 - m.x0) / 2;
-    if (m.id === 'out') {
-      p.box(dark, m.x0, m.x1, m.y - 6, m.y + 5, 0.2, 0.8, 0.2);
-      continue;
-    }
-    if (m.id === 'gate') {
-      // a gate the balls only pass: two posts and a lamp
-      p.box(s.chrome, m.x0 - 3.4, m.x0, m.y - 9, m.y + 9, 0, DEEP - 1, 1);
-      p.box(s.chrome, m.x1, m.x1 + 3.4, m.y - 9, m.y + 9, 0, DEEP - 1, 1);
-      bulb(white, mid, m.y, 0.3, 9, 9);
-      continue;
-    }
-    const lamp = m.id === 'heso' ? amber : m.id === 'side' ? white : amber;
-    const deep = m.id === 'heso' ? 26 : m.id === 'side' ? 18 : 12;
-    if (m.id === 'heso' || m.id === 'side') {
-      p.box(dark, m.x0, m.x1, m.y - deep + 4, m.y + 1, 0.2, 1, 0.2);
-      // a cut block of ice carries the cup; its lamp glows under the throat
-      const d = m.id === 'heso' ? 1 : 0.72;
-      bulb(lamp, mid, m.y - deep + 0.5, DEEP - 2, 15 * d, 13 * d);
-      const face = polygon([[mid - half - 3, m.y - 4], [mid - half - 5 * d, m.y - deep + 4], [mid - 6 * d, m.y - deep - 9 * d], [mid + 6 * d, m.y - deep - 9 * d], [mid + half + 5 * d, m.y - deep + 4], [mid + half + 3, m.y - 4], [mid + half - 1, m.y - 9], [mid, m.y - 11], [mid - half + 1, m.y - 9]]);
-      const front = new T.Mesh(new T.ExtrudeGeometry(face, { depth: 2, bevelThickness: 1.2, bevelSize: 1.2, bevelOffset: -1.2, bevelSegments: 1 }), cover);
-      front.position.z = DEEP - 3.6;
-      front.renderOrder = 3;
-      front.name = `MOUTH.${m.id}`;
-      scene.add(front);
-      for (const k of [-1, 1]) screw(p, s, mid + k * (half + 1), m.y - deep + 4, DEEP - 1, 1.6);
-    } else {
-      const door = board.walls.find((w) => w.door === m.door)!;
-      const tilt = (door.y1 - door.y0) / (door.x1 - door.x0);
-      // the housing under a door that slides away: lamps along it, a clear front with screws
-      const at = (x: number) => door.y0 + (x - door.x0) * tilt;
-      const [l, r] = [Math.min(door.x0, door.x1) - 4, Math.max(door.x0, door.x1) + 4];
-      p.slab(dark, polygon([[l + 4, at(l + 4) - 9], [r - 4, at(r - 4) - 9], [r - 4, at(r - 4)], [l + 4, at(l + 4)]]), 0.1, 0.9, 0.2);
-      const n = Math.max(2, Math.round((r - l) / 12));
-      for (let i = 0; i < n; i++) {
-        const x = l + ((i + 0.5) / n) * (r - l);
-        bulb(lamp, x, at(x) - 12, DEEP - 2, 7.4, 6);
-      }
-      const front = new T.Mesh(new T.ExtrudeGeometry(polygon([[l, at(l) - 4], [l, at(l) - 18], [r, at(r) - 18], [r, at(r) - 4]]), { depth: 1.4, bevelThickness: 0.8, bevelSize: 0.8, bevelOffset: -0.8, bevelSegments: 1 }), cover);
-      front.position.z = DEEP - 3;
-      front.renderOrder = 3;
-      front.name = `MOUTH.${m.id}`;
-      scene.add(front);
-      for (const x of [l + 3.5, r - 3.5]) screw(p, s, x, at(x) - 14.5, DEEP - 1, 1.6);
-    }
-  }
+  buildMouths(scene, p, s, board, resin);
 
   // --- the structure in the middle: the LCD deep behind it, a tunnel to it, broken ice round the window
   const tunnel = polygon(inner);
@@ -245,63 +182,8 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   stage.name = 'CENTRE.stage';
   scene.add(stage);
 
-  // the great crystal over the window: split, it shows the lamp in its heart (its movement comes with the big hits)
-  const heart = new T.Vector4(-90, 60, 180, 130);
-  const ember = new Strip(4);
-  ember.set((_at, c) => c.setRGB(1.0, 0.26, 0.02));
-  const spine: V2[][] = [[[0, 143], [0, 144]], [[-7, 137], [7, 149]], [[-7, 149], [7, 137]], [[0, 134], [0, 153]]];
-  const grey = document.createElement('canvas');
-  grey.width = grey.height = 8;
-  grey.getContext('2d')!.fillStyle = '#93a5ba';
-  grey.getContext('2d')!.fillRect(0, 0, 8, 8);
-  const plain = new T.CanvasTexture(grey);
-  plain.colorSpace = T.SRGBColorSpace;
-  const crystalMat = iceResin({ under: plain, glow: glowMap(heart, spine, 6, 1, 8), strip: ember.map, rect: heart, z: -8, cold: new T.Color(0.09, 0.25, 0.46) });
-  const crystal = new T.Group();
-  crystal.name = 'CRYSTAL';
-  for (const k of [-1, 1]) {
-    const c = new Ice(k > 0 ? 3301 : 6607);
-    // arms like a broken star, long to the side and down
-    for (const [deg, len, r] of [[4, 84, 13], [24, 58, 12], [62, 28, 10], [-14, 62, 12], [-40, 40, 11], [-78, 34, 11]]) {
-      const t = ((deg + (c.random() - 0.5) * 8) * Math.PI) / 180;
-      c.shard([5 * Math.cos(t), 143 + 5 * Math.sin(t), 4], [len * Math.cos(t), 143 + len * Math.sin(t), 7], r, 6, 0.75);
-      const u = t + 0.5 * (c.random() < 0.5 ? 1 : -1);
-      c.shard([len * 0.35 * Math.cos(t), 143 + len * 0.35 * Math.sin(t), 6], [len * 0.35 * Math.cos(t) + 24 * Math.cos(u), 143 + len * 0.35 * Math.sin(t) + 24 * Math.sin(u), 10], 6, 5, 0.7);
-    }
-    if (k > 0) c.shard([0, 141, 6], [1, 144, 21], 14, 7, 0.95);
-    const half = new T.Mesh(c.geometry(k < 0), crystalMat);
-    half.name = `CRYSTAL.${k}`;
-    crystal.add(half);
-  }
-  scene.add(crystal);
-  // the rods it will slide on
-  for (const y of [137, 148]) for (const k of [-1, 1]) {
-    const rod = new T.CylinderGeometry(1.8, 1.8, 74, 16);
-    rod.rotateZ(Math.PI / 2);
-    p.add(s.chrome, rod, k * 78, y, -10);
-  }
-
-  // --- the windmill
-  const wheelMat = calmCurves(new T.MeshPhysicalMaterial({ color: '#b8d4ee', roughness: 0.1, specularIntensity: 1, emissive: '#2a6fb8', emissiveIntensity: 0.25 }));
-  const wheels = board.wheels.map((w, i) => {
-    const g = new T.Group();
-    g.name = `WHEEL.${i}`;
-    g.position.set(w.x, w.y, 0);
-    const vane = [];
-    for (let k = 0; k < w.vanes; k++) {
-      const shape = new T.Shape();
-      shape.moveTo(1, -0.7).lineTo(w.r - 3.4, -0.8).quadraticCurveTo(w.r, -1.2, w.r, 0).quadraticCurveTo(w.r, 1.2, w.r - 3.4, 0.8).lineTo(1, 0.7);
-      const v = new T.ExtrudeGeometry(shape, { depth: 10, bevelThickness: 0.3, bevelSize: 0.3, bevelSegments: 1 });
-      v.rotateZ((k * Math.PI * 2) / w.vanes);
-      vane.push(v.translate(0, 0, 4));
-    }
-    g.add(new T.Mesh(mergeGeometries(vane), wheelMat));
-    const hub = parts(g, 'HUB');
-    hub.turn(s.chrome, [[w.hub + 1.4, 3], [w.hub + 1.4, 15], [w.hub, 16.2], [0, 16.8]], 0, 0, 0, 24);
-    hub.mount();
-    scene.add(g);
-    return g;
-  });
+  const { crystal, ember } = buildCrystal(scene, p, s);
+  const wheels = buildWheels(scene, board);
   p.mount();
 
   // --- nails: brass, a mushroom head, driven a little upwards

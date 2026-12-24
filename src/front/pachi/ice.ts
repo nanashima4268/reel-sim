@@ -90,6 +90,11 @@ export class Ice {
     }
   }
 
+  /** moves every point in depth */
+  push(to: (x: number, y: number, z: number) => number) {
+    for (let i = 0; i < this.at.length; i += 3) this.at[i + 2] = to(this.at[i], this.at[i + 1], this.at[i + 2]);
+  }
+
   geometry(mirror = false) {
     const at = this.at.slice(), corner = this.corner.slice();
     if (mirror) for (let i = 0; i < at.length; i += 9) {
@@ -121,6 +126,8 @@ export interface Behind {
   z: number;
   /** light of its own surroundings that gets into it, linear */
   cold?: T.Color;
+  /** how far away the lights lie that its cracks mirror, mm */
+  stray?: number;
 }
 
 /** the light of LEDs along lines, for `Behind.glow`; `reach`: how far it spreads on the boards, mm */
@@ -164,13 +171,13 @@ export function iceResin(b: Behind) {
   const before = extend(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
-    Object.assign(shader.uniforms, { iceUnder: { value: b.under }, iceGlow: { value: b.glow }, iceStrip: { value: b.strip }, iceRect: { value: b.rect }, iceZ: { value: b.z }, iceCold: { value: b.cold ?? new T.Color(0.02, 0.04, 0.07) } });
+    Object.assign(shader.uniforms, { iceUnder: { value: b.under }, iceGlow: { value: b.glow }, iceStrip: { value: b.strip }, iceRect: { value: b.rect }, iceZ: { value: b.z }, iceCold: { value: b.cold ?? new T.Color(0.02, 0.04, 0.07) }, iceStray: { value: b.stray ?? 46 } });
     shader.vertexShader = 'attribute float tone; attribute vec3 corner; varying vec3 vCorner; varying vec3 vIce; varying float vTone;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vTone = tone; vCorner = corner; vIce = (modelMatrix * vec4(position, 1.0)).xyz;');
     shader.fragmentShader = /* glsl */ `
       varying vec3 vCorner; varying vec3 vIce; varying float vTone;
       uniform sampler2D iceUnder, iceGlow, iceStrip;
-      uniform vec4 iceRect; uniform vec3 iceCold; uniform float iceZ;
+      uniform vec4 iceRect; uniform vec3 iceCold; uniform float iceZ, iceStray;
       float iceHash(vec2 p) { vec3 q = fract(p.xyx * 0.1031); q += dot(q, q.yzx + 33.33); return fract((q.x + q.y) * q.z); }
       // fissures: uneven triangles; the way each one tilts, and how near its edge is
       vec3 fissure(vec2 p) {
@@ -189,7 +196,11 @@ export function iceResin(b: Behind) {
         float power = max(led.r, max(led.g, led.b));
         return board * (vec3(0.012, 0.024, 0.05) + led * g.b * 1.25) + mix(led, vec3(power), 0.22) * g.g * 1.5;
       }
-    ` + shader.fragmentShader.replace('#include <emissivemap_fragment>', /* glsl */ `
+    ` + shader.fragmentShader.replace('#include <normal_fragment_maps>', /* glsl */ `
+      #include <normal_fragment_maps>
+      // a broken face is never quite flat: a lamp mirrored in it is a streak, not a white triangle
+      normal = normalize(normal + 0.04 * vec3(sin(vIce.y * 0.09 + vIce.x * 0.05 + vTone * 40.0), sin(vIce.x * 0.1 - vIce.y * 0.04 + vTone * 70.0), 0.0));
+    `).replace('#include <emissivemap_fragment>', /* glsl */ `
       #include <emissivemap_fragment>
       vec3 iceN = inverseTransformDirection(normal, viewMatrix);
       vec3 iceV = normalize(cameraPosition - vIce);
@@ -204,7 +215,7 @@ export function iceResin(b: Behind) {
       vec2 at = middle + (slope + turn) * deep * 0.55;
       vec3 seen = iceLight(at);
       // the far side of a crack mirrors another part of the lights
-      vec3 thrown = iceLight(middle + (f2.yx - 0.5) * 46.0 - iceN.xy * 22.0);
+      vec3 thrown = iceLight(middle + ((f2.yx - 0.5) - iceN.xy * 0.48) * iceStray);
       float crack = 1.0 - smoothstep(0.0, 0.05 + 1.4 * fwidth(f1.z), f1.z);
       float flash = step(0.72, f1.x) * pow(facing, 2.0);
       float frost = smoothstep(0.62, 0.95, vTone);
@@ -214,11 +225,11 @@ export function iceResin(b: Behind) {
       vec4 g0 = texture2D(iceGlow, here);
       vec3 led0 = texture2D(iceStrip, vec2(g0.r, 0.5)).rgb;
       inside = mix(inside, led0 * g0.b * 0.55 + vec3(0.008, 0.018, 0.036), 0.75 * frost);
-      inside += iceCold * (0.12 + 0.5 * f1.x * f2.y);
+      inside += iceCold * (0.12 + 0.5 * f1.x * f2.y) * (0.35 + 1.5 * vTone * vTone);
       inside *= mix(vec3(1.0), vec3(0.4, 0.78, 1.0), saturate(deep / 45.0));
       float near = min(vCorner.x, min(vCorner.y, vCorner.z));
       float line = 1.0 - smoothstep(0.0, 0.012 + 1.0 * fwidth(near), near);
-      totalEmissiveRadiance += inside * (0.75 + 0.35 * f2.x) + inside * 0.18 * line + (led0 * g0.b * 0.6 + iceCold) * (0.24 * line + 0.16 * crack * (1.0 - frost));
+      totalEmissiveRadiance += inside * (0.75 + 0.35 * f2.x) + inside * 0.18 * line + (led0 * g0.b * 0.6 + iceCold * 0.6) * (0.24 * line + 0.16 * crack * (1.0 - frost));
       // clear faces have hardly a colour of their own; what lights the room lies on them as gloss
       diffuseColor.rgb *= vec3(0.5, 0.75, 1.0) * (0.03 + 0.13 * frost + 0.05 * line);
     `);

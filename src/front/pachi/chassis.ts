@@ -7,11 +7,16 @@ export const FRAME = {
   half: 260,
   top: 324,
   bottom: -485,
-  /** back of the box */
+  /** back of the works behind the frame, and the depth of the outer frame that stands in the island */
   rear: -150,
+  shell: [-84, -14] as const,
   /** the glass, and the door's face that everything stands on */
   glass: 27,
   face: 34,
+  /** how far stand out from the face: the silver edges, the speakers, and what the name and the ice at the top are raised by */
+  side: 38,
+  horn: 78,
+  brow: 48,
   /** the opening: half circles of this radius round (0, +-high) */
   opening: 217,
   high: 14,
@@ -20,7 +25,7 @@ export const FRAME = {
   upper: [-340, -240] as const,
   lower: [-409, -343] as const,
   foot: -411,
-  handle: [196, -373] as const,
+  handle: [197, -382] as const,
   button: [0, -285] as const,
   title: { y: 276, size: 54, pitch: 60 },
   speaker: { x: 217, y: 281, r: 32 },

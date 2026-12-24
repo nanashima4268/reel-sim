@@ -9,7 +9,8 @@ import { ViewControl } from '../view-control.ts';
 import { buildBoard } from './board.ts';
 import { FRAME as F } from './chassis.ts';
 import type { PachiLcd } from './lcd/picture.ts';
-import { buildDeck, buildFrame, stuff } from './frame.ts';
+import { buildDeck } from './deck.ts';
+import { buildFrame, stuff } from './frame.ts';
 
 export type PachiView = 'focus' | 'aim' | 'full';
 /** width, height and middle of what a view shows, mm */
