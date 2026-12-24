@@ -1,6 +1,7 @@
 import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
-import { DEFAULT_SOUND, parseSoundSettings, SOUND_KEY, Sound, stepGain } from '../src/front/audio.ts';
+import { DEFAULT_SOUND, hopperDelay, PAY_MS, parseSoundSettings, SOUND_KEY, Sound, stepGain } from '../src/front/audio.ts';
+import { HOPPER_START_MS, type Voice } from '../src/front/medal-sound.ts';
 import { BANK, CUES, effectsOf, fileOf, musicFiles, type MachineNo } from '../src/front/sound-bank.ts';
 
 describe('sound settings (rs.sound)', () => {
@@ -64,7 +65,9 @@ describe('payout', () => {
     sound.machine = machine;
     const cues: [id: string, when: number, length?: number][] = [];
     Object.assign(sound, { play: (id: string, o: { when?: number; length?: number } = {}) => (cues.push([id, o.when ?? 0, o.length]), true) });
-    return { sound, cues };
+    const runs: [medals: number, when: number][] = [];
+    Object.assign(sound, { medals: (list: Voice[], after = 0) => runs.push([list.filter((v) => v.sound.startsWith('chute')).length, after]) });
+    return { sound, cues, runs };
   };
   it('sounds one step per medal and ends on the last one', () => {
     const { sound, cues } = make(1);
@@ -79,11 +82,19 @@ describe('payout', () => {
   it('medals past the credit limit fall after the credited ones, or are counted on a medalless machine', () => {
     const a = make(1);
     a.sound.pay(14, 10);
-    expect(a.cues.at(-1)![0]).toBe('hopper');
-    expect(a.cues.at(-1)![1]).toBeCloseTo(0.38);
+    // the hopper's motor starts so early that its first medal lands when the credit has taken its four
+    expect(a.runs).toHaveLength(1);
+    expect(a.runs[0][0]).toBe(10);
+    expect(a.runs[0][1] * 1000 + HOPPER_START_MS).toBeCloseTo(hopperDelay(14, 10, PAY_MS[1]));
+    expect(hopperDelay(14, 10, PAY_MS[1])).toBeCloseTo(380);
+    // with the credit full from the start it cannot start before the win
+    const c = make(3);
+    c.sound.pay(8, 8);
+    expect(c.runs).toEqual([[8, 0]]);
     const b = make(2);
     b.sound.pay(9, 3);
     expect(b.cues.at(-1)).toEqual(['count', 0.9, undefined]);
+    expect(b.runs).toEqual([]);
   });
 });
 

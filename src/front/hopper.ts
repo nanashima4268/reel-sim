@@ -3,6 +3,7 @@ import R from '@dimforge/rapier3d-compat';
 import * as T from 'three';
 import { LIP_SPEED, SLIDE_MS, sliding, toTray } from './lender-chute.ts';
 import { SCOOP, TRAY_LIMIT } from './medal-balance.ts';
+import type { Hit } from './medal-sound.ts';
 import { MASS, SPREAD } from './mint.ts';
 
 // One physics unit = 10 mm. Keep the solver's tolerances small relative to a
@@ -29,6 +30,11 @@ export const EXIT_Y = 4.4;
 export const EXIT = { lean: 0.4, yaw: 0.25, x: 2.3, vx: 51, vy: -5, vz: 26, vzVar: 6, spin: 6 };
 /** contact of a medal (with the tray and other medals) and of the tray's walls: fitted, not measured */
 export const CONTACT = { friction: 0.32, restitution: 0.1, wallFriction: 0.4, wallRestitution: 0.08, rolling: 20 };
+
+/** strikes from this many m/s on are told of, and those of one medal at least this many ms apart */
+const HEARD = { speed: 0.06, apart: 9 };
+/** steps in contact without a break after which a medal lies on something */
+const TOUCHED = 5;
 
 // Scatter discs within the inner rails, starting a new layer when the
 // current one fills. A local seed keeps this independent of game RNG.
@@ -68,9 +74,13 @@ export class Hopper {
   private readonly still = new WeakMap<R.RigidBody, { ticks: number; p: R.Vector; q: R.Rotation }>();
   private readonly samples = new Map<R.RigidBody, { x: number; y: number; z: number; q: R.Rotation }>();
   private readonly live = new WeakSet<R.RigidBody>();
-  private readonly velocity = new WeakMap<R.RigidBody, R.Vector>();
-  private lastHit = -Infinity;
-  onHit?: (metal: boolean, impulse: number) => void;
+  private readonly motion = new WeakMap<R.RigidBody, { v: R.Vector; w: R.Vector }>();
+  private readonly heard = new WeakMap<R.RigidBody, { at: number; speed: number; touched: number }>();
+  private readonly floor: R.Collider;
+  /** a medal struck something hard enough to be heard */
+  onHit?: (hit: Hit) => void;
+  /** a medal has come to lie on something: it can no longer ring */
+  onTouch?: (id: number) => void;
   onCollect?: (removed: R.RigidBody[]) => void;
 
   constructor() {
@@ -78,7 +88,7 @@ export class Hopper {
     this.world.numSolverIterations = SOLVER.iterations;
     this.world.numInternalPgsIterations = SOLVER.pgs;
     const wall = (x: number, y: number, z: number, w: number, h: number, d: number, yaw = 0) => {
-      this.world.createCollider(
+      return this.world.createCollider(
         R.ColliderDesc.cuboid(w / 20, h / 20, d / 20)
           .setTranslation(x / 10, y / 10, z / 10)
           .setRotation({ x: 0, y: Math.sin(yaw / 2), z: 0, w: Math.cos(yaw / 2) })
@@ -88,7 +98,7 @@ export class Hopper {
     };
     // A 25 mm disc spans at least three ribs. The common tangent plane
     // avoids a separate noisy contact manifold for every 3 mm ridge.
-    wall(0, 7.25, 71, 398, 14.5, 104);
+    this.floor = wall(0, 7.25, 71, 398, 14.5, 104);
     wall(0, 33, 15, 380, 66, 34);
     wall(-130, 23, 68, 6, 24, 78);
     for (const s of [-1, 1]) wall(s * 193, 21, 64, 17, 38, 85);
@@ -192,11 +202,11 @@ export class Hopper {
     for (const moving of this.coins) {
       if (!moving.isDynamic() || moving.isSleeping()) continue;
       const v = moving.linvel();
-      if (this.onHit && this.live.has(moving)) this.velocity.set(moving, v);
       const speed = Math.hypot(v.x, v.y, v.z);
 
       const p = moving.translation();
       const omega = moving.angvel();
+      if (this.onHit && this.live.has(moving)) this.motion.set(moving, { v, w: omega });
       const reach = (speed + radius * Math.hypot(omega.x, omega.y, omega.z)) * STEP;
       if (reach < wakeSpeed * STEP) continue;
       for (const { coin: rest, p: q } of fixed) {
@@ -215,6 +225,36 @@ export class Hopper {
         if (approach > wakeSpeed && hit.distance <= approach * STEP) this.release(rest);
       }
     }
+  }
+
+  /**
+   * Tell of a strike by what it did to the medal's motion in this step beyond gravity: the solver's own impulses miss a
+   * strike that continuous collision detection resolved before the last manifold, and hold the pile's resting load.
+   */
+  private listen(coin: R.RigidBody, touching: boolean, on: Hit['on']) {
+    const before = this.onHit && this.live.has(coin) && this.motion.get(coin);
+    if (!before) return;
+    const heard = this.heard.get(coin) ?? { at: -Infinity, speed: 0, touched: 0 };
+    this.heard.set(coin, heard);
+    heard.touched = touching ? heard.touched + 1 : 0;
+    if (heard.touched === TOUCHED) this.onTouch?.(coin.userData as number);
+    const v = coin.linvel(), w = coin.angvel();
+    const turn = Math.hypot(w.x - before.w.x, w.y - before.w.y, w.z - before.w.z);
+    const speed = (Math.hypot(v.x - before.v.x, v.y - before.v.y + 980.665 * STEP, v.z - before.v.z) + 0.35 * radius * turn) / 100;
+    // chatter closer than the ear tells apart is one strike, unless it grows
+    if (speed < HEARD.speed || (this.time - heard.at < HEARD.apart && speed < 1.6 * heard.speed)) return;
+    heard.at = this.time;
+    heard.speed = speed;
+    const q = coin.rotation();
+    const level = Math.min(1, Math.abs(1 - 2 * (q.x * q.x + q.z * q.z)));
+    this.onHit!({
+      id: coin.userData as number,
+      on,
+      speed,
+      flat: on === 'wall' ? Math.sqrt(1 - level * level) : level,
+      x: coin.translation().x * 10,
+      at: this.last - this.remainder * 1000,
+    });
   }
 
   private emit(id: number, restoring = false, lent = false) {
@@ -339,37 +379,24 @@ export class Hopper {
         }
         // Resist rotation only while touching another surface.
         let touching = false;
-        let impulse = 0;
-        let metal = false;
+        let most = -1;
+        let on: Hit['on'] = 'pan';
         const shape = coin.collider(0);
         this.world.contactPairsWith(shape, (other) => {
           this.world.contactPair(shape, other, (m) => {
             if (m.numSolverContacts()) touching = true;
-            if (!this.onHit || !this.live.has(coin) || this.time - this.lastHit < 32) return;
             let sum = 0;
             for (let i = 0; i < m.numContacts(); i++) sum += m.contactImpulse(i);
-            if (sum > impulse || (!impulse && m.numSolverContacts())) {
-              impulse = sum;
-              metal = other.parent() !== null;
-            }
+            if (sum <= most) return;
+            most = sum;
+            on = other.parent() ? 'medal' : other.handle === this.floor.handle ? 'pan' : 'wall';
           });
         });
-        // CCD can resolve the first strike before the final manifold is
-        // sampled. Estimate its net impulse from the change in momentum.
-        const before = this.velocity.get(coin);
-        const v = coin.linvel();
-        if (before && touching && this.time - this.lastHit >= 32) {
-          impulse = Math.max(impulse, mass * Math.hypot(v.x - before.x, v.y - before.y + 980.665 * STEP, v.z - before.z));
-        }
-        // kg·(10 mm)/s to N·s. Ignore resting loads and solver chatter.
-        if (impulse > 15 * mass) {
-          this.lastHit = this.time;
-          this.onHit?.(metal, impulse / 100);
-        }
+        this.listen(coin, touching, on);
         coin.setAngularDamping(touching ? CONTACT.rolling : 0.08);
         // Suppress solver chatter only after sustained low-speed contact.
         // Allow small vertical corrections but bound net slide and rim travel.
-        const w = coin.angvel();
+        const v = coin.linvel(), w = coin.angvel();
         const slow = touching && Math.abs(v.y) < SETTLE.vy && Math.hypot(v.x, v.z) + radius * Math.hypot(w.x, w.y, w.z) < SETTLE.speed;
         if (!slow) {
           this.still.delete(coin);
