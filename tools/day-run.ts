@@ -5,7 +5,7 @@
  * The page runs its own code. Only its clocks are replaced (performance.now, Date.now, timers, animation frames), Math.random is
  * seeded, and the AudioContext is an offline one that stops at every frame, so the sound is what the machine really sends out, after
  * the limiter. One picture in 40 is really drawn. The rendered sound stays in memory (4 bytes a sample): a whole day fits only
- * at a low --rate (3000 is the lowest), which is right for what sounds when, not for the level; use 44100 and fewer games for that.
+ * at a low rate (--rate 8000 --step 2: 10 to 16 minutes), which is right for what sounds when; for the level use 44100 and --games 1000.
  * Writes out/day/<machine>-<rate>.json and prints the summary. Exits 1 when something was found.
  */
 import { mkdir, writeFile } from 'node:fs/promises';
@@ -31,12 +31,11 @@ interface Day {
   most: number;
   peak: number;
   over: number;
-  loud: [number, number][];
+  loud: { t: number; peak: number; with: string[] }[];
   scenes: Record<string, number>;
   scene: string;
   sceneAt: number;
   playing: boolean;
-  quiet: number;
   /** quarter seconds in a row that were not a number */
   nan: number;
 }
@@ -44,7 +43,7 @@ interface Day {
 /** runs in the page before its own code */
 function install({ rate, step, seconds }: { rate: number; step: number; seconds: number }) {
   const w = window as unknown as Record<string, unknown>;
-  const day: Day = { now: 1000, frames: 0, pending: 0, sources: new Map(), counts: {}, found: [], most: 0, peak: 0, over: 0, loud: [], scenes: {}, scene: 'none', sceneAt: 0, playing: false, quiet: 0, nan: 0 };
+  const day: Day = { now: 1000, frames: 0, pending: 0, sources: new Map(), counts: {}, found: [], most: 0, peak: 0, over: 0, loud: [], scenes: {}, scene: 'none', sceneAt: 0, playing: false, nan: 0 };
   w.__day = day;
   const games = () => (w.__games as (() => number) | undefined)?.() ?? 0;
   const report = (what: string) => day.found.length < 200 && day.found.push({ game: games(), t: Math.round(day.now), what });
@@ -111,6 +110,8 @@ function install({ rate, step, seconds }: { rate: number; step: number; seconds:
   const dt = (128 * step) / rate;
   let audio: OfflineAudioContext | null = null;
   let sid = 0;
+  /** what is heard in the quarter second before t */
+  const sounding = (t: number) => [...day.sources.values()].filter((s) => s.at < t && s.until > t - 0.3).map((s) => `${s.name}@${s.at.toFixed(2)}`);
   const watch = (src: AudioScheduledSourceNode, ctx: OfflineAudioContext) => {
     const s: Source = { id: ++sid, name: src instanceof OscillatorNode ? 'motor' : '', loop: false, at: Infinity, until: Infinity, ended: 0 };
     const start = src.start.bind(src) as (...a: number[]) => void;
@@ -158,19 +159,17 @@ function install({ rate, step, seconds }: { rate: number; step: number; seconds:
     ctx.createOscillator = () => ((n) => (watch(n, ctx), n))(osc());
     day.playing = true;
     const code = `registerProcessor('tap', class extends AudioWorkletProcessor {
-      constructor() { super(); this.n = 0; this.p = 0; this.e = 0; this.o = 0; this.c = 0; }
-      process([i]) { for (const c of i) for (const v of c) { const a = v < 0 ? -v : v; if (a > 1) this.o++; if (a > this.p || a !== a) this.p = a; this.e += a * a; this.c++; }
-        if (++this.n % ${Math.max(1, Math.round((0.25 * rate) / 128))} === 0) { this.port.postMessage([currentTime, this.p, this.c ? this.e / this.c : 0, this.o]); this.p = this.e = this.o = this.c = 0; } return true; } });`;
+      constructor() { super(); this.n = 0; this.p = 0; this.o = 0; }
+      process([i]) { for (const c of i) for (const v of c) { const a = v < 0 ? -v : v; if (a > 1) this.o++; if (a > this.p || a !== a) this.p = a; }
+        if (++this.n % ${Math.max(1, Math.round((0.25 * rate) / 128))} === 0) { this.port.postMessage([currentTime, this.p, this.o]); this.p = this.o = 0; } return true; } });`;
     void ctx.audioWorklet.addModule(URL.createObjectURL(new Blob([code], { type: 'text/javascript' }))).then(async () => {
       const tap = new AudioWorkletNode(ctx, 'tap');
-      tap.port.onmessage = ({ data: [t, peak, power, over] }: MessageEvent<number[]>) => {
-        if (peak !== peak && !(day.nan++)) report(`the sound is not a number (0.25 s to ${t.toFixed(2)}) with ${[...day.sources.values()].filter((s) => s.at < t && s.until > t - 0.3).map((s) => `${s.name}@${s.at.toFixed(2)}`)}`);
+      tap.port.onmessage = ({ data: [t, peak, over] }: MessageEvent<number[]>) => {
+        if (peak !== peak && !(day.nan++)) report(`the sound is not a number (0.25 s to ${t.toFixed(2)}) with ${sounding(t)}`);
         if (peak === peak) day.nan = 0;
         day.peak = Math.max(day.peak, peak);
         day.over += over;
-        day.quiet = peak < 1e-3 ? day.quiet + 1 : 0;
-        if (over) day.loud.push([t, peak]);
-        void power;
+        if (over) day.loud.push({ t, peak, with: sounding(t) });
       };
       (w.__limiter as AudioNode | undefined)?.connect(tap);
       tap.connect(ctx.destination);
@@ -284,6 +283,7 @@ try {
   const kinds = new Map<string, number>();
   for (const f of [...end.found.map((f) => f.what), ...errors]) kinds.set(f, (kinds.get(f) ?? 0) + 1);
   for (const [k, n] of kinds) console.log(`FOUND ${n}x ${k}`);
+  for (const l of end.loud.slice(0, 5)) console.log(`  ${(20 * Math.log10(l.peak)).toFixed(1)} dBFS at ${l.t.toFixed(1)} s with ${l.with}`);
   for (const f of end.found.slice(0, 10)) console.log('  game', f.game, 'at', (f.t / 1000).toFixed(1), 's:', f.what);
   if (kinds.size) process.exitCode = 1;
   else console.log('nothing found');
