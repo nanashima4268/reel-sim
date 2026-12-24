@@ -46,4 +46,4 @@
 
 ## 未検証
 
-Safari・Firefox・Android と、シェーダーの保存がない iPhone での時間。
+シェーダーの保存がない iPhone での時間、Firefox・Android での動き。
