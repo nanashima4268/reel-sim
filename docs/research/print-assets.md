@@ -10,6 +10,8 @@
 - `public/lcd/fox-wood-far.webp`・`fox-wood-mid.webp`・`fox-wood-near.webp`（1120×840）・`fox-path.webp`（768×768）・`fox-bark.webp`（384×768）は、3号機の面合わせの遠景・木立・額縁・石畳・木の皮。2026-12-23 に `fox-forest.webp` を参照に渡して同じ方法で作成。
 - `public/lcd/fox-fair.webp`（屋台の布・棚・庇、1024×1024）・`fox-sky.webp`（1024×512）・`fox-torii.webp`（768×768）・`fox-frame.webp`（1120×840）・`fox-back.webp`（960×640）・`fox-floor.webp`（512×512）・`fox-wood-parts.webp`（紅葉の枝・石灯籠・下草、1024×1024）は、3号機の夜店・舞台・森を立体に組む部品。2026-12-23 に `fox-street.webp`・`fox-stage.webp`・`fox-forest.webp`・`fox-wood-near.webp` を参照に渡して gpt-6.3-astra へ依頼し、内蔵の画像生成で13枚を作成。縮めて詰め合わせ、cwebp -q 82。
 - `public/lcd/fox-dancer-white.webp`・`fox-dancer-black.webp`（高さ520）は、3号機の対決の舞い手。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で緑の背景に描かせた。緑を抜いて透明にし、縁の緑を消してから縮めた（WebP 品質86）。
+- `public/panels/ice-cave-a.webp`・`ice-cave-b.webp`（1024×1090）は、パチンコ1号機の盤面の奥の絵（2案。選んだ後に片方を外す）。2026-12-25 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成。色と雰囲気の参照は、同じく生成した本作の `design/aurora/front.webp` だけ。1024×1536 から盤面の比に切り抜き、WebP 品質86。釘の影は `src/front/pachi/board.ts` で重ねる。
+- `src/front/pachi/title.ts` は、パチンコ1号機の題字「極光航路」の輪郭。貸機の書体と同じ BIZ UDPGothic Bold（SIL OFL 1.1、`public/type/bizudpgothic.txt`）の4字から `tools/pachi-title.py` で取り出した。
 - 上の背景に、実在機の写真やロゴは使っていない。
 - `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols-m3.ts` が3号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）の原画。リールと配当表で共用し、文字もパスで描画する。
 - 書体は [Google Fonts](https://github.com/google/fonts/tree/main/ofl) の各 ofl フォルダから取得。SIL OFL 1.1。下記の書体は配布元の著作権表示・許諾文を public/type/ の同名 .txt に同梱。使用版に予約名指定なし。

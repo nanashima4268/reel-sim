@@ -74,6 +74,15 @@ export const HALL_LOOKS: Record<string, HallLook> = {
     seat: '#8f2f1c', box: '#d06a1a', ashtrays: true,
     mirror: { front: { frame: '#3a2468', sign: '#c08a34', screen: '#b0486c', lower: '#8a3c78', side: '#c23020' }, base: 0.3, gain: 1.599 },
   },
+  // the pachinko hall is not built yet: only what the plating shows is in use (src/front/pachi/cabinet.ts)
+  p1: {
+    fascia: '#3a4048', filler: '#2a2f36', plinth: '#1f2329', trim: '#8b939c',
+    floor: { a: '#4a525c', b: '#2b3138', tile: 700, rough: 0.85 },
+    ceiling: '#5a6068', wall: '#2f353d', light: '#eef4ff', ambient: 0.9, spot: 1, fitting: 'line',
+    cove: { color: '#bcd8ff', power: 1.3 }, glow: 0.66, spill: '#6ab0ff', grain: 'plain', lamp: '#4aa8ff', medals: false,
+    seat: '#27425e', box: '#27425e', ashtrays: false,
+    mirror: { front: { frame: '#8b939c', sign: '#3a78d0', screen: '#24508c', lower: '#1a2c54', side: '#2f9ad0' }, base: 0.4, gain: 1.479 },
+  },
 };
 
 const PITCH = 620;

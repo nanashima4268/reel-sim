@@ -17,9 +17,12 @@ export class Occlusion {
   /** x0, y0, width, height of the map in mm */
   readonly rect: T.Vector4;
   readonly uniforms: { occMap: { value: T.Texture }; occFace: { value: T.Texture }; occRect: { value: T.Vector4 }; occStrength: { value: number } };
+  private readonly slanted: boolean;
   private readonly patched = new WeakSet<T.Material>();
 
-  constructor(x0: number, y0: number, w: number, h: number, mmPerPixel = 0.5) {
+  /** `slanted`: the parts have walls that run askew to the map; they are told from floors by their normal, or the map's steps show on them */
+  constructor(x0: number, y0: number, w: number, h: number, mmPerPixel = 0.5, slanted = false) {
+    this.slanted = slanted;
     this.rect = new T.Vector4(x0, y0, w, h);
     this.target = new T.WebGLRenderTarget(Math.round(w / mmPerPixel), Math.round(h / mmPerPixel), {
       type: T.HalfFloatType,
@@ -174,7 +177,7 @@ export class Occlusion {
         float occlusion(vec3 p, vec3 n) {
           if (occStrength <= 0.0) return 1.0;
           float occ;
-          if (p.z > occHeight(p.xy) - 0.8) occ = occOpen(p.xy);
+          if (p.z > occHeight(p.xy) - 0.8${this.slanted ? ' && n.z > 0.35' : ''}) occ = occOpen(p.xy);
           else {
             // a wall: the floor just outside it, lighter higher up the wall
             vec2 q = p.xy + (dot(n.xy, n.xy) > 1e-4 ? normalize(n.xy) * 2.0 : vec2(0.0));

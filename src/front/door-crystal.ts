@@ -157,7 +157,7 @@ function crystal(strip: T.DataTexture) {
 }
 
 /** Perforated sheet: one punched picture, no holes in the geometry. */
-function sheet() {
+export function sheet() {
   // staggered round holes, 1.85 mm across at 3.6 mm rows: the tile keeps the millimetre's aspect (3.6 x 6.24 mm)
   const W = 111, H = 64;
   const c = document.createElement('canvas');
