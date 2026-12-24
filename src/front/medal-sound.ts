@@ -120,6 +120,7 @@ export class Take {
     const { data, rate } = this;
     let e = 0;
     for (const v of data) e += v * v;
+    if (!e) return data; // nothing of it fits under this rate
     const g = rms / Math.sqrt(e / (0.01 * rate));
     for (let i = 0; i < data.length; i++) data[i] *= g;
     const n = Math.min(data.length, Math.round(rate * 0.004));

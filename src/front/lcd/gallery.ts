@@ -58,7 +58,7 @@ function passage(len: number) {
   put(list, new THREE.PlaneGeometry(11, len, 1, 1).rotateX(-Math.PI / 2), K.floor, 0, -1.54, -len / 2);
   for (let i = 0; i < 26; i++) {
     const s = i % 2 ? 1 : -1;
-    const g = new THREE.DodecahedronGeometry(0.22 + 0.34 * at(i, 61)).rotateX(at(i, 62) * 3).rotateY(at(i, 63) * 3).toNonIndexed();
+    const g = new THREE.DodecahedronGeometry(0.22 + 0.34 * at(i, 61)).rotateX(at(i, 62) * 3).rotateY(at(i, 63) * 3);
     g.computeVertexNormals();
     put(list, g, K.rock, s * (3.5 + 0.9 * at(i, 64)), -1.5, -len * at(i, 65));
   }
@@ -88,11 +88,11 @@ function gate() {
   for (let i = 0; i < 12; i++) {
     const a = (i / 12) * Math.PI * 2;
     put(wheel, new THREE.BoxGeometry(1.35, 0.13, 0.16).rotateZ(a), K.brass, Math.cos(a) * 1.95, Math.sin(a) * 1.95, 0);
-    const g = new THREE.OctahedronGeometry(0.2).toNonIndexed();
+    const g = new THREE.OctahedronGeometry(0.2);
     g.computeVertexNormals();
     put(frame, g, K.ruby, Math.cos(a + 0.26) * 3.25, Math.sin(a + 0.26) * 3.25, 0.22);
   }
-  const stone = new THREE.IcosahedronGeometry(1.12, 1).scale(1, 1, 0.62).toNonIndexed();
+  const stone = new THREE.IcosahedronGeometry(1.12, 1).scale(1, 1, 0.62);
   stone.computeVertexNormals();
   put(wheel, stone, K.hero, 0, 0, 0.1);
   return [mergeGeometries(frame), mergeGeometries(wheel)];

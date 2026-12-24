@@ -12,12 +12,15 @@ const fonts = (...names: string[]) => names.map((n) => [`${n}.woff2`, 'font', 1]
 /** drawn on canvases (0) or fetched by three's loader (1) */
 const pictures = (cors: 0 | 1, ...names: string[]) => names.map((n) => [`${n}.webp`, 'image', cors] as const);
 const ALL = fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700', 'fonts/ctr-gothic-bold', 'fonts/ctr-round-black');
-const M2 = [...fonts('type/shipporiminchob1', 'type/reggaeone'), ...pictures(0, 'panels/ruby-lower', 'panels/ruby-sign', 'lcd/title-glyphs', 'lcd/crew', 'lcd/treasures'), ...pictures(1, 'lcd/mine-rock')];
+/** the picture on the counter's LCD, read with fetch() */
+const view = (n: 1 | 2 | 3) => [`panels/hall-view-${n}.webp`, 'fetch', 1] as const;
+const M2 = [view(2), ...fonts('type/shipporiminchob1', 'type/reggaeone'), ...pictures(0, 'panels/ruby-lower', 'panels/ruby-sign', 'lcd/title-glyphs', 'lcd/crew', 'lcd/treasures'), ...pictures(1, 'lcd/mine-rock')];
 const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
-  m1: [...ALL, ...fonts('type/delagothicone', 'type/shrikhand'), ...pictures(0, 'panels/swallow-lower', 'panels/swallow-reel', 'panels/swallow-sign')],
+  m1: [...ALL, view(1), ...fonts('type/delagothicone', 'type/shrikhand'), ...pictures(0, 'panels/swallow-lower', 'panels/swallow-reel', 'panels/swallow-sign')],
   m2: [...ALL, ...M2],
   m3: [
     ...ALL,
+    view(3),
     ...fonts('type/delagothicone', 'type/yujiboku', 'type/pottaone'),
     ...pictures(0, 'panels/fox-lower', 'panels/fox-reel', 'panels/fox-bay'),
     ...pictures(1, 'panels/fox-mask'),

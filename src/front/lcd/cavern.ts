@@ -111,7 +111,7 @@ export function cavern(aspect: number, height: number) {
   // loose stones drifting past the bridge
   const shards: THREE.BufferGeometry[] = [];
   for (let i = 0; i < 22; i++) {
-    const g = new THREE.OctahedronGeometry(0.09 + 0.15 * at(i, 21)).scale(1, 1.6, 1).rotateX(at(i, 22) * 3).rotateZ(at(i, 23) * 3).toNonIndexed();
+    const g = new THREE.OctahedronGeometry(0.09 + 0.15 * at(i, 21)).scale(1, 1.6, 1).rotateX(at(i, 22) * 3).rotateZ(at(i, 23) * 3);
     g.computeVertexNormals();
     put(shards, g, K.ruby, (i % 2 ? 1 : -1) * (3.4 + 3.6 * at(i, 24)), -1.6 + 4.6 * at(i, 25), -22 * at(i, 26));
   }

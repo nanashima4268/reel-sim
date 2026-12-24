@@ -60,7 +60,9 @@ export function saveBefore(machine: string, seed: number, set: number, want: (g:
     for (const r of nav ? ORDERS[nav[0]] : ORDERS[0]) {
       const spots: number[] = [];
       if (told >= 0 && !newBonus) cm.reels.sym[r].forEach((s, i) => s === cm.reels.pattern[told][r] && spots.push(i));
-      const i = spots.length ? spots[hand.int(spots.length)] : hand.int(cm.reels.n);
+      let i = spots.length ? spots[hand.int(spots.length)] : hand.int(cm.reels.n);
+      // on machine #1 the reel slips past a seven pressed right on it, to keep a cherry out: a few symbols early works as well
+      if (spots.length && !fox) i = (i + hand.int(5)) % cm.reels.n;
       m.stopReel(r, i);
       log += r.toString(36) + i.toString(36);
     }

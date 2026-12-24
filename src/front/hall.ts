@@ -591,9 +591,12 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
       under.matrixWorld.multiplyMatrices(flip, camera.matrixWorld);
       under.matrixWorldInverse.copy(under.matrixWorld).invert();
       cut.constant = -(floorY + 3);
+      // the floor is cut off here, but it would still read the picture that is being drawn
+      mirror.map.value = null;
       renderer.setRenderTarget(below);
       renderer.clear();
       renderer.render(room, under);
+      mirror.map.value = below.texture;
       cut.constant = NO_CUT;
     }
     renderer.setRenderTarget(sharp);
