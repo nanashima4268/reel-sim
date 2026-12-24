@@ -49,6 +49,17 @@ export class Rng {
     return r;
   }
 
+  /** the state, for machines saved as they are rather than by replay; restore with Rng.from */
+  words(): number[] {
+    return [this.a, this.b, this.c, this.d];
+  }
+
+  static from(w: number[]): Rng {
+    const r = new Rng(0);
+    [r.a, r.b, r.c, r.d] = w;
+    return r;
+  }
+
   /** integer in [0, n) */
   int(n: number): number {
     return Math.floor((this.next() / 4294967296) * n);

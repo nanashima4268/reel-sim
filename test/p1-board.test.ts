@@ -1,0 +1,50 @@
+import { describe, expect, it } from 'vitest';
+import { World } from '../src/engine/pachi/physics.ts';
+import { p1Board } from '../src/machines/p1-board.ts';
+import { fire, type Job } from '../tools/pachi.ts';
+
+const job: Job = { speed: 3000, shots: 400, seed: 3, jitter: 0.006, set: {}, doors: [] };
+const share = (r: ReturnType<typeof fire>, id: string) => (r.count[id] ?? 0) / r.shots;
+
+describe('the board of pachinko machine #1', () => {
+  it('accounts for every ball of a left-hand shot, and none rests or leaks', () => {
+    const r = fire(job);
+    expect(r.stuck).toEqual([]);
+    expect(r.lost).toEqual([]);
+    expect(Object.values(r.count).reduce((a, b) => a + b)).toBe(job.shots);
+    expect(share(r, 'gate')).toBe(0);
+    // the counted rate is 5.2% over 10,000 shots (tools/pachi.ts vary); here only that it is not broken
+    expect(share(r, 'heso')).toBeGreaterThan(0.02);
+    expect(share(r, 'heso')).toBeLessThan(0.1);
+    expect(r.overlap.nail).toBeLessThan(2);
+    expect(r.overlap.rail).toBeLessThan(2);
+  });
+
+  it('takes a full shot down the right to whichever mouth is open', () => {
+    const right = { ...job, speed: 3450, shots: 60 };
+    const shut = fire(right);
+    expect(share(shut, 'out') + share(shut, 'side')).toBe(1);
+    expect(share(fire({ ...right, doors: ['big'] }), 'big')).toBeGreaterThan(0.95);
+    expect(share(fire({ ...right, doors: ['v'] }), 'v')).toBeGreaterThan(0.95);
+    expect(share(fire({ ...right, doors: ['den'] }), 'den')).toBeGreaterThan(0.6);
+  });
+
+  it('has no place where a slow ball stays', () => {
+    const w = new World(p1Board());
+    const cups = w.board.mouths.filter((m) => m.id === 'side' || m.id === 'heso');
+    // not inside the middle structure, nor in a cup under its mouth
+    const field = (x: number, y: number) => x * x + y * y < 190 * 190 && !(Math.abs(x) < 157 && y > -48 && y < 180) && !cups.some((m) => Math.abs(x - (m.x0 + m.x1) / 2) < 18 && y < m.y + 6 && y > m.y - 26);
+    // a few at a time, so that a pile does not hold itself up
+    const left: string[] = [];
+    const starts: [number, number][] = [];
+    for (let y = -170; y <= 180; y += 14) for (let x = -185.6; x <= 186; x += 7) if (field(x, y)) starts.push([x, y]);
+    for (const [x, y] of starts) {
+      const b = w.add(x, y);
+      b.entered = true;
+      for (let i = 0; i < 20000 && w.balls.length; i++) w.step();
+      if (w.balls.length) left.push(`${x},${y} -> ${b.x.toFixed(0)},${b.y.toFixed(0)}`);
+      w.balls = [];
+    }
+    expect(left).toEqual([]);
+  });
+});
