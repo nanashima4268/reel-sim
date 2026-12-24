@@ -4,6 +4,7 @@ import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js
 import type { HallLook } from './hall.ts';
 import { chuteParts } from './lender-chute.ts';
 import { paperNote } from './lender-note.ts';
+import { atRest, drawScreen, drawTicker, type LenderKey, type LenderView, panelKeys, type Pen, SCREEN, slab, word } from './lender-screen.ts';
 import { CARD, NOTE } from './lender-sound.ts';
 
 /**
@@ -18,19 +19,6 @@ export const LENDER = {
 } as const;
 const HEIGHT = 797;
 
-export interface LenderView {
-  /** yen put in and not yet lent */
-  balance: number;
-  /** medals lent so far */
-  lent: number;
-  /** medals for 1,000 yen */
-  rate: number;
-  /** what it is at: waiting, reading a note, letting medals go (`out` of `rate`), giving the card back */
-  state: 'ready' | 'note' | 'lend' | 'card';
-  out: number;
-  /** the key of the panel that is being touched */
-  touched: 'lend' | 'back' | 'call' | null;
-}
 /** what moves on it: ms since the note was offered and since the card came out (outside their time: at rest) */
 export interface LenderMotion {
   note: number;
@@ -42,80 +30,26 @@ export const NOTE_MS = NOTE.end;
 export const CARD_MS = CARD.end;
 
 const PX = 5;
-type Pen = CanvasRenderingContext2D;
-const word = (g: Pen, t: string, x: number, y: number, size: number, fill: string, align: CanvasTextAlign = 'center', turn = 0) => {
-  g.save();
-  g.translate(x, y);
-  g.rotate(turn);
-  g.font = `700 ${size}px sans-serif`;
-  g.textAlign = align;
-  g.textBaseline = 'middle';
-  g.fillStyle = fill;
-  g.fillText(t, 0, 0);
-  g.restore();
-};
-const slab = (g: Pen, x: number, y: number, w: number, h: number, r: number, top: string, bottom = top, edge?: string) => {
-  const p = g.createLinearGradient(0, y, 0, y + h);
-  p.addColorStop(0, top);
-  p.addColorStop(1, bottom);
-  g.beginPath();
-  g.roundRect(x, y, w, h, r);
-  g.fillStyle = p;
-  g.fill();
-  if (edge) ((g.strokeStyle = edge), (g.lineWidth = 0.5), g.stroke());
-};
-
-/** the touch panel, drawn on 54 × 95 units */
-function drawScreen(g: Pen, look: HallLook, v: LenderView) {
-  const { state, touched } = v;
-  slab(g, 0, 0, 54, 95, 0, '#10203c', '#060b18');
-  slab(g, 0, 0, 54, 9, 0, '#e8edf6', '#c3cede');
-  word(g, 'メダル貸出', 3, 4.7, 4.6, '#13213c', 'left');
-  const [status, tone] = { ready: ['受付中', '#12733e'], note: ['確認中', '#8a5a00'], lend: ['貸出中', '#c02a1a'], card: ['返却中', '#1f5fb0'] }[state];
-  word(g, status, 51, 4.7, 3.8, tone, 'right');
-  slab(g, 2.5, 11.5, 49, 31, 1.6, '#0a1224', '#0d1a34', '#3d568a');
-  word(g, '残高', 5, 16.5, 4, '#9fb2d6', 'left');
-  word(g, v.balance.toLocaleString(), 43, 25, 11.5, '#ffd35a', 'right');
-  word(g, '円', 49.5, 27, 4.2, '#ffd35a', 'right');
-  g.fillStyle = '#2b3e68';
-  g.fillRect(5, 32.4, 44, 0.4);
-  if (state === 'lend') {
-    // counts with the medals as they leave
-    g.fillStyle = '#ffcf4a';
-    g.fillRect(5, 32.1, (44 * v.out) / v.rate, 1);
-    word(g, look.medals ? '払出' : '加算', 5, 37.6, 4, '#9fb2d6', 'left');
-    word(g, `${v.out} / ${v.rate} 枚`, 49.5, 37.6, 5.2, '#ffe9a8', 'right');
-  } else {
-    word(g, '貸出 計', 5, 37.4, 4, '#9fb2d6', 'left');
-    word(g, `${v.lent.toLocaleString()} 枚`, 49.5, 37.4, 5.2, '#e8eefb', 'right');
-  }
-  /** a key: dark while it cannot be used, sunk and lit while it is touched */
-  const key = (x: number, y: number, w: number, h: number, on: boolean, down: boolean, colors: [string, string, string], off: [string, string, string], draw: (ink: number) => void) => {
-    slab(g, x, y + 0.9, w, h, 2.2, '#00000088');
-    const [top, bottom, edge] = on ? colors : off;
-    g.save();
-    if (down) g.translate(0, 0.8);
-    slab(g, x, y, w, h, 2.2, down ? bottom : top, down ? top : bottom, edge);
-    draw(on ? 1 : 0);
-    if (down) slab(g, x, y, w, h, 2.2, '#ffffff40');
-    g.restore();
+/**
+ * A liquid crystal under glass: its black is never quite black, its light falls off toward the edges, and seen from the
+ * side it fades and turns bluish. `front`: drawn over the picture that the hall holds.
+ */
+function crystal(map: T.Texture, front = false) {
+  const m = new T.MeshBasicMaterial({ map, color: new T.Color().setScalar(LIGHTS[1]), ...(front ? { polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 } : {}) });
+  m.onBeforeCompile = (s) => {
+    s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying float vFace;').replace('#include <project_vertex>', `#include <project_vertex>
+      vFace = abs(dot(normalize(normalMatrix * normal), normalize(-mvPosition.xyz)));`);
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFace;').replace('#include <map_fragment>', `#include <map_fragment>
+      vec2 rim = smoothstep(0.0, 0.09, vMapUv) * smoothstep(0.0, 0.05, 1.0 - vMapUv);
+      float turned = 1.0 - smoothstep(0.25, 0.95, vFace);
+      diffuseColor.rgb = mix(diffuseColor.rgb, vec3(dot(diffuseColor.rgb, vec3(0.3, 0.59, 0.11))) * vec3(0.86, 0.95, 1.1), 0.35 * turned) * (1.0 - 0.3 * turned);
+      diffuseColor.rgb = (diffuseColor.rgb + vec3(0.006, 0.0075, 0.011)) * (0.86 + 0.14 * rim.x * rim.y);`);
   };
-  key(2.5, 45.5, 49, 20, state === 'ready', touched === 'lend', ['#ffcf4a', '#d98a0c', '#fff0b8'], ['#5b4a1c', '#3d3212', '#7a6426'], (on) => {
-    word(g, '貸 出', 27, 53, 9, on ? '#2a1800' : '#a89868');
-    word(g, `1,000円 ${v.rate}枚`, 27, 61.4, 3.9, on ? '#3a2400' : '#a89868');
-  });
-  key(2.5, 68, 23.5, 12, state === 'ready' && v.balance > 0, touched === 'back', ['#b7445a', '#7c1f34', '#e08c9c'], ['#4a2730', '#33151d', '#6d3d49'], (on) => word(g, '返却', 14.2, 74.2, 5.4, on ? '#ffe9ee' : '#a07c84'));
-  key(28, 68, 23.5, 12, true, touched === 'call', ['#3f8f7c', '#1f5b4d', '#8fd2c1'], ['', '', ''], () => word(g, '呼出', 39.8, 74.2, 5.4, '#e9fff9'));
-  slab(g, 0, 83, 54, 12, 0, '#050810');
-  const [first, second] =
-    state === 'note' ? ['紙幣を確認しています', '少々お待ちください']
-    : state === 'lend' ? [look.medals ? 'メダルをお取りください' : '持ちメダルに加えています', '少々お待ちください']
-    : state === 'card' ? ['カードを', 'お取りください']
-    : v.balance > 0 ? ['貸出 を押してください', '終わるときは 返却']
-    : ['紙幣を入れるか 貸出 を', '押してください'];
-  word(g, first, 27, 87, 3.7, look.lamp);
-  word(g, second, 27, 91.8, 3.7, look.lamp);
+  m.customProgramCacheKey = () => 'lender-crystal';
+  return m;
 }
+/** the three steps of its backlight */
+const LIGHTS = [0.42, 0.85, 1.25];
 
 /** where the touch panel sits: the middle of its left edge, its height and how far it turns to the player */
 const panel = (medal: boolean) => (medal ? { x: 4, z: 20, y: 141, turn: 0.46, body: 60 } : { x: 3, z: 8, y: 222, turn: 0.86, body: 38 });
@@ -452,13 +386,14 @@ export function lender(look: HallLook): T.Group {
   // the way the wedge grows out of the plate above and below
   block(satin, sx, top - 8, 0, body - 4, 9, 10, 3);
   block(satin, sx, low - 1, 0, body - 4, 9, 10, 3);
-  const still = Object.assign(document.createElement('canvas'), { width: 324, height: 570 });
+  const still = Object.assign(document.createElement('canvas'), { width: SCREEN.w * SCREEN.px, height: SCREEN.h * SCREEN.px });
   const sg = still.getContext('2d')!;
-  sg.scale(6, 6);
-  drawScreen(sg, look, { balance: 0, lent: 0, rate: 50, state: 'ready', out: 0, touched: null });
+  sg.scale(SCREEN.px, SCREEN.px);
+  drawScreen(sg, look, atRest(46));
+  drawTicker(sg, 1, SCREEN.tickerY + SCREEN.tickerH / 2);
   const pic = new T.CanvasTexture(still);
   pic.colorSpace = T.SRGBColorSpace;
-  const glass = add(new T.PlaneGeometry(screen.w, screen.h), new T.MeshBasicMaterial({ map: pic, color: new T.Color().setScalar(0.85) }), 0, 0, 0);
+  const glass = add(new T.PlaneGeometry(screen.w, screen.h), crystal(pic), 0, 0, 0);
   place(glass, medal, 1.4);
   /** something on the wedge's face, by its distance from the panel's middle */
   const onFace = (geometry: T.BufferGeometry, m: T.Material, dx: number, dy: number, out: number, round = false) => {
@@ -624,11 +559,9 @@ function legends() {
 /** The player's own unit: its panel is live and it can be pressed. Everything else of it is part of the hall. */
 export interface LiveLender {
   group: T.Group;
-  /** what the player presses: the note slot, and 貸出, 返却 and 呼出 on the panel */
+  /** what the player presses: the note slot, the keys of the page that is shown, and the lit legends under it */
   slot: T.Object3D;
-  lend: T.Object3D;
-  back: T.Object3D;
-  call: T.Object3D;
+  keys: { obj: T.Object3D; key: LenderKey }[];
   show(v: LenderView): void;
   move(t: number, m: LenderMotion): void;
   /** draw the note and the card once, too small to see: the first note must not wait for its shader */
@@ -640,10 +573,10 @@ export function liveLender(look: HallLook): LiveLender {
   const { screen } = medal ? LENDER.medal : LENDER.card;
   const group = new T.Group();
   group.name = 'LENDER';
-  const [w, h] = [324, 570];
+  const [w, h] = [SCREEN.w * SCREEN.px, SCREEN.h * SCREEN.px];
   const c = Object.assign(document.createElement('canvas'), { width: w, height: h });
   const g = c.getContext('2d', { willReadFrequently: true })!;
-  g.scale(6, 6);
+  g.scale(SCREEN.px, SCREEN.px);
   // pixels, not the canvas itself: uploading canvases during play stalls iOS (docs/research/rendering.md)
   const tex = new T.DataTexture(new Uint8ClampedArray(w * h * 4), w, h);
   tex.colorSpace = T.SRGBColorSpace;
@@ -652,40 +585,66 @@ export function liveLender(look: HallLook): LiveLender {
   tex.minFilter = T.LinearMipmapLinearFilter;
   tex.generateMipmaps = true;
   tex.anisotropy = 4;
-  const face = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), new T.MeshBasicMaterial({ map: tex, color: new T.Color().setScalar(0.85), polygonOffset: true, polygonOffsetFactor: -4, polygonOffsetUnits: -4 }));
+  const face = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), crystal(tex, true));
   face.name = 'LENDER.screen';
   place(face, medal, 2.6);
   const slot = new T.Mesh(medal ? new T.BoxGeometry(96, 60, 24) : new T.BoxGeometry(42, 130, 24), new T.MeshBasicMaterial({ visible: false }));
   slot.name = 'LENDER.slot';
   slot.position.set(medal ? 50 : 22, medal ? -40 : -124, 10);
-  /** a field of the panel, by its place in drawScreen */
-  const field = (name: string, x: number, y: number, fw: number, fh: number) => {
-    const o = new T.Mesh(new T.PlaneGeometry((fw / 54) * screen.w, (fh / 95) * screen.h), slot.material);
-    o.name = name;
-    place(o, medal, 3.4);
-    o.translateX(((x + fw / 2) / 54 - 0.5) * screen.w).translateY((0.5 - (y + fh / 2) / 95) * screen.h);
-    group.add(o);
-    return o;
-  };
-  const lend = field('LENDER.lend', 1, 43, 52, 24);
-  const back = field('LENDER.back', 1, 67, 26, 14.5);
-  const call = field('LENDER.call', 27, 67, 26, 14.5);
-  if (medal) {
-    // the lit legends under the panel do the same
-    for (const [i, o] of [lend, back, call].entries()) {
-      const k = new T.Mesh(new T.PlaneGeometry(15, 9), slot.material);
-      k.name = `LENDER.key${i}`;
-      place(k, medal, 3.4);
-      k.translateX((i - 1) * 18).translateY(-(screen.h / 2 + 12));
-      group.add(k);
-      k.updateMatrix();
-      o.updateMatrix();
-      k.matrix.premultiply(o.matrix.clone().invert()).decompose(k.position, k.quaternion, k.scale);
-      o.add(k);
+  const slotMaterial = slot.material;
+  const keys: LiveLender['keys'] = [];
+  const nowhere = new T.Vector3(0, 0, -1e5);
+  /** one plane for each key there is, laid where the page shows it; those of other pages are far away */
+  const fields = new Map<LenderKey, T.Mesh>();
+  const lay = (v: LenderView) => {
+    for (const o of fields.values()) o.position.copy(nowhere);
+    for (const k of panelKeys(medal, v)) {
+      let o = fields.get(k.key);
+      if (!o) {
+        o = new T.Mesh(new T.PlaneGeometry(1, 1), slotMaterial);
+        o.name = `LENDER.${k.key}`;
+        fields.set(k.key, o);
+        group.add(o);
+        keys.push({ obj: o, key: k.key });
+      }
+      place(o, medal, 3.4);
+      o.translateX(((k.x + k.w / 2) / SCREEN.w - 0.5) * screen.w).translateY((0.5 - (k.y + k.h / 2) / SCREEN.h) * screen.h);
+      o.scale.set(((k.w + 1) / SCREEN.w) * screen.w, ((k.h + 1) / SCREEN.h) * screen.h, 1);
+      o.updateMatrixWorld();
     }
+  };
+  for (const page of ['menu', 'loans', 'light', 'guide', 'home'] as const) lay({ ...atRest(46), page });
+  if (medal) for (const [i, key] of (['lend', 'back', 'call'] as const).entries()) {
+    const k = new T.Mesh(new T.PlaneGeometry(15, 9), slotMaterial);
+    k.name = `LENDER.key${i}`;
+    place(k, medal, 3.4);
+    k.translateX((i - 1) * 18).translateY(-(screen.h / 2 + 12));
+    group.add(k);
+    keys.push({ obj: k, key });
   }
+  // the line of text runs on a strip of its own, so that the picture need not be made again for it
+  const reel = Object.assign(document.createElement('canvas'), { width: 4096, height: 40 });
+  const rg = reel.getContext('2d')!;
+  rg.scale(SCREEN.px, SCREEN.px);
+  const long = drawTicker(rg, 0, 0);
+  rg.setTransform(1, 0, 0, 1, 0, 0);
+  rg.clearRect(0, 0, 4096, 40);
+  const fit = 4096 / (long * SCREEN.px);
+  rg.fillStyle = '#020305';
+  rg.fillRect(0, 0, 4096, 40);
+  rg.scale(SCREEN.px * fit, SCREEN.px * (40 / (SCREEN.tickerH * SCREEN.px)));
+  drawTicker(rg, 0, SCREEN.tickerH / 2);
+  const line = new T.CanvasTexture(reel);
+  line.colorSpace = T.SRGBColorSpace;
+  line.wrapS = T.RepeatWrapping;
+  line.repeat.x = SCREEN.w / long;
+  line.anisotropy = 4;
+  const ticker = new T.Mesh(new T.PlaneGeometry(screen.w, (SCREEN.tickerH / SCREEN.h) * screen.h), new T.MeshBasicMaterial({ map: line, color: new T.Color().setScalar(LIGHTS[1]), polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+  place(ticker, medal, 2.7);
+  ticker.translateY((0.5 - (SCREEN.tickerY + SCREEN.tickerH / 2) / SCREEN.h) * screen.h);
+  group.add(ticker);
   // the pane in front of the live picture
-  const glass = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), new T.MeshPhysicalMaterial({ color: '#05060a', transparent: true, opacity: 0.08, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
+  const glass = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), new T.MeshPhysicalMaterial({ color: '#05060a', transparent: true, opacity: 0.08, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
   place(glass, medal, 2.9);
   group.add(face, glass, slot);
   if (medal) group.add(chute());
@@ -728,8 +687,10 @@ export function liveLender(look: HallLook): LiveLender {
   const noteLight = light(bar(noteSlot), '#3be08a');
   const cardLight = light(bar(cardSlot), '#49a6ff');
   const { y: sy } = panel(medal);
+  // the milky lamps keep their own light: these only add to it
   const shoulder = light(wedgeShape(medal, sy - 26, sy - 7, 0.3), look.lamp);
   const head = medal ? null : light(new RoundedBoxGeometry(LENDER.card.w - 2, 35.4, 25.4, 3, 4).translate(LENDER.card.w / 2, -19.5, -7.3), look.lamp);
+  for (const o of [shoulder, head]) if (o) Object.assign(o.material as T.Material, { blending: T.AdditiveBlending, transparent: true, depthWrite: false });
   const moving = [note.group, card, noteLight, cardLight, shoulder, ...(head ? [head] : [])];
   for (const m of moving) m.visible = false;
   /** a light at strength k, a little whiter than its colour; dark at 0 */
@@ -744,18 +705,20 @@ export function liveLender(look: HallLook): LiveLender {
   return {
     group,
     slot,
-    lend,
-    back,
-    call,
+    keys,
     show(v) {
       const key = JSON.stringify(v);
       if (key === last) return;
       last = key;
       drawScreen(g, look, v);
+      lay(v);
+      face.material.color.setScalar(LIGHTS[v.light]);
+      ticker.material.color.setScalar(LIGHTS[v.light]);
       tex.image.data = g.getImageData(0, 0, w, h).data;
       tex.needsUpdate = true;
     },
     move(t, m) {
+      line.offset.x = ((t / 1000) * 13) / long; // units a second
       for (const o of moving) o.visible = false;
       const reading = m.note >= 0 && m.note < NOTE_MS;
       if (reading) {
@@ -771,7 +734,7 @@ export function liveLender(look: HallLook): LiveLender {
         (card.material as T.MeshPhysicalMaterial).opacity = 1 - smoothstep(taken, 0.45, 1);
         glow(cardLight, taken ? 0.6 : Math.floor(m.card / 160) % 2);
       }
-      if (m.lending) for (const o of [shoulder, head]) glow(o, 0.55 + 0.45 * Math.cos(t / 95));
+      if (m.lending) for (const o of [shoulder, head]) glow(o, 0.16 + 0.16 * Math.cos(t / 95));
     },
     prepare(draw) {
       note.pose(100);
