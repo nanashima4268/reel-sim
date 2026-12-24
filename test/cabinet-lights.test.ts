@@ -208,3 +208,42 @@ test('the side lights of machine #3 step through the same colours at every lever
   lights.beat(3200);
   expect(calm()).toBe(still);
 });
+
+test('a small win leaves the side lights of machine #3 as they are', () => {
+  const bottom = reels.sym.map((s) => (s.indexOf(reels.pattern[reels.roleIndex.get('PL')!][0]) - 1 + reels.n) % reels.n);
+  const at = (won: boolean) => {
+    const lights = new CabinetLights();
+    if (won) lights.win(reels, bottom, reels.mask(['PL']), 100);
+    lights.frame(410, theme, leds(), false);
+    return lights.guide(new Color(), 410, 0, false).getHex();
+  };
+  expect(at(true)).toBe(at(false));
+});
+
+test('on the end screen the crystals go out, come back at half their light and stay until the lever', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(1);
+  lights.lcd({ cue: 'endScreen', id: 'default' }, 1000);
+  const at = (t: number, calm = false) => lights.crystal(new Color(), t, 0.3, calm).r;
+  expect(at(1050)).toBe(0);
+  expect(at(1500)).toBeGreaterThan(0.2);
+  expect([at(2000), at(2600), at(60000)]).toEqual([0.5, 0.5, 0.5]);
+  expect(at(1050, true)).toBe(0.5);
+  lights.spin();
+  expect(at(60000)).toBeGreaterThan(0.75);
+});
+
+test('bands of light climb the crystals only after nobody has played for a while, and never with reduced motion', () => {
+  const lights = new CabinetLights();
+  lights.scene.setScalar(1);
+  const swing = (from: number, calm = false) => {
+    const v = Array.from({ length: 22 }, (_, i) => lights.crystal(new Color(), from + i * 50, 0.3, calm).r);
+    return Math.max(...v) - Math.min(...v);
+  };
+  lights.idleSince = 0;
+  expect(swing(10000)).toBeLessThan(0.2);
+  expect(swing(30000)).toBeGreaterThan(0.75);
+  expect(swing(30000, true)).toBe(0);
+  lights.idleSince = Infinity;
+  expect(swing(30000)).toBeLessThan(0.2);
+});

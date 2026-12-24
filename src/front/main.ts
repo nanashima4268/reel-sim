@@ -1680,6 +1680,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
       cab.lights.raise(dir.stage.kind === 'pre' && dir.stage.phase === 'rush' ? dir.stage.ups + (leverShow?.up && upTold() ? 1 : 0) : 0, t, state !== 'idle');
       cab.lights.scene.copy(lcd.tone);
       cab.lights.veil = lcd.darkness;
+      if (state !== 'idle' || betPlaced > 0 || replayGame) cab.lights.idleSince = Infinity;
+      else if (cab.lights.idleSince === Infinity) cab.lights.idleSince = t;
       // the show and its cues go on; only the picture waits while nobody can see it
       if (cab.lcd!.inView() && t - lcdAt >= quality.lcdMs - 4) {
         lcd.render(cab.renderer);

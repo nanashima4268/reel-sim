@@ -60,6 +60,20 @@ const RAINBOW_MS = 960;
 const WIN_MS = 3600;
 /** how fast the jump at a lever or a stop dies away (design value) */
 const KICK_MS = 160;
+/**
+ * machine #2 left alone, measured on a real machine's demo (docs/research/cabinet-lights.md): a band of light climbs the
+ * side lights every 1.1 s, 0.45 s from the bottom to the top, and leaves 0.18 of the light between two bands.
+ */
+const REST_MS = 1100;
+const REST_CLIMB = 0.45 / 1.1;
+const REST_LOW = 0.18;
+/** how long nobody has played before it starts, and how softly (design values) */
+const REST_AFTER_MS = 20000;
+const REST_FADE_MS = 1000;
+/** machine #2's end screen, measured on the same machine: the lights go out with the cut, come back in 0.8 s at half the light, and stay */
+const END_DARK_MS = 100;
+const END_RISE_MS = 800;
+const END_LEVEL = 0.5;
 const GUIDE_SWELL_MS = 1500;
 const GUIDE_BLINK_MS = 450;
 /**
@@ -117,6 +131,9 @@ export class CabinetLights {
   /** machine #3: the 面合わせ or the 面比べ is on the screen, and how often the reels started or stopped in it */
   duel = false;
   private beats = 0;
+  /** machine #2: since when nobody has played, and since when the end screen has been up (Infinity: not now) */
+  idleSince = Infinity;
+  private endAt = Infinity;
   private holdFrom = 0;
   private holdUntil = 0;
 
@@ -127,6 +144,7 @@ export class CabinetLights {
   spin() {
     this.effect = null;
     this.winAt = -Infinity;
+    this.endAt = Infinity;
   }
 
   /**
@@ -168,7 +186,9 @@ export class CabinetLights {
 
   // Use the LCD's timed cue, including its dramatic pause, never its pending outcome.
   lcd(c: LcdCue, now: number) {
-    if (c.cue === 'stage') {
+    if (c.cue === 'endScreen') this.endAt = now;
+    else if (c.cue === 'stage') {
+      this.endAt = Infinity;
       this.rushing = c.stage === 'rush' || c.stage === 'shot' || c.stage === 'judge';
       this.throb = c.stage === 'judge' ? JUDGE_THROB_MS[(c.step ?? 3) - 1] : THROB_MS;
       this.mode = c.stage === 'at' || c.stage === 'judge' ? 'rush' : c.stage === 'cz' ? 'cz' : 'normal';
@@ -226,14 +246,24 @@ export class CabinetLights {
    * The crystals of machine #2 at `x` (0 console, 1 top stone). They take the colour of what the screen shows, go out
    * with it during the pause before an outcome, and blink as one on an announcement. In the 連続演出 and the
    * 継続ジャッジ they throb, and jump at the lever and at every stop, and the way into an AT is a rainbow. A チャンスアップ
-   * lights a third of them, from below, until the 連続演出 ends. They know nothing the presentation hasn't told.
+   * lights a third of them, from below, until the 連続演出 ends. On the end screen they stay at half their light, and when
+   * nobody plays bands of light climb them. They know nothing the presentation hasn't told.
    */
   crystal(out: Color, t: number, x: number, calm: boolean) {
     if (!calm && t >= this.wonAt && t < this.wonAt + WIN_MS) return out.setHSL((((t - this.wonAt) / RAINBOW_MS - x * 0.4) % 1 + 1) % 1, 1, 0.5);
+    if (t >= this.endAt) {
+      const rise = calm ? 1 : Math.min(1, Math.max(0, (t - this.endAt - END_DARK_MS) / END_RISE_MS));
+      return out.copy(this.scene).multiplyScalar(END_LEVEL * rise * (1 - this.veil));
+    }
     let level = calm ? 0.92 : 0.9 + 0.1 * Math.cos(2 * Math.PI * (t / 4700 - x * 0.6));
     if (this.rushing && !calm) {
       const age = t - this.beatAt;
       level = 0.56 + 0.44 * Math.cos((2 * Math.PI * age) / this.throb) + 0.9 * Math.exp(-age / KICK_MS);
+    }
+    const rest = t - this.idleSince - REST_AFTER_MS;
+    if (rest > 0 && !calm && !this.rushing && this.mode === 'normal') {
+      const band = REST_LOW + (1 - REST_LOW) * (0.5 + 0.5 * Math.cos(2 * Math.PI * (t / REST_MS - x * REST_CLIMB)));
+      level += (band - level) * Math.min(1, rest / REST_FADE_MS);
     }
     if (this.raised) {
       // a third of the crystal per チャンスアップ, in the title's colour: it flashes up white and stays
@@ -269,8 +299,8 @@ export class CabinetLights {
     }
     if (!this.effect || !this.strength) return out;
     const weight = cues[this.effect][2];
-    // an ordinary win is the reels' business; the guide only warms a little
-    if (weight < 2) return out.lerp(this.accent, 0.25 * this.strength);
+    // the side lights of 2009-2010 ART machines go on unchanged through a small win (3 machines, docs/research/cabinet-lights.md)
+    if (weight < 2) return out;
     const blink = calm || this.effect === 'finish' ? 0.6 : 0.62 + 0.42 * Math.tanh(4 * Math.cos((2 * Math.PI * (t - this.start)) / GUIDE_BLINK_MS));
     return out.lerp(this.accent, this.strength).multiplyScalar(1 + (blink - 1) * this.strength);
   }
