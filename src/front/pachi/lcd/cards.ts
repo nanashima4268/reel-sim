@@ -75,7 +75,9 @@ export function cardMaterial(u: Record<string, T.IUniform>) {
           k = mix(k, bright * 0.95, smoothstep(0.12, 0.62, l));
           k = mix(k, vec3(1.0), smoothstep(0.62, 1.0, l) * 0.8);
           k += bright * smoothstep(0.62, 0.85, glint) * smoothstep(0.08, 0.4, l) * 0.55;
-          o = mix(o, k, vHow.x);
+          // brass between the crystal stays brass
+          float hi = max(c.r, max(c.g, c.b)), full = (hi - min(c.r, min(c.g, c.b))) / max(hi, 0.02);
+          o = mix(o, k, vHow.x * (1.0 - smoothstep(0.30, 0.60, full) * smoothstep(0.02, 0.10, hi)));
         }
         o += vec3(1.0, 0.97, 0.9) * exp(-pow((vP.x + vP.y * 0.6 - sweep) * 5.0, 2.0)) * (0.10 + 0.5 * dot(o, vec3(0.333)));
         gl_FragColor = vec4(o, c.a * fade);
