@@ -1,12 +1,14 @@
 import * as T from 'three';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
+import { segWindow } from '../counter-face.ts';
 import { legend } from '../fittings.ts';
-import { calmCurves } from '../materials.ts';
+import { calmCurves, plating } from '../materials.ts';
 import { roundedRect } from '../scene.ts';
 import { FRAME as F } from './chassis.ts';
-import { BOWL, bowlFloor, bowlPath, FOLD, front, LEAN, sideOf, slopes, TRAY, trayFloor, trayWall } from './deck-shape.ts';
+import { BOWL, bowlFloor, bowlPath, FOLD, front, LEAN, sideOf, slopes, TRAY, trayFloor, trayFloorAt, trayWall } from './deck-shape.ts';
 import { parts, polygon, screw, type Stuff } from './frame.ts';
 import type { V2 } from './ice.ts';
+import { type TrayBalls, MOST_TRAY } from './tray-balls.ts';
 import { beside, loft, skinOver, soften, type V3 } from './loft.ts';
 
 /** what was made flat at z = 0 is laid on the leaning front of the unit */
@@ -61,12 +63,16 @@ export function buildDeck(scene: T.Scene, s: Stuff) {
   p.box(s.black, -X + 34, X - 34, F.bottom + 12, F.foot - 13, face, face + 4.5, 2);
   for (const x of [-244, 244]) for (const y of [F.bottom + 14, F.foot - 15]) screw(p, s, x, y, face + 2);
 
-  upper(p, s, scene);
+  const keys = upper(p, s, scene);
   const wheel = buildWheel(scene, s);
-  const lid = lower(p, s, scene);
-  const grip = buildHandle(scene, s);
+  const drain = lower(p, s, scene);
+  const handle = buildHandle(scene, s);
   p.mount();
-  return { ...wheel, grip, lid };
+  const { balls, place } = buildBalls(scene);
+  // where the moving parts rest, and the way the front's keys go in
+  const [a, b] = slopes(1);
+  const rests = { buttonRest: wheel.button.position.z, stopRest: handle.stop.position.z, purgeRest: keys.purge.position.y, slideRest: drain.slide.position.x, lidRest: drain.lid.position.x, keyWay: new T.Vector3(-a, -b, 1).normalize() };
+  return { ...wheel, ...keys, ...drain, ...handle, ...rests, balls, place };
 }
 type P = ReturnType<typeof parts>;
 
@@ -120,8 +126,7 @@ function upper(p: P, s: Stuff, scene: T.Scene) {
   const along = (u: number) => x0 + (x1 - x0) * u;
   p.add(s.black, loft(80, 6, (u, v) => {
     const x = along(u), z = back + (trayWall(x) + 2 - back) * (1 - v);
-    // a groove along the back guides the last ball
-    return [x, trayFloor(x) + 2.2 * Math.max(0, 1 - v * 6), z];
+    return [x, trayFloorAt(x, z), z];
   }));
   // under its front edge, to be seen through the window
   p.add(s.navy, loft(20, 1, (u, v) => {
@@ -149,46 +154,104 @@ function upper(p: P, s: Stuff, scene: T.Scene) {
   p.box(s.black, -216, -174, -274, -249, back, back + 2.8, 0.4);
   // the key that lets the upper tray down into the lower one
   p.box(s.gloss, 100, 128, top - 3, top + 1.4, face + 26, face + 64, 1.2);
-  p.box(s.black, 104, 124, top, top + 5, face + 30, face + 60, 2);
-  for (let i = 0; i < 4; i++) p.box(s.black, 106, 122, top + 4, top + 6, face + 37 + i * 5, face + 39 + i * 5, 0.6);
+  const purge = part(scene, 'DECK.purge', 114, top + 5, face + 45, (q) => {
+    q.box(s.black, -10, 10, -5, 0, -15, 15, 2);
+    for (let i = 0; i < 4; i++) q.box(s.black, -8, 8, -1, 1, -8 + i * 5, -6 + i * 5, 0.6);
+  });
 
   // --- the buttons for balls and the figures left on the card
-  const keys = new T.MeshPhysicalMaterial({ color: '#dfe5ec', roughness: 0.25, emissive: '#5a88b8', emissiveIntensity: 0.25 });
   const y0 = F.upper[0] + 28;
   const panel = new T.Shape();
   roundedRect(panel, 98, y0, 128, 42, 6);
   p.add(s.gloss, lay(new T.ExtrudeGeometry(panel, { depth: 3, bevelThickness: 1, bevelSize: 1, bevelOffset: -1, bevelSegments: 3, curveSegments: 10 }).translate(0, 0, -4), 1));
   const box = (mat: T.Material, a: number, b: number, c: number, d: number, z0: number, z1: number, r: number) =>
     p.add(mat, lay(new RoundedBoxGeometry(b - a, d - c, z1 - z0, 3, r).translate((a + b) / 2, (c + d) / 2, (z0 + z1) / 2), 1));
-  for (const [i, text] of ['玉貸', '返却'].entries()) {
+  // each key has its own lamp: lit while it can be used
+  const [lend, eject] = (['玉貸', '返却'] as const).map((text, i) => {
     const x = 170 + i * 32;
     box(s.black, x - 13.4, x + 13.4, y0 + 6.6, y0 + 26.4, -2, 1, 1.4);
-    box(keys, x - 12, x + 12, y0 + 8, y0 + 25, -2, 4.5, 2.5);
+    const lamp = new T.MeshPhysicalMaterial({ color: '#5c6b80', roughness: 0.25, emissive: '#7ec0ff', emissiveIntensity: 0 });
+    const key = new T.Mesh(lay(new RoundedBoxGeometry(24, 17, 6.5, 3, 2.5).translate(x, y0 + 16.5, 1.25), 1), lamp);
+    // its origin where the finger meets it
+    const at = new T.Vector3(x, y0 + 16.5, front(x, y0 + 16.5) + 4.5);
+    key.geometry.translate(-at.x, -at.y, -at.z);
+    key.position.copy(at);
+    key.name = i ? 'DECK.back' : 'DECK.lend';
+    scene.add(key);
     const t = legend(text, 22, 7, '#cfd8e2');
     lay(t.geometry.translate(x, y0 + 33, 0.6), 1);
     scene.add(t);
-  }
+    return { key, rest: at, lamp };
+  });
   box(s.black, 106, 148, y0 + 8, y0 + 30, -2, 0.9, 1.2);
+  const card = figures(scene, 127, y0 + 19);
+  return { purge, lend, back: eject, card };
+}
 
-  // balls waiting (at rest: they move with stage 4, step 5)
-  const at: T.Matrix4[] = [];
-  const d = 11.05;
-  const put = (x: number, y: number, z: number) => at.push(new T.Matrix4().makeTranslation(x, y, z));
-  for (let i = 0; ; i++) {
-    const x = x1 - 7 - i * d;
-    if (x < -40) break;
-    put(x, trayFloor(x) + 6.6, back + 5.6);
-  }
-  for (let row = 0; row < 11; row++) for (let i = 0; i < 18; i++) {
-    const x = -46 - i * d - (row % 2) * (d / 2), z = back + 5.6 + row * d * 0.87;
-    if (z < trayWall(x) - 5.5 && x > x0 + 16) put(x, trayFloor(x) + 5.7, z);
-    const x2 = x - d / 2, z2 = z + d * 0.29;
-    if (z2 < trayWall(x2) - 5.6 && x2 > x0 + 22 && x2 < -86) put(x2, trayFloor(x2) + 14.7, z2);
-  }
-  const balls = new T.InstancedMesh(new T.SphereGeometry(5.5, 18, 11), s.chrome, at.length);
+/** a part that moves, made round its own origin */
+function part(parent: T.Object3D, name: string, x: number, y: number, z: number, make: (p: P) => void) {
+  const g = new T.Group();
+  g.name = name;
+  g.position.set(x, y, z);
+  parent.add(g);
+  const p = parts(g, name);
+  make(p);
+  p.mount();
+  return g;
+}
+
+/** what is left on the card, in hundreds of yen: three red figures behind smoked resin */
+function figures(scene: T.Scene, x: number, y: number) {
+  const c = document.createElement('canvas');
+  [c.width, c.height] = [38 * 12, 18 * 12];
+  const g = c.getContext('2d')!;
+  const map = new T.CanvasTexture(c);
+  map.colorSpace = T.SRGBColorSpace;
+  map.anisotropy = 4;
+  const face = new T.Mesh(lay(new T.PlaneGeometry(38, 18).translate(x, y, 1.1), 1), new T.MeshBasicMaterial({ map, toneMapped: false }));
+  face.name = 'DECK.card';
+  scene.add(face);
+  let shown: number | null | undefined;
+  const show = (yen: number | null) => {
+    if (yen === shown) return;
+    shown = yen;
+    g.setTransform(12, 0, 0, 12, 0, 0);
+    g.fillStyle = '#0a0b0e';
+    g.fillRect(0, 0, 38, 18);
+    segWindow(g, 5.6, 2.8, 12.4, 3, yen === null ? '' : String(Math.floor(yen / 100)), yen === null ? null : '#ff4a30');
+    map.needsUpdate = true;
+  };
+  show(null);
+  return { show };
+}
+
+/** the balls in both trays: where tray-balls.ts says; those under others are darker */
+function buildBalls(scene: T.Scene) {
+  const balls = new T.InstancedMesh(new T.SphereGeometry(5.5, 18, 11), plating(), MOST_TRAY);
   balls.name = 'DECK.balls';
-  at.forEach((m, i) => balls.setMatrixAt(i, m));
+  balls.count = 0;
+  balls.frustumCulled = false;
+  const tone = new Float32Array(MOST_TRAY * 3).fill(1);
+  balls.instanceColor = new T.InstancedBufferAttribute(tone, 3);
   scene.add(balls);
+  const m = balls.instanceMatrix.array;
+  for (let i = 0; i < MOST_TRAY; i++) balls.setMatrixAt(i, new T.Matrix4());
+  const place = (trays: TrayBalls) => {
+    balls.count = trays.n;
+    for (let i = 0; i < trays.n; i++) {
+      m[i * 16 + 12] = trays.x[i];
+      m[i * 16 + 13] = trays.y[i];
+      m[i * 16 + 14] = trays.z[i];
+      // less light gets to the back, under what stands over it
+      const near = Math.min(1, (trays.z[i] - F.face) / 85);
+      const to = (0.5 + 0.5 * near) / (1 + 0.35 * trays.over[i]);
+      // slowly, so that a ball rolling past does not flash
+      const t = tone[i * 3] + (to - tone[i * 3]) * 0.2;
+      tone[i * 3] = tone[i * 3 + 1] = tone[i * 3 + 2] = t;
+    }
+    balls.instanceMatrix.needsUpdate = balls.instanceColor!.needsUpdate = true;
+  };
+  return { balls, place };
 }
 
 /** the ship's wheel with its lens: leaning as the front it stands on */
@@ -288,9 +351,11 @@ function lower(p: P, s: Stuff, scene: T.Scene) {
   // the slide that opens the drain
   const z = front(0, F.lower[1]) + 5;
   p.box(s.gloss, drain.x - 34, drain.x + 34, bottom + 12, bottom + 24, z - 3, z + 1.2, 1);
-  p.box(s.black, drain.x - 30, drain.x + 2, bottom + 13.5, bottom + 22.5, z, z + 6, 2);
-  for (let i = 0; i < 5; i++) p.box(s.black, drain.x - 25 + i * 5, drain.x - 23.4 + i * 5, bottom + 14.5, bottom + 21.5, z + 5, z + 7, 0.6);
-  return lid;
+  const slide = part(scene, 'DECK.slide', drain.x - 14, bottom + 18, z + 3, (q) => {
+    q.box(s.black, -16, 16, -4.5, 4.5, -3, 3, 2);
+    for (let i = 0; i < 5; i++) q.box(s.black, -11 + i * 5, -9.4 + i * 5, -3.5, 3.5, 2, 4, 0.6);
+  });
+  return { lid, slide };
 }
 
 /** the handle on its neck, turned a little to the right as the hand comes to it */
@@ -311,8 +376,8 @@ function buildHandle(scene: T.Scene, s: Stuff) {
   neck.turn(s.black, [[45, -8], [43, 6], [38, 16], [35.5, 28], [36, 40], [39.5, 47], [39.5, 50], [30, 50]], 0, 0, 0, 72);
   neck.turn(s.chrome, [[40.2, 44.6], [40.8, 46], [40.8, 48], [40.2, 49.4]], 0, 0, 0, 72);
   // the button that stops the balls while the hand stays on
-  neck.add(s.gloss, new RoundedBoxGeometry(9, 20, 12, 4, 3.5).rotateZ(0.5), -36, -20, 38);
   neck.mount();
+  const stop = part(stand, 'HANDLE.stop', -36, -20, 38, (q) => q.add(s.gloss, new RoundedBoxGeometry(9, 20, 12, 4, 3.5).rotateZ(0.5)));
   const grip = new T.Group();
   grip.name = 'HANDLE';
   grip.position.z = 51;
@@ -323,7 +388,7 @@ function buildHandle(scene: T.Scene, s: Stuff) {
   for (const a of [96, 214, 332]) g.add(s.chrome, pin(0.8).translate(0, 36.5, 0).rotateZ((a * Math.PI) / 180 - Math.PI / 2), 0, 0, 9.5);
   g.mount();
   stand.add(dome());
-  return grip;
+  return { grip, stop };
 }
 
 /** the still cap of the handle: a compass rose under a clear dome */

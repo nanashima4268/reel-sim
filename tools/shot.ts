@@ -7,7 +7,8 @@
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
  *                         switch auto play, shot:<label> for pictures on the way, down:<key> and up:<key> to hold a key
  *                         and let it go, tap:<name> to touch a part of the scene by its object's name, e.g.
- *                         tap:LENDER.lend. Time passes as fast as it can be drawn
+ *                         tap:LENDER.lend; turn:<name>:<degrees> to turn a part with a finger on its rim. Time
+ *                         passes as fast as it can be drawn
  *   --base <git ref>      also takes the same pictures of that commit (once; they are kept) and compares, exit code 1 if any differ:
  *                         <machine>-<label>.diff.png shows before, after, and the difference
  *   --at "<js>"           starts just before the first game for which this is true; `g` is a SceneGame (tools/scene.ts), e.g.
@@ -302,6 +303,21 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
         const [how, key] = step.split(':');
         await (how === 'down' ? page.keyboard.down(key) : page.keyboard.up(key));
         await wait(1000 / 60);
+      } else if (step.startsWith('turn:')) {
+        const [, name, by] = step.split(':');
+        const steps = 12;
+        for (let i = 0; i <= steps + 1; i++) {
+          await page.evaluate(({ name, a, type }) => {
+            const { scene, camera, renderer } = (window as unknown as Held).__cab;
+            const p = scene.getObjectByName(name)!.getWorldPosition(camera.position.clone()).project(camera);
+            const r = renderer.domElement.getBoundingClientRect();
+            const far = type === 'pointerdown' ? 20 : 60;
+            const at = { clientX: r.left + ((p.x + 1) / 2) * r.width + far * Math.cos(a), clientY: r.top + ((1 - p.y) / 2) * r.height + far * Math.sin(a) };
+            renderer.domElement.dispatchEvent(new PointerEvent(type, { ...at, pointerId: 1, isPrimary: true, bubbles: true, button: 0, buttons: 1 }));
+          }, { name, a: (Math.max(0, Math.min(i - 1, steps)) / steps) * Number(by) * (Math.PI / 180), type: i === 0 ? 'pointerdown' : 'pointermove' });
+          await wait(1000 / 60);
+        }
+        await page.evaluate(() => (window as unknown as Held).__cab.renderer.domElement.dispatchEvent(new PointerEvent('pointerup', { pointerId: 1, bubbles: true })));
       } else if (step.startsWith('tap:')) {
         const hit = await page.evaluate((name) => {
           const { scene, camera, renderer } = (window as unknown as Held).__cab;

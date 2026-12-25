@@ -18,10 +18,15 @@ export const slopes = (side: -1 | 0 | 1) => [-side * SLOPE, -LEAN] as const;
 /** the upper tray: from its left end to where the balls go in single file to the launcher */
 export const TRAY = { x0: -238, x1: 84, back: F.face + 3, lane: 12.5, top: F.upper[1] - 4 };
 export const trayFloor = (x: number) => F.upper[0] + 31 - 0.05 * (x + 147);
+/** the floor under a ball at (x, z): a groove along the back guides the last one */
+export const trayFloorAt = (x: number, z: number) => trayFloor(x) + 2.2 * Math.max(0, 1 - (6 * (trayWall(x) + 2 - z)) / (trayWall(x) + 2 - TRAY.back));
+/** the mouth in its back the balls are paid through, and the lower tray's */
+export const MOUTH = { upper: { x: -195, y: -262, w: 42, h: 25 }, lower: { x: -56, y: F.lower[0] + 39, w: 54, h: 28 } };
+const WIDE = 140;
 /** the wall that narrows the tray to a groove one ball wide */
 export function trayWall(x: number) {
   const wide = front(x, trayFloor(x)) - 9;
-  const t = Math.max(0, Math.min(1, (x + 76) / 72));
+  const t = Math.max(0, Math.min(1, (x + 76) / WIDE));
   return wide + (TRAY.back + TRAY.lane - wide) * t * t * (3 - 2 * t);
 }
 

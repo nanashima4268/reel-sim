@@ -15,7 +15,7 @@ import { buildFrame, stuff } from './frame.ts';
 export type PachiView = 'focus' | 'aim' | 'full';
 /** width, height and middle of what a view shows, mm */
 const VIEWS: Record<PachiView, [number, number, number]> = {
-  focus: [500, 700, -45],
+  focus: [500, 740, -70],
   aim: [440, 470, 0],
   full: [560, F.top - F.bottom + 60, (F.top + F.bottom) / 2],
 };
@@ -47,7 +47,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   const occlusion = new Occlusion(-270, F.bottom - 20, 540, F.top - F.bottom + 40, 0.5, true);
   scene.updateMatrixWorld();
   occlusion.bake(renderer, scene);
-  const moving = new Set(field.moving);
+  const moving = new Set<T.Object3D>([...field.moving, deck.balls]);
   occlusion.install(scene, (o) => {
     for (let p: T.Object3D | null = o; p; p = p.parent) if (moving.has(p)) return true;
     return false;
@@ -63,7 +63,10 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     camera.aspect = w / h;
     const [fw, fh, cy] = VIEWS[view];
     const half = Math.tan((camera.fov * Math.PI) / 360);
-    control.aim(camera, cy, Math.max(fw / 2 / (half * camera.aspect), fh / 2 / half) + 60, h, F.bottom);
+    const wide = fw / 2 / (half * camera.aspect);
+    // on a tall screen the machine stands at the top, clear of the controls under it
+    const spare = Math.max(0, wide * half - fh / 2);
+    control.aim(camera, cy - spare * 0.8, Math.max(wide, fh / 2 / half) + 60, h, F.bottom);
   };
   const resize = () => {
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
