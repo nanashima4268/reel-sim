@@ -2,47 +2,60 @@ import * as T from 'three';
 import { dice } from '../ice.ts';
 import { Air } from './stages.ts';
 
-/** four splashes, a puff of smoke, a drop, a flake and a crystal of snow, drawn once: white, how thick in alpha */
+/** four splashes, a puff of smoke, a drop and a flake, drawn once: how much light each point takes in red, how thick it is in alpha */
 function shapes() {
-  const N = 512, H = N / 2, Q = N / 4;
+  const N = 1024, H = N / 2, Q = N / 4;
   const c = Object.assign(document.createElement('canvas'), { width: N, height: H });
   const g = c.getContext('2d')!;
-  const rnd = dice(909);
-  const blob = (x: number, y: number, r: number, a: number) => {
+  const rnd = dice(911);
+  const tone = (k: number, a: number) => `rgba(${Math.round(255 * k)},0,0,${a})`;
+  const blob = (x: number, y: number, r: number, k: number, a: number) => {
     const f = g.createRadialGradient(x, y, 0, x, y, r);
-    f.addColorStop(0, `rgba(255,255,255,${a})`);
-    f.addColorStop(0.55, `rgba(255,255,255,${a * 0.75})`);
-    f.addColorStop(1, 'rgba(255,255,255,0)');
-    g.fillStyle = f;
-    g.beginPath(), g.arc(x, y, r, 0, 7), g.fill();
+    f.addColorStop(0, tone(k, a)), f.addColorStop(0.5, tone(k, a * 0.7)), f.addColorStop(1, tone(k, 0));
+    g.fillStyle = f, g.beginPath(), g.arc(x, y, r, 0, 7), g.fill();
+  };
+  /** a sheet of water torn to a point: `bow` bends it, `w` its width at the foot */
+  const tongue = (x: number, y: number, a: number, l: number, w: number, bow: number, k: number, al: number) => {
+    const at = (t: number) => { const b = a + bow * t; return [x + Math.cos(b) * l * t, y + Math.sin(b) * l * t + 26 * t * t * Math.abs(Math.cos(a)), b]; };
+    const [left, right]: [number, number][][] = [[], []];
+    for (let i = 0; i <= 14; i++) {
+      const t = i / 14, [u, v, b] = at(t), h = w * (1 - t) ** 0.75 * (0.75 + 0.5 * rnd()) * 0.5;
+      left.push([u - Math.sin(b) * h, v + Math.cos(b) * h]), right.unshift([u + Math.sin(b) * h, v - Math.cos(b) * h]);
+    }
+    const [tx, ty] = at(1);
+    const f = g.createLinearGradient(x, y, tx, ty);
+    f.addColorStop(0, tone(k * 0.35, al * 0.75)), f.addColorStop(0.45, tone(k * 0.75, al)), f.addColorStop(1, tone(Math.min(1, k * 1.25), al));
+    g.fillStyle = f, g.beginPath();
+    [...left, ...right].forEach(([u, v], i) => (i ? g.lineTo(u, v) : g.moveTo(u, v)));
+    g.closePath(), g.fill();
+    // a lit edge on one side
+    g.strokeStyle = tone(1, al), g.lineWidth = 1.3, g.beginPath(), left.slice(2).forEach(([u, v], i) => (i ? g.lineTo(u, v) : g.moveTo(u, v))), g.stroke();
+    return [tx, ty] as const;
   };
   for (let i = 0; i < 4; i++) {
-    const [cx, base] = [Q * (i + 0.5), Q - 12];
-    g.save();
-    g.beginPath(), g.rect(Q * i + 2, 2, Q - 4, Q - 4), g.clip();
-    // tongues of water thrown up, breaking into drops
-    for (let k = 0; k < 13; k++) {
-      const a = -Math.PI / 2 + (rnd() - 0.5) * 2.0, l = 26 + rnd() * 68;
-      for (let u = 0; u < 1; u += 0.07) blob(cx + Math.cos(a) * l * u + (rnd() - 0.5) * 7, base + Math.sin(a) * l * u + u * u * 20 * rnd(), (1 - u) * 11 + 1.4, 0.42 * (1 - u * 0.5));
-      for (let u = 0; u < 5; u++) blob(cx + Math.cos(a + (rnd() - 0.5) * 0.3) * l * (0.9 + rnd() * 0.5), base + Math.sin(a) * l * (0.8 + rnd() * 0.45), 1 + rnd() * 2.4, 0.95);
+    const [cx, base] = [Q * (i + 0.5), Q - 16];
+    g.save(), g.beginPath(), g.rect(Q * i + 2, 2, Q - 4, Q - 4), g.clip();
+    for (let k = 0; k < 9; k++) blob(cx + (rnd() - 0.5) * 130, base - rnd() * 70, 26 + rnd() * 34, 0.55, 0.22);
+    for (let k = 0; k < 30; k++) {
+      const u = rnd() * 2 - 1, a = -Math.PI / 2 + u * 1.05, l = (70 + rnd() * 130) * (1 - 0.35 * Math.abs(u)) * (k < 14 ? 1 : 0.62);
+      const [tx, ty] = tongue(cx + u * 34, base, a, l, 9 + rnd() * 20, (rnd() - 0.5) * 0.7 + u * 0.3, 0.55 + 0.45 * rnd(), k < 14 ? 0.72 : 0.92);
+      // it breaks into drops where it ends
+      for (let n = 0; n < 6; n++) {
+        const d = 4 + rnd() * 34, b = a + (rnd() - 0.5) * 0.9, r = 0.7 + rnd() ** 4 * 2.8;
+        g.save(), g.translate(tx + Math.cos(b) * d, ty + Math.sin(b) * d + d * 0.25), g.rotate(b);
+        g.fillStyle = tone(0.75 + 0.25 * rnd(), 0.95), g.beginPath(), g.ellipse(0, 0, r * (1.4 + rnd() * 1.8), r, 0, 0, 7), g.fill(), g.restore();
+      }
     }
-    for (let k = 0; k < 10; k++) blob(cx + (rnd() - 0.5) * 70, base - rnd() * 14, 8 + rnd() * 12, 0.4);
+    for (let k = 0; k < 16; k++) blob(cx + (rnd() - 0.5) * 150, base - rnd() * 22, 10 + rnd() * 18, 0.95, 0.5);
     g.restore();
   }
-  for (let k = 0; k < 26; k++) blob(Q * 0.5 + (rnd() - 0.5) * 58, Q * 1.5 + (rnd() - 0.5) * 58, 12 + rnd() * 20, 0.16);
-  blob(Q * 1.5, Q * 1.5, 40, 1);
-  blob(Q * 2.5, Q * 1.5, 56, 0.9);
-  g.translate(Q * 3.5, Q * 1.5);
-  g.strokeStyle = 'rgba(255,255,255,.95)';
-  g.lineCap = 'round';
-  for (let k = 0; k < 6; k++) {
-    g.rotate(Math.PI / 3);
-    g.lineWidth = 5;
-    g.beginPath(), g.moveTo(0, 0), g.lineTo(0, 52);
-    for (const [y, l] of [[18, 10], [30, 14], [42, 9]]) g.moveTo(-l, y + l * 0.6), g.lineTo(0, y), g.lineTo(l, y + l * 0.6);
-    g.stroke();
-  }
-  return new T.CanvasTexture(c);
+  for (let k = 0; k < 60; k++) blob(Q * 0.5 + (rnd() - 0.5) * 120, Q * 1.5 + (rnd() - 0.5) * 120, 20 + rnd() * 42, 0.4 + 0.6 * rnd(), 0.13);
+  blob(Q * 1.5, Q * 1.5, 80, 1, 1);
+  blob(Q * 2.5, Q * 1.5, 112, 1, 0.9);
+  const t = new T.CanvasTexture(c);
+  t.premultiplyAlpha = false;
+  t.anisotropy = 2;
+  return t;
 }
 
 /** Everything small that flies: water thrown up by the bow, drops, smoke, snow from far away to close before the eye. One drawing, moved by the time alone. */
@@ -81,8 +94,8 @@ export function flying(air: Air, live: { value: number }) {
         corner.y += 0.5;
         if (seed.y > 0.5) corner.x *= -1.0;
         turn = (seed.x - 0.5) * 0.5 + (life - 0.3) * 0.5 * -sideZ;
-        vA = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.75, life); vCut = 0.10 + 0.75 * life;
-        vTone = sky * 0.30 + key * 0.72; vShade = sky * 0.62 + shallow * 0.40 + key * 0.10;
+        vA = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.70, life); vCut = 0.75 * life * life;
+        vTone = sky * 0.22 + key * 0.86; vShade = sky * 0.16 + shallow * 0.42;
       } else if (sort < 1.5) {
         float life = fract(seed.z + time * (0.5 + 0.5 * seed.y) * live);
         float s = pow(seed.x, 2.0), z = (0.25 + 2.7 * pow(s, 0.65)) * (seed.w < 0.75 ? sideZ : -sideZ);
@@ -117,9 +130,8 @@ export function flying(air: Air, live: { value: number }) {
         vec2 w = vec2(-pace * 1.0, -(0.045 + 0.05 * seed.x) * 0.74);
         turn = atan(-w.x, w.y);
         size = vec2(big) * (1.0 + 0.5 * near) * vec2(1.0, 1.0 + max(0.0, wind - 0.6) * 2.2);
-        cell = vec2(fract(seed.x * 13.0) > 0.86 && wind < 1.0 ? 3.0 : 2.0, 0.0);
-        if (cell.x > 2.5) { turn = time * (seed.x - 0.5) * 1.2 * live + seed.y * 6.0; size = vec2(big * 1.3); }
-        vA = live * step(seed.w, snow) * mix(0.85, 0.42, near) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.0, 0.95, at.x);
+        cell = vec2(2.0, 0.0);
+        vA = live * step(seed.w, snow) * mix(0.85, 0.16, near) * (1.0 - 0.6 * near * step(1.0, wind)) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.0, 0.95, at.x);
         vTone = mix(sky * 0.5 + key * 0.62, vec3(1.0), 0.25);
       }
       float s1 = sin(turn), c1 = cos(turn);
@@ -133,7 +145,7 @@ export function flying(air: Air, live: { value: number }) {
     uniforms: { ...air.u, live, map: { value: shapes() } },
     transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 seed; attribute float sort; varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform float live; ${Air.head(vertex)}\n${vertex}`,
-    fragmentShader: 'varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform sampler2D map; void main() { float a = texture2D(map, vUv).a; vec3 c = vTone; if (vCut >= 0.0) { c = mix(vShade, vTone, smoothstep(vCut + 0.10, vCut + 0.30, a)); a = smoothstep(vCut, vCut + 0.12, a) * 0.95; } gl_FragColor = vec4(c, a * vA);\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform sampler2D map; void main() { vec4 q = texture2D(map, vUv); float a = q.a; vec3 c = vTone; if (vCut >= 0.0) { c = mix(vShade, vTone, q.r * q.r); a *= smoothstep(vCut - 0.05, vCut + 0.35, a); } gl_FragColor = vec4(c, a * vA);\n#include <colorspace_fragment>\n}',
   }));
   m.frustumCulled = false;
   m.renderOrder = 30;

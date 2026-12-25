@@ -7,12 +7,12 @@ import { at } from './parts.ts';
 import { Ship } from './ship.ts';
 import { Sky } from './sky.ts';
 import { flying } from './spray.ts';
-import { Air, type Stage } from './stages.ts';
+import { Air, PLACES } from './stages.ts';
 import { flip, iceMaterial } from './toon.ts';
 import { skirtMaterial, waterMaterial } from './water.ts';
 
 /** The normal state's place: the ship breaks her way through a frozen sea in the polar night. The scene is hers: she lies still at its middle and the ice goes by. */
-const SPEED = 3.4;
+const SPEED = 4.6;
 const WIDE = 170;
 /** the water's mirror is this much coarser than the picture */
 const GLASS = 0.42;
@@ -21,7 +21,7 @@ interface Lump { x: number; z: number; s: [number, number, number]; r: number }
 
 export class Sea {
   readonly scene = new T.Scene();
-  readonly camera = new T.PerspectiveCamera(36, 272 / 200, 0.5, 700);
+  readonly camera = new T.PerspectiveCamera(36, 272 / 200, 1, 6000);
   readonly air = new Air();
   /** the figures' colours, which the water carries: left, middle, right */
   readonly glow = [new T.Color(0, 0, 0), new T.Color(0, 0, 0), new T.Color(0, 0, 0)];
@@ -39,7 +39,7 @@ export class Sea {
   private readonly snow = { value: new T.Texture() as T.Texture };
   private readonly run = { value: 0 };
   private readonly calm: boolean;
-  private stage!: Stage;
+  private place = 0;
   /** the sky has to be painted anew */
   private stale = true;
 
@@ -74,7 +74,7 @@ export class Sea {
     }
     for (const l of this.lumps) for (const m of [l.mesh, l.under]) if (m) (m.frustumCulled = false, scene.add(m));
 
-    this.water = new T.Mesh(new T.PlaneGeometry(1200, 1200), waterMaterial(air, baked, this.snow, {
+    this.water = new T.Mesh(new T.PlaneGeometry(9000, 9000), waterMaterial(air, baked, this.snow, {
       glass: { value: this.glass.texture }, run: this.run, beamFrom: { value: this.ship.beamFrom }, beamTo: { value: this.ship.beamTo },
       glowL: { value: this.glow[0] }, glowM: { value: this.glow[1] }, glowR: { value: this.glow[2] },
     }));
@@ -92,11 +92,11 @@ export class Sea {
     this.dry = [this.water, fly, this.shards, ...this.lumps.flatMap((l) => (l.under ? [l.under] : []))];
   }
 
-  set(stage: Stage) {
-    this.stage = stage;
-    this.air.set(stage);
-    this.ship.aim(stage.beam);
-    this.camera.fov = stage.fov;
+  set(i: number) {
+    this.place = i;
+    this.air.set(i);
+    this.ship.set(i);
+    this.camera.fov = PLACES[i].fov;
     this.camera.updateProjectionMatrix();
     this.stale = true;
   }
@@ -109,7 +109,7 @@ export class Sea {
       map.anisotropy = 8;
       return map;
     };
-    const [far, ice] = await Promise.all([get('aurora-far'), get('aurora-ice')]);
+    const [far, ice] = await Promise.all([get('aurora-far'), get('aurora-ice'), this.ship.load(get)]);
     far.wrapS = T.MirroredRepeatWrapping;
     ice.wrapS = ice.wrapT = T.RepeatWrapping;
     this.far.value = far;
@@ -124,13 +124,13 @@ export class Sea {
 
   update(now: number, height: number) {
     const t = now / 1000, k = this.calm ? 0 : 1;
-    const { stage, camera } = this;
+    const { camera } = this, place = PLACES[this.place];
     this.air.u.time.value = t % 3600;
     this.run.value = (k * t * SPEED) % 1000;
     const [w, h] = [Math.round(height * 1.36 * GLASS), Math.round(height * GLASS)];
     if (this.glass.height !== h) this.glass.setSize(w, h);
-    camera.position.set(stage.eye[0] + 0.9 * k * Math.sin(t * 0.13), stage.eye[1] + 0.22 * k * Math.sin(t * 0.5), stage.eye[2] + 1.0 * k * Math.sin(t * 0.09));
-    camera.lookAt(...stage.to);
+    camera.position.set(place.eye[0] + 0.9 * k * Math.sin(t * 0.13), place.eye[1] + 0.22 * k * Math.sin(t * 0.5), place.eye[2] + 1.0 * k * Math.sin(t * 0.09));
+    camera.lookAt(...place.to);
     camera.rotateZ(0.006 * k * Math.sin(t * 0.43));
     camera.updateMatrixWorld();
     this.ship.update(t, this.calm, camera);

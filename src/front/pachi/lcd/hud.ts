@@ -1,5 +1,6 @@
 import * as T from 'three';
 import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
+import { VISIT } from './crew.ts';
 import { HUES } from './ornament.ts';
 
 /** The furniture of the screen: the name of the place, and the small figures in the corner that show the same draw. */
@@ -233,11 +234,15 @@ export class Hud {
 
   update(now: number, spin: Spin, t: number, from: [number, number, number], running: boolean, calm: boolean) {
     const plate = (s: number): [number, number, number, number] => [(s % 2) * PLATE[0], Math.floor(s / 2) * PLATE[1], PLATE[0], PLATE[1]];
-    const p = calm ? 1 : clamp((now - this.since - 120) / 420), gone = calm ? 1 : clamp((now - this.since) / 260);
-    const e = 1 - (1 - p) ** 3;
-    const x = -1.02, y = 0.70, w = 0.80, h = (w * PLATE[1]) / PLATE[0];
-    this.quad(0, x - 0.9 * (1 - e), y, w * (1 + 0.10 * Math.sin(p * Math.PI)), h * (1 + 0.10 * Math.sin(p * Math.PI)), plate(this.stage), p > 0 ? clamp(p * 2) : 0, 1 + 0.8 * Math.sin(p * Math.PI));
-    this.quad(1, x - 0.7 * gone * gone, y, w, h, plate(this.last), 1 - gone);
+    // the name of a new place lands large beside the navigator, shrinking to its size, and goes up to its corner when she leaves
+    const age = calm ? 1e9 : now - this.since, gone = clamp(age / 260);
+    const land = clamp((age - 200) / 190), home = clamp((age - VISIT.leave + 60) / 420), move = home * home * (3 - 2 * home);
+    const corner = [-1.02, 0.70], stage = [0.30, 0.50];
+    const big = 1.95 * (1 + 0.75 * (1 - land) ** 3) * (1 - 0.03 * clamp((age - 390) / 1400)), size = big + (1 - big) * move;
+    const [x, y] = [0, 1].map((k) => stage[k] + (corner[k] - stage[k]) * move);
+    const w = 0.80, h = (w * PLATE[1]) / PLATE[0];
+    this.quad(0, x, y + 0.10 * Math.sin(move * Math.PI), w * size, h * size, plate(this.stage), clamp(land * 1.6), 1 + 1.3 * (1 - land) + 0.5 * Math.exp(-Math.max(0, age - 390) / 140));
+    this.quad(1, corner[0] - 0.7 * gone * gone, corner[1], w, h, plate(this.last), 1 - gone);
     // the small figures run and stop with the large ones, never before them
     const tx = 1.13, ty = 0.70, k = 0.00118;
     this.quad(2, tx, ty, 440 * k, 140 * k, [0, 560, 440, 140], 1);

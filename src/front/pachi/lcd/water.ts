@@ -10,7 +10,7 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
     /** the ship's half width where she meets the water, and how far a point lies from her side */
     float aside(vec2 q) {
       float s = clamp((q.x + 17.0) / 34.0, 0.0, 1.0);
-      float w = 2.65 * (1.0 - pow(clamp((s - 0.56) / 0.44, 0.0, 1.0), 1.75)) * (0.8 + 0.2 * clamp(s * 5.0, 0.0, 1.0));
+      float w = 2.8 * (1.0 - pow(clamp((s - 0.58) / 0.42, 0.0, 1.0), 1.8)) * (0.74 + 0.26 * clamp(s * 6.0, 0.0, 1.0));
       return length(vec2(max(0.0, max(q.x - 16.6, -17.0 - q.x)), max(0.0, abs(q.y) - w)));
     }
     void main() {
@@ -43,32 +43,38 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
       // the warm lamps of the ship on the water beside her
       vec2 w = (q - vec2(2.0, sign(cameraPosition.z) * 6.5)) / vec2(9.0, 4.5);
       c += vec3(1.0, 0.45, 0.10) * exp(-dot(w, w)) * smoothstep(0.55, 0.95, height) * 0.55;
-      // --- plates of ice
+      // --- young ice: broken plates that have drifted together here and there, with open water between the fields
       vec2 dir = normalize(cameraPosition.xz - q);
-      float thick = 0.34, lean = thick * length(cameraPosition.xz - q) / cameraPosition.y;
-      float field = texture2D(noise, p * 0.0085 + 0.37).r * 0.75 + texture2D(noise, p * 0.031).r * 0.25;
-      float free = smoothstep(9.0, 1.0, hull) + smoothstep(1.0, 0.0, abs(q.y) / 5.0) * step(q.x, -16.0);
-      float pack = clamp(ice * 1.75 - 0.62 + (field - 0.5) * 2.4 - free * 0.8, -0.2, 1.0);
-      float gap = mix(1.02, 0.07, smoothstep(-0.1, 0.85, pack));
-      vec2 up = p * 0.040, sh = dir * min(lean, 2.6) * 0.040;
+      float thick = 0.30, lean = thick * length(cameraPosition.xz - q) / cameraPosition.y;
+      float field = texture2D(noise, p * vec2(0.0060, 0.0105) + 0.37).r * 0.72 + texture2D(noise, p * 0.031).r * 0.28;
+      float free = smoothstep(11.0, 1.0, hull) + smoothstep(1.0, 0.0, abs(q.y) / 5.0) * step(q.x, -16.0);
+      float many = clamp((ice - 0.5) * 1.8 - 0.12 + (field - 0.5) * 1.5 - free * 0.9, 0.0, 1.0);
+      vec2 up = p * 0.046, sh = dir * min(lean, 2.6) * 0.046;
       vec4 e = texture2D(plates, up), t = texture2D(plates, up + sh);
+      // each plate is there or not, whole; its gap differs from its neighbour's
+      float hasE = step(e.g, many), hasT = step(t.g, many);
+      float gapE = 0.08 + 0.34 * fract(e.g * 7.31) * (1.2 - many), gapT = 0.08 + 0.34 * fract(t.g * 7.31) * (1.2 - many);
       float wide = 0.02 + fwidth(e.r) * 0.9;
-      float under = smoothstep(gap - 0.16, gap + 0.02, e.r), foot = smoothstep(gap - wide, gap + wide, e.r), top = smoothstep(gap - wide, gap + wide, t.r);
+      float under = hasE * smoothstep(gapE - 0.30, gapE + 0.02, e.r), foot = hasE * smoothstep(gapE - wide, gapE + wide, e.r), top = hasT * smoothstep(gapT - wide, gapT + wide, t.r);
+      // far away the fields run together to pale bands
+      float band = smoothstep(0.55, 0.78, texture2D(noise, p * vec2(0.0045, 0.022) + 0.11).r * 0.75 + field * 0.35 + (ice - 0.5) * 0.35) * (1.0 - free);
+      float away = smoothstep(55.0, 130.0, far);
+      foot = mix(foot, band, away); top = mix(top, band, away);
       // under water it shows green blue round its edge; the broken side is lit through; snow on top
-      c = mix(c, shallow * 1.25 + sky * 0.12, under * (1.0 - foot) * 0.75 * smoothstep(120.0, 30.0, far));
-      vec3 side = mix(shallow, vec3(0.42, 0.74, 0.92) * mix(key, vec3(1.0), 0.4), 0.45) * (0.72 + 0.5 * texture2D(noise, p * vec2(0.5, 0.12)).g) * (0.55 + 0.45 * dot(key, vec3(0.33)));
-      c = mix(c, side + shallow * 0.35, foot * (1.0 - top) * smoothstep(140.0, 50.0, far));
+      c = mix(c, shallow * 1.1 + sky * 0.10, under * (1.0 - foot) * 0.70 * (1.0 - away));
+      vec3 side = mix(shallow * 0.8, vec3(0.42, 0.80, 0.98) * mix(key, vec3(1.0), 0.4), 0.42) * (0.55 + 0.75 * texture2D(noise, p * vec2(0.5, 0.12)).g) * (0.55 + 0.45 * dot(key, vec3(0.33)));
+      c = mix(c, side + shallow * 0.25, foot * (1.0 - top));
       vec3 grain = snowy(texture2D(snowMap, p * 0.12).rgb);
-      vec3 M = normalize(vec3(-(t.b - 0.5) * 0.55, 1.0, -(t.a - 0.5) * 0.55));
-      vec3 white = snowed(grain * (0.70 + 0.40 * t.g), M);
-      // a bright lip along the edge of the plate
-      white += (rim * 0.30 + key * 0.18) * smoothstep(gap + 0.12, gap + 0.01, t.r);
-      // light of the lamps, long shadows of ridges
+      vec3 M = normalize(vec3(-(t.b - 0.5) * 0.42, 1.0, -(t.a - 0.5) * 0.42));
+      vec3 white = snowed(mix(vec3(dot(grain, vec3(0.333))), grain, 0.5) * (0.86 + 0.40 * fract(t.g * 13.7)), M);
+      // wet and dark where the sea washes over the edge, then a bright lip
+      white *= mix(1.0, 0.66 + 0.34 * smoothstep(gapT + 0.02, gapT + 0.16, t.r), 0.8 * (1.0 - away));
+      white += (rim * 0.22 + key * 0.22) * smoothstep(gapT + 0.045, gapT + 0.01, t.r) * (1.0 - away) * smoothstep(0.35, 0.65, texture2D(noise, p * 0.06 + 0.7).r);
       // drifts: long soft shapes, with the shade of their lee side
       float drift = texture2D(noise, p * vec2(0.034, 0.075)).r, lee = drift - texture2D(noise, (p + sun.xz * 0.9) * vec2(0.034, 0.075)).r;
-      white *= 0.88 + 0.18 * drift + 0.9 * clamp(lee * 2.2, -0.24, 0.16);
+      white *= 0.80 + 0.22 * drift + 0.9 * clamp(lee * 2.6, -0.34, 0.20);
       vec3 beam = vW - beamFrom; float along = dot(beam, beamTo), off = length(beam - beamTo * along);
-      vec3 warm = vec3(1.0, 0.55, 0.18) * smoothstep(1.0, 0.1, off / (1.8 + along * 0.22)) * step(0.0, along) * exp(-along * 0.022);
+      vec3 warm = vec3(1.0, 0.50, 0.14) * smoothstep(1.0, 0.1, off / (1.8 + along * 0.22)) * step(0.0, along) * exp(-along * 0.022);
       white += grain * warm * 0.9;
       c += warm * 0.25 * smoothstep(0.6, 0.9, height);
       c = mix(c, white, top);
@@ -81,10 +87,12 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
       float wob = (height - 0.6) * 0.10;
       vec2 s = vS.xy / vS.w;
       vec3 k = exp(-pow((vec3(s.x + wob) - vec3(-0.60, 0.0, 0.60)) / 0.17, vec3(2.0)));
-      float band = smoothstep(-0.52, -0.72, s.y) * smoothstep(-1.12, -0.78, s.y);
-      c += (glowL * k.x + glowM * k.y + glowR * k.z) * band * (0.18 + 0.82 * smoothstep(0.55, 0.9, height + top * 0.12)) * 0.7;
+      float near1 = smoothstep(-0.35, -0.72, s.y) * smoothstep(-1.12, -0.78, s.y);
+      c += (glowL * k.x + glowM * k.y + glowR * k.z) * near1 * (0.18 + 0.82 * smoothstep(0.55, 0.9, height + top * 0.12)) * 0.85;
       c = hazed(c, far);
-      c = mix(c, mix(low, fog, 0.6), smoothstep(45.0, 240.0, far));
+      c = mix(c, mix(low, fog, 0.6), smoothstep(60.0, 420.0, far));
+      // beyond that there is only haze, whatever the sums above came to
+      if (far > 420.0) c = mix(low, fog, 0.6);
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`;

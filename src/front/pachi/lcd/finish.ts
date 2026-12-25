@@ -4,7 +4,7 @@ import { sheet } from './bake.ts';
 /** what is brighter than the rest spreads: read by four, the brighter share only */
 const BRIGHT = /* glsl */ `
   uniform sampler2D map; uniform vec2 px;
-  vec3 r(vec2 d) { vec3 c = texture2D(map, vUv + d * px).rgb; float m = max(c.r, max(c.g, c.b)); return c * smoothstep(0.62, 1.05, m); }
+  vec3 r(vec2 d) { vec3 c = texture2D(map, vUv + d * px).rgb; float m = max(c.r, max(c.g, c.b)); return c * smoothstep(0.74, 1.10, m); }
   void main() { gl_FragColor = vec4(0.25 * (r(vec2(-1.0)) + r(vec2(1.0, -1.0)) + r(vec2(-1.0, 1.0)) + r(vec2(1.0))), 1.0); }`;
 const DOWN = /* glsl */ `
   uniform sampler2D map; uniform vec2 px;
@@ -50,7 +50,7 @@ const FINISH = /* glsl */ `
       c = s < lo || s > hi ? a : b;
     }
     vec3 g = texture2D(soft, vUv).rgb;
-    c += g * (1.0 - 0.45 * c) * 0.55 + texture2D(streak, vUv).rgb * mix(vec3(1.0), hue * 1.6, 0.5) * 0.9;
+    c += g * (1.0 - 0.45 * c) * 0.42 + texture2D(streak, vUv).rgb * mix(vec3(1.0), hue * 1.6, 0.5) * 0.9;
     vec2 q = vUv - 0.5;
     c *= 1.0 - 0.55 * smoothstep(0.30, 0.95, dot(q, q) * 2.0);
     // a little more contrast and colour, as the makers' own pictures have

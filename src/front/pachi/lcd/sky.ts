@@ -43,8 +43,13 @@ const PAINT = /* glsl */ `
     float disc = moon.z > 0.0 ? smoothstep(1.02, 0.985, r) : 0.0;
     float lit = 0.0;
     if (moon.z > 0.0) {
-      float seas = smoothstep(0.42, 0.62, n(m * 5.5 + 0.13)) * 0.6 + 0.4 * smoothstep(0.4, 0.6, n(m * 13.0 + 0.4));
-      vec3 face = mix(vec3(1.0, 0.98, 0.92), vec3(0.62, 0.72, 0.88), seas * 0.62) * (0.86 + 0.14 * sqrt(max(0.0, 1.0 - r * r)));
+      // seas with soft shores, craters that throw rays, a darker limb
+      vec2 w = m + 0.010 * (vec2(n(m * 9.0), n(m * 9.0 + 0.4)) - 0.5);
+      float seas = smoothstep(0.40, 0.72, n(w * 3.1 + 0.21) * 0.72 + n(w * 9.0 + 0.4) * 0.28);
+      float rays = 0.0;
+      for (int i = 0; i < 5; i++) { vec2 h = (hash2(vec2(float(i), 4.0)) - 0.5) * 1.3; vec2 d = m / moon.z - h; float l = length(d); rays += (0.30 * exp(-l * 9.0) * (0.4 + texture2D(noise, vec2(atan(d.y, d.x) * 1.3, 0.2 * float(i))).g) + 0.22 * smoothstep(0.07, 0.05, l) * smoothstep(0.02, 0.05, l)); }
+      float fine1 = texture2D(noise, m * 21.0).g;
+      vec3 face = mix(vec3(1.0, 0.99, 0.94), vec3(0.66, 0.77, 0.95), clamp(seas * 0.80 - rays, 0.0, 1.0)) * (0.98 + 0.10 * fine1) * (0.74 + 0.26 * pow(max(0.0, 1.0 - r * r), 0.35));
       lit = exp(-max(0.0, r - 1.0) * 0.55);
       c += glow * (lit * 0.26 + 0.12 / (1.0 + r * 0.6));
       float ring = exp(-pow((r - 3.5) * 5.5, 2.0)) + 0.35 * exp(-pow((r - 3.75) * 2.4, 2.0));
@@ -67,7 +72,8 @@ const PAINT = /* glsl */ `
     // two ranges of mountains; the far one paler, the other way round
     for (int i = 0; i < 2; i++) {
       float f = float(i), tall = i == 0 ? 0.075 : 0.105;
-      float x = vUv.x * (i == 0 ? 0.9 : 1.0) + (i == 0 ? 0.47 : 0.0) + land * (i == 0 ? 0.13 : -0.09);
+      // within the picture's own width, so that it never meets its mirror image
+      float x = 0.5 + (vUv.x - 0.5) * (i == 0 ? 0.80 : 1.05) + (land - 1.5) * (i == 0 ? 0.09 : -0.07);
       if (i == 0 || mod(land, 2.0) > 0.5) x = 1.0 - x;
       vec4 far = texture2D(map, vec2(x, clamp(q.y / tall, 0.004, 0.996)));
       float t = dot(far.rgb, vec3(0.3, 0.5, 0.2)) * 1.0;
@@ -78,7 +84,7 @@ const PAINT = /* glsl */ `
       c = mix(c, rock, on); open1 *= 1.0 - on;
     }
     // haze on the sea's edge
-    c = mix(c, mix(low, fog, 0.6) + glow * 0.18 * exp(-side * side * 2.0), exp(-abs(q.y) * 55.0) * 0.6);
+    c = mix(c, mix(low, fog, 0.6) + glow * 0.18 * exp(-side * side * 2.0), exp(-max(0.0, q.y) * 50.0) * 0.96);
     gl_FragColor = vec4(c, open1);
   }`;
 

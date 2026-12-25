@@ -43,18 +43,19 @@ export class PachiLcd {
     this.target.texture.anisotropy = 4;
     this.finish = new Finish(this.rough.texture, this.sea.air.u.sky);
     this.finish.size(LCD_W, LCD_H);
-    this.sea.set(STAGES[this.voyage.at]);
+    this.sea.set(this.voyage.at);
     this.figures.hud.arrive(this.voyage.at, -1e9);
   }
 
   /** the place at once, without a curtain */
   setStage(i: number, now = -1e9) {
     this.next = -1;
-    this.sea.set(STAGES[i]);
+    this.sea.set(i);
     this.figures.hud.arrive(i, now);
+    this.figures.navigator.arrive(now);
   }
 
-  load = (base = './lcd/') => Promise.all([this.sea.load(base).catch(() => undefined), this.figures.hud.load()]);
+  load = (base = './lcd/') => Promise.all([this.sea.load(base).catch(() => undefined), this.figures.load(base).catch(() => undefined), this.figures.hud.load()]);
 
   ask(shaders: Shaders) {
     for (const v of this.baked.views()) shaders.ask(v);
