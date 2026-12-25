@@ -4,7 +4,7 @@
  *   node tools/phone.ts <https origin> <label> <m1,m2:aim,…> [seconds]
  * A case is a machine and a view: aim, full or counter (the close-up without one), and `:cash` to pay the credit out
  * into the tray first (machines with a tray), so the medal physics runs. Keep the phone awake and untouched.
- * p1 (a pachinko machine) plays with the handle held, and is then asked for its proof, the number that must be the same
+ * p1 (a pachinko machine) plays with full trays, the handle held and holds coming in, and is then asked for its proof, the number that must be the same
  * on every device (docs/specs/pachinko.md); the time beside it is what 300 s of play take.
  * AT="<js>" starts each case just before the first game for which this is true (as --at of tools/shot.ts), on the origin's own
  * storage; the save is removed at the end.
@@ -95,24 +95,56 @@ async function measure(view: string, secs: number, cash: boolean) {
   return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), games: page.__games!() - before, step: page.__pace?.step };
 }
 
-/** runs in the page of a pachinko machine */
-async function watch(secs: number) {
-  const { __table: table } = window as unknown as { __table: { power: number } };
+/** runs in the page of a pachinko machine: balls in the trays and in the air, and the LCD never at rest */
+async function watch(view: string, secs: number) {
+  type Trays = { set(upper: number, lower: number): void; settle(): void };
+  type Table = { power: number; purse: { s: { upper: number; lower: number } }; game: { enter(at: string): void; s: { held: unknown[][] } } };
+  const { __table: table, __trays: trays, __cab: cab, __pace: pace } = window as unknown as { __table: Table; __trays: Trays; __cab: { setView(v: string): void }; __pace?: { step: number } };
+  const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   document.getElementById('notice')?.remove();
+  if (view) cab.setView(view);
+  const { s } = table.purse;
+  [s.upper, s.lower] = [200, 120];
+  trays.set(200, 120);
+  trays.settle();
   table.power = 2950;
-  await new Promise((r) => setTimeout(r, 4000));
+  const hold = setInterval(() => table.game.s.held[0].length < 3 && table.game.enter('heso'), 500);
+  await wait(4000);
+  const raf = window.requestAnimationFrame.bind(window);
   const gaps: number[] = [];
+  const work: number[] = [];
+  /** the long ones: when, how long, and how much of it the page itself was at work in the frame before */
+  const long: [number, number, number][] = [];
+  const steps: number[] = [];
   let last = 0;
-  const end = performance.now() + secs * 1000;
-  while (performance.now() < end) {
-    const t = await new Promise<number>(requestAnimationFrame);
-    if (last) gaps.push(t - last);
-    last = t;
+  const from = performance.now();
+  window.requestAnimationFrame = (draw) =>
+    raf((t) => {
+      const t0 = performance.now();
+      if (last) {
+        gaps.push(t - last);
+        if (t - last > 40) long.push([Math.round(t - from), Math.round(t - last), Math.round(work[work.length - 1])]);
+      }
+      last = t;
+      draw(t);
+      work.push(performance.now() - t0);
+    });
+  for (let i = 0; i < secs; i++) {
+    await wait(1000);
+    steps.push(pace?.step ?? 0);
   }
+  window.requestAnimationFrame = raf;
+  clearInterval(hold);
   table.power = 0;
-  const s = [...gaps].sort((x, y) => x - y);
-  const late = (ms: number) => Math.round((gaps.filter((g) => g > ms).length / gaps.length) * 1000) / 10;
-  return { fps: Math.round((1000 * gaps.length) / gaps.reduce((x, y) => x + y, 0)), over12: late(12.5), over25: late(25), gap: [0.5, 0.95, 0.99, 1].map((k) => Math.round(s[Math.min(s.length - 1, Math.floor(s.length * k))] * 10) / 10) };
+  const stat = (a: number[]) => {
+    const o = [...a].sort((x, y) => x - y);
+    return [0.5, 0.95, 0.99, 1].map((k) => Math.round(o[Math.min(o.length - 1, Math.floor(o.length * k))] * 10) / 10);
+  };
+  const thirds = [0, 1, 2].map((k) => {
+    const a = gaps.slice((gaps.length * k) / 3, (gaps.length * (k + 1)) / 3);
+    return Math.round((1000 * a.length) / a.reduce((x, y) => x + y, 0));
+  });
+  return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), long, steps: steps.join(''), shot: 200 - s.upper };
 }
 
 const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS', ...(process.env.PHONE ? { 'safari:deviceName': process.env.PHONE } : {}) } } });
@@ -127,7 +159,7 @@ try {
     if (machine === 'p1') {
       await call('POST', `${at}/url`, { url: `${origin}/?m=p1&seed=31` });
       await call('POST', `${at}/execute/async`, { script: 'const done = arguments[0]; const look = () => (window.__proof ? done(true) : setTimeout(look, 100)); look();', args: [] });
-      const pace = await call('POST', `${at}/execute/async`, { script: `const done = arguments[1]; (${watch})(arguments[0]).then(done, (e) => done(String(e)));`, args: [Number(seconds)] });
+      const pace = await call('POST', `${at}/execute/async`, { script: `const done = arguments[2]; (${watch})(arguments[0], arguments[1]).then(done, (e) => done(String(e)));`, args: [view, Number(seconds)] });
       const line = JSON.stringify({ label, case: one, pace, result: [await run('return window.__proof()'), await run('return window.__proof()')] });
       console.log(line);
       appendFileSync('out/phone.jsonl', line + '\n');

@@ -79,6 +79,11 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
     aim();
   };
+  /** upper limit of canvas pixels per CSS pixel */
+  const setDensity = (limit: number) => {
+    const ratio = Math.min(devicePixelRatio, limit);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  };
   const setView = (v: PachiView) => {
     control.reset();
     view = v;
@@ -120,6 +125,6 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     room.furnish({ ...neighbour, flanks: { door: '#6d7785', body: '#23262c', from: -13 } });
     [balls.visible, trays.visible] = [shown, lying];
   };
-  return { room, renderer, scene, camera, control, aim, resize, setView, tick, prepare, field, deck, frame };
+  return { room, renderer, scene, camera, control, aim, resize, setView, setDensity, tick, prepare, field, deck, frame };
 }
 export type PachiCabinet = Awaited<ReturnType<typeof buildCabinet>>;

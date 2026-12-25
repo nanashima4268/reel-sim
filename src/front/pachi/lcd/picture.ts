@@ -53,6 +53,11 @@ export class PachiLcd {
     this.running = false;
   }
 
+  /** a coarser picture when the device cannot draw everything in time (../../pace.ts); it is empty until drawn again */
+  setScale(s: number) {
+    for (const t of [this.target, this.rough]) t.setSize(Math.round(LCD_W * s), Math.round(LCD_H * s));
+  }
+
   /** the picture with other figures standing in it, for the neighbours' photographs */
   still(renderer: T.WebGLRenderer, figures: [number, number, number], now: number) {
     const own = this.spin;
@@ -63,7 +68,7 @@ export class PachiLcd {
 
   draw(renderer: T.WebGLRenderer, now: number, held: number) {
     this.figures.update(now, this.spin, now - this.at, this.from, held, this.running, this.sea.glow);
-    this.sea.update(now, LCD_H);
+    this.sea.update(now, this.rough.height);
     const before = renderer.getRenderTarget();
     const { autoClear } = renderer;
     renderer.setRenderTarget(this.rough);
