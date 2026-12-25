@@ -98,8 +98,8 @@ async function measure(view: string, secs: number, cash: boolean) {
 /** runs in the page of a pachinko machine: balls in the trays and in the air, and the LCD never at rest */
 async function watch(view: string, secs: number) {
   type Trays = { set(upper: number, lower: number): void; settle(): void };
-  type Table = { power: number; purse: { s: { upper: number; lower: number } }; game: { enter(at: string): void; s: { held: unknown[][] } } };
-  const { __table: table, __trays: trays, __cab: cab, __pace: pace } = window as unknown as { __table: Table; __trays: Trays; __cab: { setView(v: string): void }; __pace?: { step: number } };
+  type Table = { purse: { s: { upper: number; lower: number } }; game: { enter(at: string): void; s: { held: unknown[][]; shot: number } } };
+  const { __table: table, __trays: trays, __cab: cab, __hands: hands, __pace: pace } = window as unknown as { __table: Table; __trays: Trays; __cab: { setView(v: string): void }; __hands: { turnTo(deg: number): void }; __pace?: { step: number } };
   const wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   document.getElementById('notice')?.remove();
   if (view) cab.setView(view);
@@ -107,7 +107,8 @@ async function watch(view: string, secs: number) {
   [s.upper, s.lower] = [200, 120];
   trays.set(200, 120);
   trays.settle();
-  table.power = 2950;
+  // the handle sets the power anew in every frame
+  hands.turnTo(52);
   const hold = setInterval(() => table.game.s.held[0].length < 3 && table.game.enter('heso'), 500);
   await wait(4000);
   const raf = window.requestAnimationFrame.bind(window);
@@ -135,7 +136,7 @@ async function watch(view: string, secs: number) {
   }
   window.requestAnimationFrame = raf;
   clearInterval(hold);
-  table.power = 0;
+  hands.turnTo(0);
   const stat = (a: number[]) => {
     const o = [...a].sort((x, y) => x - y);
     return [0.5, 0.95, 0.99, 1].map((k) => Math.round(o[Math.min(o.length - 1, Math.floor(o.length * k))] * 10) / 10);
@@ -144,7 +145,7 @@ async function watch(view: string, secs: number) {
     const a = gaps.slice((gaps.length * k) / 3, (gaps.length * (k + 1)) / 3);
     return Math.round((1000 * a.length) / a.reduce((x, y) => x + y, 0));
   });
-  return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), long, steps: steps.join(''), shot: 200 - s.upper };
+  return { fps: thirds, latePct: Math.round((gaps.filter((g) => g > 12.5).length / gaps.length) * 1000) / 10, gap: stat(gaps), js: stat(work), long, steps: steps.join(''), shot: table.game.s.shot };
 }
 
 const { sessionId, capabilities } = await call('POST', '/session', { capabilities: { alwaysMatch: { browserName: 'Safari', platformName: 'iOS', ...(process.env.PHONE ? { 'safari:deviceName': process.env.PHONE } : {}) } } });

@@ -5,7 +5,7 @@ import { NOISE, toon } from './toon.ts';
 
 /** The normal state's place: the ship breaks her way through a sea of floes in the polar night, under a faint aurora. */
 /** how fast the ship passes the ice, units a second */
-const SPEED = 1.5;
+const SPEED = 3.4;
 const WIDE = 74;
 
 /** a floe: an uneven slab, its broken side below the snow */
@@ -39,7 +39,7 @@ function floe(random: () => number) {
 
 export class Sea {
   readonly scene = new T.Scene();
-  readonly camera = new T.PerspectiveCamera(30, 1.625, 0.5, 400);
+  readonly camera = new T.PerspectiveCamera(35, 272 / 200, 0.5, 400);
   readonly ship = new Ship();
   private readonly time = { value: 0 };
   /** the figures' colours, which the water carries: left, middle, right */
@@ -47,6 +47,7 @@ export class Sea {
   private readonly floes: { mesh: T.InstancedMesh; list: { x: number; z: number; s: number; r: number; tall: number }[] }[] = [];
   private readonly shards: T.InstancedMesh;
   private readonly spray: T.Points<T.BufferGeometry, T.ShaderMaterial>;
+  private readonly snow: T.Points;
   private readonly bits: { a: number; b: number; c: number }[] = [];
   private readonly calm: boolean;
   private readonly far = { value: new T.Texture() as T.Texture };
@@ -199,6 +200,32 @@ export class Sea {
     }));
     this.spray.frustumCulled = false;
     scene.add(this.spray);
+
+    // --- snow on the wind, from far away to close before the eye
+    const flakes = new T.BufferGeometry();
+    flakes.setAttribute('position', new T.BufferAttribute(new Float32Array(340 * 3).map(() => rnd()), 3));
+    this.snow = new T.Points(flakes, new T.ShaderMaterial({
+      uniforms: { time: this.time, size: this.spray.material.uniforms.size },
+      transparent: true, depthWrite: false,
+      vertexShader: /* glsl */ `
+        uniform float time, size; varying float vA;
+        void main() {
+          float near = position.z * position.z;
+          float deep = mix(34.0, 4.0, near), wide = deep * 0.9;
+          vec2 at = vec2(fract(position.x - time * (0.16 + 0.2 * near)), fract(position.y - time * (0.05 + 0.07 * position.x)));
+          at.y += 0.02 * sin(time * 1.7 + position.x * 40.0);
+          vec4 q = vec4((at.x - 0.5) * wide, (at.y - 0.5) * deep * 0.7, -deep, 1.0);
+          gl_Position = projectionMatrix * q;
+          gl_PointSize = size * (0.35 + 1.5 * near * near + 0.4 * position.y);
+          vA = mix(0.75, 0.32, near);
+        }`,
+      fragmentShader: `varying float vA; void main() { float r = length(gl_PointCoord - 0.5); gl_FragColor = vec4(vec3(0.55, 0.76, 0.96), vA * smoothstep(0.5, 0.1, r));
+        #include <colorspace_fragment>
+      }`,
+    }));
+    this.snow.frustumCulled = false;
+    this.snow.visible = !calm;
+    scene.add(this.snow);
   }
   private readonly iceShift: T.IUniform;
 
@@ -247,7 +274,7 @@ export class Sea {
     this.spray.material.uniforms.size.value = height / 110;
     const k = this.calm ? 0 : 1;
     this.camera.position.set(0.7 * k * Math.sin(t * 0.13), 5.4 + 0.18 * k * Math.sin(t * 0.5), 31 + 0.8 * k * Math.sin(t * 0.09));
-    this.camera.lookAt(0.6, 2.3, 0);
+    this.camera.lookAt(0.6, 1.6, 0);
     this.camera.updateMatrixWorld();
   }
 }

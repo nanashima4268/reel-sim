@@ -29,6 +29,6 @@ export const FRAME = {
   button: [0, -285] as const,
   title: { y: 276, size: 54, pitch: 60 },
   speaker: { x: 217, y: 281, r: 32 },
-  /** the LCD's visible picture, and how deep it lies */
-  lcd: { x0: -130, x1: 130, y0: -30, y1: 130, z: -48 },
+  /** the LCD's picture, and how deep it lies: as large as the balls' ways leave room for (docs/research/pachinko-cabinet.md) */
+  lcd: { x0: -134, x1: 138, y0: -50, y1: 150, z: -48 },
 };

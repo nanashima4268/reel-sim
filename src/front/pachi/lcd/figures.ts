@@ -108,16 +108,18 @@ class Slot {
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (x: number) => 1 - (1 - clamp(x)) ** 3;
 
-/** places of the figures, left middle right; the screen is 3.25 x 2 */
-const AT: [number, number, number][] = [[-0.92, -0.2, 0], [0, -0.2, -0.06], [0.92, -0.2, 0]];
-const BIG = [0.66, 0.6, 0.66];
+/** places of the figures, left middle right; the screen is 3.25 x 2.39 */
+const AT: [number, number, number][] = [[-0.98, -0.27, 0], [0, -0.27, -0.06], [0.98, -0.27, 0]];
+const BIG = [0.78, 0.7, 0.78];
+/** where the slabs with the held balls float */
+const FLOOR = -1.04;
 /** how long the old figures take to run out and the new ones to come down, ms (measured, docs/research/pachinko-cabinet.md) */
 const OUT = 270;
 const IN = 330;
 
 export class Figures {
   readonly scene = new T.Scene();
-  readonly camera = new T.PerspectiveCamera(24, 1.625, 0.1, 50);
+  readonly camera = new T.PerspectiveCamera(28.4, 272 / 200, 0.1, 50);
   private readonly time = { value: 0 };
   private readonly reels: { now: Slot; old: Slot; ghosts: Slot[] }[];
   private readonly balls: T.InstancedMesh;
@@ -153,10 +155,10 @@ export class Figures {
     flat.computeVertexNormals();
     const ice = toon('#9cc4e6', 'float up = smoothstep(0.5, 0.8, N.y); c = mix(vec3(0.16, 0.42, 0.7), vec3(0.72, 0.85, 0.96), up) * (0.85 + 0.3 * noise(P.xz * 14.0 + P.y * 40.0)); lit += vec3(0.0, 0.3, 0.5) * (1.0 - up) * 0.6; gloss = 0.3;');
     const bed = new T.Mesh(flat, ice);
-    bed.position.set(-1.08, -0.93, 0.05);
+    bed.position.set(-0.92, FLOOR, 0.05);
     const one = new T.Mesh(flat, ice);
     one.scale.set(0.34, 0.9, 0.9);
-    one.position.set(-0.2, -0.93, 0.05);
+    one.position.set(-0.04, FLOOR, 0.05);
     this.scene.add(bed, one);
     this.balls = new T.InstancedMesh(new T.SphereGeometry(0.082, 28, 18), toon('#1c86c8', /* glsl */ `
       float rimm = pow(1.0 - max(0.0, dot(N, V)), 2.0);
@@ -193,10 +195,10 @@ export class Figures {
       const come = (t - (stop - IN)) / IN;
       const rest = t - stop;
       const land = rest > 0 && rest < 260 ? -0.022 * Math.sin((rest / 260) * Math.PI) : 0;
-      // half way through its rest it is struck by light once
-      const beat = clamp((rest - 780) / 420);
+      // half way through its rest it turns round once, struck by light
+      const beat = clamp((rest - 780) / 620);
       const kick = beat > 0 && beat < 1 ? Math.sin(beat * Math.PI) : 0;
-      reel.now.show(spin.figures[i], y + 0.62 * (1 - ease(come)) + land + (rest > 0 ? idle : 0), clamp(come * 1.5) ** 1.3, BIG[i] * (1 + 0.07 * kick * live), 0.16 * live * kick * (i - 1 || 0.4), beat > 0 && beat < 1 ? -1.2 + 2.4 * beat : -9, 30);
+      reel.now.show(spin.figures[i], y + 0.62 * (1 - ease(come)) + land + (rest > 0 ? idle : 0), clamp(come * 1.5) ** 1.3, BIG[i] * (1 + 0.07 * kick * live), live * Math.PI * 2 * beat * beat * (3 - 2 * beat), beat > 0 && beat < 1 ? -1.2 + 2.4 * beat : -9, 30);
       const lit = rest > -80 ? clamp((rest + 80) / 160) : 0;
       glow[i].copy(HUES[spin.figures[i] - 1][1]).multiplyScalar(0.5 * lit + 0.25 * kick);
       glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - out)));
@@ -207,14 +209,14 @@ export class Figures {
     this.seen = held;
     const m = new T.Matrix4();
     const slide = 1 - ease((now - this.shiftAt) / 240);
-    const x = (i: number) => -0.72 - i * 0.24;
+    const x = (i: number) => -0.56 - i * 0.24;
     for (let i = 0; i < 4; i++) {
       const age = clamp((now - (this.born[i] ?? 0)) / 220);
       const s = i < held ? 0.4 + 0.6 * ease(age) + 0.18 * Math.sin(age * Math.PI) : 0;
-      this.balls.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x(i) - 0.24 * slide, -0.775 + 0.03 * Math.sin(now / 700 + i) * (this.calm ? 0 : 0.4), 0.12));
+      this.balls.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x(i) - 0.24 * slide, FLOOR + 0.155 + 0.03 * Math.sin(now / 700 + i) * (this.calm ? 0 : 0.4), 0.12));
     }
     const s = running ? 1.12 : 0;
-    this.balls.setMatrixAt(4, m.makeScale(s, s, s).setPosition(-0.2 - 0.52 * slide, -0.765 + 0.25 * Math.sin(slide * Math.PI), 0.12));
+    this.balls.setMatrixAt(4, m.makeScale(s, s, s).setPosition(-0.04 - 0.52 * slide, FLOOR + 0.165 + 0.25 * Math.sin(slide * Math.PI), 0.12));
     this.balls.instanceMatrix.needsUpdate = true;
   }
 }

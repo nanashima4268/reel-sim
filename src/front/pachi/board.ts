@@ -161,10 +161,10 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   const iceMat = iceResin(behind);
   const ice = new Ice(733);
   const rnd = ice.random;
-  const within: V2[] = [[-126, 92], [-112, 112], [-84, 122], [-50, 128], [-18, 126], [16, 129], [48, 126], [80, 122], [106, 114], [122, 92], [127, 66], [128, 38], [127, 10], [125, -20]];
+  const within: V2[] = [[-131, 92], [-118, 119], [-90, 136], [-54, 148], [-18, 154], [16, 155], [52, 149], [86, 137], [110, 121], [129, 94], [135, 67], [136, 38], [135, 10], [133, -20]];
   const out: V2[] = [[-147, 86], [-130, 114], [-102, 143], [-62, 162], [-22, 168], [18, 169], [60, 163], [96, 147], [122, 128], [141, 96], [148, 68], [148, 38], [148, 8], [147, -19]];
-  ice.crust(within.map(([x, y]): V2 => [x + (rnd() - 0.5) * 6, y + (rnd() - 0.5) * 6]), out, 3, (_x, _y, across, random) => (across === 1 ? 7 : across === 0 ? 3 : 7 + 9 * random()), -14);
-  for (const [x, y, dx, dy, r] of [[-112, 118, 9, -24, 7], [-88, 128, 5, -25, 7], [96, 130, -8, -28, 8], [116, 108, -14, -26, 8], [136, 66, -11, -34, 7], [137, 20, -9, -32, 7]]) ice.shard([x, y, 4], [x + dx, y + dy, 9], r, 5, 0.7);
+  ice.crust(within.map(([x, y]): V2 => [x + (rnd() - 0.5) * 5, y + (rnd() - 0.5) * 5]), out, 3, (_x, _y, across, random) => (across === 1 ? 7 : across === 0 ? 3 : 7 + 9 * random()), -14);
+  for (const [x, y, dx, dy, r] of [[-117, 124, 7, -20, 6], [-92, 138, 4, -19, 6], [98, 136, -6, -21, 7], [121, 114, -9, -22, 7], [141, 66, -6, -30, 6], [142, 20, -5, -28, 6]]) ice.shard([x, y, 4], [x + dx, y + dy, 9], r, 5, 0.7);
   const crust = new T.Mesh(ice.geometry(), iceMat);
   crust.name = 'CENTRE.ice';
   scene.add(crust);
@@ -175,7 +175,7 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
     const x = -130 + (i * 260) / 13;
     const floor = -52 + Math.max(0, Math.abs(x) - 46) * 0.26;
     a.push([x, floor]);
-    b.push([x, Math.max(-29, floor + 3) + (i % 13 ? low.random() * 9 : 4)]);
+    b.push([x, Math.max(-42, floor + 3) + (i % 13 ? low.random() * 6 : 3)]);
   }
   low.crust(b, a, 2, (_x, _y, across, random) => (across === 1 ? -2 : -7 + 5 * random()), -30);
   const stage = new T.Mesh(low.geometry(), iceMat);

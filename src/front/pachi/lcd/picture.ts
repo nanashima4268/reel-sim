@@ -7,7 +7,9 @@ import { Figures } from './figures.ts';
 import { Sea } from './sea.ts';
 
 export const LCD_W = 1040;
-export const LCD_H = 640;
+export const LCD_H = 764;
+/** the polar night as bright as real machines' screens in normal play (docs/research/pachinko-cabinet.md) */
+const LIFT = 2.6;
 
 /** The LCD of machine p1 as a texture: the sea, and the figures of the draw over it. */
 export class PachiLcd {
@@ -31,7 +33,7 @@ export class PachiLcd {
     this.spin = { figures: [3, 7, 5], stops: [0, 0, 0], ms: 0, reach: false };
     for (const t of [this.target, this.rough]) t.texture.colorSpace = T.SRGBColorSpace;
     this.target.texture.anisotropy = 4;
-    this.front.add(new T.Mesh(new T.PlaneGeometry(1, 1), edgeMaterial(this.rough.texture)));
+    this.front.add(new T.Mesh(new T.PlaneGeometry(1, 1), edgeMaterial(this.rough.texture, LIFT)));
   }
 
   load = (base = './lcd/') => this.sea.load(base).catch(() => undefined);

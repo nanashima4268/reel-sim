@@ -183,9 +183,9 @@ const LEAF: V2[] = [[0, 0.24], [0.24, 0.62], [0.36, 0.46], [0.6, 1], [1, 0]];
  * the arms. It hangs on two pairs of rods, on which its halves will part (with the big hits, stage 5).
  */
 export function buildCrystal(scene: T.Scene, p: Parts, s: Stuff) {
-  const Y = 143;
+  const Y = 151;
   // angle, length, half width; the upright arms belong half to each side
-  const arms: [number, number, number][] = [[90, 28, 11], [30, 60, 17], [-6, 88, 19], [-40, 56, 16], [-90, 48, 14]];
+  const arms: [number, number, number][] = [[90, 20, 9], [24, 48, 12], [-9, 84, 15], [-42, 45, 13], [-90, 34, 12]];
   const spine: V2[][] = arms.flatMap(([deg, len]) => [1, -1].map((k): V2[] => {
     const a = (deg * Math.PI) / 180;
     return [[0, Y], [k * 0.5 * len * Math.cos(a), Y + 0.5 * len * Math.sin(a)]];
@@ -236,10 +236,10 @@ export function buildCrystal(scene: T.Scene, p: Parts, s: Stuff) {
 
   // rods, the carriages the halves hang on, and the blocks that hold the rods
   for (const k of [-1, 1]) {
-    for (const y of [137, 149]) p.add(s.chrome, new T.CylinderGeometry(1.8, 1.8, 92, 16).rotateZ(Math.PI / 2), k * 72, y, -9);
+    for (const y of [Y - 6, Y + 6]) p.add(s.chrome, new T.CylinderGeometry(1.8, 1.8, 92, 16).rotateZ(Math.PI / 2), k * 72, y, -9);
     const x = k * 70;
-    p.box(s.chrome, x - 9, x + 9, 132, 154, -13, -4.6, 1.4);
-    for (const y of [136, 150]) screw(p, s, x, y, -4.8, 2);
+    p.box(s.chrome, x - 9, x + 9, Y - 11, Y + 11, -13, -4.6, 1.4);
+    for (const y of [Y - 7, Y + 7]) screw(p, s, x, y, -4.8, 2);
     p.box(s.black, k * 108 - 5, k * 108 + 5, 131, 155, -14, -3, 1.4);
   }
   return { crystal, ember };

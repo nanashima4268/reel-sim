@@ -100,19 +100,25 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     if (step === lit) return;
     lit = step;
     const at = step * 0.05;
+    // the whole frame breathes, and a light runs up it (docs/research/pachinko-cabinet.md)
+    const breath = 0.94 + 0.13 * Math.sin(at * 2.4);
     frame.strip.set((u, c) => {
       const wave = 0.5 + 0.5 * Math.sin(u * 11 - at * 0.5);
       c.copy(blue).lerp(pale, 0.5 + 0.5 * Math.sin(u * 23 + at * 0.33));
       c.lerp(green, 0.85 * wave ** 5);
-      c.multiplyScalar(0.8 + 0.25 * Math.sin(u * 37 + at * 0.8));
+      c.multiplyScalar(breath * (0.8 + 0.25 * Math.sin(u * 37 - at * 2.6)));
     });
   };
   tick(0);
   /** `tell`: how much of it is done, and whether it is being drawn already */
   const prepare = async (tell: (share: number, drawing: boolean) => void) => {
     await shaders.built((x) => tell(0.6 * x, false));
+    // three skips a set of no balls: one of no size makes the driver finish what they are drawn with, or the first shot stops the picture
+    const sets = [...field.moving, deck.balls].filter((o) => o instanceof T.InstancedMesh && o.count === 0) as T.InstancedMesh[];
+    for (const o of sets) (o.setMatrixAt(0, new T.Matrix4().makeScale(0, 0, 0)), (o.count = 1));
     await shaders.draw({ what: scene, camera }, (x) => tell(0.6 + 0.2 * x, true));
     if (room.view) await shaders.draw(room.view, (x) => tell(0.8 + 0.2 * x, true));
+    for (const o of sets) o.count = 0;
     // the neighbours are this machine at rest, without a ball, photographed before anything is played
     const { balls } = field;
     const trays = deck.balls;
