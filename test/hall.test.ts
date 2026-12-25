@@ -13,7 +13,9 @@ test('every machine has a hall of its own', () => {
 
 test('the hall and the neighbours cannot know anything about the game', () => {
   const imports = (file: string) => [...new Set([...readFileSync(file, 'utf8').matchAll(/from '(\.[^']+)'/g)].map((m) => m[1]))];
-  expect(imports('src/front/hall.ts').sort()).toEqual(['./chassis.ts', './hall-lender.ts', './hall-props.ts', './lender-chute.ts', './neighbours.ts', './shaders.ts']);
+  expect(imports('src/front/hall.ts').sort()).toEqual(['./chassis.ts', './graphics.ts', './hall-lender.ts', './hall-props.ts', './lender-chute.ts', './materials.ts', './neighbours.ts', './shaders.ts']);
+  expect(imports('src/front/graphics.ts')).toEqual([]);
+  expect(imports('src/front/materials.ts')).toEqual(['./graphics.ts']);
   expect(imports('src/front/shaders.ts')).toEqual([]);
   expect(imports('src/front/craft.ts')).toEqual(['./craft-jobs.ts']);
   expect(imports('src/front/craft-jobs.ts')).toEqual([]);

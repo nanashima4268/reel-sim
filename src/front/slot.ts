@@ -36,6 +36,7 @@ import type { Scene } from './sound-bank.ts';
 import { indexToSlot, physicsFor, ReelMotion, slotToIndex, worstStopMs } from './physics.ts';
 import { buildCabinet, type View } from './cabinet.ts';
 import { buildCounter, MOUNT } from './counter.ts';
+import { graphics, SURROUNDINGS } from './graphics.ts';
 import { Pace, STEPS } from './pace.ts';
 import { closeDay, CounterRecorder, type CounterType, fromHistory, parseStore, type Signals } from './counter-data.ts';
 import { CounterPainter, CounterPrinter } from './counter-paint.ts';
@@ -931,14 +932,16 @@ export async function main() {
 
   /** half the time the reel picture is smeared over (ms): one 120 Hz frame in all, so the symbols do not jump */
   const SMEAR_MS = 4;
-  const pace = new Pace();
+  // the lightest picture is the last step from the start
+  const steps = SURROUNDINGS ? STEPS : STEPS.slice(-1);
+  const pace = new Pace(steps.length);
   let quality = STEPS[0];
   /** when the scene and the LCD were last drawn; 0 = draw on the next frame */
   let drawnAt = 0;
   let lcdAt = 0;
   const setQuality = (step: number) => {
-    if (quality === STEPS[step]) return;
-    quality = STEPS[step];
+    if (quality === steps[step]) return;
+    quality = steps[step];
     cab.setDensity(quality.density);
     lcd?.setScale(quality.lcdScale);
     // both start out empty at their new size
@@ -1053,7 +1056,7 @@ export async function main() {
     showNav();
     hud();
     renderData();
-    if (update.get().asked && !restoring) leave();
+    if ((update.get().asked || redraw) && !restoring) leave(redraw);
   };
 
   /** the page is being replaced: nothing may start or be saved any more */
@@ -1068,6 +1071,16 @@ export async function main() {
     if (auto) toggleAuto();
     update.update({ asked: true });
     if (state === 'idle') leave();
+  };
+  /** the address to load again with the graphics that were picked, once the game being played is over */
+  let redraw: string | undefined;
+  const applyGraphics = () => {
+    if (frozen) return;
+    if (auto) toggleAuto();
+    const u = new URL(location.href);
+    u.searchParams.delete('graphics');
+    redraw = u.toString();
+    if (state === 'idle') leave(redraw);
   };
   const replaceRecords = (r: Records) => {
     if (!replace(localStorage, r, Date.now())) return false;
@@ -1455,9 +1468,10 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     halls: Object.entries(HALLS).map(([key, h]) => ({ key, name: h.name, share: share(h.w) })),
     current: { machine: machineKey, setting: fixedSetting >= 1 && fixedSetting <= 6 ? fixedSetting : 0, hall },
     played: gamesPlayed,
+    graphics,
   });
   $('fps').hidden = !stored.fps;
-  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, speed: stored.speed, waitMs, themeIndex, fps: stored.fps });
+  prefs.set({ yen: money.yen, lend: money.lend, exch: money.exch, offset, speed: stored.speed, waitMs, themeIndex, fps: stored.fps, graphics: stored.graphics });
   const setPrefs = async (p: Partial<Prefs>) => {
     const want = { ...prefs.get(), ...p };
     const saved = writePrefs(store.set, want);
@@ -1767,6 +1781,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     counterPress,
     toggleAuto,
     applyUpdate,
+    applyGraphics,
     replaceRecords,
     setView,
     lever: (at: number) => lever(at - offset),
@@ -1794,6 +1809,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
+  setQuality(0);
   await step(0.4, LIGHT_TEXT);
   // the display's rate, while nothing is drawn yet; again at the end if the shaders have disturbed it
   const probed = pace.probe();
@@ -1828,7 +1844,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     ctr.tick(now, { kind: null, call: false });
     const painter = new CounterPainter();
     const blank = new Uint8ClampedArray(LCD_W * LCD_H * 4);
-    const neighbour = photograph(cab.renderer, cab.scene, 2, (i) => {
+    const neighbour = photograph(cab.renderer, cab.scene, SURROUNDINGS ? 2 : 1, (i) => {
       cab.reels.forEach((r, j) => (r.rotation.x = ((5 + i * 4 + j * (7 + i)) / n) * Math.PI * 2));
       cab.credit.set(i ? '0' : '36');
       cab.payout.set('');

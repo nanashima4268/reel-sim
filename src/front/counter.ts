@@ -83,8 +83,8 @@ export function buildCounter(): CounterRig {
   group.name = 'CTR';
   group.position.set(0, MOUNT.y, MOUNT.z);
 
-  const steel = new THREE.MeshStandardMaterial({ color: '#2a2c31', metalness: 0.6, roughness: 0.45 });
-  const abs = new THREE.MeshStandardMaterial({ color: '#141519', metalness: 0, roughness: 0.62 });
+  const steel = new THREE.MeshPhysicalMaterial({ color: '#2a2c31', metalness: 0.6, roughness: 0.45 });
+  const abs = new THREE.MeshPhysicalMaterial({ color: '#141519', metalness: 0, roughness: 0.62 });
   const box = (id: string, mat: THREE.Material, w: number, h: number, d: number, x: number, y: number, z: number, r: number, parent: THREE.Object3D) => {
     const m = new THREE.Mesh(new RoundedBoxGeometry(w, h, d, 2, r), mat);
     m.name = id;
@@ -112,7 +112,7 @@ export function buildCounter(): CounterRig {
   const fy = (y: number) => FACE_H - y;
 
   box('CTR.body', abs, 446, 194, 44, 0, FACE_H / 2, -30, 8, head);
-  for (let i = 0; i < 9; i++) box('CTR.body.vent.' + i, new THREE.MeshStandardMaterial({ color: '#050506', roughness: 0.9 }), 120, 3, 2, 0, 60 + i * 9, -52.5, 1, head);
+  for (let i = 0; i < 9; i++) box('CTR.body.vent.' + i, new THREE.MeshPhysicalMaterial({ color: '#050506', roughness: 0.9 }), 120, 3, 2, 0, 60 + i * 9, -52.5, 1, head);
   // front panel: a black acrylic slab; the printed face sits on its front with the LCD opening clear
   const slab = new THREE.MeshPhysicalMaterial({ color: '#050406', metalness: 0, roughness: 0.18, clearcoat: 1, clearcoatRoughness: 0.06 });
   box('CTR.face.slab', slab, FACE_W, FACE_H, 6, 0, FACE_H / 2, -7.4, 4, head);
@@ -129,7 +129,7 @@ export function buildCounter(): CounterRig {
 
   // LCD: black bezel in the opening, screen 1.5 mm behind the printed face, a thin cover glass on top
   const lcdTex = picture(LCD_W, LCD_H);
-  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(LCD_OPEN.w, LCD_OPEN.h), new THREE.MeshStandardMaterial({ color: '#070709', roughness: 0.5 }));
+  const bezel = new THREE.Mesh(new THREE.PlaneGeometry(LCD_OPEN.w, LCD_OPEN.h), new THREE.MeshPhysicalMaterial({ color: '#070709', roughness: 0.5 }));
   bezel.name = 'CTR.lcd.bezel';
   bezel.position.set(fx(LCD_OPEN.x + LCD_OPEN.w / 2), fy(LCD_OPEN.y + LCD_OPEN.h / 2), -4.1);
   head.add(bezel);
@@ -158,7 +158,7 @@ export function buildCounter(): CounterRig {
   // five keys under the LCD: dark caps with a lit legend and rim
   const keyGroups: Record<string, THREE.Group> = {};
   const legends: Record<string, string> = { menu: 'メニュー', left: '◀', right: '▶', ok: '決定', back: '戻る' };
-  const keyRim = new THREE.MeshStandardMaterial({ color: '#0d0f14', emissive: new THREE.Color('#6f9cff'), emissiveIntensity: 0.55, roughness: 0.35 });
+  const keyRim = new THREE.MeshPhysicalMaterial({ color: '#0d0f14', emissive: new THREE.Color('#6f9cff'), emissiveIntensity: 0.55, roughness: 0.35 });
   const keyCap = new THREE.MeshPhysicalMaterial({ color: '#101218', roughness: 0.25, clearcoat: 0.8 });
   for (const k of KEY_RECTS) {
     const gk = new THREE.Group();

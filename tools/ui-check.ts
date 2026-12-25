@@ -224,6 +224,14 @@ try {
   await p.getByRole('radio', { name: /白パール/ }).tap();
   await p.waitForTimeout(500);
   check('the colour scheme is saved and applied', (await ls('rs.theme')) === '2' && (await p.evaluate(() => document.documentElement.dataset.theme)) === 'C');
+  const drawn = () => p.evaluate(() => (window as unknown as { __cab: { room: { view: unknown } } }).__cab.room.view !== null);
+  check('the hall is drawn at first, and nothing asks to load again', (await drawn()) && !(await p.getByRole('button', { name: '読み直して反映する' }).count()));
+  await p.getByRole('radio', { name: '最も軽い' }).tap();
+  s = await small();
+  check(`touch targets: graphics ${s.join(', ')}`, !s.length && (await ls('rs.graphics')) === 'lightest');
+  await Promise.all([p.waitForEvent('load'), p.getByRole('button', { name: '読み直して反映する' }).tap()]);
+  await ready();
+  check('lighter graphics: no hall, and the same games go on', !(await drawn()) && (await games(p)) === 5);
   await go('台を選ぶ');
   s = await small();
   check(`touch targets: pick ${s.join(', ')}`, !s.length);

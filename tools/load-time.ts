@@ -6,6 +6,7 @@
  *                         worker. restore: a new visitor with --games games to replay. Default: first,again
  *   --net 4g              none, 4g (9 Mbit/s, 85 ms) or slow (1.6 Mbit/s, 150 ms). Files a worker asks for are not slowed
  *   --cpu 1               slows the page's thread down this many times
+ *   --graphics full     full, light or lightest (src/front/graphics.ts)
  *   --runs 3              the median is printed, with the lowest and highest
  *   --trace               the page's own marks (performance.measure) and requests of the last run
  *   --profile             where the page's thread spent its time in the last run
@@ -32,6 +33,7 @@ const { values: opt, positionals } = parseArgs({
     net: { type: 'string', default: '4g' },
     cpu: { type: 'string', default: '1' },
     runs: { type: 'string', default: '3' },
+    graphics: { type: 'string', default: 'full' },
     games: { type: 'string', default: '3000' },
     trace: { type: 'boolean', default: false },
     profile: { type: 'boolean', default: false },
@@ -134,7 +136,7 @@ async function run(base: string, machine: string, kind: string, last: boolean): 
     const page = await context.newPage();
     page.on('pageerror', (e) => console.error('page error:', e.message));
     const cdp = await context.newCDPSession(page);
-    const url = `${base}/?m=${machine}${save ? '' : '&seed=31&set=6'}&wait=0`;
+    const url = `${base}/?m=${machine}${save ? '' : '&seed=31&set=6'}&wait=0&graphics=${opt.graphics}`;
     const ready = () => page.waitForFunction(() => (window as unknown as { __at: Record<string, number> }).__at?.ready, undefined, { timeout: 180_000 });
     if (kind === 'again') {
       await page.goto(url);

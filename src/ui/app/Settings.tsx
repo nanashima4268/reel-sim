@@ -2,6 +2,7 @@ import { ChevronRight } from 'lucide-react';
 import { Button } from '@/ui/components/ui/button';
 import { Switch } from '@/ui/components/ui/switch';
 import { ToggleGroup, ToggleGroupItem } from '@/ui/components/ui/toggle-group';
+import type { Graphics } from '../../front/graphics.ts';
 import { actions, info, play, prefs, type Screen, screen } from '../bridge.ts';
 import { useStore } from '../hooks/use-store.ts';
 import { Install } from './Install.tsx';
@@ -10,6 +11,12 @@ import { More, Note, NumberField, Range, Row, Section } from './parts.tsx';
 import { SPEEDS } from '../prefs-keys.ts';
 import { SafariGuide } from './SafariHint.tsx';
 import { Offline, UpdateOffer } from './Update.tsx';
+
+const LEVELS: [Graphics, string, string][] = [
+  ['full', '標準', 'つや・映り込み・細かな影・店内をすべて描きます。'],
+  ['light', '軽い', 'つや・映り込み・細かな影を省きます。初めての読み込みが短くなります。'],
+  ['lightest', '最も軽い', '「軽い」に加えて、周りの店内を描かず、画面を粗くします。'],
+];
 
 /** 設定: preferences only, most used first; each is applied and saved as it changes */
 export default function Settings() {
@@ -41,6 +48,24 @@ export default function Settings() {
             </ToggleGroupItem>
           ))}
         </ToggleGroup>
+      </Section>
+      <Section title="画質">
+        <ToggleGroup type="single" value={p.graphics} onValueChange={(v) => v && set({ graphics: v as Graphics })} aria-label="画質" className="grid w-full grid-cols-3 gap-2">
+          {LEVELS.map(([v, name]) => (
+            <ToggleGroupItem key={v} value={v} className="h-11 w-full border text-sm">
+              {name}
+            </ToggleGroupItem>
+          ))}
+        </ToggleGroup>
+        <Note>{LEVELS.find(([v]) => v === p.graphics)![2]}抽選や出玉は変わりません。</Note>
+        {p.graphics !== i.graphics && (
+          <>
+            <Button className="h-11 w-full" onClick={actions.applyGraphics}>
+              読み直して反映する
+            </Button>
+            <Note>今の台の続きから始まります。回転中なら、そのゲームが終わってから読み直します。</Note>
+          </>
+        )}
       </Section>
       <Section title="打ち方">
         <div className="flex flex-col gap-2">

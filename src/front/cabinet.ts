@@ -11,7 +11,8 @@ import { legend } from './fittings.ts';
 import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushButton, returnButton } from './controls.ts';
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
-import { type Hall, HALL_LOOKS, installHall } from './hall.ts';
+import { SURROUNDINGS } from './graphics.ts';
+import { type Hall, HALL_LOOKS, installHall, noHall } from './hall.ts';
 import { hall, glazing, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { board, cover, flakePaint, gilt, glossBlack, grainBlack, plating } from './materials.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
@@ -342,7 +343,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   let gemColor = new THREE.Color();
   const mtx = new THREE.Matrix4();
   // --- lamp: swallow
-  const lampMat = new THREE.MeshStandardMaterial({ color: '#2a1a08', emissive: new THREE.Color('#ffb000'), emissiveIntensity: 0, metalness: 0.1, roughness: 0.25, transparent: true, opacity: 0.95 });
+  const lampMat = new THREE.MeshPhysicalMaterial({ color: '#2a1a08', emissive: new THREE.Color('#ffb000'), emissiveIntensity: 0, metalness: 0.1, roughness: 0.25, transparent: true, opacity: 0.95 });
   const sw = new THREE.Shape();
   swallowPath(sw);
   // machine #1's lamp sinks into the print until it is lit
@@ -745,8 +746,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   await breathe();
   // Room light that never reaches the roots of parts, drawn once (occlusion.ts). The data counter is
   // built later by the caller and keeps its own shading.
+  const occlusion = new Occlusion(-270, ch.bottom - 20, 540, ch.top - ch.bottom + 40);
   {
-    const occlusion = new Occlusion(-270, ch.bottom - 20, 540, ch.top - ch.bottom + 40);
     scene.updateMatrixWorld();
     occlusion.bake(renderer, scene);
     const moving = new Set<THREE.Object3D>([...stopButtons, lever, bet.g]);
@@ -759,9 +760,13 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   }
   await breathe();
   const shaders = new Shaders(renderer);
-  const ask = (part: THREE.Object3D = scene) => shaders.ask({ what: part, camera, scene });
+  const ask = (part: THREE.Object3D = scene) => {
+    occlusion.skip(part);
+    shaders.ask({ what: part, camera, scene });
+  };
   ask();
-  const room = installHall(renderer, shaders, scene, HALL_LOOKS[skin.id], ch);
+  const room = SURROUNDINGS ? installHall(renderer, shaders, scene, HALL_LOOKS[skin.id], ch) : noHall(scene, HALL_LOOKS[skin.id], ch);
+  ask(room.lender.group);
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   const tick = (t: number) => {
@@ -792,7 +797,7 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
   };
   const warm = async (tell: (share: number) => void) => {
     await shaders.draw({ what: scene, camera }, (x) => tell(0.6 * x));
-    await shaders.draw(room.view, (x) => tell(0.6 + 0.4 * x));
+    if (room.view) await shaders.draw(room.view, (x) => tell(0.6 + 0.4 * x));
   };
   const setFrame = (v: View, frame: number[]) => ((frames[v] = frame), resize());
   await themed;

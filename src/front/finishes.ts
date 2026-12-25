@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { DETAIL } from './graphics.ts';
 import type { HallLook } from './hall.ts';
 import { extend, flakePaint, glossBlack, PANE } from './materials.ts';
 
@@ -123,7 +124,7 @@ export function laminate(tex: T.CanvasTexture, foil: boolean) {
     emissive: 0xffffff,
     emissiveIntensity: 0.5,
   });
-  if (foil)
+  if (foil && DETAIL)
     mat.onBeforeCompile = (shader) => {
       shader.fragmentShader = shader.fragmentShader.replace(
         '#include <emissivemap_fragment>',
@@ -145,6 +146,7 @@ export function laminate(tex: T.CanvasTexture, foil: boolean) {
 // Local to the stop bank. No light from this shader reaches the reel glass.
 export function stopBank(power: T.Vector3, pitch: number, tint?: T.Color[]) {
   const mat = glossBlack('#07080c');
+  if (!DETAIL) return mat;
   const before = extend(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
@@ -180,6 +182,7 @@ export function palmRest(
   print?: { map: T.Texture; rect: T.Vector4 },
 ) {
   const mat = base.clone();
+  if (!DETAIL) return mat;
   const before = base.onBeforeCompile;
   mat.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
@@ -241,6 +244,7 @@ export function palmRest(
 // Work in the punched sheet's local coordinates, including its cut edges.
 export function grilleFinish(base: T.MeshStandardMaterial) {
   const material = base.clone();
+  if (!DETAIL) return material;
   material.onBeforeCompile = (shader) => {
     shader.vertexShader = 'varying vec3 vSheet;\n' + shader.vertexShader.replace(
       '#include <begin_vertex>', '#include <begin_vertex>\n vSheet = position;',
@@ -263,6 +267,7 @@ export function grilleFinish(base: T.MeshStandardMaterial) {
 // to attenuate the room light near each collar and under the moving ball.
 export function switchPlate(lever: T.Group, arm: number, lock: number) {
   const mat = flakePaint();
+  if (!DETAIL) return mat;
   const before = extend(mat);
   mat.onBeforeCompile = (shader, renderer) => {
     before(shader, renderer);
