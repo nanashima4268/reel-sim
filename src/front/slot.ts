@@ -212,6 +212,7 @@ function showLeaving(url = location.href) {
   const box = loadingScreen.cloneNode(true) as HTMLElement;
   box.className = 'over';
   box.querySelector('i')!.style.transform = '';
+  box.querySelector('p')!.lastChild!.textContent = 'データ読み込み中'; // the copy tells how far this page was
   box.querySelector('b')!.textContent = shortName(MACHINES[firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k))]);
   document.body.append(box);
 }
@@ -221,7 +222,7 @@ window.addEventListener('pageshow', (e) => e.persisted && frozen && location.rel
 
 /** a slot machine's page, from an empty canvas to play (called by main.ts) */
 export async function main() {
-  if (await switchAtStart(() => tell(0, '新しいバージョンに更新しています'))) return new Promise<void>(() => undefined); // loading again, in the new version
+  if (await switchAtStart(() => tell(0, '新しいバージョンに更新中'))) return new Promise<void>(() => undefined); // loading again, in the new version
   timed('files');
   const params = new URLSearchParams(location.search);
   const spec = MACHINES[machineKey].spec();
@@ -302,7 +303,7 @@ export async function main() {
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols, ...(skin.cell ?? []))));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
-  await step(0.05, '台と店内を3Dで組み立てています');
+  await step(0.05, '台と店内を組み立て中');
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
@@ -1728,7 +1729,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   // --- restore a saved session by replaying its presses through the engine
   if (saved?.log) {
-    await step(0.3, '前回の遊技の続きを復元しています');
+    await step(0.3, '前回の続きを復元中');
     restoring = true;
     const L = saved.log;
     let last: number[] | undefined;
@@ -1801,7 +1802,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await cab.shaders.built((share) => tell(0.4 + 0.35 * share, performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
   await crafted();
   timed('draw');
-  await step(0.75, '台と店内を描画しています');
+  await step(0.75, '台と店内を描画中');
   await cab.warm((share) => tell(0.75 + 0.2 * share));
   timed('pictures');
   lcd?.prepare(cab.renderer);

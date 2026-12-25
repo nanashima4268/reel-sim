@@ -14,7 +14,7 @@ export async function breathe() {
 }
 
 /** while the shaders are built: by far the longest step on a device that has not built them before, which is then said */
-export const LIGHT_TEXT = '光と質感の表示を準備しています';
+export const LIGHT_TEXT = '光と質感を準備中';
 export const SLOW_MS = 2000;
 
 export const tell = (work: number, text?: string) => loadStep(work, text);

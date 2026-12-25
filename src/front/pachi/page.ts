@@ -23,7 +23,7 @@ export async function main(key: string) {
   cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
-  await step(0.05, '台を3Dで組み立てています');
+  await step(0.05, '台を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
   const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
