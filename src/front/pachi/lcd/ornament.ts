@@ -5,7 +5,7 @@ import { PARTS } from './sheet.ts';
 
 /**
  * The figures 1 to 8 (decision 0036): cut crystal in a double-edged steel frame, each number in its own colour, our own
- * letterforms. Behind each stand a ship's wheel and two crests of ice; one of the navigator's instruments hangs at its foot.
+ * letterforms. Behind each stand a ship's wheel and two crests of ice; one of the ship's instruments hangs at its foot.
  */
 type P = [number, number];
 const FORMS: { edge: P[]; holes?: P[][] }[] = [

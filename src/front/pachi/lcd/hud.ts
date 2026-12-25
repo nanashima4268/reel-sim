@@ -234,7 +234,7 @@ export class Hud {
 
   update(now: number, spin: Spin, t: number, from: [number, number, number], running: boolean, calm: boolean) {
     const plate = (s: number): [number, number, number, number] => [(s % 2) * PLATE[0], Math.floor(s / 2) * PLATE[1], PLATE[0], PLATE[1]];
-    // the name of a new place lands large beside the navigator, shrinking to its size, and goes up to its corner when she leaves
+    // the name of a new place lands large beside the captain, shrinking to its size, and goes up to its corner when she leaves
     const age = calm ? 1e9 : now - this.since, gone = clamp(age / 260);
     const land = clamp((age - 200) / 190), home = clamp((age - VISIT.leave + 60) / 420), move = home * home * (3 - 2 * home);
     const corner = [-1.02, 0.70], stage = [0.30, 0.50];

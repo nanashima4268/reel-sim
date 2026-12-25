@@ -3,7 +3,7 @@ import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
 import { dice } from '../ice.ts';
 import type { Baked } from './bake.ts';
 import { cardMaterial, cards } from './cards.ts';
-import { Navigator } from './crew.ts';
+import { Captain } from './crew.ts';
 import { Change } from './change.ts';
 import { Hud } from './hud.ts';
 import { before, behind, digit, HUES } from './ornament.ts';
@@ -213,7 +213,7 @@ export class Figures {
   readonly camera = new T.PerspectiveCamera(28.4, 272 / 200, 0.1, 50);
   readonly hud: Hud;
   readonly change: Change;
-  readonly navigator: Navigator;
+  readonly captain: Captain;
   private readonly shared: Uniforms;
   private readonly reels: { now: Slot; old: Slot; trail: Slot[] }[];
   private readonly sparks: Sparks;
@@ -261,8 +261,8 @@ export class Figures {
     this.sparks = new Sparks(this.shared, AT, BIG);
     this.hud = new Hud(this.shared);
     this.change = new Change(this.shared.facet, baked.room);
-    this.navigator = new Navigator(this.shared, { key: air.u.key, rim: air.u.rim });
-    this.scene.add(this.navigator.mesh, this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG), this.change.mesh);
+    this.captain = new Captain(this.shared, { key: air.u.key, rim: air.u.rim });
+    this.scene.add(this.captain.mesh, this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG), this.change.mesh);
     this.camera.position.set(0, 0.1, 4.75);
     this.camera.lookAt(0, 0, 0);
   }
@@ -273,7 +273,8 @@ export class Figures {
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     this.shared.map.value = map;
-    await this.navigator.load(base);
+    // nobody waits for these: she comes first when the ship has gone on
+    void this.captain.load(base);
   }
 
   /** `t`: ms since `spin` started; `from`: the figures that stood before; `glow` gets the light they throw */
@@ -327,7 +328,7 @@ export class Figures {
       glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - a.p)));
     });
     this.change.update(now);
-    this.navigator.update(now, this.calm);
+    this.captain.update(now, this.calm);
     this.sparks.tick(live);
     this.hud.update(now, spin, t, from, running, this.calm);
     // --- held balls, first in at the right end; one of them goes over to the stand when its draw starts

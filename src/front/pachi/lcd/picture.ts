@@ -52,7 +52,7 @@ export class PachiLcd {
     this.next = -1;
     this.sea.set(i);
     this.figures.hud.arrive(i, now);
-    this.figures.navigator.arrive(now);
+    this.figures.captain.arrive(i, now);
   }
 
   load = (base = './lcd/') => Promise.all([this.sea.load(base).catch(() => undefined), this.figures.load(base).catch(() => undefined), this.figures.hud.load()]);

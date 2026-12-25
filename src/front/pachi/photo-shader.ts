@@ -147,7 +147,8 @@ void guess(sampler2DArray colour, sampler2DArray lamps, sampler2DArrayShadow dep
     vec2 way = vec2(cos(turn), sin(turn)) * px;
     // well clear of the edge
     if (texture(depth, vec4(p.xy + r * way, layer, p.z - BIAS)) < 0.99 || texture(depth, vec4(p.xy + (r + 2.0) * way, layer, p.z - BIAS)) < 0.99) continue;
-    to.xy += (r + 1.0) * way; soft = min(4.0, 0.6 * float(i)); hidden = i < 3 ? 0.0 : float(i) / 8.0; // a crack is as bright as what is round it found = true;
+    to.xy += (r + 1.0) * way; soft = min(4.0, 0.6 * float(i)); found = true;
+    hidden = i < 3 ? 0.0 : float(i) / 8.0; // a crack is as bright as what is round it
   }
   add(textureLod(colour, to, soft), lamps, to, soft, (1.0 - 2.0 * sure) * max(3.0 * total, 0.1));
 }
