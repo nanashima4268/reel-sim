@@ -185,13 +185,14 @@ uniform vec3 shine; // a lamp of its own inside a key
 #ifdef COVER
 uniform sampler2D moving;
 uniform vec4 frame;
-uniform mat4 viewMatrix;
+uniform mat4 viewMatrix, sharpSheet, wideSheet[${WIDE}];
+uniform vec4 sharpIn, wideIn[${WIDE}]; // where on their sheets the pictures with the covers lie
 #endif
-#ifdef PRINT
+#if defined(PRINT) || defined(COVER)
 uniform sampler2D print; // of the board, by itself
 uniform vec4 printed; // where it is seen (z), its pixels per mm, those of the sharp and the wide pictures
 /** The print shines by the lamps behind it, and their pictures are coarse: half as fine as the others, their colour a quarter. What they leave out is put back */
-vec3 fine() {
+vec3 fine(vec3 at) {
   vec2 q = vec2(0.5 + at.x / 434.0, 0.5 - at.y / 462.0);
   float px = mix(printed.w, printed.z, sharpWeight), level = log2(printed.y / px * 2.0);
   vec3 whole = pow(texture(print, q).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
@@ -205,11 +206,33 @@ out vec4 o;
 void main() {
   pictures(onSharp, onWide);
 #ifdef PRINT
-  if (printed.y > 0.0) inked = fine();
+  if (printed.y > 0.0) inked = fine(at);
 #endif
   vec3 c = light(other, fromDisplay, at.y);
   c += shine * (0.25 + c);
 #ifdef COVER
+  /**
+   * Where a cover is clear, what one sees is the print behind it. Laid over each other at the cover's own place, the pictures of
+   * several cameras show that twice: they are asked once more for the place where the player's eye meets the print.
+   */
+  float open_ = tint.a / total;
+  vec3 ray = at - cameraPosition, on = at + ray * (printed.x - at.z) / ray.z;
+  bool sheet = on.x > 147.0 || on.x < -134.0 || on.y < -51.0; // round the display there is none
+  if (printed.x < 0.0 && sheet && at.z > printed.x + 2.0 && open_ > 0.5) {
+    seen = some = more = tint = vec4(0.0); total = 0.0;
+    vec3 p; vec4 q = sharpSheet * vec4(on, 1.0); p = q.xyz / q.w;
+    if (sharpWeight > 0.002 && all(greaterThan(p.xy, sharpIn.xy)) && all(lessThan(p.xy, sharpIn.zw))) add(crisp(sharpColour, vec3(p.xy, 0.0), finer.x), sharpLamps, vec3(p.xy, 0.0), finer.x, sharpWeight);
+    for (int i = 0; i < ${WIDE}; i++) if (wideWeight[i] > 0.002) {
+      q = wideSheet[i] * vec4(on, 1.0); p = q.xyz / q.w;
+      if (all(greaterThan(p.xy, wideIn[i].xy)) && all(lessThan(p.xy, wideIn[i].zw))) add(crisp(wideColour, vec3(p.xy, wideLayer[i]), finer.y), wideLamps, vec3(p.xy, wideLayer[i]), finer.y, wideWeight[i]);
+    }
+    if (total > 0.3) {
+      float also = tint.a / total;
+      if (printed.y > 0.0) inked = fine(on);
+      c = mix(c, light(other, fromDisplay, at.y), smoothstep(0.55, 0.8, min(open_, also)));
+    } else (tint = vec4(open_), total = 1.0);
+  }
+  tint.a = open_ * total;
   // what moves behind the cover, bent by its slopes and dimmed by the resin
   vec3 n = normalize(cross(dFdx(at), dFdy(at)));
   vec2 bend = (viewMatrix * vec4(n, 0.0)).xy;
@@ -419,7 +442,7 @@ export function paints(shared: Uniforms, book: { dark: number; most: number; sid
     m.uniforms = { ...shared, ...own };
     return m;
   };
-  const sheets = (): Uniforms => ({ shine: { value: new T.Color(0, 0, 0) }, rest: { value: new T.Matrix4() }, sharpSheet: { value: new T.Matrix4() }, wideSheet: { value: Array.from({ length: WIDE }, () => new T.Matrix4()) } });
+  const sheets = (): Uniforms => ({ sharpIn: { value: new T.Vector4(0, 0, 1, 1) }, wideIn: { value: Array.from({ length: WIDE }, () => new T.Vector4(0, 0, 1, 1)) }, shine: { value: new T.Color(0, 0, 0) }, rest: { value: new T.Matrix4() }, sharpSheet: { value: new T.Matrix4() }, wideSheet: { value: Array.from({ length: WIDE }, () => new T.Matrix4()) } });
   return {
     still: (own: Uniforms = {}, defines: Record<string, number> = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines }),
     cover: (own: Uniforms = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines: { COVER: 1 } }),

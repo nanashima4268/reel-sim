@@ -188,7 +188,9 @@ export class Photo {
   }
 
   private front(shot: string, u: Uniforms) {
-    u.sharpSheet.value = this.sheet(this.book.cams.find((c) => c.name === 'front')!, shot);
+    const cam = this.book.cams.find((c) => c.name === 'front')!;
+    u.sharpSheet.value = this.sheet(cam, shot);
+    if (cam.shots[shot]) u.sharpIn.value.fromArray(cam.shots[shot].rect);
   }
 
   /** where the machine lies in a camera's picture; worked out once. `hall`: the hall behind; `glass`: what the glass mirrors */
@@ -341,6 +343,7 @@ export class Photo {
    * Which cameras to look through from here, and how much through each. What counts is from where they see the place that is
    * looked at: a machine seen from the front with its tray in the middle is seen from lower down than one with its name there.
    */
+  private hold = 1;
   private choose(camera: T.PerspectiveCamera) {
     const now = performance.now();
     const eye = camera.getWorldPosition(new T.Vector3()), ray = camera.getWorldDirection(new T.Vector3());
@@ -349,7 +352,8 @@ export class Photo {
     const cams = this.cams, off = between(at, cams.map((c) => new T.Vector3(...c.eye)), eye);
     // cameras on their way are asked for; until they are here the others do
     const there = cams.map((_, i) => i && this.layers.findIndex((l) => l?.cam === cams[i]));
-    const missing = shares(off).filter(([i, w]) => w > 0.01 && there[i] < 0);
+    const hold = this.hold;
+    const missing = shares(off, hold).filter(([i, w]) => w > 0.01 && there[i] < 0);
     this.hurry = missing.length > 0;
     for (const [i] of missing) void this.fetch(cams[i]);
     // the others come one by one while there is room, those nearest to the player's view first
@@ -360,7 +364,7 @@ export class Photo {
     // one that has just arrived comes in over the picture the others make without it
     const age = this.layers.map((l) => (l ? Math.min(1, (now - l.at) / COME) : 0)), come = Math.min(1, ...age.filter((_, k) => this.layers[k]));
     const w = off.map(() => 0);
-    for (const [part, last] of [[come, 0], [1 - come, 1]]) if (part) for (const [i, k] of shares(off.map((d, i) => (there[i] < 0 || (i && age[there[i]] < last) ? Infinity : d)))) w[i] += part * k;
+    for (const [part, last] of [[come, 0], [1 - come, 1]]) if (part) for (const [i, k] of shares(off.map((d, i) => (there[i] < 0 || (i && age[there[i]] < last) ? Infinity : d)), hold)) w[i] += part * k;
     if (come < 1) this.changed = true;
     const sharp = w[0];
     const list = w.flatMap((k, i) => (i && k ? [{ cam: cams[i], layer: there[i], w: k }] : [])).sort((a, b) => b.w - a.w).slice(0, WIDE);
@@ -389,7 +393,10 @@ export class Photo {
           u.hallLayer.value.setComponent(i, l?.cam.hall ? l.layer : -1);
           if (l) u.hallSheet.value[i] = this.sheet(l.cam, 'hall');
         }
-      } else for (let i = 0; i < list.length; i++) u.wideSheet.value[i] = this.sheet(list[i].cam, shot);
+      } else for (let i = 0; i < list.length; i++) {
+        u.wideSheet.value[i] = this.sheet(list[i].cam, shot);
+        if (list[i].cam.shots[shot]) u.wideIn.value[i].fromArray(list[i].cam.shots[shot].rect);
+      }
     }
     this.state.looking = [['front', sharp / all], ...list.map((l): [string, number] => [l.cam.name, l.w])];
   }
@@ -411,13 +418,6 @@ export class Photo {
     const before = renderer.getRenderTarget(), { autoClear } = renderer;
     const colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
     const from = camera.getWorldPosition(new T.Vector3());
-    // the same view of the same pictures: the same cameras
-    if (!this.state.frozen && (this.changed || !from.equals(this.from) || performance.now() - this.chosenAt > 1000)) {
-      this.changed = false;
-      this.chosenAt = performance.now();
-      this.from.copy(from);
-      this.choose(camera);
-    }
     const size = before ? new T.Vector2(before.width, before.height) : renderer.getDrawingBufferSize(new T.Vector2());
     const [w, h] = [Math.max(4, Math.round(size.x * 0.75)), Math.max(4, Math.round(size.y * 0.75))];
     if (this.moving.width !== w || this.moving.height !== h) this.moving.setSize(w, h);
@@ -427,6 +427,14 @@ export class Photo {
     const [front, side] = [this.cams[0], this.cams[1]], shot = (c: Cam) => ({ box: c.shots.base.box, size: (c.shots.base.rect[2] - c.shots.base.rect[0]) * c.size[0] });
     finer(shared.finer.value, shot(front), side && shot(side));
     if (front.hall) finer(shared.hallPacked.value, { box: front.hall.box, size: front.hall.size[0] }, side?.hall && { box: side.hall.box, size: side.hall.size[0] });
+    this.hold = 2 ** T.MathUtils.clamp(1.3 * shared.finer.value.y + 0.2, -2.2, 0);
+    // the same view of the same pictures: the same cameras
+    if (!this.state.frozen && (this.changed || !from.equals(this.from) || performance.now() - this.chosenAt > 1000)) {
+      this.changed = false;
+      this.chosenAt = performance.now();
+      this.from.copy(from);
+      this.choose(camera);
+    }
     this.look.copy(camera, false);
     this.look.layers.set(BEHIND);
     shared.stage.value = 1;
@@ -532,10 +540,11 @@ export function between(at: T.Vector3, cams: T.Vector3[], eye: T.Vector3) {
 /**
  * How much of each picture is looked through, by how many degrees each camera's view differs from the player's: [camera, share],
  * the greatest first. Two pictures of one gleam are seen as two, so the nearest gets nearly all; none comes or goes in a step.
- * The first camera is the sharp one: it is kept for longer than the others would be.
+ * The first camera is the sharp one: it is kept for longer than the others would be, and for longer still (`hold` below 1) the
+ * nearer the player looks: there the others are too coarse.
  */
-export function shares(off: number[]): [number, number][] {
-  const near = off.map((d, i): [number, number] => [i, Math.max(0.01, i ? d : d * 0.6)]).filter(([, d]) => d < Infinity).sort((a, b) => a[1] - b[1]);
+export function shares(off: number[], hold = 1): [number, number][] {
+  const near = off.map((d, i): [number, number] => [i, Math.max(0.01, i ? d : d * 0.6 * hold)]).filter(([, d]) => d < Infinity).sort((a, b) => a[1] - b[1]);
   const last = near[WIDE]?.[1] ?? near.at(-1)![1] * 1.5;
   const w = near.slice(0, WIDE).map(([i, d]): [number, number] => [i, Math.max(0, 1 / d - 1 / last) ** 2]);
   const all = w.reduce((s, [, k]) => s + k, 0);
