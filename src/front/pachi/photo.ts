@@ -76,8 +76,17 @@ export class Photo {
   /** where the player's eye was when the cameras were chosen, and when */
   private readonly from = new T.Vector3(NaN, 0, 0);
   private chosenAt = 0;
-  /** whether cameras are fetched before they are needed: once play can start. And whether something is being played */
-  ahead = false;
+  private early = false;
+  private ink?: Promise<void>;
+  /** whether cameras are fetched before they are needed: once play can start */
+  get ahead() {
+    return this.early;
+  }
+  set ahead(on: boolean) {
+    if (on && !this.early && this.book.print) this.ink = this.printOfBoard();
+    this.early = on;
+  }
+  /** whether something is being played */
   busy = false;
 
   static async load(renderer: T.WebGLRenderer, base: string, display: T.Texture, tell: (share: number) => void) {
@@ -129,10 +138,11 @@ export class Photo {
       iceLight: { value: colours() }, iceMean: { value: new T.Color(1, 1, 1) },
       crystalLight: { value: new T.Color(1, 1, 1) }, lensLight: { value: new T.Color(1, 1, 1) }, mouthLight: { value: new T.Color(1, 1, 1) }, boardLight: { value: new T.Color(1, 1, 1) },
       screen: { value: new T.Vector4(lcd.x0, lcd.y0, lcd.x1 - lcd.x0, lcd.y1 - lcd.y0) }, display: { value: this.mean.texture },
+      print: { value: black() }, printed: { value: new T.Vector4(book.print ?? 0, 0, 1, 1) },
       moving: { value: this.moving.texture }, frame: { value: new T.Vector4(1, 1, 1, 1) }, finer: { value: new T.Vector2() }, hallPacked: { value: new T.Vector2() },
     };
     this.paint = paints(this.shared, book, F.glass + 0.2);
-    this.meanPaint = this.paint.mean({ picture: { value: display }, size: { value: new T.Vector2(16, 12) }, power: { value: 1.55 } });
+    this.meanPaint = this.paint.mean({ picture: { value: display }, size: { value: new T.Vector2(16, 12) }, power: { value: 1.25 } });
     this.quad.frustumCulled = false;
 
     for (const [name, { size: [w, h] }] of Object.entries(book.rooms)) {
@@ -169,7 +179,7 @@ export class Photo {
   }
 
   private painter(shot: string, cover = false, rest?: T.Matrix4) {
-    const m = cover ? this.paint.cover() : this.paint.still();
+    const m = cover ? this.paint.cover() : this.paint.still({}, shot === 'base' && !rest && this.book.print ? { PRINT: 1 } : {});
     if (rest) m.uniforms.rest.value = rest;
     this.painted.push({ shot, u: m.uniforms });
     this.front(shot, m.uniforms);
@@ -306,11 +316,24 @@ export class Photo {
       this.coming.delete(cam);
     }
   }
+  /** the print of the board by itself, once play can start: 1924 pixels for 434 mm */
+  private async printOfBoard() {
+    const p = await this.files.picture('print').catch(() => null);
+    if (!p) return;
+    const map = plain(p);
+    map.anisotropy = 4;
+    this.renderer.initTexture(map);
+    const pxOf = (c: Cam) => ((c.shots.base.rect[2] - c.shots.base.rect[0]) * c.size[0]) / (c.shots.base.box[1] - c.shots.base.box[0]) / this.book.reach;
+    this.shared.print.value = map;
+    this.shared.printed.value.set(this.book.print!, p.width / 434, pxOf(this.cams[0]), pxOf(this.wides[0] ?? this.cams[0]));
+    this.changed = true;
+  }
   /** pictures have arrived or are still coming in: the scene has to be drawn */
   changed = false;
 
   /** all cameras that are not there yet, one after another; for the time after the start, and for tools */
   async rest(names?: string[]) {
+    await this.ink;
     for (const cam of this.wides.slice(0, this.keep)) if (!names || names.includes(cam.name)) if (!this.layers.some((l) => l?.cam === cam)) await this.fetch(cam, -Infinity);
   }
 

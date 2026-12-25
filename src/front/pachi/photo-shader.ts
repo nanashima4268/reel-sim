@@ -54,7 +54,8 @@ vec3 glazed(vec3 c, vec3 at) {
   vec3 q = cameraPosition + ray * (GLASS - cameraPosition.z) / ray.z;
   float over = step(at.z, GLASS) * step(GLASS, cameraPosition.z) * (1.0 - smoothstep(214.6, 215.4, length(vec2(q.x, max(abs(q.y) - 14.0, 0.0)))));
   if (over <= 0.0) return c;
-  float one = min(1.0, 1.7 * (0.04 + 0.96 * pow(1.0 - abs(ray.z), 5.0)));
+  // both panes are coated: 1.2% each instead of 7 (pane() in tools/blender/frame.py)
+  float one = min(1.0, 0.3 * (0.04 + 0.96 * pow(1.0 - abs(ray.z), 5.0)));
   float both = 2.0 * one / (1.0 + one);
   // the row of machines across the aisle is what is mirrored most: pictures from several cameras are laid over each other there
   vec4 there = vec4(q + vec3(ray.xy, -ray.z) * (ACROSS - q.z) / max(0.2, -ray.z), 1.0);
@@ -130,7 +131,8 @@ void take(sampler2DArray colour, sampler2DArray lamps, sampler2DArrayShadow dept
   if (see <= 0.0) return;
   vec2 px = 1.0 / vec2(textureSize(depth, 0).xy), a = 1.2 * px;
   vec4 free = vec4(texture(depth, q + vec4(a, 0.0, 0.0)), texture(depth, q - vec4(a, 0.0, 0.0)), texture(depth, q + vec4(a.x, -a.y, 0.0, 0.0)), texture(depth, q + vec4(-a.x, a.y, 0.0, 0.0)));
-  see *= smoothstep(1.3, 2.2, dot(free, vec4(1.0))); // through a crack
+  // the edge of what it saw has steps as large as the depth's pixels: it fades over three of them. And nothing through a crack
+  see = smoothstep(0.35, 0.9, (2.0 * see + dot(free, vec4(1.0))) / 6.0) * smoothstep(1.3, 2.2, dot(free, vec4(1.0)));
   sure = max(sure, see);
   vec2 off = vec2(free.x - free.y + free.z - free.w, free.x - free.y - free.z + free.w);
   vec3 to = vec3(p.xy + clamp(off, -1.0, 1.0) * 1.7 * px, layer);
@@ -166,9 +168,10 @@ void pictures(vec4 onSharp, vec4 onWide[${WIDE}]) {
     else guess(wideColour, wideLamps, wideDepth, onWide[0], wideLayer.x);
   }
 }
+vec3 inked = vec3(1.0); // what the print has finer than the pictures of it
 vec3 light(vec4 other, vec3 fromDisplay, float y) {
   vec4 a = lit(some / total), b = lit(more / total);
-  vec3 own = b.x * (y < -236.0 ? lensLight : crystalLight) + b.y * mouthLight + b.z * boardLight + b.w * fromDisplay;
+  vec3 own = b.x * (y < -236.0 ? lensLight : crystalLight) + b.y * mouthLight + b.z * boardLight * inked + b.w * fromDisplay;
   for (int i = 0; i < 4; i++) own += a[i] * mix(iceLight[i], iceLight[i + 4], other[i]);
   // a place no camera looks into lies behind or under something: less light gets there
   return (lit(seen.rgb / total) + own * tint.rgb / total) * mix(1.0, 0.4, hidden * (1.0 - smoothstep(0.0, 0.5, sure)));
@@ -184,9 +187,26 @@ uniform sampler2D moving;
 uniform vec4 frame;
 uniform mat4 viewMatrix;
 #endif
+#ifdef PRINT
+uniform sampler2D print; // of the board, by itself
+uniform vec4 printed; // where it is seen (z), its pixels per mm, those of the sharp and the wide pictures
+/** The print shines by the lamps behind it, and their pictures are coarse: half as fine as the others, their colour a quarter. What they leave out is put back */
+vec3 fine() {
+  vec2 q = vec2(0.5 + at.x / 434.0, 0.5 - at.y / 462.0);
+  float px = mix(printed.w, printed.z, sharpWeight), level = log2(printed.y / px * 2.0);
+  vec3 whole = pow(texture(print, q).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
+  const vec3 L = vec3(0.25, 0.6, 0.15);
+  float a = dot(whole, L), b = dot(grey, L), c = dot(hue, L);
+  vec3 tone = clamp((whole + 0.02 * a + 0.002) / (a + 0.002) * (c + 0.002) / (hue + 0.02 * c + 0.002), 0.3, 3.0);
+  return mix(vec3(1.0), clamp((a + 0.004) / (b + 0.004), 0.12, 4.0) * tone, smoothstep(0.5, 0.2, abs(at.z - printed.x)));
+}
+#endif
 out vec4 o;
 void main() {
   pictures(onSharp, onWide);
+#ifdef PRINT
+  if (printed.y > 0.0) inked = fine();
+#endif
   vec3 c = light(other, fromDisplay, at.y);
   c += shine * (0.25 + c);
 #ifdef COVER
@@ -401,7 +421,7 @@ export function paints(shared: Uniforms, book: { dark: number; most: number; sid
   };
   const sheets = (): Uniforms => ({ shine: { value: new T.Color(0, 0, 0) }, rest: { value: new T.Matrix4() }, sharpSheet: { value: new T.Matrix4() }, wideSheet: { value: Array.from({ length: WIDE }, () => new T.Matrix4()) } });
   return {
-    still: (own: Uniforms = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }),
+    still: (own: Uniforms = {}, defines: Record<string, number> = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines }),
     cover: (own: Uniforms = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines: { COVER: 1 } }),
     hall: (own: Uniforms) => make(HALL_VERTEX, common + HALL, own),
     chrome: (own: Uniforms, defines: Record<string, number>) => make(CHROME_VERTEX, common + (defines.BOARD ? PICTURES : '') + CHROME, own, { defines }),

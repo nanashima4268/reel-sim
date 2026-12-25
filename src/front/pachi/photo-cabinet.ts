@@ -4,9 +4,10 @@ import { breathe } from '../boot.ts';
 import { segWindow } from '../counter-face.ts';
 import { HALL_LOOKS } from '../hall.ts';
 import { liveLender } from '../hall-lender.ts';
-import { bindCamera, type PachiCabinet } from './cabinet.ts';
+import type { PachiCabinet } from './cabinet.ts';
 import { FRAME as F } from './chassis.ts';
 import { slopes } from './deck-shape.ts';
+import { bindCamera } from './eye.ts';
 import { pachiSite } from './island.ts';
 import type { PachiLcd } from './lcd/picture.ts';
 import { BEHIND, Photo } from './photo.ts';
@@ -14,7 +15,7 @@ import { MOST_TRAY, type TrayBalls } from './tray-balls.ts';
 
 const MOST = 120;
 /** where the display's picture lies (mm), and how bright it is against white paper in the hall (tools/blender/works.py) */
-const DISPLAY = { z: F.lcd.z + 6, power: 1.55 };
+const DISPLAY = { z: F.lcd.z + 6, power: 1.25 };
 /** the figures left on the card stand just before their smoked cover */
 const CARD = { x: 127, y: -293, w: 40, h: 20 };
 
@@ -154,7 +155,7 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
   // the LEDs in the frame: as bright as the white they were photographed with, so how bright each lamp is stays with who builds it
-  const c0 = new T.Color(0.35, 1.05, 2.5), green = new T.Color(0.06, 1.35, 0.5), warm = new T.Color(1, 1, 1);
+  const c0 = new T.Color(0.22, 0.92, 2.5), green = new T.Color(0.06, 1.35, 0.5), warm = new T.Color(1, 1, 1);
   let lit = -1;
   const tick = (t: number) => {
     const step = calm.matches ? 0 : Math.floor(t / 50);

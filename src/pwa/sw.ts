@@ -9,36 +9,39 @@ import type { ToWorker } from './messages.ts';
 
 declare const self: ServiceWorkerGlobalScope & { __WB_MANIFEST: (PrecacheEntry | string)[] };
 
-const MUSIC = 'rs-music';
+/** large files that not everybody needs, and the caches they are kept in */
+const LARGE = { 'rs-music': 'sounds/music/', 'rs-photo': 'photo/' };
 const files = self.__WB_MANIFEST as PrecacheEntry[];
-const isMusic = (f: PrecacheEntry) => f.url.startsWith('sounds/music/');
+const cacheOf = (f: PrecacheEntry) => Object.entries(LARGE).find(([, under]) => f.url.startsWith(under))?.[0];
 
 cleanupOutdatedCaches();
-precacheAndRoute(files.filter((f) => !isMusic(f)));
+precacheAndRoute(files.filter((f) => !cacheOf(f)));
 // the only page is /, whatever its parameters; other paths get the server's 404
 registerRoute(new NavigationRoute(createHandlerBoundToURL('index.html'), { allowlist: [/^\/(\?|$)/] }));
 
-// Music is large: kept once it has played, or all of it for those who installed the app. A track that
-// another version changed has another key.
-const music = new Map(files.filter(isMusic).map((f) => [new URL(f.url, self.location.href).href, `${new URL(f.url, self.location.href).href}?v=${f.revision}`]));
+// Music and the photographs of a machine: kept once they were used, or all of them for those who installed the app. A file
+// that another version changed has another key.
+const large = new Map(files.filter(cacheOf).map((f) => [new URL(f.url, self.location.href).href, { cache: cacheOf(f)!, key: `${new URL(f.url, self.location.href).href}?v=${f.revision}` }]));
 const track = async (url: string): Promise<Response> => {
-  const key = music.get(url)!;
-  const cache = await caches.open(MUSIC);
+  const { cache: name, key } = large.get(url)!;
+  const cache = await caches.open(name);
   const kept = await cache.match(key);
   if (kept) return kept;
   const got = await fetch(url, { cache: 'no-cache' });
-  // a full disk must not stop the music
+  // a full disk must not stop play
   if (got.status === 200) await cache.put(key, got.clone()).catch(() => undefined);
   return got;
 };
-registerRoute(({ url }) => music.has(url.href), ({ url }) => track(url.href));
+registerRoute(({ url }) => large.has(url.href), ({ url }) => track(url.href));
 
 self.addEventListener('activate', (e) => {
   e.waitUntil(
     (async () => {
-      const cache = await caches.open(MUSIC);
-      const now = new Set(music.values());
-      for (const r of await cache.keys()) if (!now.has(r.url)) await cache.delete(r);
+      const now = new Set([...large.values()].map((f) => f.key));
+      for (const name of Object.keys(LARGE)) {
+        const cache = await caches.open(name);
+        for (const r of await cache.keys()) if (!now.has(r.url)) await cache.delete(r);
+      }
       await self.clients.claim();
     })(),
   );
@@ -62,5 +65,5 @@ self.addEventListener('message', (e) => {
     );
   }
   // one after another: play goes on meanwhile
-  if (m.type === 'keep-music') e.waitUntil((async () => { for (const url of music.keys()) await track(url).catch(() => undefined); })());
+  if (m.type === 'keep-large') e.waitUntil((async () => { for (const url of large.keys()) await track(url).catch(() => undefined); })());
 });

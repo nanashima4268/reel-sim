@@ -59,6 +59,8 @@ export interface Book {
   parts: Record<string, PartInfo>;
   shapes: ({ name: string } & Packed)[];
   rooms: Record<string, { at: V3; size: [number, number] }>;
+  /** where the print of the board is seen through its clear sheet, z */
+  print?: number;
   /** the middle of each LED group of the frame */
   ice?: V3[];
   look: [number, number];

@@ -3,6 +3,7 @@
  * the scripts, instead of each script asking for it when it gets that far, and shows how much has arrived
  * (docs/specs/loading.md). tools/load-check.ts tells when a file is missing here or is not needed any more.
  */
+import { FIRST, PHOTO } from '../front/pachi/photo-place.ts';
 import { MACHINES, PACHI_MACHINES, shortName } from '../machines/registry.ts';
 
 /** [address, how it is used, whether it is fetched as the scripts fetch it (CORS), bytes] */
@@ -29,7 +30,7 @@ const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
   '2a': [...ALL, ...M2],
   '2b': [...ALL, ...M2],
 };
-const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700'), ...pictures(0, 'panels/ice-cave'), ...pictures(1, ...['far', 'ice', 'parts', 'ship-0', 'ship-1', 'ship-2', 'ship-3'].map((n) => `lcd/aurora-${n}`))] };
+const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700'), ...pictures(1, ...['far', 'ice', 'parts', 'ship-0', 'ship-1', 'ship-2', 'ship-3'].map((n) => `lcd/aurora-${n}`)), ...FIRST.map((n) => [`${PHOTO}${n}`, 'fetch', 1] as const)] };
 /** the tray of the machines that pay medals out: a script of its own, with the physics */
 export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
 

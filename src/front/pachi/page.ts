@@ -17,8 +17,10 @@ import { atRest, lenderType } from '../lender-screen.ts';
 import { Pace, STEPS } from '../pace.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
-import { buildCabinet, type PachiView } from './cabinet.ts';
+import type { PachiView } from './eye.ts';
 import { bindHands } from './hands.ts';
+import { buildPhotoCabinet } from './photo-cabinet.ts';
+import { PHOTO } from './photo-place.ts';
 import { PachiSound } from './sound.ts';
 import { TrayBalls } from './tray-balls.ts';
 
@@ -27,6 +29,14 @@ const STRETCH_MS = 4000;
 /** nothing moves but the ice and the sea: under one frame at 60 fps, over one at 120 */
 const IDLE_MS = 12;
 
+/** the machine as it was drawn before it was photographed */
+async function drawn(canvas: HTMLCanvasElement, board: ReturnType<(typeof PACHI_MACHINES)['p1']['board']>, lcd: PachiLcd) {
+  const cave = new Image();
+  cave.src = './panels/ice-cave.webp';
+  const { buildCabinet } = await import('./cabinet.ts');
+  return buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
+}
+
 export async function main(key: string) {
   const machine = PACHI_MACHINES[key as (typeof PACHI)[number]];
   const board = machine.board();
@@ -34,18 +44,14 @@ export async function main(key: string) {
   const table = new Table(board, machine.spec, seed, 0.006);
   const purse = (table.purse = new Purse());
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const cave = new Image();
-  cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却'), document.fonts.load('700 16px Gauge', '0'), lenderType()]);
   await step(0.05, '台と店内を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
-  // the path-traced machine (docs/plans/aurora-photo.md) while it is being made: ?photo=1, or where its files are
+  // the machine as it was photographed (decision 0043). For tools: ?photo=<where other files are>, or 0 for the one drawn by three's lights
   const photo = new URLSearchParams(location.search).get('photo');
-  const cab = photo
-    ? await (await import('./photo-cabinet.ts')).buildPhotoCabinet(canvas, board, lcd, photo === '1' ? './photo/p1/' : photo, (x) => tell(0.05 + 0.4 * x))
-    : await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
+  const cab = photo === '0' ? await drawn(canvas, board, lcd) : await buildPhotoCabinet(canvas, board, lcd, photo ?? `./${PHOTO}`, (x) => tell(0.05 + 0.4 * x));
 
   // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
   applyThemeAttributes('p1', 'A');

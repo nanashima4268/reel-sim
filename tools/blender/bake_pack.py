@@ -9,7 +9,7 @@ light has at each place, a quarter as large. Light is written as log2(1 + x / DA
   book.bin      shapes, places, cameras, and what colours a picture has for any light (tone.py), as a
                 cube of SIDE: deflated; a header of JSON, then the numbers
 """
-import argparse, glob, json, math, os, subprocess, sys, tempfile, zlib
+import argparse, glob, json, math, os, re, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, OpenImageIO as oiio
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tone
@@ -98,9 +98,15 @@ def best(boxes):
     widest = up(max(w for w, _ in boxes.values()) + 2 * GUTTER); tries = [(pack(boxes, w), w) for w in range(widest, widest * 3, 32)]
     (at, h), w = min(tries, key=lambda q: q[1] * q[0][1] * (3 if max(up(q[1]), up(q[0][1])) > 4096 else 1) + 0.02 * max(q[1], q[0][1]) ** 2); return at, w, h
 up = lambda n: -(-n // 16) * 16
-plans = {}
-for c, pics in cams.items(): plans[c] = best({n: b['size'] for n, b in pics.items() if n != 'hall' and not n.endswith('-pass')}) if set(pics) - {'hall'} else None
-wide = [p for c, p in plans.items() if c != 'front' and p]; common = (up(max(p[1] for p in wide)), up(max(p[2] for p in wide))) if wide else (16, 16)
+plans = {}; boxes_of = {c: {n: b['size'] for n, b in pics.items() if n != 'hall' and not n.endswith('-pass')} for c, pics in cams.items() if set(pics) - {'hall'}}
+if 'front' in boxes_of: plans['front'] = best(boxes_of['front'])
+# the others lie on layers of one texture: the width at which the tallest of them is lowest for its size
+others = {c: q for c, q in boxes_of.items() if c != 'front'}; common = (16, 16)
+if others:
+    widest = up(max(w for q in others.values() for w, _ in q.values()) + 2 * GUTTER); tries = [(max(up(pack(q, w)[1]) for q in others.values()), w) for w in range(widest, widest * 3, 32)]
+    H_, W_ = min(tries, key=lambda q: q[0] * q[1] * (3 if max(q) > 4096 else 1)); common = (W_, H_)
+    for c, q in others.items(): plans[c] = (pack(q, W_)[0], W_, H_)
+for c in cams: plans.setdefault(c, None)
 out = {'dark': DARK, 'most': MOST, 'side': SIDE, 'aim': info['aim'], 'reach': info['reach'], 'cams': [], 'parts': {}, 'shapes': []}
 def lay(sheet, x, at):
     """with its edge drawn out over the gutter"""
@@ -129,6 +135,9 @@ for n, at in rooms.items():
     p = read(f'{IN}/room/{n}.exr'); hall, lamps, t = split(p); h, w = hall.shape[:2]; out['rooms'][n] = {'at': at, 'size': [w, h]}
     save(f'room-{n}.avif', np.concatenate([write(hall), np.repeat(write(lamps[..., 0:4].sum(2, keepdims=True)), 3, 2), np.repeat(write(lamps[..., 4:6].sum(2, keepdims=True)), 3, 2), np.repeat(write(lamps[..., 6:7]), 3, 2), np.repeat(write(lamps[..., 7:8]), 3, 2), t], 0), o.colour)
 
+# --- the print of the board by itself: what is fine in it is taken from here, not from a picture of it
+q = np.asarray(oiio.ImageBufAlgo.resize(oiio.ImageBuf(ROOT + '/tools/blender/art/source/board-print.webp'), roi=oiio.ROI(0, 1924, 0, 2048)).get_pixels(oiio.FLOAT))[..., :3]; save('print.avif', q, 70)
+
 # --- shapes: numbers as differences, their bytes sorted by weight, so that they deflate well
 z = np.load(IN + '/shape.npz'); blobs = []
 def put(x):
@@ -142,6 +151,17 @@ def solid(name, normals=False):
     if normals:
         n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); m = np.zeros_like(v); [np.add.at(m, t[:, k], n) for k in range(3)]; m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9); e['normals'] = put((np.rint(m * 127).astype('i1')).T.ravel())
     return e
+def seen_through(v):
+    """What lies behind the clear sheet of the board (10 mm, z -10 to 0) is seen nearer than it is, by as much as the sheet bends the light.
+    It is moved to where it is seen: only so do the pictures from all sides fall on one another. Not in the opening of the middle, where there is no sheet"""
+    src = open(ROOT + '/tools/blender/board.py').read(); hole = np.array(eval(re.search(r'^INNER = (\[.*\])$', src, re.M)[1]), 'f8'); back = float(re.search(r'^BACK = (.*)$', src, re.M)[1])
+    hole = hole - 2.5 * (hole - hole.mean(0)) / np.linalg.norm(hole - hole.mean(0), axis=1, keepdims=True)  # its edge belongs to the sheet
+    x, y = v[:, 0], v[:, 1]; inside = np.zeros(len(v), bool)
+    for (x0, y0), (x1, y1) in zip(hole, np.roll(hole, -1, 0)): inside ^= ((y0 > y) != (y1 > y)) & (x < (x1 - x0) * (y - y0) / np.where(y1 == y0, 1e-9, y1 - y0) + x0)
+    F = json.load(open(ROOT + '/out/blend/data.json'))['frame']; behind = (np.hypot(x, np.maximum(abs(y) - F['high'], 0)) < F['opening'] + 10) & (v[:, 2] < back + 0.6) & ~inside
+    v = v.copy(); v[behind, 2] -= back * (1 - 1 / 1.49); return v, back / 1.49
+z = dict(z)
+for n in ('base.v',): z[n], out['print'] = seen_through(z[n])
 for n in shape['shapes']: out['shapes'].append({'name': n, **solid(n)})
 for n, p in shape['parts'].items(): out['parts'][n] = {'at': p['at'], 'turn': p['turn'], 'shot': p['shot'], 'meshes': [{'look': m['look'], **solid(m['key'], True)} for m in p['meshes']]}
 # --- the look: what a picture shows for a given light

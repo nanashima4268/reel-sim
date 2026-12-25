@@ -95,7 +95,7 @@ export async function watchUpdates(machine: string, version: string, asApp: bool
     setInterval(look, HOUR);
     await sw.ready;
     offline.set(true);
-    if (asApp) tell((await sw.ready).active!, { type: 'keep-music' });
+    if (asApp) tell((await sw.ready).active!, { type: 'keep-large' });
   } catch {
     offline.set(null); // storage is blocked, or the files could not be fetched: the site works as before
   }
