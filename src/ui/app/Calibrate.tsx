@@ -1,19 +1,16 @@
 import { useEffect, useRef, useState } from 'react';
 import { Button } from '@/ui/components/ui/button';
+import { BEATS, judge, LENGTH, listen, type Measured, PERIOD } from '../beat.ts';
 import { actions, screen } from '../bridge.ts';
 import { Scroll } from './Panel.tsx';
 import { Note } from './parts.tsx';
 
-const PERIOD = 750;
-const BEATS = 20;
-const SKIP = 4;
-
-/** tap in rhythm with a moving line, so reaction time cancels out and only the device's delay is left */
+/** 遅延補正を測る: taps along with a line that is drawn as the reels are, from the page's own frames (src/ui/beat.ts) */
 export default function Calibrate() {
   const canvas = useRef<HTMLCanvasElement>(null);
   const pad = useRef<HTMLButtonElement>(null);
   const run = useRef({ t0: 0, taps: [] as number[] });
-  const [state, setState] = useState<'ready' | 'running' | 'few' | { ms: number; spread: number }>('ready');
+  const [state, setState] = useState<'ready' | 'running' | Measured>('ready');
   const [count, setCount] = useState(0);
   const running = state === 'running';
 
@@ -25,48 +22,25 @@ export default function Calibrate() {
 
   useEffect(() => {
     if (!running) return;
-    const tap = (ts: number) => {
-      const r = run.current;
-      const k = Math.round((ts - r.t0) / PERIOD);
-      if (k < 0 || k > BEATS) return;
-      r.taps.push(ts - (r.t0 + k * PERIOD));
-      setCount(r.taps.length);
-    };
-    const touch = (e: TouchEvent) => (tap(e.timeStamp), e.preventDefault());
-    const mouse = (e: MouseEvent) => tap(e.timeStamp);
-    const key = (e: KeyboardEvent) => {
-      if (e.key !== ' ') return;
-      if (!e.repeat) tap(e.timeStamp);
-      e.preventDefault();
-      e.stopImmediatePropagation();
-    };
-    const el = pad.current!;
-    el.addEventListener('touchstart', touch, { passive: false });
-    el.addEventListener('mousedown', mouse);
-    window.addEventListener('keydown', key, true);
+    const { t0, taps } = run.current;
+    const quiet = listen(pad.current!, t0, taps, () => setCount(taps.length));
     let raf = 0;
     const draw = (now: number) => {
       const c = canvas.current!;
       const dpr = Math.min(devicePixelRatio, 2);
       if (c.width !== c.clientWidth * dpr) [c.width, c.height] = [c.clientWidth * dpr, c.clientHeight * dpr];
       const g = c.getContext('2d')!;
-      const { t0, taps } = run.current;
       g.clearRect(0, 0, c.width, c.height);
       const ph = ((((now - t0) % PERIOD) + PERIOD) % PERIOD) / PERIOD; // 0 at the beat
       g.fillStyle = '#fff';
       g.fillRect(c.width / 2 + (ph < 0.5 ? ph : ph - 1) * c.width - 3 * dpr, 12 * dpr, 6 * dpr, c.height - 24 * dpr);
-      if (now - t0 > PERIOD * (BEATS + 1)) {
-        const use = taps.slice(SKIP).sort((a, b) => a - b);
-        const q = (k: number) => use[Math.floor(use.length * k)];
-        setState(use.length < 8 ? 'few' : { ms: Math.round(q(0.5)), spread: Math.round((q(0.75) - q(0.25)) / 2) });
-      } else raf = requestAnimationFrame(draw);
+      if (now - t0 > LENGTH) setState(judge(taps));
+      else raf = requestAnimationFrame(draw);
     };
     raf = requestAnimationFrame(draw);
     return () => {
       cancelAnimationFrame(raf);
-      el.removeEventListener('touchstart', touch);
-      el.removeEventListener('mousedown', mouse);
-      window.removeEventListener('keydown', key, true);
+      quiet();
     };
   }, [running]);
 

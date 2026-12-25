@@ -1,6 +1,6 @@
 # 読み込み
 
-範囲：`index.html` の読み込み画面、`src/pwa/loading.ts`、`src/front/` の `boot`・`shaders`・`craft*`、`vite.config.ts` の `loading`・`physicsFile`。根拠と測定は [research/loading](../research/loading.md)。保存したファイルからの起動と更新は [offline](offline.md)、ファイルが無いときは [ui](ui.md)。
+範囲：`index.html` の読み込み画面、`src/pwa/loading.ts`、`src/front/` の `boot`・`timing`・`shaders`・`craft*`、`vite.config.ts` の `loading`・`physicsFile`。根拠と測定は [research/loading](../research/loading.md)。保存したファイルからの起動と更新は [offline](offline.md)、ファイルが無いときは [ui](ui.md)。
 
 ## 守ること
 
@@ -34,6 +34,16 @@
 
 初めて開いたときは、注意書きの下に出す。縦が640px以下なら棒だけにする。注意書きは、読んだ人には最初から出さない。
 
+## 待つ間のタイミング調整
+
+スロットで、押した時刻の補正（`rs.offset`）がまだ無い人に、読み込み画面で測れるようにする（`src/front/timing.ts`）。設定の「ずれを測って決める」と同じ測り方で、同じ所に保存する（計算は `src/ui/beat.ts` で共用）。
+
+- 棒の下に「待つ間に、押すタイミングのずれを測る」を出す。初めて開いた人には注意書きを閉じた時から、ほかの人には読み込みが2秒を超えたときだけ。押さなければ、何も待たせない。
+- 開いている間に読み込みが終わったら、「準備ができました」と出して待つ。「この値を使う」「使わない」「やめる」で始まる。
+- 線はブラウザの合成側で動かす（Web Animations の `transform`）。組み立て中はページが何度も止まるので、ページが描くと線が飛ぶ。押した時刻はイベントの `timeStamp` を使う。
+- 合成側の線は、ページが描くもの（リールと設定の画面の線）より1コマ早く画面に出る。結果に1コマ分（測定中のコマの間隔の下位4分の1）を足して、値をそろえる（[research/loading](../research/loading.md)）。
+- 読み込み画面がある間は、遊技のキーを止める（`covered`）。
+
 ## 流れ
 
 0. 入口は `src/front/main.ts`。機種の種類を見て、スロットの画面（`slot.ts`）かパチンコの画面（`pachi/page.ts`）を読む。どちらの種類のスクリプトも、下の1で先に頼んでおくので、往復は増えない。
@@ -57,8 +67,9 @@
 
 - `npm run build && node tools/load-time.ts [比べるビルド] dist`：遊べるまでの時間。初めての人（`first`。シェーダーの保存なし）、再読み込み（`again`）、続きから（`restore`）。`--graphics light` で画質、`--trace` で段階ごとの時間、`--profile` で関数ごとの時間。
 - `npm run build && npx wrangler dev`、`node tools/load-check.ts`：ファイルの過不足と、無いときの動き。
+- 同じく `npx wrangler dev` を動かして `node tools/timing-check.ts`：待つ間のタイミング調整。
 - `npm test`：`loading`（一覧のファイルがあること）、`hall`（店内と裏方の計算が遊技を知らないこと）。
 
 ## 未検証
 
-シェーダーの保存がない iPhone での時間、Firefox・Android での動き。
+シェーダーの保存がない iPhone での時間、iPhone で待つ間に測ったずれが設定の画面で測った値とそろうか、Firefox・Android での動き。

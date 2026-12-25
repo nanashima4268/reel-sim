@@ -48,6 +48,7 @@ import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadBackdrop, loadCounterFon
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { type LenderKey, type LenderPage, lenderType } from './lender-screen.ts';
 import { drawTape } from './symbols.ts';
+import { timingDone } from './timing.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type PlayView, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
 import { asApp, firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
@@ -139,7 +140,8 @@ const store = {
 
 /** the first notice, while it is still being read (main.ts closes it; index.html removes it if it was read before) */
 const notice = document.getElementById('notice');
-const loadingScreen = $('loading').cloneNode(true);
+const loadingScreen = $('loading').cloneNode(true) as HTMLElement;
+loadingScreen.querySelector('#timing')?.remove();
 const machineKey = firstMachine(new URLSearchParams(location.search), store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k));
 const SESSION_KEY = sessionKey(machineKey);
 watchInstall();
@@ -1865,6 +1867,8 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await cab.prepare();
   timed('probe');
   if (!(await probed)) await pace.probe();
+  const late = await timingDone(() => tell(1, '準備ができました\nタイミングを決めると始まります'));
+  if (late !== null) prefs.update({ offset: (offset = late) });
   timed('play');
   loop();
   mountUi($('ui-root'));

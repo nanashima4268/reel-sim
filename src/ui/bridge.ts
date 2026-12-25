@@ -246,5 +246,5 @@ export const uiOwnsKey = (e: KeyboardEvent) =>
   e.target !== document.body &&
   (focusByKeyboard || e.target.matches('input, select, [data-counter-controls] *'));
 
-/** the cabinet can't be seen (first notice, a page on a phone): the game's keys must not act */
-export const covered = () => document.querySelector('#notice, aside[data-cover]') !== null;
+/** the cabinet can't be seen (loading, first notice, a page on a phone): the game's keys must not act */
+export const covered = () => document.querySelector('#loading, #notice, aside[data-cover]') !== null;

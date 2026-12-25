@@ -5,6 +5,7 @@
  */
 import { PACHI, SLOTS } from '../machines/names.ts';
 import { firstMachine, LAST_KEY } from '../ui/install.ts';
+import { offerTiming } from './timing.ts';
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T;
 const known = (k: string) => (SLOTS as readonly string[]).includes(k) || (PACHI as readonly string[]).includes(k);
@@ -18,6 +19,8 @@ const last = () => {
 const machine = firstMachine(new URLSearchParams(location.search), last(), known);
 
 const notice = document.getElementById('notice'); // index.html has removed it if it was read before
+const stops = (SLOTS as readonly string[]).includes(machine); // pachinko has nothing to stop in time
+if (stops) offerTiming(!!notice);
 $('notice-ok')?.addEventListener('click', () => {
   try {
     localStorage.setItem('rs.notice', '1');
