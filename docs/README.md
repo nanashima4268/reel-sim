@@ -26,6 +26,7 @@
 |---|---|
 |[graphics-fidelity](plans/graphics-fidelity.md)|1〜3号機の絵と3Dモデルの高画質化・高精細化|
 |[pachinko](plans/pachinko.md)|最初のパチンコ機。測る範囲と完成の基準を先に決めて作る|
+|[aurora-photo](plans/aurora-photo.md)|極光航路の台と店を、光の計算で撮った絵で作り直す|
 
 ## 決定
 
