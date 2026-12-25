@@ -150,6 +150,7 @@ export function buildWheels(scene: T.Scene, board: Board) {
   const petal = calmCurves(new T.MeshPhysicalMaterial({ color: '#3a7cc4', roughness: 0.08, specularIntensity: 1, emissive: '#1a5fb4', emissiveIntensity: 0.3 }));
   const brass = calmCurves(new T.MeshStandardMaterial({ color: '#e2b85c', metalness: 1, roughness: 0.17 }));
   const steel = calmCurves(new T.MeshStandardMaterial({ color: '#d6dbe3', metalness: 1, roughness: 0.16 }));
+  const disc = calmCurves(new T.MeshPhysicalMaterial({ color: '#cfe6ff', roughness: 0.06, transparent: true, opacity: 0.3, depthWrite: false }));
   return board.wheels.map((w, i) => {
     const g = new T.Group();
     g.name = `WHEEL.${i}`;
@@ -157,7 +158,7 @@ export function buildWheels(scene: T.Scene, board: Board) {
     const vane: T.BufferGeometry[] = [];
     for (let k = 0; k < w.vanes; k++) {
       const shape = new T.Shape();
-      const { r } = w;
+      const r = w.tip;
       shape.moveTo(1.5, -1).bezierCurveTo(r * 0.45, -1.1, r * 0.6, 0.6, r * 0.8, 0.3).bezierCurveTo(r * 0.97, 0, r * 1.02, 1.6, r * 0.96, 2.4);
       shape.bezierCurveTo(r * 0.8, 3.4, r * 0.5, 2.4, 1.5, 1);
       const v = new T.ExtrudeGeometry(shape, { depth: 9.4, bevelThickness: 0.8, bevelSize: 0.5, bevelOffset: -0.5, bevelSegments: 2, curveSegments: 8 });
@@ -166,7 +167,9 @@ export function buildWheels(scene: T.Scene, board: Board) {
     }
     g.add(new T.Mesh(mergeGeometries(vane), petal));
     const hub = parts(g, 'HUB');
-    hub.turn(steel, [[w.hub + 1.6, 2.6], [w.hub + 1.6, 14.8], [w.hub + 0.8, 15.8], [2, 16.2], [0, 16.2]], 0, 0, 0, 28);
+    hub.turn(steel, [[w.hub, 2.6], [w.hub, 12.8], [w.hub - 0.8, 13.4], [2, 13.8], [0, 13.8]], 0, 0, 0, 28);
+    // the disc before it, which the balls pass behind
+    hub.turn(disc, [[w.r, 14], [w.r, 14.8], [w.r - 0.6, 15.2], [w.r - 1.8, 15.2], [w.r - 2.2, 14.8], [2, 14.8]], 0, 0, 0, 48);
     // the nail it turns on
     hub.turn(brass, [[1, 15], [1, 17], [2.3, 17.2], [2.2, 17.9], [1.4, 18.5], [0, 18.8]], 0, 0, 0, 20);
     hub.mount();

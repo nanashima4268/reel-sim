@@ -45,8 +45,64 @@ describe('pachinko balls', () => {
       while (!hit) w.step();
       return w.balls[0].vy / hit;
     };
-    expect(back(12)).toBeCloseTo(0.78, 2);
-    expect(back(100)).toBeLessThan(0.5);
+    expect(back(12)).toBeCloseTo(0.87, 2);
+    expect(back(100)).toBeCloseTo(0.87 * (500 / 1354) ** 0.25, 2);
+  });
+
+  it('strikes a nail the same way however fine the steps are', () => {
+    const off = (h: number) => {
+      const w = new World({ ...empty, nails: [{ x: 0, y: 0 }] }, { ...TUNING, lift: 0, lean: 0 }, h);
+      const b = w.add(3, 40);
+      b.vx = -120;
+      while (b.y > -20 && b.age < 0.13) w.step();
+      return b;
+    };
+    const fine = off(STEP / 16);
+    const now = off(STEP);
+    expect(Math.abs(now.vx - fine.vx)).toBeLessThan(15);
+    expect(Math.abs(now.y - fine.y)).toBeLessThan(1.5);
+  });
+
+  it('keeps a ball near the glass off the shaft by the width of the head', () => {
+    const w = new World({ ...empty, nails: [{ x: 0, y: 0 }] }, { ...TUNING, lift: 0, lean: 0 });
+    w.add(0, 20, TUNING.gap - BALL_R);
+    let hit = 0;
+    w.listener = { touch: (b, what) => what === 'nail' && !hit && (hit = b.y) };
+    while (!hit) w.step();
+    const dz = TUNING.headZ - (TUNING.gap - BALL_R);
+    expect(hit).toBeCloseTo(Math.sqrt((BALL_R + TUNING.headR) ** 2 - dz * dz), 1);
+  });
+
+  it('strikes a leaning nail where it stands at that depth', () => {
+    const [tx, z] = [0.1, 12];
+    const w = new World({ ...empty, nails: [{ x: 0, y: 0, tx, ty: 0 }] }, { ...TUNING, lean: 0, headR: 0 });
+    // straight above the shaft at this depth: thrown neither left nor right, but a ball above the foot is
+    const over = w.add(tx * z, 20, z);
+    while (over.vy <= 0) w.step();
+    expect(Math.abs(over.vx)).toBeLessThan(5);
+    w.balls = [];
+    const beside = w.add(0, 20, z);
+    while (beside.vy <= 0) w.step();
+    expect(beside.vx).toBeLessThan(-100);
+  });
+
+  it('turns a ball near the glass aside at the windmill, and lets one near the board pass behind its disc', () => {
+    const board = { ...empty, wheels: [{ x: 0, y: 0, r: 14.5, back: 12.6, front: 15.4, hub: 6, tip: 7.6, vanes: 6 }] };
+    for (const z of [BALL_R, 9, TUNING.gap - BALL_R]) {
+      const w = new World(board, { ...TUNING, lean: 0 });
+      const b = w.add(3, 40, z);
+      let near = 99;
+      while (b.y > -40 && b.age < 2) {
+        w.step();
+        const d = Math.sqrt(b.x * b.x + b.y * b.y);
+        near = Math.min(near, d);
+        // behind the disc a ball does not stick through it
+        if (d < 14) expect(b.z + BALL_R).toBeLessThan(12.6 + 0.5);
+      }
+      expect(b.age).toBeLessThan(2);
+      if (z === BALL_R) expect(near).toBeLessThan(14);
+      if (z > 13) expect(near).toBeGreaterThan(19);
+    }
   });
 
   it('never gains energy from the nails, the walls and the glass', () => {
