@@ -59,7 +59,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 
 ## パチンコの音
 
-`src/front/pachi/`。決定 [0040](../decisions/0040-aurora-sound.md)、比べた録音と数値は [research/pachinko-ball-sound](../research/pachinko-ball-sound.md)。曲と効果音は `tools/synth/p1.py`。
+`src/front/pachi/`。決定 [0041](../decisions/0041-aurora-sound.md)、比べた録音と数値は [research/pachinko-ball-sound](../research/pachinko-ball-sound.md)。曲と効果音は `tools/synth/p1.py`。
 
 - **当落を渡さない。** `PachiSound` が受け取るのは、玉の当たり・入った口・払い出し・図柄の表示（`Spin`）だけ。`Draw` は渡さない。同じ図柄と時刻なら、当たりでも外れでも同じ音になる。
 - **盤面**：`World.listener.touch` の1回ごとに1音。釘は、しんちゅうの棒と周りの木の短い響きで、**同じ釘はいつも同じ高さ**。樹脂の壁、風車、ガラス、板、玉どうしは別の音。レールを滑る当たりは鳴らさない（発射の音に含む）。9 cm/s より遅い当たりは鳴らさない。

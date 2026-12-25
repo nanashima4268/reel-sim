@@ -32,6 +32,12 @@ export class Pace {
   /** smooth spins wanted before trying the finer picture again; doubles when that fails */
   private patience = 20;
   private sinceUp = Infinity;
+  private readonly lowest: number;
+
+  /** `steps`: how many there are to move over */
+  constructor(steps = STEPS.length) {
+    this.lowest = steps - 1;
+  }
 
   /**
    * Time the empty display before anything is drawn. A phone that starts out hot may never reach its
@@ -80,7 +86,7 @@ export class Pace {
     // mostly late: no need to see it twice
     this.bad = late > 0.12 ? this.bad + (late > 0.5 ? 2 : 1) : 0;
     this.good = late < 0.03 ? this.good + 1 : 0;
-    if (this.bad >= 2 && this.step < STEPS.length - 1) {
+    if (this.bad >= 2 && this.step < this.lowest) {
       if (this.sinceUp <= 5) this.patience = Math.min(160, this.patience * 2);
       this.step++;
       this.bad = this.good = 0;

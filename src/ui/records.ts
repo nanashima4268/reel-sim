@@ -8,7 +8,7 @@ export type KeyValue = Pick<Storage, 'length' | 'key' | 'getItem' | 'setItem' | 
 /** written after an import, so that other open windows stop saving over it */
 export const IMPORTED_KEY = 'rs.imported';
 /** kept on the device: what belongs to this browser or to development only */
-const STAYS = new Set([IMPORTED_KEY, 'rs.soundlab', 'rs.notice', 'rs.ui.safariHintClosed']);
+const STAYS = new Set([IMPORTED_KEY, 'rs.soundlab', 'rs.notice', 'rs.ui.safariHintClosed', 'rs.graphics']);
 const HEAD = 'reel-sim records 1';
 /** far above what play produces (about 6 characters a game), and within what browsers store */
 const MAX = 4_500_000;

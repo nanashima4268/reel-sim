@@ -198,12 +198,12 @@ export function lender(look: HallLook): T.Group {
   const unit = new T.Group();
   const wear = wearMap();
   const gloss = new T.MeshPhysicalMaterial({ color: '#101115', roughness: 0.55, roughnessMap: wear, clearcoat: 0.85, clearcoatRoughness: 0.3, clearcoatRoughnessMap: wear });
-  const sheet = new T.MeshStandardMaterial({ color: '#a9acae', roughness: 0.46, metalness: 0.35 });
-  const rubber = new T.MeshStandardMaterial({ color: '#2b2c2f', roughness: 0.95 });
+  const sheet = new T.MeshPhysicalMaterial({ color: '#a9acae', roughness: 0.46, metalness: 0.35 });
+  const rubber = new T.MeshPhysicalMaterial({ color: '#2b2c2f', roughness: 0.95 });
   const pane = new T.MeshPhysicalMaterial({ color: '#05060a', transparent: true, opacity: 0.1, roughness: 0.12, roughnessMap: wear, clearcoat: 1, clearcoatRoughness: 0.2, clearcoatRoughnessMap: wear, depthWrite: false });
-  const satin = new T.MeshStandardMaterial({ color: '#17181c', roughness: 0.5 });
-  const pit = new T.MeshStandardMaterial({ color: '#020203', roughness: 1 });
-  const steel = new T.MeshStandardMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.22 });
+  const satin = new T.MeshPhysicalMaterial({ color: '#17181c', roughness: 0.5 });
+  const pit = new T.MeshPhysicalMaterial({ color: '#020203', roughness: 1 });
+  const steel = new T.MeshPhysicalMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.22 });
   const smoke = new T.MeshPhysicalMaterial({ color: '#15171c', roughness: 0.08, transparent: true, opacity: 0.42, clearcoat: 1, clearcoatRoughness: 0.04, side: T.DoubleSide });
   /** milk-white plastic with LEDs behind it */
   const milk = (color: string, strength: number) => new T.MeshPhysicalMaterial({ color: '#8d9092', roughness: 0.38, clearcoat: 0.5, clearcoatRoughness: 0.12, emissive: new T.Color(color).lerp(new T.Color('#ffffff'), 0.1), emissiveMap: ledMap(), emissiveIntensity: strength });
@@ -374,7 +374,7 @@ export function lender(look: HallLook): T.Group {
   const print = new T.CanvasTexture(c);
   print.colorSpace = T.SRGBColorSpace;
   print.anisotropy = 8;
-  add(new T.PlaneGeometry(w, HEIGHT), new T.MeshStandardMaterial({ map: print, transparent: true, roughness: 0.6, depthWrite: false, emissive: '#ffffff', emissiveMap: print, emissiveIntensity: 0.12 }), w / 2, HEIGHT / 2, 3.25);
+  add(new T.PlaneGeometry(w, HEIGHT), new T.MeshPhysicalMaterial({ map: print, transparent: true, roughness: 0.6, depthWrite: false, emissive: '#ffffff', emissiveMap: print, emissiveIntensity: 0.12 }), w / 2, HEIGHT / 2, 3.25);
 
   // --- touch panel: a wedge that turns its face to the player, with the status lamp as its shoulder
   const { x: sx, y: sy, turn, body } = panel(medal);

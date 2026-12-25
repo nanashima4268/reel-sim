@@ -126,6 +126,8 @@ export interface Prefs {
   themeIndex: number;
   /** frames per second in the corner (developer) */
   fps: boolean;
+  /** what is picked; the page is drawn with `info.graphics` until it loads again */
+  graphics: import('../front/graphics.ts').Graphics;
 }
 
 /** fixed facts for the settings screens */
@@ -140,6 +142,7 @@ export interface SettingsInfo {
   current: { machine: string; setting: number; hall: string };
   /** games played on this machine (moving on records it) */
   played: number;
+  graphics: import('../front/graphics.ts').Graphics;
 }
 
 /** a number of the reel motion the developer can turn */
@@ -170,6 +173,8 @@ export interface Actions {
   replaceRecords(r: import('./records.ts').Records): boolean;
   /** loads the waiting version between games (src/pwa/update.ts) */
   applyUpdate(): void;
+  /** loads the page again with the picked graphics, after the game being played */
+  applyGraphics(): void;
   setView(v: ViewMode): void;
   /** pull the lever; `at` is the event's time stamp */
   lever(at: number): void;
@@ -194,8 +199,8 @@ export interface Actions {
 const noop = () => undefined;
 export const play = new Store<PlayView>({ machineName: '', isAt: false, yen: false, money: 0, games: 0, since: 0, hitA: 0, hitB: 0, status: null, auto: false, view: 'focus', idle: true, muted: false, level: 6, music: 7, seed: 0 });
 export const data = new Store<DataView | null>(null);
-export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, speed: 1, waitMs: 4100, themeIndex: 0, fps: false });
-export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0 });
+export const prefs = new Store<Prefs>({ yen: false, lend: 46, exch: 5.6, offset: 0, speed: 1, waitMs: 4100, themeIndex: 0, fps: false, graphics: 'full' });
+export const info = new Store<SettingsInfo>({ themes: [], waits: [], machines: [], halls: [], current: { machine: 'm1', setting: 0, hall: 'even' }, played: 0, graphics: 'full' });
 export const screen = new Store<Screen>('none');
 /** the browser refused to save: the disk is full, or storage is blocked */
 export const saveFailed = new Store(false);
@@ -207,6 +212,7 @@ export const actions: Actions = {
   counterPress: noop,
   toggleAuto: noop,
   applyUpdate: noop,
+  applyGraphics: noop,
   replaceRecords: () => false,
   setView: noop,
   lever: noop,

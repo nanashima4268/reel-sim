@@ -82,9 +82,9 @@ export function stool(look: HallLook): T.Group {
     return mesh;
   };
   const leather = new T.MeshPhysicalMaterial({ color: '#17171b', roughness: 0.46, sheen: 0.3, sheenRoughness: 0.5 });
-  const pad = new T.MeshStandardMaterial({ color: look.seat, roughness: 0.7 });
+  const pad = new T.MeshPhysicalMaterial({ color: look.seat, roughness: 0.7 });
   const shell = new T.MeshPhysicalMaterial({ color: '#101013', roughness: 0.34, clearcoat: 0.4, clearcoatRoughness: 0.2, side: T.DoubleSide });
-  const steel = new T.MeshStandardMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.2 });
+  const steel = new T.MeshPhysicalMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.2 });
   const seat = 520;
   // seat: a deep cushion with a welt round it, on a pan
   add(new RoundedBoxGeometry(410, 74, 390, 6, 34), leather, 0, seat, 610);
@@ -94,7 +94,7 @@ export function stool(look: HallLook): T.Group {
   add(bent(400, 380, 26, 80, 62, 0.16), shell, 0, seat + 250, 812);
   add(bent(350, 320, 30, 70, 52, 0.16), leather, 0, seat + 252, 790);
   add(bent(300, 236, 6, 50, 40, 0.16), pad, 0, seat + 276, 848);
-  add(bent(250, 104, 34, 18, 26, 0.12), new T.MeshStandardMaterial({ color: '#b9b7a4', roughness: 0.6 }), 0, seat + 118, 822);
+  add(bent(250, 104, 34, 18, 26, 0.12), new T.MeshPhysicalMaterial({ color: '#b9b7a4', roughness: 0.6 }), 0, seat + 118, 822);
   for (const x of [-120, 120]) add(new RoundedBoxGeometry(34, 14, 210, 2, 5), steel, x, seat - 56, 720).rotation.x = -0.12;
   for (const x of [-120, 120]) add(new RoundedBoxGeometry(34, 120, 14, 2, 5), steel, x, seat + 6, 818).rotation.x = 0.1;
   // post, foot ring on three spokes, and the plate on the floor
@@ -114,7 +114,7 @@ export function stool(look: HallLook): T.Group {
   turned([[168, 0], [170, 2], [169, 5], [150, 9], [90, 15], [54, 22], [42, 32], [37, 44], [34, 46]]); // spun cover of the base
   turned([[34, 180], [41, 181], [42, 184], [42, 208], [41, 211], [34, 212]]); // clamp of the foot ring
   // seams of the cover, sunk between two rows of stitches
-  const thread = new T.MeshStandardMaterial({ color: '#4a4a52', roughness: 0.8 });
+  const thread = new T.MeshPhysicalMaterial({ color: '#4a4a52', roughness: 0.8 });
   for (const x of [-92, 92]) {
     add(new RoundedBoxGeometry(2.4, 2, 300, 1, 0.9), shell, x, seat + 36.6, 610);
     for (const d of [-5, 5]) for (let i = -16; i <= 16; i++) add(new T.BoxGeometry(0.9, 0.9, 5.4), thread, x + d, seat + 37.1, 610 + i * 9);
@@ -133,9 +133,9 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
     room.add(mesh);
     return mesh;
   };
-  const steel = new T.MeshStandardMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.24 });
-  const white = new T.MeshStandardMaterial({ color: '#aeada7', roughness: 0.6 });
-  const dark = new T.MeshStandardMaterial({ color: '#121216', roughness: 0.45 });
+  const steel = new T.MeshPhysicalMaterial({ color: '#b4b6bb', metalness: 1, roughness: 0.24 });
+  const white = new T.MeshPhysicalMaterial({ color: '#aeada7', roughness: 0.6 });
+  const dark = new T.MeshPhysicalMaterial({ color: '#121216', roughness: 0.45 });
   const glow = (color: string, k: number) => new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(k) });
 
   /** turned shapes: pairs of radius and height, corners rounded by the smooth normals of close points */
@@ -168,7 +168,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
     }
     touch(x, y, 16, 104, 104);
   };
-  const paper = new T.MeshStandardMaterial({ map: picture(240, 92, 5, (g) => {
+  const paper = new T.MeshPhysicalMaterial({ map: picture(240, 92, 5, (g) => {
     g.fillStyle = '#efece4';
     g.fillRect(0, 0, 240, 92);
     // fibres, and the seam where the sheet is glued
@@ -283,7 +283,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   };
 
   // --- cards in clear stands on the shelf, between the counters
-  const card = new T.MeshStandardMaterial({ roughness: 0.55, map: picture(96, 132, 4, (g) => {
+  const card = new T.MeshPhysicalMaterial({ roughness: 0.55, map: picture(96, 132, 4, (g) => {
     g.fillStyle = '#f4f1e8';
     g.fillRect(0, 0, 96, 132);
     g.fillStyle = look.seat;
@@ -330,7 +330,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   }
 
   // --- over the island: banners on a rail
-  const banner = new T.MeshStandardMaterial({ roughness: 0.85, side: T.DoubleSide, map: picture(300, 420, 2, (g) => {
+  const banner = new T.MeshPhysicalMaterial({ roughness: 0.85, side: T.DoubleSide, map: picture(300, 420, 2, (g) => {
     const p = g.createLinearGradient(0, 0, 0, 420);
     p.addColorStop(0, look.seat);
     p.addColorStop(1, look.plinth);
@@ -371,7 +371,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   }
 
   // --- ceiling: air outlets, speakers, cameras, detectors, sprinklers
-  const slots = new T.MeshStandardMaterial({ roughness: 0.6, map: picture(600, 600, 0.6, (g) => {
+  const slots = new T.MeshPhysicalMaterial({ roughness: 0.6, map: picture(600, 600, 0.6, (g) => {
     g.fillStyle = '#cfcdc6';
     g.fillRect(0, 0, 600, 600);
     for (let r = 250; r > 60; r -= 38) {

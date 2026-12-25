@@ -1,4 +1,5 @@
 import * as T from 'three';
+import { isPlain, share } from './materials.ts';
 
 /**
  * Room light that never reaches the roots of parts: the corners where a button meets its bezel, the
@@ -146,14 +147,21 @@ export class Occlusion {
     });
   }
 
-  private patch(material: T.Material) {
+  /** the other parts' plain materials draw with the same program, unshaded, instead of with one of their own */
+  skip(part: T.Object3D) {
+    part.traverse((o) => {
+      for (const m of [(o as T.Mesh).material ?? []].flat()) if (m instanceof T.MeshPhysicalMaterial && isPlain(m)) this.patch(m, { ...this.uniforms, occStrength: { value: 0 } });
+    });
+  }
+
+  private patch(material: T.Material, uniforms = this.uniforms) {
     if (this.patched.has(material)) return;
     this.patched.add(material);
+    share(material);
     const before = material.onBeforeCompile.bind(material);
     // the default key is the hook's source: the wrapper below is the same for every material, so keep the old one
     const own = material.customProgramCacheKey !== T.Material.prototype.customProgramCacheKey;
     const prior = own ? material.customProgramCacheKey.bind(material) : (() => (s => () => s)(material.onBeforeCompile.toString()))();
-    const uniforms = this.uniforms;
     material.onBeforeCompile = (shader, renderer) => {
       before(shader, renderer);
       Object.assign(shader.uniforms, uniforms);
