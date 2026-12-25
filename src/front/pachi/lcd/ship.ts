@@ -135,10 +135,10 @@ export class Ship {
     const { light, group } = this, p = PLACES[this.place];
     // she heaves and pitches slowly
     const sway = this.picture.material.uniforms.sway.value as T.Matrix4;
-    sway.makeRotationZ(0.013 * k * Math.sin(t * 1.0)).setPosition(0, 0.12 * k * Math.sin(t * 0.9 + 0.5) - 0.11, 0);
+    sway.makeRotationZ(0.018 * k * Math.sin(t * 1.15)).setPosition(0, 0.20 * k * Math.sin(t * 1.0 + 0.5) - 0.11, 0);
     this.picture.visible = !!this.picture.material.uniforms.map.value;
     light.position.copy(LAMP).applyMatrix4(sway);
-    light.rotation.set(0, p.beam[0] + 0.012 * k * Math.sin(t * 0.21), p.beam[1] + 0.012 * k * Math.sin(t * 0.17 + 2), 'YZX');
+    light.rotation.set(0, p.beam[0] + 0.060 * k * Math.sin(t * 0.55), p.beam[1] + 0.030 * k * Math.sin(t * 0.43 + 2), 'YZX');
     group.updateMatrixWorld();
     light.getWorldPosition(this.beamFrom);
     this.beamTo.set(1, 0, 0).transformDirection(light.matrixWorld);

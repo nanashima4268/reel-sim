@@ -102,12 +102,12 @@ export const AURORA = /* glsl */ `
     for (int i = 0; i < 3; i++) {
       float k = float(i);
       float x = u.x * (1.5 + 0.35 * k) + k * 0.37;
-      float bend = texture2D(noise, vec2(x * 0.16 + time * 0.0022, 0.13 + k * 0.31 + time * 0.0012)).r;
+      float bend = texture2D(noise, vec2(x * 0.16 + time * 0.0060, 0.13 + k * 0.31 + time * 0.0030)).r;
       float fold = x + 0.16 * sin(bend * 9.0 + k);
       float line = 0.34 + 0.12 * k + 0.30 * (bend - 0.5) - 0.10 * u.x;
       float up = u.y - line;
-      vec2 fine = texture2D(noise, vec2(fold * 1.15 + time * 0.004, 0.02 * k + time * 0.003)).rb;
-      float ray = texture2D(noise, vec2(fold * 0.55 - time * 0.006, 0.5 + 0.17 * k)).r;
+      vec2 fine = texture2D(noise, vec2(fold * 1.15 + time * 0.012, 0.02 * k + time * 0.009)).rb;
+      float ray = texture2D(noise, vec2(fold * 0.55 - time * 0.020, 0.5 + 0.17 * k)).r;
       float tall = 5.2 - 2.9 * ray;
       float body = smoothstep(-0.018, 0.02, up) * exp(-max(0.0, up) * tall * 1.7);
       float rays = 0.25 + 1.1 * ray * ray + 0.5 * (fine.x - 0.4);
@@ -131,7 +131,9 @@ export class Sky {
       ${LOOK} ${AURORA}
       void main() {
         vec2 u = skyAt(vD);
-        vec4 s = texture2D(sheetOfSky, u);
+        // the clouds go by, the mountains stand: two copies that run on in turn, each fading before it starts anew
+        float run = time * 0.045, p1 = fract(run), p2 = fract(run + 0.5), high = moon.z > 0.0 ? 0.0 : 0.055 * smoothstep(0.17, 0.42, u.y); // the moon stands too
+        vec4 s = mix(texture2D(sheetOfSky, u - vec2((p1 - 0.5) * high, 0.0)), texture2D(sheetOfSky, u - vec2((p2 - 0.5) * high, 0.0)), abs(1.0 - 2.0 * p1));
         vec3 c = s.rgb;
         // behind the clouds and the mountains (alpha)
         if (curtain > 0.0) c += aurora(u) * smoothstep(0.06, 0.2, u.y) * (0.12 + 0.88 * s.a);
