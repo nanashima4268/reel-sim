@@ -598,22 +598,13 @@ def stool():
 
 # ------------------------------------------------------------------ machines
 
-CELLS = {'3': .113, '7': .374, '5': .628}
 def stills():
-    """the neighbours' pictures: no two machines side by side are at the same moment. The figures that stand, or None for another picture"""
-    out = []; q = F['lcd']; W, H = q['x1'] - q['x0'], q['y1'] - q['y0']
+    """the neighbours' pictures: no two machines side by side are at the same moment"""
+    out = []; q = F['lcd']
     def screen_(f, k):
         m = mat(f'h.still.{f}', Base_Color=(0, 0, 0, 1), Roughness=.2); n = Nodes(m); im = n.new('TexImage'); im.image = bpy.data.images.load(f'{ROOT}/design/aurora/{f}.webp', check_existing=True); n.set('Emission Color', im.outputs[0]); n.b.inputs['Emission Strength'].default_value = k; m.cycles.emission_sampling = 'FRONT'; return m
-    def piece(x0, x1, y0, y1, z, m, uv):
-        o = lit(flat(q['x0'] + W * x0, q['x0'] + W * x1, q['y0'] + H * y0, q['y0'] + H * y1, q['z'] + z, m)); u0, u1, v0, v1 = uv
-        for d, c in zip(o.data.uv_layers[0].data, ((u0, v0), (u1, v0), (u1, v1), (u0, v1))): d.uv = c
-    a, b = screen_('lcd-normal', 1.2), screen_('lcd-cutin', 1.0)
-    for i, s in enumerate(('537', '375', None, '753', '335', '573')):
-        with group(f'still{i}') as c:
-            piece(0, 1, 0, 1, .4, a if s else b, (0, 1, 0, 1))
-            for k, d in enumerate(s or ''):
-                x = (.113, .374, .628)[k]
-                if d != '375'[k]: piece(x, x + .254, .17, .6, .5, a, (CELLS[d], CELLS[d] + .254, .17, .6))
+    for i, (f, k) in enumerate((('lcd-place-3', 1.2), ('lcd-place-1', 1.1), ('lcd-cutin', 1.0), ('lcd-place-0', 1.3), ('lcd-place-2', 1.1), ('lcd-place-3', 1.2))):
+        with group(f'still{i}') as c: lit(flat(q['x0'], q['x1'], q['y0'], q['y1'], q['z'] + .4, screen_(f, k)))
         out.append(c)
     return out
 

@@ -64,15 +64,36 @@ async function reserve(n: number) {
 const leave = () => { for (const d of places.splice(0)) rmSync(d, { recursive: true, force: true }); };
 process.on('exit', leave); for (const s of ['SIGINT', 'SIGTERM'] as const) process.on(s, () => process.exit(1));
 
+/** waits until nobody else on this computer is sending */
+async function turn() {
+  const d = '/tmp/aurora-cloud-sending';
+  for (;;) {
+    try { mkdirSync(d); writeFileSync(d + '/pid', String(process.pid)); break; } catch {
+      const pid = existsSync(d + '/pid') ? Number(readFileSync(d + '/pid', 'utf8')) : 0;
+      if (pid) try { process.kill(pid, 0); } catch { rmSync(d, { recursive: true, force: true }); continue; }
+      await wait(2 + Math.random() * 2);
+    }
+  }
+  places.push(d);
+  return () => { rmSync(d, { recursive: true, force: true }); places.splice(places.indexOf(d), 1); };
+}
+
 /** has the jobs done and returns the folder with what each made */
 async function order(jobs: Job[]) {
   await reserve(Math.min(PLACES, jobs.length));
-  const t = Date.now(), sha = snapshot(jobs), gone = () => `${Math.round((Date.now() - t) / 1000)}s`;
-  run('git', ['push', '-q', '-f', 'origin', `${sha}:refs/tags/render`]);
-  console.log(`AURORA cloud: ${jobs.length} jobs sent (${gone()})`);
-  const gh = (...args: string[]) => run('gh', args);
+  const t = Date.now(), gone = () => `${Math.round((Date.now() - t) / 1000)}s`, gh = (...args: string[]) => run('gh', args);
   let id = '';
-  for (let i = 0; i < 40 && !id; i++) { await wait(4); try { id = gh('api', `repos/{owner}/{repo}/actions/runs?head_sha=${sha}`, '-q', '.workflow_runs[0].id // ""'); } catch { /* the net */ } }
+  // two pushes of the tag at once, or right after each other, can leave one of them without a run: one at a time, and again if need be
+  for (let tries = 0; tries < 4 && !id; tries++) {
+    const mine = await turn();
+    try {
+      const sha = snapshot(jobs);
+      try { run('git', ['push', '-q', '-f', 'origin', `${sha}:refs/tags/render`]); } catch (e) { console.log('AURORA cloud:', String(e).slice(0, 200)); await wait(5); continue; }
+      console.log(`AURORA cloud: ${jobs.length} jobs sent (${gone()})`);
+      for (let i = 0; i < 15 && !id; i++) { await wait(4); try { id = gh('api', `repos/{owner}/{repo}/actions/runs?head_sha=${sha}`, '-q', '.workflow_runs[0].id // ""'); } catch { /* the net */ } }
+      if (!id) console.log('AURORA cloud: GitHub did not start it, sending it again');
+    } finally { mine(); }
+  }
   if (!id) throw new Error('GitHub did not start the run');
   for (let last = ''; ;) {
     await wait(12);

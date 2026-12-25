@@ -346,25 +346,28 @@ def nails():
         kinds.append((o, s))
     for i, p in enumerate(B['nails']):
         o, s = kinds[i % 5] if i < 5 else random.choice(kinds)
-        lean = DATA['nail']['lift']; up = -lean + random.gauss(0, 0.007); side = random.gauss(0, 0.007); at = (p['x'], p['y'], random.uniform(-0.12, 0.12)); turn = random.random() * 6
+        # each leans as the balls feel it
+        up = -math.atan(p.get('ty', DATA['nail']['lift'])); side = math.atan(p.get('tx', 0)); at = (p['x'], p['y'], random.uniform(-0.12, 0.12)); turn = random.random() * 6
         rot = (Matrix.Rotation(up, 3, 'X') @ Matrix.Rotation(side, 3, 'Y') @ Matrix.Rotation(turn, 3, 'Z')).to_euler()
         a = o if i < 5 else twin(o, at); a.location = [c * K for c in at]; a.rotation_euler = rot; a.name = f'NAIL.{i}'
         b = s if i < 5 else twin(s, at); b.location = [c * K for c in at]; b.rotation_euler = rot; b.name = f'sleeve.{i}'
 
 def wheels():
-    """the windmill: a clear disc before six vanes, on a metal eye that turns on a nail"""
+    """the windmill: a clear disc before a small stepped drum, on a metal eye that turns on a nail; balls pass behind the disc"""
     for i, w in enumerate(B['wheels']):
         R = w['r']; at = (w['x'], w['y'], 0)
         with layer('move'):
             tint = clear('wheel', (0.86, 0.95, 1, 1), 1.55, 0.02, 0.05)
             body = lathe(f'WHEEL.{i}', [(4.2, 12.4), (R - 1.0, 12.8), (R - 0.35, 12.9), (R - 0.05, 13.3), (R, 14.2), (R - 0.1, 15.2), (R - 0.5, 15.7), (R - 1.5, 15.7), (R - 2.0, 15.2), (R - 2.3, 14.55), (8.6, 14.3), (8.2, 14.9), (6.9, 15.0), (6.5, 14.4), (4.2, 14.3), (4.2, 12.4)], tint, at, 72)
             parts = []
+            # behind the disc a small stepped drum, which is all that the balls strike
+            tip, hub = w['tip'], w['hub']
             for k in range(w['vanes']):
-                a = 2 * PI * k / w['vanes']
-                # a vane swells to its tip; draft towards the player
-                out = [(2.6, -0.8), (R * 0.5, -0.62), (R * 0.78, -0.75), (R * 0.93, -1.25), (R * 0.995, -0.9), (R, 0), (R * 0.995, 0.9), (R * 0.93, 1.25), (R * 0.78, 0.75), (R * 0.5, 0.62), (2.6, 0.8)]
-                v = plate('vane', out, 3.2, 12.5, tint, 0.3, corner=0.5); parts.append(v); v.rotation_euler = (0, 0, a)
+                a = 2 * PI * k / w['vanes']; b = PI / w['vanes']
+                out = [(hub * math.cos(-b * 0.9) - 0.6, hub * math.sin(-b * 0.9)), (hub * math.cos(b * 0.35), hub * math.sin(b * 0.35)), (tip * 0.985, tip * 0.18), (tip, tip * 0.06), (tip * 0.95, -tip * 0.05), (hub * 0.96, -tip * 0.16)]
+                v = plate('vane', out + [(2.6, 1.2), (2.6, -1.2)], 2.6, 12.45, tint, 0.3, corner=0.3); parts.append(v); v.rotation_euler = (0, 0, a)
                 v = solid('foil', [(4.4, 0, 14.4), (6.3, -1.5, 14.35), (12.0, 0, 14.35), (6.3, 1.5, 14.35), (6.3, 0, 15.6)], [(0, 1, 4), (1, 2, 4), (2, 3, 4), (3, 0, 4), (3, 2, 1, 0)], M['chrome'], bevel=0.12, angle=0.2); parts.append(v); v.rotation_euler = (0, 0, a + PI / 6)
+            parts.append(lathe('drum', [(3.0, 2.4), (hub - 0.35, 2.4), (hub, 2.8), (hub, 12.0), (hub - 0.4, 12.4), (3.0, 12.4)], tint, n=48))
             parts.append(lathe('hub', [(3.0, 1.2), (4.1, 1.5), (4.1, 14.6), (3.7, 15.2), (2.6, 15.5), (2.3, 15.2), (2.3, 13), (1.2, 12.9)], M['chrome'], n=40))
             parts.append(lathe('eye', [(4.9, 2.6), (4.9, 3.6), (3.9, 3.7), (3.9, 2.6)], M['navy'], n=40))
             for o in parts: o.parent = body

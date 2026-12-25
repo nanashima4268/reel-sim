@@ -885,10 +885,11 @@ def gate_front(m):
 
 def stopper(m):
     """what stops a full shot: a rubber strip on a clear block in the corner between it and the rail"""
-    l = [(203, 84), (196, 58), (212, 40)]
+    soft_ = [q for q in B['walls'] if q.get('soft')]; l = [(soft_[-1]['x1'], soft_[-1]['y1']), *[(q['x0'], q['y0']) for q in reversed(soft_)]]
     sweep('rubber', l, [(0.75, 0.4), (0.75, 17), (-0.75, 17), (-0.75, 0.4)], m.rubber, r=2.5, fillet=0.4)
-    o = [(203.5, 81.5), (197.8, 58.4), (212, 42.2), (211, 52), (208.6, 65), (205.4, 76)]
-    plate('stopper', o, 0.2, 15.5, m.resin, 0.7, corner=1.5, holes=[[(204, 70), (201.4, 59.5), (208.4, 51.5), (206.4, 63)]]); lathe('stopper.seat', [(3.2, 1), (3.2, 3), (1.2, 3)], m.resin, (204.6, 60.5, 0), 30); pan(204.6, 60.5, 3, m, 2.2)
+    # the ball strikes the strip from above and from the left: the block stands behind it, against the rail
+    o = [(209.2, 66.6), (198.3, 58.3), (211.8, 42.9), (212.2, 50), (211.2, 59)]
+    plate('stopper', o, 0.2, 15.5, m.resin, 0.7, corner=1.2, holes=[[(207.4, 61.8), (202.6, 58.2), (208.9, 51), (209.4, 55)]]); lathe('stopper.seat', [(3.0, 1), (3.0, 3), (1.2, 3)], m.resin, (206.8, 57.2, 0), 30); pan(206.8, 57.2, 3, m, 2.0)
 
 def way_cover(m):
     z = 19.4
