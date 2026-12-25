@@ -89,8 +89,19 @@ export function handleDial(use: DialUse) {
     });
     return on ? last[on.side] : null;
   };
-  /** the figure of the scale a finger is on; null while it is still on its way there. Once `on` it, it need not keep to the edge */
-  const reading = (x: number, y: number, on = false) => (far(x, y) > (on ? INNER - 30 : INNER) * centre.k && !(on && markAt(x, y) !== null) ? Math.max(0, Math.min(TURN, direction(x, y))) : null);
+  /**
+   * The figure a finger points at that came down on the handle at (x0, y0): the way it has gone, which out on the scale is
+   * the figure under it. One rule all the way, a degree for a degree, so that nothing jumps where the scale begins.
+   * Null while it has hardly left, or goes where there is no scale.
+   */
+  const reading = (x: number, y: number, x0 = centre.x, y0 = centre.y) => {
+    const out = Math.min(1, far(x, y) / (INNER * centre.k));
+    // from the point of touch at first, from the handle's middle on the scale
+    const [ox, oy] = [x0 + (centre.x - x0) * out, y0 + (centre.y - y0) * out];
+    if (Math.hypot(x - ox, y - oy) < 12) return null;
+    const to = direction(x + centre.x - ox, y + centre.y - oy);
+    return out < 1 && (to < -25 || to > TURN + 25) ? null : Math.max(0, Math.min(TURN, to));
+  };
   const hold = () => {
     held = true;
   };

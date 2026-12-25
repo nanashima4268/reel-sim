@@ -99,8 +99,8 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
   });
 
   // --- fingers: before the view's own handling, which would turn the machine
-  /** `mark`: the mark the finger is on and since when */
-  let grab: { id: number; x: number; y: number; at: number; moved: boolean; on: boolean; mark: { to: number; at: number } | null } | null = null;
+  /** `mark`: the mark the finger is on and since when it is still there */
+  let grab: { id: number; x: number; y: number; at: number; moved: boolean; mark: { to: number; at: number; x: number; y: number } | null } | null = null;
   // a finger held on the machine selects no text of the page and calls up no menu
   document.body.style.cssText += ';user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent';
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -112,7 +112,7 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     e.stopImmediatePropagation();
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     if (key === 'handle') {
-      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: false, on: false, mark: null };
+      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: false, mark: null };
     } else press(key, e.pointerId);
   }, true);
   canvas.addEventListener('pointermove', (e) => {
@@ -121,16 +121,13 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return;
     grab.moved = true;
     dial.hold();
-    // on the way to the scale nothing changes; there the needle comes to the finger
-    const to = dial.reading(e.clientX, e.clientY, grab.on);
-    if (to !== null) {
-      grab.on = true;
-      turnTo(Math.round(to));
-    }
-    // a mark lies on that way: it counts when the finger stays on it or lets go there
-    const mark = to === null ? dial.markAt(e.clientX, e.clientY) : null;
+    // a mark lies on the way to the scale: it counts when the finger rests on it or lets go there
+    const mark = dial.markAt(e.clientX, e.clientY);
     if (mark === null) grab.mark = null;
-    else if (grab.mark?.to !== mark) grab.mark = { to: mark, at: performance.now() };
+    else if (grab.mark?.to !== mark || Math.hypot(e.clientX - grab.mark.x, e.clientY - grab.mark.y) > 3) grab.mark = { to: mark, at: performance.now(), x: e.clientX, y: e.clientY };
+    else if (performance.now() - grab.mark.at > HOLD.mark) return;
+    const to = dial.reading(e.clientX, e.clientY, grab.x, grab.y);
+    if (to !== null) turnTo(Math.round(to));
   });
   const end = (e: PointerEvent) => {
     letGo(e.pointerId);
