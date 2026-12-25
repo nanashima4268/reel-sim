@@ -121,7 +121,7 @@ function metal(u: Uniforms) {
           if (vWing.x > -0.5) {
             // a crystal of the wing: deep in colour at its root, clear at the tip, faces within, its edges drawn with light
             vec3 q = texture2D(facet, vP.xy * vec2(0.9, 0.55) + N.xy * 0.4).rgb;
-            vec3 low1 = mix(deep1 * 0.30, vec3(0.01, 0.06, 0.20), 0.45), high1 = mix(bright, vec3(0.45, 0.82, 1.0), 0.40);
+            vec3 low1 = mix(deep1 * 0.42, vec3(0.01, 0.05, 0.18), 0.22), high1 = mix(mix(deep1, bright, 0.78) * 1.15, vec3(0.80, 0.94, 1.0), 0.12 + 0.35 * vWing.y * vWing.y * vWing.y);
             float l = vWing.y;
             o = mix(low1, high1, clamp(pow(q.b, 2.6) * 0.75 + l * l * l * 0.75 - 0.22 + 0.42 * dot(N, vec3(-0.5, 0.75, 0.2)), 0.0, 1.0));
             o *= mix(0.75, 1.15, l);

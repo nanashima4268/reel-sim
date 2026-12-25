@@ -130,6 +130,29 @@ function sheet() {
   g.fillStyle = '#ff8a2a';
   for (const x of [20, 420]) g.beginPath(), g.moveTo(x, 62), g.lineTo(x + 6, 70), g.lineTo(x, 78), g.lineTo(x - 6, 70), g.fill();
   g.restore();
+  // the course: a tape of ticks and letters that goes round, and the window it passes behind
+  g.fillStyle = '#06142c', g.fillRect(0, 720, W, 64);
+  const fade = g.createLinearGradient(0, 720, 0, 784);
+  fade.addColorStop(0, 'rgba(90,190,255,.30)'), fade.addColorStop(0.5, 'rgba(90,190,255,.05)'), fade.addColorStop(1, 'rgba(90,190,255,.22)');
+  g.fillStyle = fade, g.fillRect(0, 720, W, 64);
+  g.textAlign = 'center', (g.font = '700 38px Gauge, sans-serif');
+  for (let k = 0; k < 64; k++) {
+    const x = k * 16 + 8, big = k % 8 === 4;
+    g.fillStyle = big ? '#ffb04a' : '#bfe6ff';
+    g.fillRect(x - (big ? 2 : 1), 720, big ? 4 : 2, big ? 0 : k % 4 === 0 ? 24 : 14);
+    if (big) g.fillText(['N', '45', 'E', '135', 'S', '225', 'W', '315'][(k - 4) / 8], x, 767);
+  }
+  g.save();
+  g.translate(0, 800);
+  const win = (o: number) => { g.beginPath(); g.moveTo(24 - o, 14 - o), g.lineTo(424 + o, 14 - o), g.lineTo(408 + o * 0.6, 78 + o), g.lineTo(40 - o * 0.6, 78 + o), g.closePath(); };
+  g.shadowColor = 'rgba(0,8,30,.9)', g.shadowBlur = 10;
+  const b = g.createLinearGradient(0, 6, 0, 86);
+  for (const [k, col] of [[0, '#ffffff'], [0.4, '#8298b6'], [0.52, '#22344f'], [0.6, '#c8d8ea'], [1, '#5d7393']] as const) b.addColorStop(k, col);
+  win(7), (g.fillStyle = b), g.fill();
+  g.shadowBlur = 0, (g.globalCompositeOperation = 'destination-out'), win(0), g.fill();
+  g.globalCompositeOperation = 'source-over';
+  g.fillStyle = '#ff8a2a', g.beginPath(), g.moveTo(212, 2), g.lineTo(236, 2), g.lineTo(224, 24), g.fill();
+  g.restore();
   // a soft spot
   const r = g.createRadialGradient(960, 960, 0, 960, 960, 60);
   r.addColorStop(0, 'rgba(255,255,255,1)'), r.addColorStop(1, 'rgba(255,255,255,0)');
@@ -137,20 +160,20 @@ function sheet() {
   const t = new T.CanvasTexture(c);
   t.colorSpace = T.SRGBColorSpace;
   t.anisotropy = 4;
-  t.generateMipmaps = true;
+  t.wrapS = T.RepeatWrapping;
   return t;
 }
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
-/** quads: the name, the one before it, the tray, three small figures, three passing ones */
-const QUADS = 9;
+/** quads: the name, the one before it, the tray, three small figures, three passing ones, the course and its window */
+const QUADS = 11;
 
 export class Hud {
   readonly mesh: T.Mesh;
   private readonly pos = new Float32Array(QUADS * 12);
   private readonly uv = new Float32Array(QUADS * 8);
   private readonly tone = new Float32Array(QUADS * 16);
-  private readonly map: T.IUniform = { value: null };
+  private readonly map: T.IUniform = { value: new T.Texture() };
   private stage = 0;
   private last = 0;
   private since = -1e9;
@@ -161,7 +184,6 @@ export class Hud {
     g.setAttribute('uv', new T.BufferAttribute(this.uv, 2).setUsage(T.DynamicDrawUsage));
     g.setAttribute('tone', new T.BufferAttribute(this.tone, 4).setUsage(T.DynamicDrawUsage));
     g.setIndex(Array.from({ length: QUADS }, (_, i) => [0, 1, 2, 0, 2, 3].map((k) => i * 4 + k)).flat());
-    this.map.value = sheet();
     this.mesh = new T.Mesh(g, new T.ShaderMaterial({
       uniforms: { map: this.map, time: shared.time }, transparent: true, depthTest: false, depthWrite: false,
       vertexShader: 'attribute vec4 tone; varying vec2 vUv; varying vec4 vT; varying vec2 vAt; void main() { vUv = uv; vT = tone; vAt = position.xy; gl_Position = projectionMatrix * vec4(position.xy, -4.75, 1.0); }',
@@ -190,9 +212,9 @@ export class Hud {
     m.frustumCulled = false;
     return m;
   }
-  /** the lettering again, when its typeface has arrived */
-  redraw() {
-    (this.map.value as T.Texture).dispose();
+  /** draws the sheet once the typeface of its small letters is there */
+  async load() {
+    await document.fonts.load('700 27px Gauge', 'N').catch(() => undefined);
     this.map.value = sheet();
   }
   /** the ship has come to another place */
@@ -228,6 +250,11 @@ export class Hud {
       else this.quad(3 + i, at, ty + (rolls ? 0.045 - 0.09 * place : 0), CELL[0] * k * 0.86 * (1 + pop), CELL[1] * k * 0.86 * (1 + pop) * (rolls ? 1.25 : 1), cell(f), rolls ? 0.55 : 1);
       this.quad(6 + i, at, ty - 0.045 - 0.0 * place, CELL[0] * k * 0.86, CELL[1] * k * 1.2, cell(1 + (f % FIGURES)), rolls ? 0.3 : 0);
     }
+    // the course wanders with the ship; it says nothing of the draw
+    const c = calm ? 0.1 : 0.10 + 0.045 * Math.sin(now / 9000) + 0.02 * Math.sin(now / 3700);
+    const cx = 0.52, cy = -1.0, s = 0.00118;
+    this.quad(9, cx, cy, 392 * s, 64 * s, [c * W, 720, 392, 64], 1);
+    this.quad(10, cx, cy, 448 * s, 92 * s, [0, 800, 448, 92], 1);
     for (const n of ['position', 'uv', 'tone']) this.mesh.geometry.attributes[n].needsUpdate = true;
   }
 }

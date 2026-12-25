@@ -54,7 +54,7 @@ export class PachiLcd {
     this.figures.hud.arrive(i, now);
   }
 
-  load = (base = './lcd/') => this.sea.load(base).catch(() => undefined);
+  load = (base = './lcd/') => Promise.all([this.sea.load(base).catch(() => undefined), this.figures.hud.load()]);
 
   ask(shaders: Shaders) {
     for (const v of this.baked.views()) shaders.ask(v);

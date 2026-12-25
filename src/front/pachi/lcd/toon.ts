@@ -16,7 +16,8 @@ export const TONES = /* glsl */ `
   /** snow scatters light: soft tones, however low the light comes in */
   vec3 snowed(vec3 c, vec3 N) {
     float t = smoothstep(0.25, 0.95, dot(N, normalize(sun + vec3(0.0, 0.75, 0.0))));
-    return c * (mix(shade * 1.0, key * 0.92, t * 0.82) + sky * 0.34);
+    // the brighter the snow, the more of the light's own colour; its shade is the sky's
+    return c * (mix(shade * 1.0, key * 0.90, t * 0.74) + sky * (0.52 - 0.16 * t));
   }
   /** what stands behind, bright along the edge that looks away */
   vec3 edged(vec3 N, vec3 V) {
