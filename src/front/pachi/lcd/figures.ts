@@ -95,7 +95,7 @@ function metal(u: Uniforms) {
         R.y = mix(R.y, 0.30 + 0.42 * sin(vP.y * 11.0 + 0.9) + (brush - 0.5) * 0.3, smoothstep(0.985, 0.998, N.z) * step(0.0, 0.35 - abs(vP.z)) * step(vP.y, -0.70));
         vec3 m = mirrored(R, 4.0 - 3.6 * shine);
         vec3 hue = mix(vTint, vTint * bright * 1.3, vStuff.w);
-        vec3 o;
+        vec3 o; float clear1 = 1.0;
         if (vStuff.z > 0.5) {
           // ice: what is behind it bent, its own light, a sharp mirror on top
           if (vStuff.z < 0.9) {
@@ -128,6 +128,9 @@ function metal(u: Uniforms) {
             o += m * f * 0.9 + m * m * 0.10;
             float edge = smoothstep(0.10 + 0.05 * fwidth(vWing.x), 0.0, vWing.x);
             o += (high1 * 0.55 + 0.25) * edge * (0.25 + 0.75 * l) + vec3(0.9, 0.97, 1.0) * smoothstep(0.86, 0.90, vWing.x) * 0.35 * l;
+            // light stands in it near the tip; a little of what is behind shows through
+            o += high1 * exp(-pow((l - 0.72 - 0.10 * sin(time * 0.9 + vP.x * 5.0)) * 5.5, 2.0)) * 0.42 * (0.4 + q.b);
+            clear1 = 0.80 + 0.20 * max(edge, 1.0 - l);
           }
         } else {
           vec3 k = mix(vec3(1.0), hue, 0.55);
@@ -139,7 +142,7 @@ function metal(u: Uniforms) {
         o = mix(o, hue * (0.75 + 0.5 * dot(N, V)), vStuff.y);
         o *= mix(0.55, 1.0, smoothstep(-0.40, -0.10, vP.z));
         o += vec3(1.0, 0.97, 0.9) * exp(-pow((vP.x + vP.y * 0.6 - sweep) * 6.0, 2.0)) * (vWing.x > -0.5 ? 0.16 : 0.42);
-        gl_FragColor = vec4(o, fade);
+        gl_FragColor = vec4(o, fade * clear1);
         #include <colorspace_fragment>
       }`,
   });
@@ -339,7 +342,7 @@ export class Figures {
       glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - a.p)));
     });
     this.change.update(now);
-    this.sparks.tick(this.shared.time.value as number, live);
+    this.sparks.tick(live);
     this.hud.update(now, spin, t, from, running, this.calm);
     // --- held balls, first in at the right end; one of them goes over to the stand when its draw starts
     if (held > this.seen) for (let i = this.seen; i < held; i++) this.born[i] = now;
@@ -398,7 +401,6 @@ function rail() {
 function globe() {
   const p = new Parts();
   p.add(new T.SphereGeometry(0.074, 32, 20), '#8fe6ff', { shine: 1, plate: 0.8, snow: 0.85 });
-  for (let i = 0; i < 4; i++) p.add(new T.OctahedronGeometry(0.036), '#ffffff', { shine: 0.8, glow: 0.8, snow: 0.45 }, at(0, 0, 0.058, 0, 0, (i * Math.PI) / 4, [i % 2 ? 0.26 : 0.34, i % 2 ? 0.95 : 1.55, 0.35]), true);
   p.add(new T.TorusGeometry(0.078, 0.0055, 8, 40), '#ffc060', { shine: 0.85 }, at(0, 0, 0, 0, 0, 0, [1, 1, 1]));
   for (const s of [-1, 1]) p.add(new T.SphereGeometry(0.0105, 8, 6), '#ffc060', { shine: 0.85 }, [s * 0.079, 0, 0.005]);
   p.add(new T.LatheGeometry([[0, 0.106], [0.010, 0.100], [0.010, 0.092], [0.024, 0.088], [0.030, 0.076], [0.042, 0.066]].map(([r, y]) => new T.Vector2(r, y)), 18), '#ffc060', { shine: 0.8 });

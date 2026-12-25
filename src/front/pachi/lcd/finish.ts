@@ -56,7 +56,7 @@ const FINISH = /* glsl */ `
     // a little more contrast and colour, as the makers' own pictures have
     float l = dot(c, vec3(.2126, .7152, .0722));
     c = max(vec3(0.0), mix(vec3(l), c, 1.24));
-    c *= mix(1.0, smoothstep(-0.10, 0.55, l) * 1.10, 0.45) * 1.16;
+    c *= mix(1.0, smoothstep(-0.10, 0.55, l) * 1.10, 0.45) * 1.24;
     c = c / (1.0 + max(0.0, max(c.r, max(c.g, c.b)) - 0.82) * 0.55);
     c += (fract(sin(dot(gl_FragCoord.xy, vec2(12.9898, 78.233))) * 43758.5453) - 0.5) / 420.0 * (0.4 + sqrt(l));
     gl_FragColor = vec4(c, 1.0);

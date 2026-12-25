@@ -12,7 +12,7 @@ import { flip, iceMaterial } from './toon.ts';
 import { skirtMaterial, waterMaterial } from './water.ts';
 
 /** The normal state's place: the ship breaks her way through a frozen sea in the polar night. The scene is hers: she lies still at its middle and the ice goes by. */
-const SPEED = 2.6;
+const SPEED = 3.4;
 const WIDE = 170;
 /** the water's mirror is this much coarser than the picture */
 const GLASS = 0.42;

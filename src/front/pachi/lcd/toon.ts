@@ -81,7 +81,6 @@ export function shipMaterial(air: Air, baked: Baked, plating: T.Texture, lamps: 
       // light of its own; a window is darker at its lower edge, where the people and the desks are
       if (vStuff.y > 0.0) {
         float pane = vUv.y < 0.0 ? 1.0 : 0.62 + 0.5 * vUv.y;
-        vec2 g = fract(vUv * vec2(1.0, 1.0));
         o = mix(o, vTint * pane, min(1.0, vStuff.y));
       }
       o = mix(o, hazed(o, far), 1.0 - 0.7 * min(1.0, vStuff.y));
@@ -162,5 +161,5 @@ export function iceMaterial(air: Air, baked: Baked, snow: T.IUniform) {
   });
 }
 
-/** light in the air: halos, beams and streaks, all added. `kind` 0: halo, 1: the beam's cone, 2: a small star */
+/** light in the air is added to what is behind it */
 export const ADD = { transparent: true, depthWrite: false, blending: T.AdditiveBlending } as const;

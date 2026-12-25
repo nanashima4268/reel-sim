@@ -12,7 +12,6 @@ const PAINT = /* glsl */ `
   float n(vec2 p) { return texture2D(noise, p).r; }
   /** clouds as sheets seen in perspective, thinner towards the horizon */
   float cover(vec2 q) {
-    float y = q.y - ${LOW.toFixed(2)} * -1.0;
     vec2 p = vec2(q.x * 0.95, 0.34) / (max(q.y, 0.0) + 0.16);
     vec2 w = vec2(n(p * 0.05 + 0.3), n(p * 0.05 + 0.7)) - 0.5;
     float a = n(p * vec2(0.055, 0.12) + w * 0.24 + land * 0.23);

@@ -112,7 +112,7 @@ export class Sparks {
     this.u.state.value[i].set(s.rest, s.beat, s.rush);
     this.u.hue.value[i].copy(s.hue);
   }
-  tick(_time: number, live: number) {
+  tick(live: number) {
     this.u.live.value = live;
   }
 }

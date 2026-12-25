@@ -18,7 +18,7 @@ const TILE = /* glsl */ `
   }
   float fbm(vec2 u, float n) {
     float s = 0.0, a = 0.5;
-    for (int i = 0; i < 6; i++) { s += a * pn(u * n + float(i) * 17.0 * 0.0, n); n *= 2.0; a *= 0.5; }
+    for (int i = 0; i < 6; i++) { s += a * pn(u * n, n); n *= 2.0; a *= 0.5; }
     return s;
   }
   /** x: distance to the nearest border, y: a number of the cell, z: distance to its point */

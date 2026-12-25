@@ -119,7 +119,7 @@ export function flying(air: Air, live: { value: number }) {
         size = vec2(big) * (1.0 + 0.5 * near) * vec2(1.0, 1.0 + max(0.0, wind - 0.6) * 2.2);
         cell = vec2(fract(seed.x * 13.0) > 0.86 && wind < 1.0 ? 3.0 : 2.0, 0.0);
         if (cell.x > 2.5) { turn = time * (seed.x - 0.5) * 1.2 * live + seed.y * 6.0; size = vec2(big * 1.3); }
-        vA = step(seed.w, snow) * mix(0.85, 0.42, near) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.0, 0.95, at.x);
+        vA = live * step(seed.w, snow) * mix(0.85, 0.42, near) * smoothstep(0.0, 0.05, at.x) * smoothstep(1.0, 0.95, at.x);
         vTone = mix(sky * 0.5 + key * 0.62, vec3(1.0), 0.25);
       }
       float s1 = sin(turn), c1 = cos(turn);
