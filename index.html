@@ -25,7 +25,7 @@
 <script>
 // The machine of this visit (as firstMachine in src/ui/install.ts) and what it needs (src/pwa/loading.ts): all of it is
 // asked for at once, and the bar shows how much is there. main.ts then calls loadStep for its own work.
-const loading = { needs: __NEEDS__, machine: 'm1', fetched: 1, work: 0, text: '読み込み中' };
+const loading = { needs: __NEEDS__, machine: 'm1', fetched: 1, bytes: 0, work: 0, text: 'データ読み込み中' };
 function loadStep(work, text) {
   loading.work = Math.max(loading.work, work);
   if (text) loading.text = text;
@@ -36,7 +36,11 @@ function loadStep(work, text) {
   box.querySelector('b').textContent = loading.needs[loading.machine].name;
   box.querySelector('i').style.transform = `scaleX(${share})`;
   box.querySelector('[role=progressbar]').setAttribute('aria-valuenow', Math.round(100 * share));
-  box.querySelector('p').lastChild.textContent = loading.text;
+  // the files' size below: alone while nothing else is done, named when some are still on their way later on
+  const size = loading.bytes && `${(loading.fetched * loading.bytes / 1e6).toFixed(1)} / ${(loading.bytes / 1e6).toFixed(1)} MB`;
+  const [what, note] = loading.text.split('\n');
+  const below = size && what === 'データ読み込み中' ? size : size && loading.work && loading.fetched < 1 ? `データ ${size}` : note;
+  box.querySelector('p').lastChild.textContent = below ? `${what}\n${below}` : what;
 }
 {
   const query = new URLSearchParams(location.search);
@@ -61,6 +65,7 @@ function loadStep(work, text) {
     all += bytes;
   }
   let got = 0;
+  loading.bytes = all;
   if (all) loading.fetched = 0;
   if (all) new PerformanceObserver((list, o) => {
     for (const { name } of list.getEntries()) {
@@ -111,7 +116,8 @@ addEventListener('error', ({ target: t }) => {
 #loading b{display:block;min-height:1.6em;font-size:20px}
 #loading [role=progressbar]{display:block;height:4px;margin:12px 0 10px;border-radius:2px;background:#ffffff26;overflow:hidden}
 #loading i{display:block;height:100%;border-radius:2px;background:#e8ecef;transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
-#loading p>:last-child{color:#b9c2c9}
+#loading p>:last-child{display:block;min-height:3.2em;line-height:1.6;white-space:pre-line;font-variant-numeric:tabular-nums;color:#b9c2c9} /* room for a second line, so that the bar stays where it is */
+#view:has(~ #loading:not(.over)){visibility:hidden} /* the cabinet is drawn piece by piece meanwhile; also behind the first notice, which lets the page show through */
 #loading:has(~ #notice):not([role]){z-index:1000;place-items:end center;padding-bottom:calc(env(safe-area-inset-bottom) + 24px);pointer-events:none} /* below the first notice, while it is read */
 @media (max-height:640px){#loading:has(~ #notice):not([role]){padding-bottom:0} #loading:has(~ #notice):not([role]) p>:not([role]){display:none}} /* no room but for the bar */
 #loading.over{z-index:1000;background:inherit} /* the way to another machine: over the one being left */
@@ -126,7 +132,7 @@ addEventListener('error', ({ target: t }) => {
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
 <div id="ui-root"></div>
-<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>読み込み中</span></p></div>
+<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>データ読み込み中</span></p></div>
 <script>loadStep(0)</script>
 <div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
   <h2 id="notice-title">回胴模擬遊技台</h2>

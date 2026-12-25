@@ -10,7 +10,7 @@ import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
 import { actions, applyThemeAttributes } from '../../ui/bridge.ts';
 import '../../ui/theme.css';
-import { step, tell } from '../boot.ts';
+import { LIGHT_TEXT, step, tell } from '../boot.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
 import { buildCabinet, type PachiView } from './cabinet.ts';
@@ -28,14 +28,14 @@ export async function main(key: string) {
   cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
-  await step(0.05, '台を組み立てています');
+  await step(0.05, '台を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
   const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
 
   // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
   applyThemeAttributes('p1', 'A');
-  const root = document.getElementById('ui-root')!;
+  const root = document.createElement('div');
   root.innerHTML = `
     <header class="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+12px)] left-[calc(env(safe-area-inset-left)+12px)] z-[6] phone:right-3">
       <dl class="float flex items-end gap-5 rounded-xl px-4 py-2 whitespace-nowrap phone:justify-between phone:gap-2">
@@ -70,7 +70,7 @@ export async function main(key: string) {
   bindView(canvas, cab.control, cab.aim, hands.pick, () => false, () => false);
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
   Object.assign(window, { __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands });
-  await step(0.5, '絵を仕上げています');
+  await step(0.5, LIGHT_TEXT);
   await cab.prepare((share) => tell(0.5 + 0.5 * share));
 
   let last = performance.now();
@@ -112,5 +112,6 @@ export async function main(key: string) {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  document.getElementById('ui-root')!.append(root); // not earlier: it would lie on the loading screen
   document.getElementById('loading')?.remove();
 }
