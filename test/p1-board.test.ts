@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { World } from '../src/engine/pachi/physics.ts';
-import { p1Board } from '../src/machines/p1-board.ts';
+import { NAILS, p1Board } from '../src/machines/p1-board.ts';
 import { fire, type Job } from '../tools/pachi.ts';
 
 const job: Job = { speed: 3000, shots: 400, seed: 3, jitter: 0.006, set: {}, doors: [] };
@@ -13,14 +13,14 @@ describe('the board of pachinko machine #1', () => {
     expect(r.lost).toEqual([]);
     expect(Object.values(r.count).reduce((a, b) => a + b)).toBe(job.shots);
     expect(share(r, 'gate')).toBe(0);
-    // the counted rate is 4.1% over 20,000 shots (tools/pachi.ts vary); here only that it is not broken
+    // the counted rate is 4.2% over 60,000 shots (tools/pachi.ts vary); here only that it is not broken
     expect(share(r, 'heso')).toBeGreaterThan(0.02);
     expect(share(r, 'heso')).toBeLessThan(0.1);
     expect(r.overlap.nail).toBeLessThan(2);
     expect(r.overlap.rail).toBeLessThan(2);
   });
 
-  // measured in film: 0.25 m/s at the last nails of the road and 0.14 m/s in a field of nails (docs/research/pachinko-board.md)
+  // measured in film: 0.22 to 0.25 m/s at the last nails of the road and 0.14 m/s in a field of nails (docs/research/pachinko-board.md)
   it('makes balls dance on the nails instead of gliding along them', () => {
     const at = { road: [] as number[], strip: [] as number[] };
     const old = new Map<number, [number, number]>();
@@ -50,6 +50,35 @@ describe('the board of pachinko machine #1', () => {
     expect(share(fire({ ...right, doors: ['den'] }), 'den')).toBeGreaterThan(0.4);
   });
 
+  it('sends right-hand shots of every strength through the gate, and not all of them the same way', () => {
+    for (const speed of [3400, 3500, 3650]) {
+      const x: number[] = [];
+      const last = new Map<number, number>();
+      const r = fire({ ...job, speed, shots: 100, doors: ['den'] }, (_, balls) => {
+        for (const b of balls) {
+          if (b.x > 165 && last.get(b.id)! > 24 && b.y <= 24) x.push(b.x);
+          last.set(b.id, b.y);
+        }
+      });
+      expect(share(r, 'gate')).toBeGreaterThan(0.9);
+      expect(share(r, 'den')).toBeGreaterThan(0.4);
+      expect(share(r, 'den')).toBeLessThan(0.75);
+      const mean = x.reduce((a, b) => a + b, 0) / x.length;
+      expect(Math.sqrt(x.reduce((a, b) => a + (b - mean) ** 2, 0) / x.length)).toBeGreaterThan(1.5);
+    }
+  });
+
+  it('has nails that lean unlike each other, and pairs that stand as wide as the gauge says', () => {
+    const { nails } = p1Board();
+    const lone = nails.filter((n) => nails.every((m) => m === n || Math.hypot(m.x - n.x, m.y - n.y) > 7));
+    expect(new Set(lone.map((n) => n.tx)).size).toBeGreaterThan(15);
+    for (const heso of [11, 12, 15]) {
+      const [a, b] = p1Board({ ...NAILS, heso }).nails.filter((n) => n.y === -103);
+      expect(b.x + b.tx! * 7.5 - a.x - a.tx! * 7.5 - 1.9).toBeCloseTo(heso, 6);
+      expect(b.x - a.x).toBeCloseTo(13.3, 6);
+    }
+  });
+
   it('has no place where a slow ball stays', () => {
     const w = new World(p1Board());
     const cups = w.board.mouths.filter((m) => m.id === 'side' || m.id === 'heso');
@@ -59,8 +88,9 @@ describe('the board of pachinko machine #1', () => {
     const left: string[] = [];
     const starts: [number, number][] = [];
     for (let y = -170; y <= 180; y += 14) for (let x = -185.6; x <= 186; x += 7) if (field(x, y)) starts.push([x, y]);
-    for (const [x, y] of starts) {
-      const b = w.add(x, y);
+    for (const [i, [x, y]] of starts.entries()) {
+      // near the board, in the middle and near the glass by turns
+      const b = w.add(x, y, 5.6 + 3.9 * (i % 3));
       b.entered = true;
       for (let i = 0; i < 20000 && w.balls.length; i++) w.step();
       if (w.balls.length) left.push(`${x},${y} -> ${b.x.toFixed(0)},${b.y.toFixed(0)}`);

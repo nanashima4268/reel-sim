@@ -186,15 +186,18 @@ export function buildBoard(scene: T.Scene, s: Stuff, board: Board, picture: Canv
   const wheels = buildWheels(scene, board);
   p.mount();
 
-  // --- nails: brass, a mushroom head, driven a little upwards
+  // --- nails: brass, a mushroom head, each leaning as the balls feel it
   const nail = new T.LatheGeometry([[0, 17.6], [1.1, 17.4], [1.9, 16.8], [2.25, 15.9], [2.1, 15.3], [0.95, 14.9], [0.95, 0]].reverse().map(([r, h]) => new T.Vector2(r, h)), 20);
   nail.rotateX(Math.PI / 2);
   const brass = calmCurves(new T.MeshStandardMaterial({ color: '#e2b85c', metalness: 1, roughness: 0.17 }));
   const nails = new T.InstancedMesh(nail, brass, board.nails.length);
   nails.name = 'BOARD.nails';
   const mat = new T.Matrix4();
-  const lean = new T.Matrix4().makeRotationX(-Math.atan(TUNING.lift));
-  board.nails.forEach((n, i) => nails.setMatrixAt(i, mat.makeTranslation(n.x, n.y, 0).multiply(lean)));
+  const lean = new T.Matrix4();
+  board.nails.forEach(({ x, y, tx = 0, ty = TUNING.lift }, i) => {
+    lean.makeRotationFromEuler(new T.Euler(-Math.atan(ty), Math.atan(tx), 0));
+    nails.setMatrixAt(i, mat.makeTranslation(x, y, 0).multiply(lean));
+  });
   nails.computeBoundingSphere();
   scene.add(nails);
 

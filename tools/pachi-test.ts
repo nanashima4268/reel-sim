@@ -2,7 +2,7 @@
  * Type test of pachinko machine #1 (rule 別表第4 (1)ロ), and what a day pays. Mouths are entered by the
  * shares that tools/pachi.ts counts, not by computed balls, so thousands of days take seconds; the
  * draws, doors and rounds are the machine's own (PachiGame).
- *   node tools/pachi-test.ts            RUNS=4000  HESO=4.1  SIDE=7  SIDER=13  SPEC='{"small":700}'
+ *   node tools/pachi-test.ts            RUNS=4000  HESO=4.15  SIDE=6.8  SIDER=13.5  SPEC='{"small":700}'
  */
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -11,8 +11,8 @@ import { Rng } from '../src/engine/rng.ts';
 import { P1 } from '../src/machines/p1.ts';
 
 /** counted with tools/pachi.ts on 2026-12-25: share of shots, and seconds from the shot to the mouth */
-const SHARE = { heso: Number(process.env.HESO ?? 4.1) / 100, side: Number(process.env.SIDE ?? 7) / 100, gate: 0.97, sideR: Number(process.env.SIDER ?? 13) / 100, den: 0.58, big: 0.99, v: 0.99 };
-const FALL = { left: 2.7, right: 0.9 };
+const SHARE = { heso: Number(process.env.HESO ?? 4.15) / 100, side: Number(process.env.SIDE ?? 6.8) / 100, gate: 0.99, sideR: Number(process.env.SIDER ?? 13.5) / 100, den: 0.59, big: 0.99, v: 0.99 };
+const FALL = { left: 2.7, right: 1.1 };
 
 interface Day {
   shot: number;

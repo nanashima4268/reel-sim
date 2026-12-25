@@ -23,10 +23,15 @@ export interface Material {
   mu: number;
 }
 
-/** A nail: a cylinder with a round head, that leaves the board at (x, y) and rises by `lift` mm per mm towards the glass. */
+/**
+ * A nail: a cylinder with a round head, that leaves the board at (x, y) and on its way to the glass goes `tx` mm to the
+ * right and `ty` mm up per mm (0 and the tuning's `lift` if not given). No two real nails lean quite alike.
+ */
 export interface Nail {
   x: number;
   y: number;
+  tx?: number;
+  ty?: number;
 }
 /** A straight wall seen from the front, as deep as the gap; `w` is half its thickness. */
 export interface Wall {
@@ -68,9 +73,13 @@ export interface Mouth {
 export interface Wheel {
   x: number;
   y: number;
-  /** vane tips and hub */
+  /** the disc in front, which balls pass behind, and the depth of its back and front (mm above the board) */
   r: number;
+  back: number;
+  front: number;
+  /** what the balls strike behind it: a drum, and the vanes' tips on it */
   hub: number;
+  tip: number;
   vanes: number;
 }
 
@@ -92,7 +101,7 @@ export interface Tuning {
   /** between board and glass */
   gap: number;
   nailR: number;
-  /** the nail's rise per mm of depth */
+  /** how far a nail rises per mm of depth, unless it says so itself */
   lift: number;
   /** the round head at the nail's end: its radius, and its middle above the board */
   headR: number;
@@ -103,6 +112,8 @@ export interface Tuning {
   plastic: Material;
   rubber: Material;
   rail: Material;
+  /** the board's face and the glass */
+  pane: Material;
   ball: Material;
   /** a wheel's moment of inertia over the ball's mass (mm^2) and the share of its spin it loses per second */
   wheelI: number;
@@ -116,11 +127,13 @@ export const TUNING: Tuning = {
   headR: 2.15,
   headZ: 16.2,
   lean: 0.017,
-  // the nail's is measured, the plastic's roughly; the others are assumed (docs/research/pachinko-board.md)
+  // the nail's is measured, the plastic's roughly, the pane's fitted to how deep balls strike; the others are assumed
+  // (docs/research/pachinko-board.md)
   nail: { e: 0.87, knee: 500, mu: 0.1 },
   plastic: { e: 0.6, knee: 250, mu: 0.15 },
-  rubber: { e: 0.2, knee: 300, mu: 0.15 },
+  rubber: { e: 0.4, knee: 1500, mu: 0.3 },
   rail: { e: 0.35, knee: 1000, mu: 0.1 },
+  pane: { e: 0.88, knee: 1000, mu: 0.1 },
   ball: { e: 0.9, knee: 2000, mu: 0.08 },
   wheelI: 40,
   wheelDrag: 1.5,
@@ -164,7 +177,7 @@ interface Solid {
   kind: 0 | 1 | 2 | 3;
   what: Touch;
   mat: Material;
-  /** nail: x, y; its head: x, y; wall: x0, y0, dx, dy; rail: centre, a, b */
+  /** nail: x, y, tx, ty; its head: x, y; wall: x0, y0, dx, dy; rail: centre, a, b */
   a: number;
   b: number;
   c: number;
@@ -173,7 +186,7 @@ interface Solid {
   f: number;
   /** contact distance from the axis, line or middle; the rail's radius */
   m: number;
-  /** wall: 1 / length^2 */
+  /** wall: 1 / length^2; nail: 1 / (1 + tx^2 + ty^2) */
   inv: number;
   flap: boolean;
   door: string;
@@ -198,8 +211,6 @@ export class World {
   nextId = 0;
   /** unit directions of the vanes, before the wheel turns */
   private vanes: { x: number; y: number }[][];
-  /** 1 / (1 + lift^2) */
-  private readonly nailK: number;
   private readonly h: number;
   /** the way out of the solid that `reach` last looked at */
   private nx = 0;
@@ -210,15 +221,15 @@ export class World {
     this.board = board;
     this.t = tuning;
     this.h = h;
-    this.nailK = 1 / (1 + tuning.lift * tuning.lift);
     this.headLow = tuning.headZ - BALL_R - tuning.headR;
     this.spins = board.wheels.map(() => ({ cx: 1, cy: 0, w: 0 }));
     this.vanes = board.wheels.map((w) => vaneDirections(w.vanes));
     const { nail, plastic, rubber, rail } = tuning;
     const none = { c: 0, d: 0, e: 0, f: 0, inv: 0, flap: false, door: '' };
     for (const n of board.nails) {
-      this.solids.push({ ...none, kind: KIND.nail, what: 'nail', mat: nail, a: n.x, b: n.y, m: BALL_R + tuning.nailR });
-      this.solids.push({ ...none, kind: KIND.head, what: 'nail', mat: nail, a: n.x, b: n.y + tuning.lift * tuning.headZ, m: BALL_R + tuning.headR });
+      const { tx = 0, ty = tuning.lift } = n;
+      this.solids.push({ ...none, kind: KIND.nail, what: 'nail', mat: nail, a: n.x, b: n.y, c: tx, d: ty, m: BALL_R + tuning.nailR, inv: 1 / (1 + tx * tx + ty * ty) });
+      this.solids.push({ ...none, kind: KIND.head, what: 'nail', mat: nail, a: n.x + tx * tuning.headZ, b: n.y + ty * tuning.headZ, m: BALL_R + tuning.headR });
     }
     for (const w of board.walls) {
       const dx = w.x1 - w.x0;
@@ -234,22 +245,27 @@ export class World {
   private index(): void {
     // half a cell's diagonal, and a little for a ball that others have pushed
     const slack = CELL * 0.7072 + 0.5;
-    const rise = (this.t.lift * this.t.gap) / 2;
     const cell = (v: number) => Math.max(0, Math.min(COLS - 1, Math.floor((v + SPAN / 2) / CELL)));
     for (let k = 0; k < COLS * COLS; k++) {
       this.grid.push([]);
       this.heads.push([]);
     }
     for (const s of this.solids) {
+      // a nail is seen from the front as the line from its foot to where it would meet the glass
+      const nail = s.kind === KIND.nail;
       const wall = s.kind === KIND.wall;
-      const reach = s.m + slack + (s.kind === KIND.nail ? rise : s.kind === KIND.rail ? BALL_R : 0);
-      const up = s.kind === KIND.nail ? rise : 0;
-      const [x1, y1] = wall ? [s.a + s.c, s.b + s.d] : [s.a, s.b];
-      for (let j = cell(Math.min(s.b, y1) + up - reach); j <= cell(Math.max(s.b, y1) + up + reach); j++)
+      const reach = s.m + slack + (s.kind === KIND.rail ? BALL_R : 0);
+      const long = nail ? this.t.gap : wall ? 1 : 0;
+      const [x1, y1] = [s.a + s.c * long, s.b + s.d * long];
+      for (let j = cell(Math.min(s.b, y1) - reach); j <= cell(Math.max(s.b, y1) + reach); j++)
         for (let i = cell(Math.min(s.a, x1) - reach); i <= cell(Math.max(s.a, x1) + reach); i++) {
           let dx = -SPAN / 2 + (i + 0.5) * CELL - s.a;
-          let dy = -SPAN / 2 + (j + 0.5) * CELL - s.b - up;
-          if (wall) {
+          let dy = -SPAN / 2 + (j + 0.5) * CELL - s.b;
+          if (nail && s.inv < 1) {
+            const u = Math.max(0, Math.min(long, (dx * s.c + dy * s.d) / (s.c * s.c + s.d * s.d)));
+            dx -= s.c * u;
+            dy -= s.d * u;
+          } else if (wall) {
             const u = clamp((dx * s.c + dy * s.d) * s.inv);
             dx -= s.c * u;
             dy -= s.d * u;
@@ -335,7 +351,7 @@ export class World {
     this.nx = 0;
     this.ny = 0;
     this.nz = low ? 1 : -1;
-    this.hit(b, low ? BALL_R - b.z : b.z - this.t.gap + BALL_R, this.t.plastic, 'pane', null);
+    this.hit(b, low ? BALL_R - b.z : b.z - this.t.gap + BALL_R, this.t.pane, 'pane', null);
   }
 
   private touchSolids(b: Ball): void {
@@ -361,9 +377,10 @@ export class World {
     let dz = 0;
     let m = s.m;
     if (s.kind === KIND.nail) {
-      // from the nearest point of the axis (0, lift, 1): the part along the axis is taken off
-      const along = (dy * this.t.lift + b.z) * this.nailK;
-      dy -= this.t.lift * along;
+      // from the nearest point of the axis (tx, ty, 1): the part along the axis is taken off
+      const along = (dx * s.c + dy * s.d + b.z) * s.inv;
+      dx -= s.c * along;
+      dy -= s.d * along;
       dz = b.z - along;
     } else if (s.kind === KIND.head) {
       dz = b.z - this.t.headZ;
@@ -401,15 +418,16 @@ export class World {
     const w = this.board.wheels[i];
     const dx = b.x - w.x;
     const dy = b.y - w.y;
-    const reach = w.r + BALL_R + 1;
+    const reach = w.r + BALL_R;
     const d2 = dx * dx + dy * dy;
     if (d2 > reach * reach) return;
+    if (b.z + BALL_R > w.back) this.touchDisc(b, w, dx, dy, Math.sqrt(d2));
     const s = this.spins[i];
     for (const v of this.vanes[i]) {
       const vx = v.x * s.cx - v.y * s.cy;
       const vy = v.x * s.cy + v.y * s.cx;
       let u = dx * vx + dy * vy;
-      u = u < 0 ? 0 : u > w.r ? w.r : u;
+      u = u < 0 ? 0 : u > w.tip ? w.tip : u;
       const px = dx - vx * u;
       const py = dy - vy * u;
       const q = px * px + py * py;
@@ -426,6 +444,27 @@ export class World {
       this.nz = 0;
       this.hit(b, m - d, this.t.plastic, 'wheel', null);
     }
+  }
+
+  /** the disc is smooth and light: a ball that comes too near the glass is turned aside by its rim, or pressed in behind it */
+  private touchDisc(b: Ball, w: Wheel, dx: number, dy: number, d: number): void {
+    if (d <= w.r) {
+      this.nx = 0;
+      this.ny = 0;
+      this.nz = -1;
+      this.hit(b, b.z + BALL_R - w.back, this.t.plastic, 'wheel', null);
+      return;
+    }
+    const px = dx - (dx / d) * w.r;
+    const py = dy - (dy / d) * w.r;
+    const pz = b.z - (b.z < w.back ? w.back : b.z > w.front ? w.front : b.z);
+    const q = px * px + py * py + pz * pz;
+    if (q >= BALL_R * BALL_R || q === 0) return;
+    const m = Math.sqrt(q);
+    this.nx = px / m;
+    this.ny = py / m;
+    this.nz = pz / m;
+    this.hit(b, BALL_R - m, this.t.plastic, 'wheel', null);
   }
 
   /** a touch on a turning vane at (ax, ay) from the hub: the push is shared with the wheel */
