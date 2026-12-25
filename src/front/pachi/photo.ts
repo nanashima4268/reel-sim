@@ -336,7 +336,7 @@ export class Photo {
   /** all cameras that are not there yet, one after another; for the time after the start, and for tools */
   async rest(names?: string[]) {
     await this.ink;
-    for (const cam of this.wides.slice(0, this.keep)) if (!names || names.includes(cam.name)) if (!this.layers.some((l) => l?.cam === cam)) await this.fetch(cam, -Infinity);
+    for (const cam of names ? this.wides.filter((c) => names.includes(c.name)) : this.wides.slice(0, this.keep)) if (!this.layers.some((l) => l?.cam === cam)) await this.fetch(cam, -Infinity);
   }
 
   /**
