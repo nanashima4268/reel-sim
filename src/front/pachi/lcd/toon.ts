@@ -61,7 +61,7 @@ export function iceMaterial(air: Air, baked: Baked, snow: T.IUniform) {
       float glint = pow(max(0.0, dot(reflect(-V, N), sun)), 24.0);
       o += key * glint * (1.0 - top) * 0.7 * smoothstep(0.4, 0.7, fissure);
       // small pieces are light through and through
-      o = mix(o, (sky * 0.30 + key * 0.45 + shallow * 0.35) * (0.55 + 0.75 * fissure) + key * 0.35 * top, 0.75 * smoothstep(1.6, 0.6, vTop));
+      o = mix(o, (sky * 0.30 + key * 0.45 + shallow * 0.35) * (0.55 + 0.75 * fissure) + key * 0.35 * top, 0.75 * step(vTop, -0.5));
       o += edged(N, V) * 0.5;
       // the searchlight's warmth on what lies in its way
       vec3 b = vW - beamFrom; float along = dot(b, beamTo), off = length(b - beamTo * along);
@@ -81,7 +81,7 @@ export function iceMaterial(air: Air, baked: Baked, snow: T.IUniform) {
           p = instanceMatrix * p; n = mat3(instanceMatrix) * (n / vec3(dot(instanceMatrix[0].xyz, instanceMatrix[0].xyz), dot(instanceMatrix[1].xyz, instanceMatrix[1].xyz), dot(instanceMatrix[2].xyz, instanceMatrix[2].xyz)));
           vSeed = vec2(float(gl_InstanceID) * 0.37, float(gl_InstanceID) * 0.71);
           // texture stays on the ice while it drifts
-          vP = mat3(instanceMatrix) * position; vTop = length(instanceMatrix[1].xyz);
+          vP = mat3(instanceMatrix) * position; vTop = length(instanceMatrix[0].xyz) < 1.3 ? -1.0 : length(instanceMatrix[1].xyz);
         #else
           vP = position; vTop = 9.0;
         #endif

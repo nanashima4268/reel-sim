@@ -50,13 +50,13 @@ export function cardMaterial(u: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: u, transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide,
     vertexShader: /* glsl */ `
-      attribute vec2 root; attribute vec4 how; uniform float spread, spin, time; varying vec2 vUv, vP; varying vec2 vHow;
+      attribute vec2 root; attribute vec4 how; uniform float spread, spin, time, live; varying vec2 vUv, vP; varying vec2 vHow;
       void main() {
         vUv = uv; vHow = how.yw; vec3 p = position;
         if (how.x > 0.5) {
           float a = spin, k = 1.0;
           // crystals shoot out from their root, each cluster a little later than the last, and sway a hair's breadth
-          if (how.x > 1.5) { k = max(0.0, spread - how.z * 0.08 * (1.0 - min(1.0, spread))); a = 0.35 * (1.0 - spread) * sign(root.x) + 0.022 * sin(time * 2.1 + how.z * 9.0); k = 0.25 + 0.75 * k; }
+          if (how.x > 1.5) { k = max(0.0, spread - how.z * 0.08 * (1.0 - min(1.0, spread))); a = 0.35 * (1.0 - spread) * sign(root.x) + 0.022 * live * sin(time * 2.1 + how.z * 9.0); k = 0.25 + 0.75 * k; }
           float s = sin(a), c = cos(a); p.xy = mat2(c, s, -s, c) * (p.xy - root) * k + root;
         }
         vP = p.xy;

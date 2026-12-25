@@ -95,7 +95,7 @@ export function flying(air: Air, live: { value: number }) {
         if (seed.y > 0.5) corner.x *= -1.0;
         turn = (seed.x - 0.5) * 0.5 + (life - 0.3) * 0.5 * -sideZ;
         vA = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.70, life); vCut = 0.75 * life * life;
-        vTone = sky * 0.22 + key * 0.86; vShade = sky * 0.16 + shallow * 0.42;
+        vTone = sky * 0.24 + mix(vec3(dot(key, vec3(0.3333))), key, 0.45) * 1.05; vShade = sky * 0.16 + shallow * 0.42;
       } else if (sort < 1.5) {
         float life = fract(seed.z + time * (0.5 + 0.5 * seed.y) * live);
         float s = pow(seed.x, 2.0), z = (0.25 + 2.7 * pow(s, 0.65)) * (seed.w < 0.75 ? sideZ : -sideZ);
@@ -145,7 +145,7 @@ export function flying(air: Air, live: { value: number }) {
     uniforms: { ...air.u, live, map: { value: shapes() } },
     transparent: true, depthWrite: false,
     vertexShader: `attribute vec4 seed; attribute float sort; varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform float live; ${Air.head(vertex)}\n${vertex}`,
-    fragmentShader: 'varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform sampler2D map; void main() { vec4 q = texture2D(map, vUv); float a = q.a; vec3 c = vTone; if (vCut >= 0.0) { c = mix(vShade, vTone, q.r * q.r); a *= smoothstep(vCut - 0.05, vCut + 0.35, a); } gl_FragColor = vec4(c, a * vA);\n#include <colorspace_fragment>\n}',
+    fragmentShader: 'varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform sampler2D map; void main() { vec4 q = texture2D(map, vUv); float a = q.a; vec3 c = vTone; if (vCut >= 0.0) { c = mix(vShade, vTone, smoothstep(0.15, 1.0, q.r)); a *= smoothstep(vCut - 0.05, vCut + 0.35, a); } gl_FragColor = vec4(c, a * vA);\n#include <colorspace_fragment>\n}',
   }));
   m.frustumCulled = false;
   m.renderOrder = 30;

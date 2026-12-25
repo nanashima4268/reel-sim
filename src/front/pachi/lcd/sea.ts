@@ -83,7 +83,14 @@ export class Sea {
     scene.add(this.water);
 
     // --- where the bow breaks the ice
-    this.shards = new T.InstancedMesh(splinter(), this.ice, 130);
+    // drawn last and without depth: the plane of the ship stands nearer than some of them, and they must not cut holes in the spray
+    const loose = iceMaterial(air, baked, this.snow);
+    loose.uniforms.beamFrom.value = this.ship.beamFrom;
+    loose.uniforms.beamTo.value = this.ship.beamTo;
+    loose.transparent = true;
+    loose.depthWrite = false;
+    this.shards = new T.InstancedMesh(splinter(), loose, 130);
+    this.shards.renderOrder = 31;
     this.shards.frustumCulled = false;
     scene.add(this.shards);
     for (let i = 0; i < 130; i++) this.bits.push({ a: rnd(), b: rnd(), c: rnd() });

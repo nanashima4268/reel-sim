@@ -226,7 +226,7 @@ export class Figures {
 
   constructor(calm: boolean, air: Air, baked: Baked) {
     this.calm = calm;
-    this.shared = { map: { value: new T.Texture() }, time: { value: 0 }, room: { value: baked.room }, noise: { value: baked.noise }, facet: { value: facets() }, air: air.u.sky };
+    this.shared = { live: { value: calm ? 0 : 1 }, map: { value: new T.Texture() }, time: { value: 0 }, room: { value: baked.room }, noise: { value: baked.noise }, facet: { value: facets() }, air: air.u.sky };
     const shapes = HUES.map((_, i): Shapes => ({ ...digit(i + 1), behind: behind(i + 1), before: [-1, 1].map((s) => before(i + 1, s)) }));
     this.reels = AT.map(([x, , z], i) => {
       /** `behind`: in depth only, so that copies in the same place do not cut into one another */

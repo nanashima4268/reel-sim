@@ -356,7 +356,7 @@ def crew(paint, at):
 def hexa(h): c = [int(h[i:i + 2], 16) / 255 for i in (1, 3, 5)]; return tuple(((v + 0.055) / 1.055) ** 2.4 if v > 0.04045 else v / 12.92 for v in c)
 LIGHT = [
     dict(key=('#bcd8ff', 4.2), rim=('#58c8ff', 6.0), low='#2f8fd0', mid='#0c2f70', high='#04102e', sky=1.0, below='#0a2a52', warm=1.0),
-    dict(key=('#ffb080', 4.6), rim=('#ff6a2c', 6.0), low='#ff7a44', mid='#8a3a9c', high='#181a6c', sky=1.0, below='#3a2060', warm=0.9),
+    dict(key=('#ffc8a8', 2.6), rim=('#ff7a3c', 5.0), low='#ff8a5c', mid='#5a4ac0', high='#181a6c', sky=1.0, below='#3a2060', warm=0.9),
     dict(key=('#d8f2ff', 3.6), rim=('#a8ecff', 3.0), low='#7fd0dc', mid='#3f9ab4', high='#0c4a6a', sky=1.15, below='#2a7890', warm=1.2),
     dict(key=('#dce8ff', 4.6), rim=('#e8f0ff', 8.0), low='#5a9cf0', mid='#1c48b0', high='#081450', sky=1.0, below='#122c70', warm=0.9),
 ]
