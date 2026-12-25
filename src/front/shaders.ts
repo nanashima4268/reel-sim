@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { busyWith, rested } from './boot.ts';
 
 /**
  * Shader programs take most of the time until a machine can be played, above all on a device that has never built them:
@@ -78,18 +79,26 @@ export class Shaders {
   }
 
   private async run() {
-    const end = performance.now() + LONGEST_MS;
+    let end = performance.now() + LONGEST_MS;
+    const building = () => this.busy() > 0;
+    busyWith.add(building);
     // programs being built at once: as many as the driver may have threads for
     let room = Math.max(2, Math.min(8, (navigator.hardwareConcurrency || 4) >> 1));
     let since = performance.now();
     for (;;) {
+      const stopped = performance.now();
+      await rested();
+      if (performance.now() - stopped > 50) {
+        end += performance.now() - stopped;
+        since = performance.now();
+      }
       const busy = this.busy();
       if (!busy) {
         if (performance.now() - since < QUICK_MS) room *= 4;
         since = performance.now();
       }
       for (let i = busy; i < room && this.queue.length; ) i += this.start(room - i);
-      if ((!busy && !this.queue.length && !this.busy()) || performance.now() > end) return;
+      if ((!busy && !this.queue.length && !this.busy()) || performance.now() > end) return void busyWith.delete(building);
       await pause(busy ? POLL_MS : 0);
     }
   }
@@ -131,6 +140,7 @@ export class Shaders {
     try {
       let few = 3;
       for (let i = 0; i < first.length; ) {
+        await rested();
         const since = performance.now();
         const now = new Set(first.slice(i, i + few).map(({ o }) => o));
         for (const { o, mask } of all) {

@@ -20,6 +20,19 @@
 |[Xbox Accessibility Guidelines 112・114](https://learn.microsoft.com/en-us/gaming/accessibility/xbox-accessibility-guidelines/114)、[Apple HIG Settings](https://developer.apple.com/design/human-interface-guidelines/settings)|ゲームの設定UIの共通の作り：階層で分ける、同じ部品は同じ順序と位置、既定値は多数に最適、OSにある設定を重複させない|
 |App Store の設定推測カウンター系アプリの掲載ページ（[例1](https://apps.apple.com/jp/app/id1084627356)、[例2](https://apps.apple.com/jp/app/%E8%A8%AD%E5%AE%9A%E5%88%A4%E5%88%A5%E3%82%AB%E3%82%A6%E3%83%B3%E3%82%BF%E3%83%BC-for%E3%83%91%E3%83%81%E3%82%B9%E3%83%AD/id1026993018)）|閲覧のみ。共通する作り：回数入力→設定ごとの出現率と推測の一覧、項目の表示・非表示。画面デザイン・名称・ロゴは使わない|
 
+## 読み込み画面
+
+2026-12-25 調査。閲覧のみ。
+
+|資料|使ったこと|
+|---|---|
+|[Apple HIG：Loading](https://developer.apple.com/design/human-interface-guidelines/loading)|すぐ何かを出す。待つ間にほかのことをできるようにする。ゲームでは、絵柄に合わせた専用の読み込み画面にする|
+|[Apple HIG：Progress indicators](https://developer.apple.com/design/human-interface-guidelines/progress-indicators)|量の分かる棒にする。いつも同じ場所に置く。止まって見せない|
+|[Apple HIG：Onboarding](https://developer.apple.com/design/human-interface-guidelines/onboarding)|読ませるより、触って覚えさせる。短く、飛ばせるようにする。後から見つかる場所にも置く。注意書きは流れを切らない形で入れる|
+|[NN/g：Progress indicators](https://www.nngroup.com/articles/progress-indicators/)|10秒を超える待ちは割合の分かる棒にする。待つ間の遊びで進み具合を隠さない|
+|[NN/g：Visual hierarchy](https://www.nngroup.com/articles/visual-hierarchy-ux-definition/)|大きいものは2つまで、文字の大きさは3種類まで。別の用事は余白か囲みで分ける|
+|[NN/g：Mobile-app onboarding](https://www.nngroup.com/articles/mobile-app-onboarding/)|始める前の関門にしない。頼むときは理由を書き、飛ばす操作を置く|
+
 ## 部品の比較（導入前の見積もり）
 
 採用の決定は [0006](../decisions/0006-react-ui.md)。配布サイズは導入前の推定で、実際の増加は最初の組み込みで +120 kB（gzip）だった。

@@ -17,6 +17,7 @@
 - `public/photo/p1-*/` は、パチンコ1号機の台と店を `tools/blender/` の自作の形・材質・印刷で組み、Blender（Cycles）で撮った絵。外部の素材・実機の写真は使っていない。使った絵は次の3つで、どれも gpt-6.3-astra の内蔵の画像生成で作り、渡したのは本作の絵だけ。
   - 題字の形：`tools/blender/art/source/title-a.png`（2026-12-25、3案からユーザーが選んだ）から輪郭を起こした。
   - 盤面の氷と極光：`board-cg.webp`（2026-12-26。前日に描かせた同じ構図の絵を、細かいCGに描き直し、6区画に分けて2倍にした）。文字・羅針盤・枠は `board_print.py` で描く。
+  - 読み込み画面の背景 `public/panels/aurora-ice.webp`（800×852）は、この盤面の絵を縮め、下を地の色へ溶かしたもの。
   - 盤面の人物：`captain-stand.webp`・`icepilot.webp`・`engineer-laugh.webp`（2026-12-26）。船長は決定0036の姿、ほかの2人は担当が考えた乗組員。
 - `src/front/pachi/title.ts` は、パチンコ1号機の題字「極光航路」の輪郭。貸機の書体と同じ BIZ UDPGothic Bold（SIL OFL 1.1、`public/type/bizudpgothic.txt`）の4字から `tools/pachi-title.py` で取り出した。
 - 上の背景に、実在機の写真やロゴは使っていない。
@@ -28,7 +29,7 @@
 |delagothicone|DelaGothicOne-Regular.ttf|1号機の題字に添えるカタカナ|71884|
 |shipporiminchob1|ShipporiMinchoB1-ExtraBold.ttf|紅玉坑道の機種名|13820|
 |reggaeone|ReggaeOne-Regular.ttf|2号機の液晶（ユーザーの許可 2026-12-17）|33500|
-|bizudpgothic|BIZUDPGothic-Regular.ttf|UI・配当・カウンター|116580|
+|bizudpgothic|BIZUDPGothic-Regular.ttf|UI・配当・カウンター|117240|
 |barlowcondensed|BarlowCondensed-Bold.ttf|計器・カウンター・押しボタン|14016|
 |shrikhand|Shrikhand-Regular.ttf（2026-12-17 取得）|1号機の題字・見出し・札・表示器の名前|10436|
 |yujiboku|YujiBoku-Regular.ttf（2026-12-17 取得）|3号機の題字と液晶の名前|42632|

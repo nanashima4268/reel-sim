@@ -19,7 +19,8 @@ test('the hall and the neighbours cannot know anything about the game', () => {
   expect(imports('src/front/hall.ts').sort()).toEqual(['./chassis.ts', './graphics.ts', './hall-lender.ts', './hall-props.ts', './lender-chute.ts', './materials.ts', './neighbours.ts', './shaders.ts']);
   expect(imports('src/front/graphics.ts')).toEqual([]);
   expect(imports('src/front/materials.ts')).toEqual(['./graphics.ts']);
-  expect(imports('src/front/shaders.ts')).toEqual([]);
+  expect(imports('src/front/shaders.ts')).toEqual(['./boot.ts']);
+  expect(imports('src/front/boot.ts')).toEqual([]);
   expect(imports('src/front/craft.ts')).toEqual(['./craft-jobs.ts']);
   expect(imports('src/front/craft-jobs.ts')).toEqual([]);
   expect(imports('src/front/hall-lender.ts')).toEqual(['./hall.ts', './lender-chute.ts', './lender-note.ts', './lender-screen.ts', './lender-sound.ts']);

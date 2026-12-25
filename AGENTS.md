@@ -33,7 +33,7 @@ main に入ると https://reel-sim.pman.workers.dev へ自動で公開される�
 |`src/front/counter*.ts`|[counter](docs/specs/counter.md)|
 |`src/ui/`、`src/front/console.css`、`index.html`|[ui](docs/specs/ui.md)|
 |`src/pwa/`、`vite.config.ts`|[offline](docs/specs/offline.md)|
-|`src/pwa/loading.ts`、`src/front/` の `boot`・`shaders`・`craft*`、`index.html` の読み込み画面、起動時に読むファイルや描く部品を足すとき|[loading](docs/specs/loading.md)|
+|`src/pwa/loading.ts`、`src/front/` の `boot`・`timing`・`shaders`・`craft*`、`index.html` の読み込み画面、起動時に読むファイルや描く部品を足すとき|[loading](docs/specs/loading.md)|
 |`src/front/slot.ts`|つなぐ先の分野の仕様すべて|
 |`docs/`、この文書|[docs/README](docs/README.md)|
 
