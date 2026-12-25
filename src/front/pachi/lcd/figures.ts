@@ -2,6 +2,7 @@ import * as T from 'three';
 import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
 import { dice } from '../ice.ts';
 import type { Baked } from './bake.ts';
+import { Change } from './change.ts';
 import { Hud } from './hud.ts';
 import { digit, HUES, ornament } from './ornament.ts';
 import { at, Parts } from './parts.ts';
@@ -90,6 +91,8 @@ function metal(u: Uniforms) {
         vec3 R = reflect(-V, N + vec3(0.0, (brush - 0.5) * 0.10 * shine, 0.0));
         // near things: the mirrored room shifts along the part
         R = normalize(R + vec3(vP.x * 0.32, vP.y * 0.30, 0.0));
+        // a level face shows the lamps in bands, as brushed plate does
+        R.y = mix(R.y, 0.30 + 0.42 * sin(vP.y * 11.0 + 0.9) + (brush - 0.5) * 0.3, smoothstep(0.985, 0.998, N.z) * step(0.0, 0.35 - abs(vP.z)) * step(vP.y, -0.70));
         vec3 m = mirrored(R, 4.0 - 3.6 * shine);
         vec3 hue = mix(vTint, vTint * bright * 1.3, vStuff.w);
         vec3 o;
@@ -101,7 +104,12 @@ function metal(u: Uniforms) {
             float pool = pow(max(0.0, dot(N, normalize(vec3(0.25, -0.75, 0.55)))), 2.5);
             float ice1 = texture2D(facet, vP.xy * 5.0 + V.xy * 0.5).b;
             o = mix(deep1 * 0.35, bright, 0.10 + 0.75 * pool + 0.25 * ice1 * nv) + bright * rimmed * 0.55 + vec3(0.75, 0.92, 1.0) * pow(rimmed, 2.0) * 0.6;
-            o += vec3(1.0) * smoothstep(0.90, 0.93, dot(N, normalize(vec3(-0.42, 0.55, 0.72)))) * 0.95 + m * 0.18;
+            vec2 s = N.xy * mat2(0.94, -0.34, 0.34, 0.94) + vec2(0.0, 0.03);
+            float star = exp(-abs(s.x) * 15.0) * max(0.0, 1.0 - abs(s.y) * 1.45) + exp(-abs(s.y) * 19.0) * max(0.0, 1.0 - abs(s.x) * 1.9) + 1.2 * exp(-dot(s, s) * 34.0);
+            o += mix(bright, vec3(1.0), clamp(star, 0.0, 1.0)) * star * step(0.0, N.z) * (0.80 + 0.20 * sin(time * 2.1 + vW.x * 9.0));
+            vec2 pane = (N.xy - vec2(-0.36, 0.46)) * mat2(0.8, 0.6, -0.6, 0.8);
+            o += vec3(0.9, 0.97, 1.0) * smoothstep(0.17, 0.14, abs(pane.x)) * smoothstep(0.13, 0.10, abs(pane.y)) * smoothstep(0.010, 0.022, abs(pane.x)) * step(0.0, N.z) * 0.9;
+            o += bright * smoothstep(0.05, 0.02, abs(length(N.xy) - 0.86)) * smoothstep(0.2, 0.7, dot(N.xy, vec2(0.6, -0.8))) * 0.6 + m * 0.15;
             gl_FragColor = vec4(o, fade);
             #include <colorspace_fragment>
             return;
@@ -115,7 +123,7 @@ function metal(u: Uniforms) {
             vec3 q = texture2D(facet, vP.xy * vec2(0.9, 0.55) + N.xy * 0.4).rgb;
             vec3 low1 = mix(deep1 * 0.30, vec3(0.01, 0.06, 0.20), 0.45), high1 = mix(bright, vec3(0.45, 0.82, 1.0), 0.40);
             float l = vWing.y;
-            o = mix(low1, high1, clamp(pow(q.b, 2.2) * 0.80 + l * l * l * 0.70 - 0.16 + 0.42 * dot(N, vec3(-0.5, 0.75, 0.2)), 0.0, 1.0));
+            o = mix(low1, high1, clamp(pow(q.b, 2.6) * 0.75 + l * l * l * 0.75 - 0.22 + 0.42 * dot(N, vec3(-0.5, 0.75, 0.2)), 0.0, 1.0));
             o *= mix(0.75, 1.15, l);
             o += m * f * 0.9 + m * m * 0.10;
             float edge = smoothstep(0.10 + 0.05 * fwidth(vWing.x), 0.0, vWing.x);
@@ -130,7 +138,7 @@ function metal(u: Uniforms) {
         }
         o = mix(o, hue * (0.75 + 0.5 * dot(N, V)), vStuff.y);
         o *= mix(0.55, 1.0, smoothstep(-0.40, -0.10, vP.z));
-        o += vec3(1.0, 0.97, 0.9) * exp(-pow((vP.x + vP.y * 0.6 - sweep) * 6.0, 2.0)) * (vWing.x > -0.5 ? 0.22 : 0.62);
+        o += vec3(1.0, 0.97, 0.9) * exp(-pow((vP.x + vP.y * 0.6 - sweep) * 6.0, 2.0)) * (vWing.x > -0.5 ? 0.16 : 0.42);
         gl_FragColor = vec4(o, fade);
         #include <colorspace_fragment>
       }`,
@@ -157,8 +165,8 @@ function gem(u: Uniforms) {
         float wander = 0.5 + 0.5 * sin(time * 0.7 + seed * 9.0);
         vec2 q = vP.xy - vec2(0.24 * cos(time * 0.5 + seed), -0.30 + 0.5 * wander);
         float core = exp(-dot(q, q) * 2.6);
-        vec3 o = mix(deep1 * 0.26, mix(deep1, bright, 0.85) * 1.15, pow(b.b, 1.7));
-        o += mix(deep1, bright, 0.7) * pow(c.b, 2.6) * (0.50 + 1.0 * core);
+        vec3 o = mix(deep1 * 0.13, mix(deep1, bright, 0.80) * 1.20, pow(b.b, 2.0));
+        o += mix(deep1, bright, 0.6) * pow(c.b, 3.0) * (0.55 + 1.1 * core);
         o *= 0.74 + 0.90 * core + 0.34 * smoothstep(0.5, -0.7, vP.y);
         // full colour in the shadows, white only at the peaks
         o = max(vec3(0.0), mix(vec3(dot(o, vec3(0.2, 0.7, 0.1))), o, 1.42));
@@ -169,7 +177,7 @@ function gem(u: Uniforms) {
         // the cut rim
         o += bright * 0.35 * smoothstep(0.3, 0.8, length(N.xy)) * smoothstep(-0.3, 0.7, N.y + 0.2);
         float twinkle = pow(max(0.0, sin(time * 1.1 + b.r * 41.0 + b.g * 67.0 + seed * 5.0)), 40.0) * smoothstep(0.5, 0.9, b.b);
-        o += vec3(1.0, 0.98, 0.94) * (twinkle * 0.8 + exp(-pow((vP.x + vP.y * 0.6 - sweep) * 4.6, 2.0)) * 0.6);
+        o += vec3(1.0, 0.98, 0.94) * (twinkle * 0.8 + exp(-pow((vP.x + vP.y * 0.6 - sweep) * 4.6, 2.0)) * 0.38);
         gl_FragColor = vec4(o, fade);
         #include <colorspace_fragment>
       }`,
@@ -233,6 +241,7 @@ export class Figures {
   readonly scene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(28.4, 272 / 200, 0.1, 50);
   readonly hud: Hud;
+  readonly change: Change;
   private readonly shared: Uniforms;
   private readonly reels: { now: Slot; old: Slot; trail: Slot[] }[];
   private readonly sparks: Sparks;
@@ -274,7 +283,8 @@ export class Figures {
     });
     this.sparks = new Sparks(this.shared, AT, BIG);
     this.hud = new Hud(this.shared);
-    this.scene.add(this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG));
+    this.change = new Change(this.shared.facet, baked.room);
+    this.scene.add(this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG), this.change.mesh);
     this.camera.position.set(0, 0.1, 4.75);
     this.camera.lookAt(0, 0, 0);
   }
@@ -328,6 +338,7 @@ export class Figures {
       glow[i].copy(HUES[spin.figures[i] - 1][1]).multiplyScalar(0.5 * lit + 0.35 * kick + 0.45 * lit * Math.exp(-Math.max(0, rest) / 160));
       glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - a.p)));
     });
+    this.change.update(now);
     this.sparks.tick(this.shared.time.value as number, live);
     this.hud.update(now, spin, t, from, running, this.calm);
     // --- held balls, first in at the right end; one of them goes over to the stand when its draw starts

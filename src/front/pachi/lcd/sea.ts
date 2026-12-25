@@ -83,10 +83,10 @@ export class Sea {
     scene.add(this.water);
 
     // --- where the bow breaks the ice
-    this.shards = new T.InstancedMesh(splinter(), this.ice, 90);
+    this.shards = new T.InstancedMesh(splinter(), this.ice, 130);
     this.shards.frustumCulled = false;
     scene.add(this.shards);
-    for (let i = 0; i < 90; i++) this.bits.push({ a: rnd(), b: rnd(), c: rnd() });
+    for (let i = 0; i < 130; i++) this.bits.push({ a: rnd(), b: rnd(), c: rnd() });
     const fly = flying(air, { value: calm ? 0 : 1 });
     scene.add(fly);
     this.dry = [this.water, fly, this.shards, ...this.lumps.flatMap((l) => (l.under ? [l.under] : []))];
@@ -152,7 +152,7 @@ export class Sea {
       const out = a * a;
       const z = (0.2 + 2.8 * out ** 0.65 + life * (1.2 + 1.8 * b)) * (i % 4 ? near : -near);
       const up = (0.4 + 2.3 * (1 - out) * b) * 4 * life * (1 - life) - 0.3;
-      const size = (0.22 + 0.75 * b * b) * (0.55 + Math.min(1, 5 * (1 - life)) * 0.45);
+      const size = (0.22 + 0.85 * b ** 3) * (0.55 + Math.min(1, 5 * (1 - life)) * 0.45);
       this.shards.setMatrixAt(i, at(17.3 - out * 10 - life * 3.4, up, z, a * 7 + life * 5 * (b - 0.5), b * 9, c * 8 + life * 4 * (a - 0.5), size));
     });
     this.shards.instanceMatrix.needsUpdate = true;

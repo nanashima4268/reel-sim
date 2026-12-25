@@ -59,12 +59,14 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
       vec3 side = mix(shallow, vec3(0.42, 0.74, 0.92) * mix(key, vec3(1.0), 0.4), 0.45) * (0.72 + 0.5 * texture2D(noise, p * vec2(0.5, 0.12)).g) * (0.55 + 0.45 * dot(key, vec3(0.33)));
       c = mix(c, side + shallow * 0.35, foot * (1.0 - top) * smoothstep(140.0, 50.0, far));
       vec3 grain = snowy(texture2D(snowMap, p * 0.12).rgb);
-      vec3 M = normalize(vec3(-(t.b - 0.5) * 1.5, 1.0, -(t.a - 0.5) * 1.5));
+      vec3 M = normalize(vec3(-(t.b - 0.5) * 0.55, 1.0, -(t.a - 0.5) * 0.55));
       vec3 white = snowed(grain * (0.70 + 0.40 * t.g), M);
       // a bright lip along the edge of the plate
       white += (rim * 0.30 + key * 0.18) * smoothstep(gap + 0.12, gap + 0.01, t.r);
       // light of the lamps, long shadows of ridges
-      white *= 0.80 + 0.35 * smoothstep(0.35, 0.65, texture2D(noise, p * 0.06 + sun.xz * 0.1).g);
+      // drifts: long soft shapes, with the shade of their lee side
+      float drift = texture2D(noise, p * vec2(0.034, 0.075)).r, lee = drift - texture2D(noise, (p + sun.xz * 0.9) * vec2(0.034, 0.075)).r;
+      white *= 0.88 + 0.18 * drift + 0.9 * clamp(lee * 2.2, -0.24, 0.16);
       vec3 beam = vW - beamFrom; float along = dot(beam, beamTo), off = length(beam - beamTo * along);
       vec3 warm = vec3(1.0, 0.55, 0.18) * smoothstep(1.0, 0.1, off / (1.8 + along * 0.22)) * step(0.0, along) * exp(-along * 0.022);
       white += grain * warm * 0.9;
@@ -82,7 +84,7 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
       float band = smoothstep(-0.52, -0.72, s.y) * smoothstep(-1.12, -0.78, s.y);
       c += (glowL * k.x + glowM * k.y + glowR * k.z) * band * (0.18 + 0.82 * smoothstep(0.55, 0.9, height + top * 0.12)) * 0.7;
       c = hazed(c, far);
-      c = mix(c, mix(low, fog, 0.6), smoothstep(150.0, 420.0, far));
+      c = mix(c, mix(low, fog, 0.6), smoothstep(45.0, 240.0, far));
       gl_FragColor = vec4(c, 1.0);
       #include <colorspace_fragment>
     }`;

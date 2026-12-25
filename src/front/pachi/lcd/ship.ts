@@ -204,6 +204,11 @@ function body() {
     put(new T.CylinderGeometry(0.08, 0.10, 1.3, 7), at(0, -0.15, 0.02));
     put(new T.TorusGeometry(0.62, 0.09, 6, 14, Math.PI * 0.8), at(0, -0.1, 0.04, 0, 0, Math.PI * 1.1));
     for (const k of [-1, 1]) put(new T.ConeGeometry(0.2, 0.5, 4), at(k * 0.6, -0.12, 0.04, 0, 0, k * -0.25, [1, 1, 0.5]));
+    if (side > 0) {
+      // the stem: a bar of steel that meets the ice first; bolts along the wedge's edge
+      p.tube([0, 0.2, 0.4, 0.6, 0.8, 1].map((v) => { const [x, y] = spot(1, v, 1); return [x + 0.02, y, 0]; }), 0.10, '#9fb4cc', { shine: 0.88 }, 8, 14);
+    }
+    for (let i = 0; i < 11; i++) p.add(new T.SphereGeometry(0.075, 7, 5), '#c4d2e4', { shine: 0.7 }, spot(0.879, 0.10 + i * 0.085, side, 0.02));
     // draught marks near the stem and freeing ports in the bulwark
     for (let i = 0; i < 6; i++) p.box(0.17, 0.07, 0.02, '#e8eef5', {}, at(...spot(0.845, 0.16 + i * 0.075, side, 0.04), 0, side * -0.35, 0));
     for (let i = 0; i < 14; i++) p.box(0.5, 0.13, 0.03, '#050b18', {}, at(...spot(0.10 + i * 0.05, 0.93, side, 0.0)));
@@ -404,9 +409,9 @@ export class Ship {
           float r = length(vP.yz) / 1.40;
           float rings = 0.5 + 0.5 * cos(r * 34.0);
           float grid = max(smoothstep(0.42, 0.47, abs(fract(vP.y * 1.45) - 0.5)), smoothstep(0.42, 0.47, abs(fract(vP.z * 1.45) - 0.5)));
-          o = mix(vec3(1.0, 0.95, 0.74), vec3(1.0, 0.48, 0.06), smoothstep(0.05, 0.95, r)) * (0.80 + 0.26 * rings);
+          o = mix(vec3(1.0, 0.92, 0.62), vec3(0.95, 0.36, 0.03), smoothstep(0.0, 0.85, r)) * (0.66 + 0.30 * rings);
           o *= 1.0 - 0.38 * grid * smoothstep(0.12, 0.4, r);
-          gl_FragColor = vec4(o * 1.1, 1.0);
+          gl_FragColor = vec4(o, 1.0);
         } else if (kind < 1.5) {
           // the beam: soft at its sides, fading on its way, with mist and snow drifting through
           float side = abs(dot(normalize(vN), normalize(vV)));
@@ -417,7 +422,7 @@ export class Ship {
           gl_FragColor = vec4(o, 1.0);
         } else {
           float r = length(vP.xy);
-          o = vec3(1.0, 0.56, 0.18) * (0.62 * pow(max(0.0, 1.0 - r), 3.0) + 0.22 * exp(-abs(vP.y) * 42.0) * pow(max(0.0, 1.0 - abs(vP.x)), 2.5)) + vec3(1.0, 0.9, 0.7) * 0.5 * exp(-r * r * 60.0);
+          o = vec3(1.0, 0.56, 0.18) * (0.34 * pow(max(0.0, 1.0 - r), 2.6) + 0.26 * exp(-abs(vP.y) * 42.0) * pow(max(0.0, 1.0 - abs(vP.x)), 2.5)) + vec3(1.0, 0.9, 0.7) * 0.26 * exp(-r * r * 90.0);
           gl_FragColor = vec4(o * facing, 1.0);
         }
         #include <colorspace_fragment>

@@ -66,7 +66,7 @@ export function flying(air: Air, live: { value: number }) {
   const vertex = /* glsl */ `
     void main() {
       vec4 q; vec2 size = vec2(1.0), corner = position.xy; float turn = 0.0; vec2 cell;
-      vTone = vec3(1.0);
+      vTone = vec3(1.0); vShade = vec3(0.0); vCut = -1.0;
       float sideZ = sign(cameraPosition.z);
       if (sort < 0.5) {
         // sheets thrown up along the bow, densest at the stem
@@ -76,13 +76,13 @@ export function flying(air: Air, live: { value: number }) {
         float out1 = life * (1.0 + 1.6 * seed.y);
         vec3 p = vec3(17.4 - s * 14.0 - life * 2.0, 0.15 + (1.7 + 2.6 * seed.y * (1.0 - s * 0.6)) * 3.0 * life * (1.0 - life), z + sign(z) * out1);
         q = viewMatrix * vec4(p, 1.0);
-        size = vec2(1.0 + 1.9 * life) * (1.75 - 0.9 * s) * (0.75 + 0.6 * seed.w);
+        size = vec2(0.8 + 1.3 * life) * (1.65 - 0.9 * s) * (0.75 + 0.6 * seed.w);
         cell = vec2(floor(seed.w * 3.99), 1.0);
         corner.y += 0.5;
         if (seed.y > 0.5) corner.x *= -1.0;
         turn = (seed.x - 0.5) * 0.5 + (life - 0.3) * 0.5 * -sideZ;
-        vA = smoothstep(0.0, 0.10, life) * pow(1.0 - life, 1.2) * 0.95;
-        vTone = mix(sky * 0.50 + key * 0.52, sky * 0.55 + shallow * 0.3, life * 0.8);
+        vA = smoothstep(0.0, 0.08, life) * smoothstep(1.0, 0.75, life); vCut = 0.10 + 0.75 * life;
+        vTone = sky * 0.30 + key * 0.72; vShade = sky * 0.62 + shallow * 0.40 + key * 0.10;
       } else if (sort < 1.5) {
         float life = fract(seed.z + time * (0.5 + 0.5 * seed.y) * live);
         float s = pow(seed.x, 2.0), z = (0.25 + 2.7 * pow(s, 0.65)) * (seed.w < 0.75 ? sideZ : -sideZ);
@@ -132,8 +132,8 @@ export function flying(air: Air, live: { value: number }) {
   const m = new T.Mesh(g, new T.ShaderMaterial({
     uniforms: { ...air.u, live, map: { value: shapes() } },
     transparent: true, depthWrite: false,
-    vertexShader: `attribute vec4 seed; attribute float sort; varying vec2 vUv; varying float vA; varying vec3 vTone; uniform float live; ${Air.head(vertex)}\n${vertex}`,
-    fragmentShader: 'varying vec2 vUv; varying float vA; varying vec3 vTone; uniform sampler2D map; void main() { float a = texture2D(map, vUv).a * vA; gl_FragColor = vec4(vTone, a);\n#include <colorspace_fragment>\n}',
+    vertexShader: `attribute vec4 seed; attribute float sort; varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform float live; ${Air.head(vertex)}\n${vertex}`,
+    fragmentShader: 'varying vec2 vUv; varying float vA, vCut; varying vec3 vTone, vShade; uniform sampler2D map; void main() { float a = texture2D(map, vUv).a; vec3 c = vTone; if (vCut >= 0.0) { c = mix(vShade, vTone, smoothstep(vCut + 0.10, vCut + 0.30, a)); a = smoothstep(vCut, vCut + 0.12, a) * 0.95; } gl_FragColor = vec4(c, a * vA);\n#include <colorspace_fragment>\n}',
   }));
   m.frustumCulled = false;
   m.renderOrder = 30;

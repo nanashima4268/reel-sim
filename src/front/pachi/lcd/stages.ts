@@ -75,9 +75,9 @@ export const STAGES: Stage[] = [
   },
   {
     // the moon in a ring of ice crystals, over a still sea
-    eye: [25, 6.8, -33], to: [5.2, 4.0, 0], fov: 38, beam: [-0.3, 0.1], sun: [0.55, 0.6, -0.45],
+    eye: [25, 6.8, -33], to: [5.2, 4.0, 0], fov: 38, beam: [-0.3, 0.1], sun: [0.35, 0.55, -0.55],
     key: '#eaf2ff', shade: '#1c2f66', sky: '#4d74c8', rim: '#dfeaff', fog: '#2c4a8c', clear: 150,
-    zenith: '#0a1640', middle: '#1f3f8c', low: '#5f8fd4', glow: '#a9c8ff', glowAt: 0.45, moon: [0.755, 0.42, 0.052, 1],
+    zenith: '#0a1640', middle: '#1f3f8c', low: '#5f8fd4', glow: '#a9c8ff', glowAt: 0.24, moon: [0.62, 0.215, 0.070, 1],
     cloud: '#a9c4f2', cloudDark: '#172c66', clouds: 0.7, stars: 0.6, curtain: 0.35, curtainLow: '#6affd8', curtainHigh: '#8a7bff',
     deep: '#0a1f52', shallow: '#2f6fb8', ice: 0.4, snow: 0.2, wind: 0.35, land: 3,
   },

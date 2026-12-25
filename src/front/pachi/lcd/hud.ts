@@ -29,9 +29,10 @@ function trace(g: CanvasRenderingContext2D, name: string, x0: number, y0: number
     if (kind === 's' && p.length === 3) for (let t = 0; t <= 8; t++) { const u = t / 8, v = 1 - u; line.push([v * v * p[0][0] + 2 * u * v * p[1][0] + u * u * p[2][0], v * v * p[0][1] + 2 * u * v * p[1][1] + u * u * p[2][1]]); }
     else line.push(...p);
     const n = line.length;
+    const thin = { 極: 0.66, 薄: 0.66, 雪: 0.76, 夜: 0.84 }[ch] ?? 1;
     const width = (j: number) => {
       const u = j / (n - 1);
-      return (kind === 'h' ? 7 + 3 * u : kind === 'v' ? 13.5 : kind === 's' ? 13 - 11 * u : 4 + 10 * Math.min(1, u * 1.4)) * k * 0.5 + fat;
+      return (kind === 'h' ? 7 + 3 * u : kind === 'v' ? 13.5 : kind === 's' ? 13 - 11 * u : 4 + 10 * Math.min(1, u * 1.4)) * k * 0.5 * thin + fat;
     };
     const left: [number, number][] = [], right: [number, number][] = [];
     line.forEach(([x, y], j) => {
@@ -80,14 +81,14 @@ function sheet() {
     g.transform(1, 0, -0.12, 1, 34, 14);
     const draw = (fat: number, style: string | CanvasGradient, dx = 0, dy = 0) => { g.fillStyle = style; trace(g, name, 26 + dx, 8 + dy, 134, fat); };
     g.shadowColor = light, g.shadowBlur = 20;
-    draw(9, '#04102c');
+    draw(8, '#04102c');
     g.shadowBlur = 0;
-    draw(9, '#04102c', 3, 4);
-    draw(5, '#f4faff');
-    draw(2, dark);
+    draw(8, '#04102c', 3, 4);
+    draw(3.6, '#f4faff');
+    draw(1.4, dark);
     const m = g.createLinearGradient(0, 8, 0, 146);
     for (const [k, col] of [[0, '#ffffff'], [0.34, '#f2f8ff'], [0.50, light], [0.53, dark], [0.62, light], [0.86, '#ffffff'], [1, light]] as const) m.addColorStop(k, col);
-    draw(0.6, m);
+    draw(0.2, m);
     g.restore();
     g.font = 'italic 700 27px Gauge, sans-serif';
     g.letterSpacing = '3px';
@@ -210,7 +211,7 @@ export class Hud {
 
   update(now: number, spin: Spin, t: number, from: [number, number, number], running: boolean, calm: boolean) {
     const plate = (s: number): [number, number, number, number] => [(s % 2) * PLATE[0], Math.floor(s / 2) * PLATE[1], PLATE[0], PLATE[1]];
-    const p = calm ? 1 : clamp((now - this.since - 500) / 420), gone = calm ? 1 : clamp((now - this.since) / 260);
+    const p = calm ? 1 : clamp((now - this.since - 120) / 420), gone = calm ? 1 : clamp((now - this.since) / 260);
     const e = 1 - (1 - p) ** 3;
     const x = -1.02, y = 0.70, w = 0.80, h = (w * PLATE[1]) / PLATE[0];
     this.quad(0, x - 0.9 * (1 - e), y, w * (1 + 0.10 * Math.sin(p * Math.PI)), h * (1 + 0.10 * Math.sin(p * Math.PI)), plate(this.stage), p > 0 ? clamp(p * 2) : 0, 1 + 0.8 * Math.sin(p * Math.PI));

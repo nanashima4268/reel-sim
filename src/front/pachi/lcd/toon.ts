@@ -23,7 +23,7 @@ export const TONES = /* glsl */ `
     float r = 1.0 - max(0.0, dot(N, V));
     return rim * smoothstep(0.55, 0.78, r) * (0.35 + 0.65 * max(0.0, dot(N, normalize(sun - V * 0.6))));
   }
-  vec3 snowy(vec3 t) { return mix(vec3(0.36, 0.54, 0.78), vec3(0.94, 0.97, 1.0), smoothstep(0.12, 0.80, dot(t, vec3(0.45, 0.4, 0.15)))); }
+  vec3 snowy(vec3 t) { return mix(vec3(0.56, 0.71, 0.90), vec3(0.95, 0.98, 1.0), smoothstep(0.10, 0.62, dot(t, vec3(0.45, 0.4, 0.15)))); }
   vec3 hazed(vec3 c, float far) { return mix(c, mix(fog, low, 0.25), 1.0 - exp(-pow(far / clear, 1.6))); }
   /** light that is mirrored: x round, y up */
   vec3 mirrored(vec3 R, float blur) { return textureLod(room, vec2(atan(R.z, R.x) * 0.1591549 + 0.5, R.y * 0.5 + 0.5), blur).rgb; }`;
@@ -44,7 +44,8 @@ export function shipMaterial(air: Air, baked: Baked, plating: T.Texture, lamps: 
       // plating: seams, rivets, streaks that run down from them
       if (vStuff.z > 0.0) {
         vec4 p = texture2D(plating, vUv * 0.125);
-        c *= mix(1.0, p.r * 1.9, vStuff.z);
+        float r1 = p.r * 1.9;
+        c *= mix(1.0, r1 * r1 * mix(1.0, r1, 0.6), vStuff.z);
         c *= mix(1.0, 0.70 + 0.62 * dirt, vStuff.z);
       }
       float white = vStuff.w * smoothstep(0.52, 0.72, N.y + (spot - 0.45) * 0.55);
@@ -53,9 +54,14 @@ export function shipMaterial(air: Air, baked: Baked, plating: T.Texture, lamps: 
       if (bright > 0.5) {
         // polished steel, brushed along the bow, scored by the ice
         float brush = texture2D(noise, vec2(vUv.y * 0.55 + vUv.x * 0.10, vUv.x * 0.02)).r, score = texture2D(noise, vec2(vUv.y * 0.9 - vUv.x * 0.35, vUv.x * 0.05)).b;
-        c = mix(vec3(0.06, 0.10, 0.19), vec3(0.55, 0.64, 0.78), smoothstep(0.38, 0.62, brush + 0.10 * sin(vUv.x * 1.3 - vUv.y * 0.9)));
-        c += 0.16 * smoothstep(0.58, 0.75, score);
-        c *= 0.55 + 0.75 * smoothstep(0.0, 6.5, vP.y);
+        // as steel is drawn: the sky above a dark horizon, the ice below it, bent along the bow
+        float h = vP.y / 5.7 + (brush - 0.5) * 0.16 - (vP.x - 14.0) * 0.045;
+        c = mix(vec3(0.30, 0.44, 0.66), vec3(0.03, 0.06, 0.14), smoothstep(-0.05, 0.36, h));
+        c = mix(c, vec3(0.66, 0.78, 0.92), smoothstep(0.40, 0.43, h));
+        c = mix(c, vec3(0.24, 0.36, 0.58), smoothstep(0.46, 0.80, h));
+        c = mix(c, vec3(0.80, 0.90, 1.0), smoothstep(0.86, 0.89, h));
+        c *= 0.80 + 0.40 * smoothstep(0.42, 0.60, score);
+        c *= mix(1.0, texture2D(plating, vUv * 0.125).r * 1.9, 0.45);
         N = normalize(N + vec3(0.0, (brush - 0.5) * 0.5, 0.0));
       }
       vec3 o = toned(c, N, 1.0);
@@ -69,7 +75,7 @@ export function shipMaterial(air: Air, baked: Baked, plating: T.Texture, lamps: 
       for (int i = 0; i < 2; i++) {
         vec3 to = lamps[i] - vW; float l = length(to);
         float w = max(0.0, dot(N, to / l) * 0.75 + 0.25) / (1.0 + l * l * 0.05);
-        o += c * vec3(1.0, 0.52, 0.16) * smoothstep(0.02, 0.07, w) * w * 3.2;
+        o += (c * 0.8 + 0.04) * vec3(1.0, 0.52, 0.16) * smoothstep(0.02, 0.07, w) * min(w * 3.0, 0.9);
       }
       // light of its own; a window is darker at its lower edge, where the people and the desks are
       if (vStuff.y > 0.0) {

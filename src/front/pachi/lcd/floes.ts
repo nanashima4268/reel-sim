@@ -107,6 +107,6 @@ export function skirt(rim: [number, number][]) {
 
 export function splinter() {
   const at: number[] = [];
-  block(at, dice(5), [0, 0, 0], 0.42, 0.7, 0.4);
+  block(at, dice(5), [0, -0.4, 0], 0.27, 0.95, 0.9);
   return solid(at);
 }

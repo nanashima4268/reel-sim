@@ -47,21 +47,21 @@ const PAINT = /* glsl */ `
       float seas = smoothstep(0.42, 0.62, n(m * 5.5 + 0.13)) * 0.6 + 0.4 * smoothstep(0.4, 0.6, n(m * 13.0 + 0.4));
       vec3 face = mix(vec3(1.0, 0.98, 0.92), vec3(0.62, 0.72, 0.88), seas * 0.62) * (0.86 + 0.14 * sqrt(max(0.0, 1.0 - r * r)));
       lit = exp(-max(0.0, r - 1.0) * 0.55);
-      c += glow * (lit * 0.55 + 0.16 / (1.0 + r * 0.6));
-      float ring = exp(-pow((r - 4.6) * 5.0, 2.0)) + 0.35 * exp(-pow((r - 4.9) * 2.2, 2.0));
-      c += mix(vec3(1.0, 0.72, 0.5), vec3(0.62, 0.8, 1.0), smoothstep(4.4, 4.85, r)) * ring * 0.36 * moon.w;
-      c = mix(c, face * 1.05, disc);
+      c += glow * (lit * 0.26 + 0.12 / (1.0 + r * 0.6));
+      float ring = exp(-pow((r - 3.5) * 5.5, 2.0)) + 0.35 * exp(-pow((r - 3.75) * 2.4, 2.0));
+      c += mix(vec3(1.0, 0.72, 0.5), vec3(0.62, 0.8, 1.0), smoothstep(3.35, 3.7, r)) * ring * 0.36 * moon.w;
+      c = mix(c, face * face * 1.02, disc);
     }
     // clouds: flat tones with a lit edge towards the light
     vec2 to = moon.z > 0.0 ? -normalize(m + 1e-4) : normalize(vec2(glowAt - q.x / ${HALF.toFixed(2)}, -0.55 - q.y * 2.0));
     float d = cover(q), e = cover(q + to * 0.018), g = cover(q + to * 0.06);
     float edge0 = mix(0.72, 0.36, clouds);
-    float body = smoothstep(edge0 - 0.02, edge0 + 0.30, d);
+    float body = smoothstep(edge0 - 0.05, edge0 + 0.34, d);
     body = mix(body, body * body, 0.4);
     float light = clamp((d - e) * 9.0 + 0.32 + (d - g) * 3.0, 0.0, 1.0);
     light = mix(light, smoothstep(0.25, 0.75, light), 0.35);
     // lit from below near the horizon, in their own shade higher up
-    vec3 k = mix(mix(cloudDark, middle, 0.35), mix(cloud, low, 0.35 * exp(-up * 6.0)), light * (0.42 + 0.58 * exp(-up * 3.2)) + lit * 0.5);
+    vec3 k = mix(mix(cloudDark, middle, 0.35), mix(mix(cloud, middle * 1.25, 0.55 * smoothstep(0.10, 0.50, up)), low, 0.35 * exp(-up * 6.0)), light * (0.42 + 0.58 * exp(-up * 3.2)) + lit * 0.5);
     k += glow * 0.45 * smoothstep(0.16, 0.0, body - 0.35) * body * exp(-side * side * 1.6 - up * 2.2);
     float open1 = 1.0 - body;
     c = mix(c, k, body * (0.92 - 0.75 * disc) * smoothstep(-0.01, 0.05, q.y));
