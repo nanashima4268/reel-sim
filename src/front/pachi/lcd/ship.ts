@@ -1,220 +1,149 @@
 import * as T from 'three';
-import { NOISE, toon } from './toon.ts';
+import type { Baked } from './bake.ts';
+import { Air, PLACES } from './stages.ts';
+import { ADD, flip } from './toon.ts';
 
 /**
- * The ship (decision 0036): navy plates and rivets, a thin orange band at the waterline, a polished wedge for a bow, one
- * unbroken row of windows round a low bridge, and on its roof a single huge searchlight. No flag, no number.
- * Along x, bow at +x; the waterline is y = 0.
+ * The ship (decision 0036). She is built and path-traced by tools/blender/lcd_ship.py, once from each place's camera and in
+ * its light, and stands in the sea here as that picture on an upright plane: the water can mirror it, ice drifts before and
+ * behind it, and it shifts rightly when the camera sways a little. She lies along x, bow at +x, the waterline at y = 0.
  */
-const LENGTH = 34;
-/** half width and height of the deck at `s`, 0 at the stern, 1 at the bow */
-const beam = (s: number) => 3.1 * Math.sqrt(Math.max(0, 1 - Math.max(0, (s - 0.62) / 0.38) ** 2.1)) * (0.82 + 0.18 * Math.min(1, s * 5));
-const deck = (s: number) => 2.5 + 0.5 * (1 - s) ** 3 + 2.7 * Math.max(0, (s - 0.35) / 0.65) ** 1.7;
-
-function hull() {
-  const along = 60, up = 10;
-  const at: number[] = [], uv: number[] = [], index: number[] = [];
-  for (const side of [1, -1]) {
-    const from = at.length / 3;
-    for (let i = 0; i <= along; i++) for (let k = 0; k <= up; k++) {
-      const s = i / along, v = k / up;
-      const h = deck(s);
-      // the stem leans forward: the higher, the further out
-      const x = -LENGTH / 2 + s * LENGTH + Math.max(0, s - 0.7) * 12 * (v - 0.25);
-      const flare = 0.74 + 0.26 * v ** 0.8;
-      at.push(x, -0.8 + v * (h + 0.8), side * beam(s) * flare);
-      uv.push(s * LENGTH, v * (h + 0.8) - 0.8);
-    }
-    for (let i = 0; i < along; i++) for (let k = 0; k < up; k++) {
-      const a = from + i * (up + 1) + k, b = a + up + 1;
-      if (side > 0) index.push(a, b, a + 1, b, b + 1, a + 1);
-      else index.push(a, a + 1, b, b, a + 1, b + 1);
-    }
-  }
-  const g = new T.BufferGeometry();
-  g.setAttribute('position', new T.Float32BufferAttribute(at, 3));
-  g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
-  g.setIndex(index);
-  g.computeVertexNormals();
-  return g;
-}
+const LAMP = new T.Vector3(1.1, 8.95, 0);
+/** the lens: its radius, and how far before the lamp's pivot it stands */
+const LENS = 1.75, REACH = 1.25;
 
 export class Ship {
   readonly group = new T.Group();
-  private readonly time = { value: 0 };
+  /** the searchlight's place and way in the scene, for what it shines on */
+  readonly beamFrom = new T.Vector3();
+  readonly beamTo = new T.Vector3(1, 0, 0);
+  private readonly light = new T.Group();
+  private readonly picture: T.Mesh<T.PlaneGeometry, T.ShaderMaterial>;
+  private readonly halo: T.ShaderMaterial;
+  private readonly maps: (T.Texture | null)[] = PLACES.map(() => null);
+  private place = 0;
 
-  constructor() {
-    const g = this.group;
-    const plates = toon('#1d3355', /* glsl */ `
-      // plates of uneven length, laid like bricks, a rivet every 0.3
-      float row = floor((vUv.y + 0.8) / 0.92);
-      float shift = hash(vec2(row, 3.0)) * 3.0;
-      vec2 cell = vec2((vUv.x + shift) / 3.1, (vUv.y + 0.8) / 0.92);
-      vec2 f = fract(cell);
-      vec2 mm = vec2(min(f.x, 1.0 - f.x) * 3.1, min(f.y, 1.0 - f.y) * 0.92);
-      float w = fwidth(vUv.y);
-      float seam = 1.0 - smoothstep(0.015, 0.03 + w, min(mm.x, mm.y));
-      c *= 0.82 + 0.36 * hash(floor(cell) + 7.0);
-      c *= 0.9 + 0.2 * noise(vUv * vec2(0.7, 5.0));
-      vec2 r = vec2(fract(vUv.x / 0.3) - 0.5, 0.0) * 0.3;
-      float rivet = 1.0 - smoothstep(0.03, 0.05 + w, length(vec2(r.x, mm.y - 0.1)));
-      c = mix(c, c * 0.35, seam);
-      c += vec3(0.16, 0.2, 0.28) * rivet * (1.0 - smoothstep(0.05, 0.12, w));
-      // the polished wedge
-      float s = vUv.x / ${LENGTH.toFixed(1)};
-      float edge = 0.86 + 0.03 * (vUv.y / 5.0);
-      float bow = smoothstep(edge, edge + 0.004, s);
-      float brush = 0.85 + 0.3 * noise(vec2(P.y * 9.0, P.x * 0.6));
-      c = mix(c, mix(vec3(0.05, 0.09, 0.17), vec3(0.5, 0.6, 0.74), smoothstep(0.0, 0.5, fract(vUv.y * 0.34 - vUv.x * 0.22)) * smoothstep(0.3, 4.5, vUv.y)) * brush, bow);
-      gloss = 0.25 * (1.0 - bow);
-      float band = step(0.42, vUv.y) * step(vUv.y, 0.62) * (1.0 - bow);
-      c = mix(c, vec3(0.9, 0.24, 0.04), band);
-      lit += vec3(0.55, 0.13, 0.01) * band;
-      // light from the bridge runs down the plates
-      lit += vec3(0.5, 0.2, 0.05) * 0.35 * exp(-abs(P.x - 2.0) * 0.28) * smoothstep(1.0, 4.0, vUv.y) * (1.0 - bow);
-    `, {}, { side: T.DoubleSide });
-    g.add(new T.Mesh(hull(), plates));
-    // the deck, a little under the rail
-    const top = new T.BufferGeometry();
-    const at: number[] = [], idx: number[] = [];
-    for (let i = 0; i <= 40; i++) {
-      const s = i / 40, x = -LENGTH / 2 + s * LENGTH + Math.max(0, s - 0.7) * 9;
-      for (const side of [1, -1]) at.push(x, deck(s) - 0.25, side * beam(s) * 0.98);
-      if (i < 40) idx.push(i * 2, i * 2 + 2, i * 2 + 1, i * 2 + 1, i * 2 + 2, i * 2 + 3);
-    }
-    top.setAttribute('position', new T.Float32BufferAttribute(at, 3));
-    top.setAttribute('uv', new T.Float32BufferAttribute(new Array((at.length / 3) * 2).fill(0), 2));
-    top.setIndex(idx);
-    top.computeVertexNormals();
-    const dark = toon('#16263f');
-    g.add(new T.Mesh(top, dark));
-
-    const steel = toon('#22395c', /* glsl */ `
-      float w = fwidth(P.y);
-      c *= 0.88 + 0.24 * hash(floor(vec2(atan(P.z, P.x) * 5.0, P.y * 1.4)));
-      float r = 1.0 - smoothstep(0.03, 0.05 + w, length(vec2((fract(atan(P.z, P.x) * 12.0) - 0.5) * 0.2, fract(P.y * 1.4) * 0.7 - 0.1)));
-      c += vec3(0.12, 0.16, 0.22) * r;
-      gloss = 0.3;`);
-    const round = (rx: number, y0: number, y1: number, rz: number, x: number, mat: T.Material, taper = 1) => {
-      const m = new T.Mesh(new T.CylinderGeometry(taper, 1, y1 - y0, 40, 1), mat);
-      m.scale.set(rx, 1, rz);
-      m.position.set(x, (y0 + y1) / 2, 0);
-      g.add(m);
-      return m;
-    };
-    round(7.6, 2.1, 3.5, 2.6, 0, steel);
-    round(5.6, 3.5, 4.1, 2.35, 1.2, steel);
-    const windows = toon('#0c1524', /* glsl */ `
-      float a = atan(P.z, P.x) * 5.4;
-      float bar = smoothstep(0.42, 0.46, abs(fract(a) - 0.5));
-      float in1 = step(abs(P.y), 0.4) * (1.0 - bar);
-      float room = hash(vec2(floor(a), 2.0));
-      vec3 warm = mix(vec3(0.95, 0.42, 0.08), vec3(1.0, 0.74, 0.3), 0.5 + 0.5 * P.y / 0.42 + 0.25 * (room - 0.5));
-      // a shelf of instruments and someone at the far window
-      warm *= 0.72 + 0.28 * step(-0.2 + 0.12 * room, P.y);
-      lit += warm * in1 * (0.95 + 0.15 * room);
-      c = mix(c, vec3(0.0), in1);`);
-    round(5.3, 4.1, 5.15, 2.2, 1.3, windows);
-    round(5.7, 5.15, 5.42, 2.5, 1.3, steel);
-    round(4.6, 5.42, 5.8, 2.0, 1.3, steel, 0.9);
-    // the rail along the deck
-    const posts = new T.InstancedMesh(new T.CylinderGeometry(0.035, 0.035, 0.8, 5), dark, 60);
-    const m = new T.Matrix4();
-    for (let i = 0; i < 60; i++) {
-      const s = 0.03 + (Math.floor(i / 2) / 30) * 0.8;
-      posts.setMatrixAt(i, m.makeTranslation(-LENGTH / 2 + s * LENGTH + Math.max(0, s - 0.7) * 9, deck(s) + 0.3, (i % 2 ? 1 : -1) * beam(s) * 0.96));
-    }
-    g.add(posts);
-    for (const x of [-13, -10.5, -8.4]) {
-      const vent = new T.Mesh(new T.CylinderGeometry(0.34, 0.4, 1.5, 14), steel);
-      vent.position.set(x, 3.2, 0.7);
-      g.add(vent);
-    }
-    // --- the searchlight: a riveted drum, ribs, the glass
-    const light = new T.Group();
-    light.position.set(1.6, 7.15, 0);
-    light.rotation.y = -0.32;
-    const lay = (geo: T.BufferGeometry, mat: T.Material, x = 0) => {
-      geo.rotateZ(-Math.PI / 2);
-      const k = new T.Mesh(geo, mat);
-      k.position.x = x;
-      light.add(k);
-    };
-    const drum = toon('#2a3f60', /* glsl */ `
-      float a = atan(P.z, P.y);
-      c *= 0.7 + 0.5 * step(0.12, fract(P.x * 1.7));
-      gloss = 0.8;
-      c += vec3(0.14, 0.18, 0.24) * (1.0 - smoothstep(0.04, 0.08, length(vec2((fract(a * 5.0) - 0.5) * 0.3, P.x - 0.6))));`);
-    lay(new T.CylinderGeometry(1.38, 1.12, 2.0, 36), drum, -0.5);
-    lay(new T.CylinderGeometry(1.56, 1.56, 0.34, 36), drum, 0.55);
-    lay(new T.CylinderGeometry(1.05, 0.62, 0.7, 28), drum, -1.8);
-    const glass = new T.ShaderMaterial({
-      uniforms: { time: this.time },
-      vertexShader: 'varying vec3 vP; void main() { vP = position; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }',
-      fragmentShader: /* glsl */ `
-        varying vec3 vP;
+  constructor(air: Air, baked: Baked) {
+    // --- the picture
+    this.picture = new T.Mesh(new T.PlaneGeometry(1, 1), new T.ShaderMaterial({
+      uniforms: { flip, map: { value: null }, look: { value: new T.Matrix4() }, crop: { value: new T.Vector4() }, sway: { value: new T.Matrix4() } },
+      transparent: true, depthWrite: false, side: T.DoubleSide, premultipliedAlpha: true, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor,
+      vertexShader: /* glsl */ `
+        uniform float flip; uniform mat4 look, sway; varying vec4 vS;
         void main() {
-          float r = length(vP.yz) / 1.32;
-          float grid = max(smoothstep(0.44, 0.49, abs(fract(vP.y * 1.5) - 0.5)), smoothstep(0.44, 0.49, abs(fract(vP.z * 1.5) - 0.5)));
-          vec3 c = mix(vec3(1.0, 0.9, 0.55), vec3(1.0, 0.45, 0.05), smoothstep(0.1, 1.0, r));
-          gl_FragColor = vec4(c * (1.0 - 0.3 * grid), 1.0);
-          #include <colorspace_fragment>
+          vec4 p = modelMatrix * vec4(position, 1.0);
+          vS = look * p;
+          p = sway * p; p.y *= flip;
+          gl_Position = projectionMatrix * viewMatrix * p;
         }`,
-    });
-    const dome = new T.SphereGeometry(2.4, 32, 8, 0, Math.PI * 2, 0, Math.asin(1.36 / 2.4));
-    dome.rotateZ(-Math.PI / 2);
-    dome.translate(0.75 - 2.4 * Math.cos(Math.asin(1.36 / 2.4)), 0, 0);
-    light.add(new T.Mesh(dome, glass));
-    for (const z of [-1.1, 1.1]) {
-      const arm = new T.Mesh(new T.BoxGeometry(0.5, 1.7, 0.2), dark);
-      arm.position.set(-0.4, -0.9, z * 1.25);
-      light.add(arm);
-    }
-    // the beam: a cone that thins out along its way
-    const beamGeo = new T.CylinderGeometry(7.2, 1.3, 34, 40, 1, true);
-    beamGeo.rotateZ(-Math.PI / 2);
-    beamGeo.translate(17.6, 0, 0);
-    const beamMat = new T.ShaderMaterial({
-      uniforms: { time: this.time },
-      transparent: true, depthWrite: false, blending: T.AdditiveBlending, side: T.FrontSide,
-      vertexShader: 'varying vec3 vP, vN, vV; void main() { vP = position; vec4 p = modelViewMatrix * vec4(position, 1.0); vN = normalMatrix * normal; vV = -p.xyz; gl_Position = projectionMatrix * p; }',
       fragmentShader: /* glsl */ `
-        varying vec3 vP, vN, vV; uniform float time;
-        ${NOISE}
+        uniform sampler2D map; uniform vec4 crop; varying vec4 vS;
         void main() {
-          float side = pow(abs(dot(normalize(vN), normalize(vV))), 1.8);
-          float far = exp(-vP.x * 0.085);
-          float mist = 0.7 + 0.5 * noise(vec2(vP.x * 0.3 - time * 0.5, vP.y * 0.5));
-          gl_FragColor = vec4(vec3(1.0, 0.5, 0.12) * side * far * mist * 0.55, 1.0);
+          vec2 u = vS.xy / vS.w * 0.5 + 0.5; u.y = 1.0 - u.y;
+          u = (u - crop.xy) / (crop.zw - crop.xy);
+          if (vS.w < 0.0 || u.x < 0.0 || u.y < 0.0 || u.x > 1.0 || u.y > 1.0) discard;
+          vec4 c = texture2D(map, vec2(u.x, 1.0 - u.y));
+          gl_FragColor = vec4(c.rgb, 1.0);
           #include <colorspace_fragment>
+          // the target holds display values, and blends them so
+          gl_FragColor = vec4(gl_FragColor.rgb * c.a, c.a);
         }`,
-    });
-    const cone = new T.Mesh(beamGeo, beamMat);
-    cone.renderOrder = 20;
-    light.add(cone);
-    const halo = new T.Mesh(new T.PlaneGeometry(9, 9), new T.ShaderMaterial({
-      transparent: true, depthWrite: false, blending: T.AdditiveBlending,
-      vertexShader: 'varying vec2 vUv; void main() { vUv = uv * 2.0 - 1.0; vec4 p = modelViewMatrix * vec4(0.0, 0.0, 0.0, 1.0); p.xy += position.xy; p.z += 1.6; gl_Position = projectionMatrix * p; }',
-      fragmentShader: `varying vec2 vUv; void main() { float r = length(vUv); gl_FragColor = vec4(vec3(1.0, 0.5, 0.14) * (0.5 * pow(max(0.0, 1.0 - r), 2.6)), 1.0);
-        #include <colorspace_fragment>
-      }`,
     }));
-    halo.position.x = 0.8;
-    halo.renderOrder = 21;
-    light.add(halo);
-    g.add(light);
-    this.light = light;
-  }
-  private readonly light: T.Group;
+    this.picture.frustumCulled = false;
+    this.picture.renderOrder = 3;
+    this.group.add(this.picture);
 
-  update(t: number, calm: boolean) {
-    this.time.value = t;
+    // --- the light in the air before the searchlight, and round its glass
+    const code = /* glsl */ `
+      void main() {
+        vec3 o = vec3(0.0);
+        if (kind < 0.5) {
+          float side = abs(dot(normalize(vN), normalize(vV)));
+          float mist = texture2D(noise, vec2(vP.x * 0.022 - time * 0.03, vP.y * 0.05 + time * 0.006)).r;
+          float fine = texture2D(noise, vec2(vP.x * 0.09 - time * 0.05 * wind, vP.y * 0.16)).b;
+          float fade = exp(-vP.x * 0.050) * (0.85 + 1.5 * exp(-vP.x * 0.22)) * smoothstep(0.0, 0.9, vP.x) * smoothstep(46.0, 30.0, vP.x);
+          float much = pow(side, 1.8) * fade * (0.40 + 0.95 * mist + 0.25 * snow * fine) * (0.62 + 0.25 * snow);
+          o = mix(vec3(0.95, 0.30, 0.01), vec3(1.0, 0.54, 0.10), pow(side, 4.0)) * much;
+          // it hides some of the blue behind it, or the sum of both would be white
+          gl_FragColor = vec4(o, min(0.85, much * 0.95));
+        } else {
+          float r = length(vP.xy);
+          o = vec3(1.0, 0.50, 0.14) * (0.26 * pow(max(0.0, 1.0 - r), 3.0) + 0.22 * exp(-abs(vP.y) * 60.0) * pow(max(0.0, 1.0 - abs(vP.x)), 2.5)) + vec3(1.0, 0.9, 0.7) * 0.30 * exp(-r * r * 120.0);
+          gl_FragColor = vec4(o * facing, 1.0);
+        }
+        #include <colorspace_fragment>
+      }`;
+    const u = { ...air.u, noise: { value: baked.noise } };
+    const glow = (kind: number, extra: T.ShaderMaterialParameters = {}) => new T.ShaderMaterial({
+      uniforms: { ...u, kind: { value: kind }, facing: { value: 1 }, flip },
+      vertexShader: /* glsl */ `
+        uniform float kind, flip; varying vec3 vP, vN, vV;
+        void main() {
+          vP = position;
+          vec4 p = modelMatrix * vec4(kind > 0.5 ? vec3(0.0) : position, 1.0);
+          p.y *= flip; p = viewMatrix * p;
+          if (kind > 0.5) { p.xy += position.xy * 9.5; p.z += 2.2; }
+          vN = normalMatrix * normal; vV = -p.xyz;
+          gl_Position = projectionMatrix * p;
+        }`,
+      fragmentShader: `varying vec3 vP, vN, vV; uniform sampler2D noise; uniform float kind, facing; ${Air.head(code)}\n${code}`,
+      ...extra,
+    });
+    const long = 46;
+    const cone = new T.CylinderGeometry(LENS + long * 0.17, LENS * 0.92, long, 64, 1, true);
+    cone.rotateZ(-Math.PI / 2);
+    cone.translate(long / 2, 0, 0);
+    const ray = new T.Mesh(cone, glow(0, { ...ADD, side: T.FrontSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
+    ray.position.x = REACH;
+    ray.renderOrder = 20;
+    ray.frustumCulled = false;
+    const halo = new T.Mesh(new T.PlaneGeometry(2, 2), glow(1, { ...ADD }));
+    halo.position.x = REACH;
+    halo.renderOrder = 21;
+    halo.frustumCulled = false;
+    this.halo = halo.material;
+    this.light.position.copy(LAMP);
+    this.light.add(ray, halo);
+    this.group.add(this.light);
+  }
+
+  /** the pictures of all places */
+  async load(get: (name: string) => Promise<T.Texture>) {
+    await Promise.all(PLACES.map(async (_, i) => (this.maps[i] = await get(`aurora-ship-${i}`))));
+    this.picture.material.uniforms.map.value = this.maps[this.place];
+  }
+
+  set(i: number) {
+    this.place = i;
+    const p = PLACES[i], u = this.picture.material.uniforms;
+    u.map.value = this.maps[i];
+    (u.crop.value as T.Vector4).fromArray(p.crop);
+    // the camera the picture was taken with
+    const c = new T.PerspectiveCamera(p.fov, 1040 / 764, 0.5, 700);
+    c.position.fromArray(p.eye);
+    c.lookAt(new T.Vector3().fromArray(p.to));
+    c.updateMatrixWorld();
+    (u.look.value as T.Matrix4).multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse);
+    const [x, z, turn] = p.plane;
+    this.picture.scale.set(80, 26, 1);
+    this.picture.position.set(x, 10, z);
+    this.picture.rotation.y = turn;
+  }
+
+  update(t: number, calm: boolean, camera: T.Camera) {
     const k = calm ? 0 : 1;
-    // she heaves slowly, and the light searches the sea ahead
-    this.group.rotation.z = 0.012 * k * Math.sin(t * 0.9);
-    this.group.rotation.x = 0.014 * k * Math.sin(t * 0.63 + 1);
-    this.group.position.y = 0.1 * k * Math.sin(t * 0.8 + 0.5);
-    this.light.rotation.y = -0.2 + 0.2 * k * Math.sin(t * 0.21);
-    this.light.rotation.z = 0.015 + 0.03 * k * Math.sin(t * 0.17 + 2);
+    const { light, group } = this, p = PLACES[this.place];
+    // she heaves and pitches slowly
+    const sway = this.picture.material.uniforms.sway.value as T.Matrix4;
+    sway.makeRotationZ(0.013 * k * Math.sin(t * 1.0)).setPosition(0, 0.12 * k * Math.sin(t * 0.9 + 0.5) - 0.11, 0);
+    this.picture.visible = !!this.picture.material.uniforms.map.value;
+    light.position.copy(LAMP).applyMatrix4(sway);
+    light.rotation.set(0, p.beam[0] + 0.012 * k * Math.sin(t * 0.21), p.beam[1] + 0.012 * k * Math.sin(t * 0.17 + 2), 'YZX');
+    group.updateMatrixWorld();
+    light.getWorldPosition(this.beamFrom);
+    this.beamTo.set(1, 0, 0).transformDirection(light.matrixWorld);
+    // the halo grows as the lamp turns to the viewer
+    const face = camera.position.clone().sub(this.beamFrom).normalize().dot(this.beamTo);
+    this.halo.uniforms.facing.value = 0.45 + 0.75 * Math.max(0, face);
   }
 }
