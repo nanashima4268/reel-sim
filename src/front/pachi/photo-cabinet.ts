@@ -39,6 +39,8 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
     project();
   };
   const { control, aim, resize, setView, setDensity } = bindCamera(canvas, renderer, camera);
+  // as far as the hall was photographed (HALL in tools/blender/bake.py)
+  control.room = [1230, -1180, 800];
   // as photographed, all lamps and the display white: for comparing with the path-traced picture
   const white = new URLSearchParams(location.search).has('white');
   const picture = white ? blank() : lcd.target.texture;
