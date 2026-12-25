@@ -149,7 +149,7 @@ export function leverArm(arm: number, { chrome }: Metals) {
 /** The door lock: a plated escutcheon, a dark gap and the face of the cylinder with its keyway. */
 export function doorLock({ chrome, black }: Metals) {
   const g = new T.Group();
-  const steel = new T.MeshStandardMaterial({ color: '#a9abb2', metalness: 1, roughness: 0.34 });
+  const steel = new T.MeshPhysicalMaterial({ color: '#a9abb2', metalness: 1, roughness: 0.34 });
   g.add(
     turned([[14, 0], [14, 1.6], [13.5, 2.5], [12.6, 3.1], [10.4, 4.4], [9.8, 4.4], [9.4, 3.9], [9.3, 1]], chrome),
     turned([[9.4, 1.6], [8.4, 1.6]], black),
@@ -267,7 +267,7 @@ export function medalEntry({ length, width, square, swell, back }: EntryForm, { 
   };
   // the slit, one medal wide: dark, with a dull inner wall catching a little light on its far side
   const dark = new T.MeshBasicMaterial({ color: '#040405' });
-  const dull = new T.MeshStandardMaterial({ color: '#50525a', metalness: 0.8, roughness: 0.5 });
+  const dull = new T.MeshPhysicalMaterial({ color: '#50525a', metalness: 0.8, roughness: 0.5 });
   g.add(ribbon(STOP + 0.5, STOP + 0.5 + SLIT, -0.86, 1.05, 0.12, dark), ribbon(STOP + 0.5 + SLIT - 0.5, STOP + 0.5 + SLIT, -0.82, 1.0, 0.16, dull));
   // two rails the stack slides on
   const run = length - 5 - (STOP + 0.5 + SLIT);

@@ -5,6 +5,8 @@ import { chute, LENDER, lender, type LiveLender, liveLender } from './hall-lende
 import { LENDER_AT } from './lender-chute.ts';
 import { merge, props, stool } from './hall-props.ts';
 import type { Neighbour } from './neighbours.ts';
+import { DETAIL } from './graphics.ts';
+import { coat } from './materials.ts';
 import type { Shaders, View } from './shaders.ts';
 
 /**
@@ -144,7 +146,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   room.environment = environment;
   room.environmentIntensity = 0.35;
   const unit = new T.BoxGeometry();
-  const matte = (color: string, roughness = 0.7, metalness = 0) => new T.MeshStandardMaterial({ color, roughness, metalness });
+  const matte = (color: string, roughness = 0.7, metalness = 0) => new T.MeshPhysicalMaterial({ color, roughness, metalness });
   const lit = (color: T.ColorRepresentation, k: number, map?: T.Texture) => new T.MeshBasicMaterial({ color: new T.Color(color).multiplyScalar(k), map: map ?? null });
   const box = (mat: T.Material, x0: number, x1: number, y0: number, y1: number, z0: number, z1: number, parent: T.Object3D = into) => {
     const m = new T.Mesh(unit, mat);
@@ -207,9 +209,9 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   });
   tiles.wrapS = tiles.wrapT = T.RepeatWrapping;
   tiles.repeat.set(16000 / tile / 2, 10000 / tile / 2);
-  const ground = new T.MeshStandardMaterial({ map: tiles, roughness: rough });
+  const ground = new T.MeshPhysicalMaterial({ map: tiles, roughness: rough });
   /** what a polished floor shows; drawn by installHall */
-  const mirror = rough < 0.5 ? { map: { value: null as T.Texture | null }, size: { value: new T.Vector2(1, 1) } } : null;
+  const mirror = rough < 0.5 && DETAIL ? { map: { value: null as T.Texture | null }, size: { value: new T.Vector2(1, 1) } } : null;
   if (mirror) {
     ground.onBeforeCompile = (shader) => {
       Object.assign(shader.uniforms, { mirrorMap: mirror.map, mirrorSize: mirror.size });
@@ -269,7 +271,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
 
   // --- the island
   const wood = (color: string, roughness: number) => {
-    const m = new T.MeshStandardMaterial({ map: board(color, look.grain), roughness });
+    const m = new T.MeshPhysicalMaterial({ map: board(color, look.grain), roughness });
     // boards are laid out in the room, 700 mm to a repeat
     m.onBeforeCompile = (shader) => {
       shader.vertexShader = shader.vertexShader.replace('#include <uv_vertex>', `#include <uv_vertex>
@@ -396,7 +398,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     spouts.add(one);
     repeat(spouts, room, true);
     // this machine's own is drawn before the hall, with medals in it (liveLender); here it only throws its shadow
-    into.add(new T.Mesh(one.geometry, new T.MeshStandardMaterial({ colorWrite: false, depthWrite: false })));
+    into.add(new T.Mesh(one.geometry, new T.MeshPhysicalMaterial({ colorWrite: false, depthWrite: false })));
   }
   // what each front throws on the ledge, the boards beside it and the floor
   for (let k = -2; k <= 2; k++) {
@@ -418,6 +420,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     seats.add(c);
   }
   room.add(seats);
+  share(room);
   room.traverse((o) => {
     if (!(o instanceof T.Mesh)) return;
     const m = o.material as T.Material;
@@ -425,6 +428,46 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     o.castShadow = !m.transparent && !(m instanceof T.MeshBasicMaterial);
   });
   return { room, seats: seats.children, floorY, mirror };
+}
+
+const white = (colorSpace: T.ColorSpace) => {
+  const t = new T.DataTexture(new Uint8Array(4).fill(255), 1, 1);
+  t.colorSpace = colorSpace;
+  t.needsUpdate = true;
+  return t;
+};
+
+/**
+ * Lets the lit parts share their programs (materials.ts): what a material or a part does without, it gets in white, and
+ * every mesh is an instanced one. The hall is drawn only when the camera moves, so what this costs does not matter.
+ */
+function share(room: T.Object3D) {
+  const [colour, plain] = [white(T.SRGBColorSpace), white(T.NoColorSpace)];
+  const alone: T.Mesh[] = [];
+  room.traverse((o) => {
+    if (!(o instanceof T.Mesh) || !(o.material instanceof T.MeshPhysicalMaterial)) return;
+    const m = o.material;
+    m.map ??= colour;
+    m.emissiveMap ??= colour;
+    m.roughnessMap = DETAIL ? (m.roughnessMap ?? plain) : null;
+    m.clearcoatRoughnessMap = DETAIL ? (m.clearcoatRoughnessMap ?? plain) : null;
+    m.clearcoat = coat(m.clearcoat);
+    if (!DETAIL) m.sheen = 0;
+    m.vertexColors = true;
+    const g = o.geometry as T.BufferGeometry;
+    if (!g.hasAttribute('color')) g.setAttribute('color', new T.BufferAttribute(new Uint8Array(g.attributes.position.count * 3).fill(255), 3, true));
+    if (!(o instanceof T.InstancedMesh)) alone.push(o);
+  });
+  for (const o of alone) {
+    const one = new T.InstancedMesh(o.geometry, o.material, 1);
+    one.setMatrixAt(0, new T.Matrix4());
+    one.position.copy(o.position);
+    one.quaternion.copy(o.quaternion);
+    one.scale.copy(o.scale);
+    one.name = o.name;
+    o.parent!.add(one);
+    o.removeFromParent();
+  }
 }
 
 /** one instance of each merged mesh of `bay` for every machine of the island, or for all but this one */
@@ -483,8 +526,26 @@ export interface Hall {
   furnish(n: Neighbour): void;
   /** the unit at this machine */
   lender: LiveLender;
-  /** the hall alone, as it is drawn */
-  view: View & { what: T.Scene };
+  /** the hall alone, as it is drawn; null without one */
+  view: (View & { what: T.Scene }) | null;
+}
+
+function ownLender(look: HallLook, ch: Chassis) {
+  const own = liveLender(look);
+  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - LENDER_AT.down, LENDER_Z);
+  return own;
+}
+
+/** The machine and its lending unit alone, before the page's own ground. */
+export function noHall(scene: T.Scene, look: HallLook, ch: Chassis): Hall {
+  const own = ownLender(look, ch);
+  // the unit's body is a part of the hall otherwise
+  const body = new T.Group();
+  body.add(lender(look));
+  merge(body);
+  share(body);
+  own.group.add(body);
+  return { lender: own, view: null, furnish: () => void scene.add(own.group) };
 }
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
@@ -634,9 +695,7 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
     renderer.setRenderTarget(before);
     renderer.toneMapping = tone;
   };
-  const own = liveLender(look);
-  shaders.ask({ what: own.group, camera: under, scene });
-  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - LENDER_AT.down, LENDER_Z);
+  const own = ownLender(look, ch);
   return {
     lender: own,
     view,
