@@ -6,12 +6,13 @@ A camera's pictures lie on one sheet, in three files: <cam>.c.avif the hall's li
 lamp groups, eight grey pictures and the covers' clearness as tiles, half as large; <cam>.t.avif the colour the machine's own
 light has at each place, a quarter as large. Light is written as log2(1 + x / DARK) / log2(1 + MOST / DARK).
   <cam>.h.avif  the hall behind      room-*.avif  surroundings for chrome, tiled the same way in one file each
-  book.bin      shapes, places, cameras, and what colours a picture by Blender has (AgX, medium high contrast) for any light, as a
+  book.bin      shapes, places, cameras, and what colours a picture has for any light (tone.py), as a
                 cube of SIDE: deflated; a header of JSON, then the numbers
 """
 import argparse, json, math, os, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, OpenImageIO as oiio
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tone
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 a = argparse.ArgumentParser(); a.add_argument('--pack', action='store_true'); a.add_argument('--out', default='out/bake/p1'); a.add_argument('--to', default='public/photo/p1')
 a.add_argument('--colour', type=int, default=80, help='of the sharp camera; the others get 10 less'); a.add_argument('--lamps', type=int, default=62); a.add_argument('--speed', type=int, default=5)
@@ -100,7 +101,9 @@ for c, pics in cams.items():
         at, W, H = plans[c]; W, H = (up(W), up(H)) if c == 'front' else common
         colour, grey, tint = np.zeros((H, W, 3), 'f4'), np.zeros((H, W, 9), 'f4'), np.full((H, W, 3), 0.5, 'f4'); grey[..., 8] = 1
         for n, xy in at.items():
-            p = read(f'{IN}/{c}/{n}.exr'); alpha = p.pop('alpha'); hall, lamps, t = split(p, alpha if n != 'glass' else None)
+            p = read(f'{IN}/{c}/{n}.exr'); alpha = p.pop('alpha')
+            if n in ('base', 'front', 'pane'): mm = (pics[n]['box'][1] - pics[n]['box'][0]) * info['reach'] / pics[n]['size'][0]; p = {g: tone.glow(v, mm) for g, v in p.items()}
+            hall, lamps, t = split(p, alpha if n != 'glass' else None)
             lay(colour, write(hall), xy); lay(tint, t, xy); g = write(lamps); clear = np.ones((*g.shape[:2], 1), 'f4')
             if n + '-pass' in pics:
                 q = 1 - read(f'{IN}/{c}/{n}-pass.exr')['alpha']; q = np.median(np.stack([np.roll(q, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]), 0); iy = np.minimum((np.arange(g.shape[0]) * q.shape[0] / g.shape[0]).astype(int), q.shape[0] - 1); ix = np.minimum((np.arange(g.shape[1]) * q.shape[1] / g.shape[1]).astype(int), q.shape[1] - 1); clear = q[iy][:, ix]
@@ -131,15 +134,10 @@ def solid(name, normals=False):
     return e
 for n in shape['shapes']: out['shapes'].append({'name': n, **solid(n)})
 for n, p in shape['parts'].items(): out['parts'][n] = {'at': p['at'], 'turn': p['turn'], 'shot': p['shot'], 'meshes': [{'look': m['look'], **solid(m['key'], True)} for m in p['meshes']]}
-# --- the look: what Blender shows for a given light
+# --- the look: what a picture shows for a given light
 def look():
-    cfg = os.environ.get('OCIO') or os.path.join(sys.prefix, '../datafiles/colormanagement/config.ocio')
-    import PyOpenColorIO as ocio
-    c = ocio.Config.CreateFromFile(cfg); g = ocio.LookTransform(); 
-    t = ocio.GroupTransform(); t.appendTransform(ocio.LookTransform(src='Linear Rec.709', dst='Linear Rec.709', looks='AgX - Medium High Contrast')); t.appendTransform(ocio.DisplayViewTransform(src='Linear Rec.709', display='sRGB', view='AgX', looksBypass=True))
-    cpu = c.getProcessor(t).getDefaultCPUProcessor(); e = np.arange(SIDE) / (SIDE - 1); x = (np.exp2(e * math.log2(1 + 64 / DARK)) - 1) * DARK
-    b, gr, r = np.meshgrid(x, x, x, indexing='ij'); rgb = np.stack([r, gr, b], -1).astype('f4').reshape(-1, 3).copy(); cpu.applyRGB(rgb); cube = rgb.reshape(SIDE, SIDE, SIDE, 3)
-    return (cube.clip(0, 1) * 255 + 0.5).astype('u1').reshape(-1, 3).T.ravel()  # red, green and blue apart; red runs fastest
+    e = np.arange(SIDE) / (SIDE - 1); x = (np.exp2(e * math.log2(1 + 64 / DARK)) - 1) * DARK
+    b, g, r = np.meshgrid(x, x, x, indexing='ij'); return (tone.shown(np.stack([r, g, b], -1)) * 255 + 0.5).astype('u1').reshape(-1, 3).T.ravel()  # red, green and blue apart; red runs fastest
 out['look'] = put(look())
 
 if shape.get('ice'): out['ice'] = shape['ice']

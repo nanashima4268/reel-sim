@@ -39,11 +39,13 @@ c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_input_passe
 c.max_bounces = 12; c.diffuse_bounces = 3; c.glossy_bounces = 5; c.transmission_bounces = 12; c.transparent_max_bounces = 16; c.sample_clamp_indirect = 8; c.blur_glossy = 0.4
 c.caustics_reflective = c.caustics_refractive = False
 s.render.threads_mode = 'FIXED'; s.render.threads = o.threads
-s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; s.view_settings.exposure = o.exposure
-s.render.image_settings.file_format = 'PNG'; s.render.filepath = os.path.abspath(o.out)
+# the light itself, then as the game shows it
+s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; s.render.filepath = os.path.abspath(o.out) + '.exr'
 t1 = time.time(); bpy.ops.render.render(write_still=True)
+import tone; tone.develop(s.render.filepath, os.path.abspath(o.out), 2 * math.dist(v[:3], v[3:6]) * math.tan(math.radians(v[6] if len(v) > 6 else 28) / 2) / h, o.exposure)
 print(f'AURORA {o.out} objects {len(bpy.data.objects)} build {t1 - t0:.1f}s render {time.time() - t1:.1f}s')
 # notes from the lead to everyone who renders
 print('AURORA note: camera() keeps y up since 18:02, views from above are the right way round; painted board art is in art/source; the user chose title-a')
+print('AURORA note: since 01:50 on 12-26 pictures have a new curve (tone.py, the same as in the game): deeper blacks, full colour, a little glow round lamps. Compare only pictures taken since')
 print('AURORA note: frame.py pane() lets the light of the hall through to the board since 21:39 (Fresnel behind a single sheet), the board is brighter than before')
 print('AURORA note: to the board: next to a photograph the print still looks drawn (dark outlines round every shape) and the brass nails hardly show')

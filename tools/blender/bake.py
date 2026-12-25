@@ -399,9 +399,9 @@ if o.view:
     show('base', 'front', 'pane', 'hall', 'glass', *PARTS); s.use_nodes = False; r.film_transparent = False; c.film_transparent_glass = False
     steel = mat('ball', Base_Color=(0.8, 0.8, 0.79, 1), Metallic=1.0, Roughness=0.06)
     for q in [q for q in o.balls.split(',') if q]: lathe('BALL', [(max(0.001, 5.5 * math.sin(math.pi * i / 48)), -5.5 * math.cos(math.pi * i / 48)) for i in range(49)], steel, tuple(map(float, q.split('/'))), 96)
-    s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium High Contrast'; r.image_settings.file_format = 'PNG'; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'
+    import tone; r.image_settings.file_format = 'OPEN_EXR'; r.image_settings.color_depth = '16'; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'
     for i, view in enumerate(o.view.split(',')):
         x, y, z, tx, ty, tz, fov, w, h, n = map(float, view.split('/')); camera((x, y, z), (tx, ty, tz), fov, int(w), int(h)); s.camera.data.clip_start = max(1, (math.dist((x, y, z), (tx, ty, tz)) - 1000) * K)
-        c.samples = int(n); r.filepath = f'{OUT}/view-{i}.png'; t1 = time.time(); bpy.ops.render.render(write_still=True); tell(f'view-{i} {time.time() - t1:.0f}s')
+        c.samples = int(n); r.filepath = f'{OUT}/view-{i}.exr'; t1 = time.time(); bpy.ops.render.render(write_still=True); tone.develop(r.filepath, f'{OUT}/view-{i}.png', 2 * math.dist((x, y, z), (tx, ty, tz)) * math.tan(math.radians(fov) / 2) / h); tell(f'view-{i} {time.time() - t1:.0f}s')
 json.dump({'groups': used, 'cams': {k: CAMS[k] for k in CAMS}, 'aim': list(AIM), 'reach': REACH, 'quality': o.quality}, open(OUT + '/bake.json', 'w'))
 tell(f'all in {time.time() - t0:.0f}s')
