@@ -3,6 +3,7 @@ import { strength, TURN, type Table } from '../../engine/pachi/table.ts';
 import type { PachiCabinet } from './cabinet.ts';
 import { BOWL, front } from './deck-shape.ts';
 import { FRAME as F } from './chassis.ts';
+import { handleDial } from './handle-dial.ts';
 import type { TrayBalls } from './tray-balls.ts';
 
 /** ms: the handle's spring back to its rest and the hand's turn from there; a button under the finger and back up (all provisional) */
@@ -44,7 +45,7 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     p.project(camera);
     return { x: r.left + ((p.x + 1) / 2) * r.width, y: r.top + ((1 - p.y) / 2) * r.height };
   };
-  const find = (e: PointerEvent): Key | null => {
+  const find = (e: MouseEvent): Key | null => {
     let best: Key | null = null, least = 1;
     for (const [key, where, r] of targets) {
       const c = screen(where());
@@ -82,11 +83,26 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     if (n) trays.scoop(n);
   };
 
+  const grip = () => screen(deck.grip.getWorldPosition(turn));
+  const dial = handleDial({
+    angle: () => s.set,
+    shooting: () => s.on,
+    place: () => {
+      const c = grip();
+      const r = canvas.getBoundingClientRect();
+      return c.x > r.left && c.x < r.right && c.y > r.top && c.y < r.bottom ? { ...c, r: 46 / cab.control.mmPerPixel } : null;
+    },
+    turnTo: (angle) => {
+      turnTo(angle);
+      s.angle = s.set;
+    },
+  });
+
   // --- fingers: before the view's own handling, which would turn the machine
-  let grab: { id: number; x: number; y: number; dir: number; moved: boolean } | null = null;
+  let grab: { id: number; x: number; y: number; dir: number; raw: number; moved: boolean } | null = null;
   const around = (e: PointerEvent) => {
-    const c = screen(deck.grip.getWorldPosition(turn));
-    return { dir: (Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180) / Math.PI, far: Math.hypot(e.clientX - c.x, e.clientY - c.y) > 10 };
+    const c = grip();
+    return { dir: (Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180) / Math.PI, far: Math.hypot(e.clientX - c.x, e.clientY - c.y) };
   };
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.shiftKey) return;
@@ -95,18 +111,22 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     e.stopImmediatePropagation();
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     if (key === 'handle') {
-      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: around(e).dir, moved: false };
+      dial.show();
+      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: around(e).dir, raw: s.angle, moved: false };
     } else press(key, e.pointerId);
   }, true);
   canvas.addEventListener('pointermove', (e) => {
+    if (e.pointerType === 'mouse' && !e.buttons && find(e) === 'handle') dial.show(true);
     if (grab?.id !== e.pointerId) return;
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return;
     const { dir, far } = around(e);
-    // the hand takes it from where it stands
-    if (!grab.moved) turnTo(s.angle);
+    // on the handle the hand turns it from where it stands; out on the scale it points at the figure
+    if (far > dial.reach) grab.raw = dial.reading(e.clientX, e.clientY);
     // through the middle a direction means nothing
-    const by = ((dir - grab.dir + 540) % 360) - 180;
-    if (far && grab.moved) turnTo(s.set + by), (s.angle = s.set);
+    else if (far > 10 && grab.moved) grab.raw = Math.max(0, Math.min(TURN, grab.raw + ((dir - grab.dir + 540) % 360) - 180));
+    turnTo(Math.round(grab.raw));
+    s.angle = s.set;
+    dial.show();
     grab.dir = dir;
     grab.moved = true;
   });
@@ -116,12 +136,13 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     if (!grab.moved && e.type === 'pointerup') toggle();
     grab = null;
   };
+  canvas.addEventListener('wheel', (e) => find(e) === 'handle' && dial.roll(e), { capture: true, passive: false });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(type, end);
 
   // --- keys
   const KEYS: Record<string, Key> = { Space: 'button', KeyL: 'lend', KeyS: 'stop' };
   window.addEventListener('keydown', (e) => {
-    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('button, input, select, textarea, a')) return;
+    if (e.metaKey || e.ctrlKey || e.altKey || (e.target as HTMLElement).closest?.('button, input, select, textarea, a, [role="dialog"]')) return;
     const by = e.shiftKey ? 0.25 : 1;
     if (e.code === 'ArrowRight' || e.code === 'ArrowUp') turnTo((s.on ? s.set : 0) + by);
     else if (e.code === 'ArrowLeft' || e.code === 'ArrowDown') turnTo((s.on ? s.set : 0) - by);
@@ -129,6 +150,7 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     else if (e.code === 'KeyU') !e.repeat && scoop();
     else if (KEYS[e.code]) !e.repeat && press(KEYS[e.code], e.code);
     else return;
+    if (/^(Arrow|Enter)/.test(e.code)) dial.show();
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => letGo(e.code));
@@ -164,7 +186,8 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     deck.lend.lamp.emissiveIntensity = purse.canLend ? 0.55 : 0;
     deck.back.lamp.emissiveIntensity = purse.s.card !== null && !purse.s.lent ? 0.55 : 0;
     deck.card.show(purse.s.card);
+    dial.tick(ms);
   };
-  return { s, press, letGo, turnTo, toggle, scoop, pick, tick };
+  return { s, dial, press, letGo, turnTo, toggle, scoop, pick, tick };
 }
 export type Hands = ReturnType<typeof bindHands>;

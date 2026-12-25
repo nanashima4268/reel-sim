@@ -4,7 +4,7 @@
  */
 import { TICKS } from '../../engine/pachi/game.ts';
 import { Purse } from '../../engine/pachi/purse.ts';
-import { Table, TURN } from '../../engine/pachi/table.ts';
+import { Table } from '../../engine/pachi/table.ts';
 import { proof } from '../../machines/p1-proof.ts';
 import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
@@ -35,13 +35,11 @@ export async function main(key: string) {
   const box = document.createElement('div');
   box.id = 'ui-root';
   box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:grid;gap:6px;text-align:center;pointer-events:none';
+  // beside the machine where there is room
+  if (innerWidth > 1.3 * innerHeight) Object.assign(box.style, { right: 'auto', width: '240px' });
   const figures = document.createElement('p');
   const proved = document.createElement('p');
   figures.style.margin = proved.style.margin = '0';
-  const label = document.createElement('label');
-  const handle = Object.assign(document.createElement('input'), { type: 'range', min: '0', max: String(TURN), step: '0.5', value: '0' });
-  handle.style.width = 'min(420px, 100%)';
-  label.append('ハンドル ', handle);
   // stands in for the lending unit until there is one (docs/plans/pachinko.md)
   const note = Object.assign(document.createElement('button'), { type: 'button', textContent: '1万円を入れる（仮）' });
   note.style.cssText = 'min-height:44px;padding:0 16px';
@@ -51,12 +49,11 @@ export async function main(key: string) {
   row.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
   row.append(note, button);
   // the machine is touched through the text
-  label.style.pointerEvents = row.style.pointerEvents = 'auto';
-  box.append(figures, label, row, proved);
+  row.style.pointerEvents = 'auto';
+  box.append(figures, row, proved);
   document.body.append(box);
   const trays = new TrayBalls();
   const hands = bindHands(canvas, cab, table, trays);
-  handle.addEventListener('input', () => hands.turnTo(Number(handle.value)));
   note.addEventListener('click', () => (purse.s.card = (purse.s.card ?? 0) + 10000));
   const check = () => {
     const t0 = performance.now();
@@ -106,7 +103,6 @@ export async function main(key: string) {
     const { shot, paid, held } = table.game.s;
     const { upper, lower, counted, full } = purse.s;
     const text = full ? '下皿が満杯です。下皿の前のつまみを動かして玉を抜いてください' : `試作　上皿 ${upper}　下皿 ${lower}　計数 ${counted}　発射 ${shot}　払い出し ${paid}　回転 ${spins}　保留 ${held[0].length}・${held[1].length}`;
-    if (document.activeElement !== handle) handle.value = String(hands.s.on ? hands.s.set : 0);
     if (figures.textContent !== text) figures.textContent = text;
     requestAnimationFrame(frame);
   };
