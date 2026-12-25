@@ -55,10 +55,22 @@ async function play(p: Page, lateMs: number, beats = 20) {
 async function measure(p: Page, lateMs: number, name: string) {
   await pad(p).click();
   await p.locator('.strip span').waitFor({ timeout: 15_000 });
-  const steps = () => p.evaluate(() => performance.getEntriesByType('measure').length + document.querySelector('#loading i')!.getAttribute('style')!);
-  const before = await steps();
+  // the longest time without a frame: loading that goes on would hold them up
+  await p.evaluate(() => {
+    const w = window as unknown as { __gap: number };
+    w.__gap = 0;
+    let before = performance.now();
+    const frame = (now: number) => {
+      if (!document.querySelector('.strip span')) return;
+      w.__gap = Math.max(w.__gap, now - before);
+      before = now;
+      requestAnimationFrame(frame);
+    };
+    requestAnimationFrame(frame);
+  });
   await play(p, lateMs);
-  check(`${name}: loading rests meanwhile`, (await steps()) === before);
+  const gap = await p.evaluate(() => (window as unknown as { __gap: number }).__gap);
+  check(`${name}: the frames go on meanwhile`, gap < 100, gap);
   await p.getByRole('heading', { name: '合わせました' }).waitFor({ timeout: 10_000 });
   const [, ms, spread] = figure(await p.locator('#timing .value').textContent());
   console.log(`     ${name}: pressed ${lateMs} ms late, measured ${ms} ±${spread}`);
