@@ -86,7 +86,7 @@ async function order(jobs: Job[]) {
   // what they said; of those that failed the first is enough
   if (log || missing.length) for (const l of gh('run', 'view', id, '--log').split('\n')) {
     const [name, , ...text] = l.split('\t'), said = text.join(' ').replace(/^\S+ /, '');
-    if ((log && !missing.some((j) => j.name === name) || name === missing[0]?.name) && /^(AURORA|.*Error|Traceback|    |Model name|\d+$)/.test(said)) console.log(`  ${name}  ${said.slice(0, 240)}`);
+    if ((log && !missing.some((j) => j.name === name) || name === missing[0]?.name) && /^(AURORA|.*Error|Traceback|  File|Model name)/.test(said) && !/Not freed memory|note:/.test(said)) console.log(`  ${name}  ${said.slice(0, 240)}`);
   }
   leave();
   if (missing.length) { console.log('AURORA cloud: failed:', missing.map((j) => j.name).join(' ')); process.exitCode = 1; }
