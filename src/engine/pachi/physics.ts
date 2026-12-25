@@ -17,13 +17,13 @@ const GRAZE = 0.02;
 const INERTIA = 0.4;
 
 export interface Material {
-  /** bounce at low speed, and the closing speed (mm/s) above which it starts to fall */
+  /** bounce of a slow touch, and the closing speed (mm/s) above which it falls with the fourth root of the speed */
   e: number;
   knee: number;
   mu: number;
 }
 
-/** A nail: a cylinder that leaves the board at (x, y) and rises by `lift` mm per mm towards the glass. */
+/** A nail: a cylinder with a round head, that leaves the board at (x, y) and rises by `lift` mm per mm towards the glass. */
 export interface Nail {
   x: number;
   y: number;
@@ -37,6 +37,8 @@ export interface Wall {
   w?: number;
   /** a straight part of a rail: no thickness, the rail's material */
   rail?: boolean;
+  /** rubber, which swallows a fast ball's blow */
+  soft?: boolean;
   /** blocks only balls that have entered the field (the flap at the end of the rail) */
   flap?: boolean;
   /** present only while this door is shut */
@@ -92,10 +94,14 @@ export interface Tuning {
   nailR: number;
   /** the nail's rise per mm of depth */
   lift: number;
+  /** the round head at the nail's end: its radius, and its middle above the board */
+  headR: number;
+  headZ: number;
   /** backward lean of the machine, as a share of gravity pulling towards the board */
   lean: number;
   nail: Material;
   plastic: Material;
+  rubber: Material;
   rail: Material;
   ball: Material;
   /** a wheel's moment of inertia over the ball's mass (mm^2) and the share of its spin it loses per second */
@@ -107,9 +113,13 @@ export const TUNING: Tuning = {
   gap: 19,
   nailR: 0.95,
   lift: 0.087,
+  headR: 2.15,
+  headZ: 16.2,
   lean: 0.017,
-  nail: { e: 0.78, knee: 450, mu: 0.12 },
-  plastic: { e: 0.5, knee: 600, mu: 0.15 },
+  // the nail's is measured, the plastic's roughly; the others are assumed (docs/research/pachinko-board.md)
+  nail: { e: 0.87, knee: 500, mu: 0.1 },
+  plastic: { e: 0.6, knee: 250, mu: 0.15 },
+  rubber: { e: 0.2, knee: 300, mu: 0.15 },
   rail: { e: 0.35, knee: 1000, mu: 0.1 },
   ball: { e: 0.9, knee: 2000, mu: 0.08 },
   wheelI: 40,
@@ -149,25 +159,26 @@ export interface Listener {
   overlap?(b: Ball, what: Touch, depth: number): void;
 }
 
-const KIND = { nail: 0, wall: 1, rail: 2 } as const;
+const KIND = { nail: 0, wall: 1, rail: 2, head: 3 } as const;
 interface Solid {
-  kind: 0 | 1 | 2;
-  /** nail: x, y; wall: x0, y0, dx, dy; rail: centre, a, b */
+  kind: 0 | 1 | 2 | 3;
+  what: Touch;
+  mat: Material;
+  /** nail: x, y; its head: x, y; wall: x0, y0, dx, dy; rail: centre, a, b */
   a: number;
   b: number;
   c: number;
   d: number;
   e: number;
   f: number;
-  /** contact distance from the axis or line; the rail's radius */
+  /** contact distance from the axis, line or middle; the rail's radius */
   m: number;
   /** wall: 1 / length^2 */
   inv: number;
-  rail: boolean;
   flap: boolean;
   door: string;
 }
-const CELL = 10;
+const CELL = 5;
 const SPAN = 480;
 const COLS = SPAN / CELL;
 
@@ -181,58 +192,74 @@ export class World {
   listener: Listener | null = null;
   private solids: Solid[] = [];
   private grid: Solid[][] = [];
+  /** the nails' heads apart: only a ball near the glass can reach them */
+  private heads: Solid[][] = [];
+  private readonly headLow: number;
   nextId = 0;
   /** unit directions of the vanes, before the wheel turns */
   private vanes: { x: number; y: number }[][];
+  /** 1 / (1 + lift^2) */
   private readonly nailK: number;
   private readonly h: number;
+  /** the way out of the solid that `reach` last looked at */
+  private nx = 0;
+  private ny = 0;
+  private nz = 0;
 
   constructor(board: Board, tuning: Tuning = TUNING, h = STEP) {
     this.board = board;
     this.t = tuning;
     this.h = h;
-    this.nailK = 1 / Math.sqrt(1 + tuning.lift * tuning.lift);
+    this.nailK = 1 / (1 + tuning.lift * tuning.lift);
+    this.headLow = tuning.headZ - BALL_R - tuning.headR;
     this.spins = board.wheels.map(() => ({ cx: 1, cy: 0, w: 0 }));
     this.vanes = board.wheels.map((w) => vaneDirections(w.vanes));
-    const none = { e: 0, f: 0, inv: 0, rail: false, flap: false, door: '' };
-    for (const n of board.nails) this.solids.push({ ...none, kind: KIND.nail, a: n.x, b: n.y, c: 0, d: 0, m: BALL_R + tuning.nailR });
+    const { nail, plastic, rubber, rail } = tuning;
+    const none = { c: 0, d: 0, e: 0, f: 0, inv: 0, flap: false, door: '' };
+    for (const n of board.nails) {
+      this.solids.push({ ...none, kind: KIND.nail, what: 'nail', mat: nail, a: n.x, b: n.y, m: BALL_R + tuning.nailR });
+      this.solids.push({ ...none, kind: KIND.head, what: 'nail', mat: nail, a: n.x, b: n.y + tuning.lift * tuning.headZ, m: BALL_R + tuning.headR });
+    }
     for (const w of board.walls) {
       const dx = w.x1 - w.x0;
       const dy = w.y1 - w.y0;
-      this.solids.push({ ...none, kind: KIND.wall, a: w.x0, b: w.y0, c: dx, d: dy, m: BALL_R + (w.rail ? 0 : (w.w ?? 0.75)), inv: 1 / (dx * dx + dy * dy), rail: !!w.rail, flap: !!w.flap, door: w.door ?? '' });
+      const m = BALL_R + (w.rail ? 0 : (w.w ?? 0.75));
+      this.solids.push({ ...none, kind: KIND.wall, what: w.rail ? 'rail' : 'wall', mat: w.rail ? rail : w.soft ? rubber : plastic, a: w.x0, b: w.y0, c: dx, d: dy, m, inv: 1 / (dx * dx + dy * dy), flap: !!w.flap, door: w.door ?? '' });
     }
-    for (const r of board.rails) this.solids.push({ ...none, kind: KIND.rail, a: r.x, b: r.y, c: r.ax, d: r.ay, e: r.bx, f: r.by, m: r.r });
+    for (const r of board.rails) this.solids.push({ ...none, kind: KIND.rail, what: 'rail', mat: rail, a: r.x, b: r.y, c: r.ax, d: r.ay, e: r.bx, f: r.by, m: r.r });
     this.index();
   }
 
   /** which solids a ball centred in each cell can touch */
   private index(): void {
-    const slack = CELL * 0.7072 + 1.5;
-    for (let j = 0; j < COLS; j++)
-      for (let i = 0; i < COLS; i++) {
-        const x = -SPAN / 2 + (i + 0.5) * CELL;
-        const y = -SPAN / 2 + (j + 0.5) * CELL;
-        this.grid.push(
-          this.solids.filter((s) => {
-            if (s.kind === KIND.nail) {
-              const dx = x - s.a;
-              const dy = y - s.b;
-              const reach = s.m + slack + this.t.lift * this.t.gap;
-              return dx * dx + dy * dy < reach * reach;
-            }
-            if (s.kind === KIND.wall) {
-              const u = clamp(((x - s.a) * s.c + (y - s.b) * s.d) * s.inv);
-              const dx = x - s.a - s.c * u;
-              const dy = y - s.b - s.d * u;
-              return dx * dx + dy * dy < (s.m + slack) * (s.m + slack);
-            }
-            const dx = x - s.a;
-            const dy = y - s.b;
-            const off = Math.sqrt(dx * dx + dy * dy) - s.m;
-            return off < BALL_R + slack && off > -BALL_R - slack;
-          }),
-        );
-      }
+    // half a cell's diagonal, and a little for a ball that others have pushed
+    const slack = CELL * 0.7072 + 0.5;
+    const rise = (this.t.lift * this.t.gap) / 2;
+    const cell = (v: number) => Math.max(0, Math.min(COLS - 1, Math.floor((v + SPAN / 2) / CELL)));
+    for (let k = 0; k < COLS * COLS; k++) {
+      this.grid.push([]);
+      this.heads.push([]);
+    }
+    for (const s of this.solids) {
+      const wall = s.kind === KIND.wall;
+      const reach = s.m + slack + (s.kind === KIND.nail ? rise : s.kind === KIND.rail ? BALL_R : 0);
+      const up = s.kind === KIND.nail ? rise : 0;
+      const [x1, y1] = wall ? [s.a + s.c, s.b + s.d] : [s.a, s.b];
+      for (let j = cell(Math.min(s.b, y1) + up - reach); j <= cell(Math.max(s.b, y1) + up + reach); j++)
+        for (let i = cell(Math.min(s.a, x1) - reach); i <= cell(Math.max(s.a, x1) + reach); i++) {
+          let dx = -SPAN / 2 + (i + 0.5) * CELL - s.a;
+          let dy = -SPAN / 2 + (j + 0.5) * CELL - s.b - up;
+          if (wall) {
+            const u = clamp((dx * s.c + dy * s.d) * s.inv);
+            dx -= s.c * u;
+            dy -= s.d * u;
+          }
+          const d2 = dx * dx + dy * dy;
+          if (d2 >= reach * reach) continue;
+          if (s.kind === KIND.rail && d2 < (s.m - BALL_R - slack) * (s.m - BALL_R - slack)) continue;
+          (s.kind === KIND.head ? this.heads : this.grid)[j * COLS + i].push(s);
+        }
+    }
   }
 
   /** send a ball up the rail at `speed` mm/s */
@@ -260,6 +287,7 @@ export class World {
   /** one step; returns the balls that left the board and through what ('foul' for one that rolled back) */
   step(): { ball: Ball; id: string }[] {
     const { h, t } = this;
+    const half = (G * h) / 2;
     const out: { ball: Ball; id: string }[] = [];
     for (let i = 0; i < this.spins.length; i++) {
       const s = this.spins[i];
@@ -272,14 +300,13 @@ export class World {
       s.cy = cy * k;
     }
     for (const b of this.balls) {
+      b.x += b.vx * h;
+      b.y += (b.vy - half) * h;
+      b.z += (b.vz - half * t.lean) * h;
       b.vy -= G * h;
       b.vz -= G * t.lean * h;
-      b.x += b.vx * h;
-      b.y += b.vy * h;
-      b.z += b.vz * h;
       b.age += h;
-      if (b.z < BALL_R) this.hit(b, 0, 0, 1, BALL_R - b.z, t.plastic, 'pane');
-      else if (b.z > t.gap - BALL_R) this.hit(b, 0, 0, -1, b.z - t.gap + BALL_R, t.plastic, 'pane');
+      if (b.z < BALL_R || b.z > t.gap - BALL_R) this.touchPane(b);
       this.touchSolids(b);
       for (let i = 0; i < this.spins.length; i++) this.touchWheel(b, i);
       if (!b.entered && b.x > this.board.entry.x && b.y > this.board.entry.y) b.entered = true;
@@ -303,54 +330,71 @@ export class World {
     return out;
   }
 
+  private touchPane(b: Ball): void {
+    const low = b.z < BALL_R;
+    this.nx = 0;
+    this.ny = 0;
+    this.nz = low ? 1 : -1;
+    this.hit(b, low ? BALL_R - b.z : b.z - this.t.gap + BALL_R, this.t.plastic, 'pane', null);
+  }
+
   private touchSolids(b: Ball): void {
     const i = Math.floor((b.x + SPAN / 2) / CELL);
     const j = Math.floor((b.y + SPAN / 2) / CELL);
     if (i < 0 || j < 0 || i >= COLS || j >= COLS) return;
-    const { lift, nail, plastic, rail } = this.t;
     for (const s of this.grid[j * COLS + i]) {
-      if (s.kind === KIND.nail) {
-        // from the nearest point of the axis (0, lift, 1): the part along the axis is taken off
-        const dx = b.x - s.a;
-        const dy = b.y - s.b;
-        const k = this.nailK * this.nailK;
-        const along = (dy * lift + b.z) * k;
-        const ny = dy - lift * along;
-        const nz = b.z - along;
-        const d2 = dx * dx + ny * ny + nz * nz;
-        if (d2 >= s.m * s.m || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        this.hit(b, dx / d, ny / d, nz / d, s.m - d, nail, 'nail');
-      } else if (s.kind === KIND.wall) {
-        if ((s.flap && !b.entered) || (s.door && this.open.has(s.door))) continue;
-        const u = clamp(((b.x - s.a) * s.c + (b.y - s.b) * s.d) * s.inv);
-        const dx = b.x - s.a - s.c * u;
-        const dy = b.y - s.b - s.d * u;
-        const d2 = dx * dx + dy * dy;
-        if (d2 >= s.m * s.m || d2 === 0) continue;
-        const d = Math.sqrt(d2);
-        this.hit(b, dx / d, dy / d, 0, s.m - d, s.rail ? rail : plastic, s.rail ? 'rail' : 'wall');
+      if ((s.flap && !b.entered) || (s.door && this.open.has(s.door))) continue;
+      const depth = this.reach(b, s);
+      if (depth > 0) this.hit(b, depth, s.mat, s.what, s);
+    }
+    if (b.z < this.headLow) return;
+    for (const s of this.heads[j * COLS + i]) {
+      const depth = this.reach(b, s);
+      if (depth > 0) this.hit(b, depth, s.mat, s.what, s);
+    }
+  }
+
+  /** how deep the ball is in a solid (0 or less: it does not touch); leaves the way out in nx, ny, nz if it is that near */
+  private reach(b: Ball, s: Solid, near = 0): number {
+    let dx = b.x - s.a;
+    let dy = b.y - s.b;
+    let dz = 0;
+    let m = s.m;
+    if (s.kind === KIND.nail) {
+      // from the nearest point of the axis (0, lift, 1): the part along the axis is taken off
+      const along = (dy * this.t.lift + b.z) * this.nailK;
+      dy -= this.t.lift * along;
+      dz = b.z - along;
+    } else if (s.kind === KIND.head) {
+      dz = b.z - this.t.headZ;
+    } else if (s.kind === KIND.wall) {
+      const u = clamp((dx * s.c + dy * s.d) * s.inv);
+      dx -= s.c * u;
+      dy -= s.d * u;
+    } else {
+      // past an end (right of a, or left of b) the end itself is touched
+      const pastA = s.c * dy - s.d * dx < 0;
+      if (pastA || dx * s.f - dy * s.e < 0) {
+        dx -= m * (pastA ? s.c : s.e);
+        dy -= m * (pastA ? s.d : s.f);
+        m = BALL_R;
       } else {
-        const dx = b.x - s.a;
-        const dy = b.y - s.b;
-        // past an end (right of a, or left of b) the end itself is touched
-        const pastA = s.c * dy - s.d * dx < 0;
-        if (pastA || dx * s.f - dy * s.e < 0) {
-          const ex = b.x - s.a - s.m * (pastA ? s.c : s.e);
-          const ey = b.y - s.b - s.m * (pastA ? s.d : s.f);
-          const q = ex * ex + ey * ey;
-          if (q >= BALL_R * BALL_R || q === 0) continue;
-          const r = Math.sqrt(q);
-          this.hit(b, ex / r, ey / r, 0, BALL_R - r, rail, 'rail');
-          continue;
-        }
         const d = Math.sqrt(dx * dx + dy * dy);
-        const off = d - s.m;
-        if (off >= BALL_R || off <= -BALL_R) continue;
+        const off = d - m;
         const side = off < 0 ? -1 : 1;
-        this.hit(b, (side * dx) / d, (side * dy) / d, 0, BALL_R - side * off, rail, 'rail');
+        this.nx = (side * dx) / d;
+        this.ny = (side * dy) / d;
+        this.nz = 0;
+        return BALL_R - side * off;
       }
     }
+    const d2 = dx * dx + dy * dy + dz * dz;
+    if (d2 >= (m + near) * (m + near) || d2 === 0) return 0;
+    const d = Math.sqrt(d2);
+    this.nx = dx / d;
+    this.ny = dy / d;
+    this.nz = dz / d;
+    return m - d;
   }
 
   private touchWheel(b: Ball, i: number): void {
@@ -377,7 +421,10 @@ export class World {
     const m = w.hub + BALL_R;
     if (d2 < m * m && d2 > 0) {
       const d = Math.sqrt(d2);
-      this.hit(b, dx / d, dy / d, 0, m - d, this.t.plastic, 'wheel');
+      this.nx = dx / d;
+      this.ny = dy / d;
+      this.nz = 0;
+      this.hit(b, m - d, this.t.plastic, 'wheel', null);
     }
   }
 
@@ -397,12 +444,33 @@ export class World {
     s.w -= (arm * j) / this.t.wheelI;
   }
 
-  /** part a ball from a fixed surface with normal n, bounce it, and let friction turn it */
-  private hit(b: Ball, nx: number, ny: number, nz: number, depth: number, m: Material, what: Touch): void {
+  /** bounce a ball off the surface `reach` found, and let friction turn it */
+  private hit(b: Ball, depth: number, m: Material, what: Touch, s: Solid | null): void {
     this.listener?.overlap?.(b, what, depth);
-    b.x += nx * depth;
-    b.y += ny * depth;
-    b.z += nz * depth;
+    // Back to where the ball met the surface, and on from there after the bounce: the way out from inside a thin nail
+    // is not the one the ball struck, and would turn it by some degrees more the longer the step is.
+    let late = 0;
+    const into = b.vx * this.nx + b.vy * this.ny + b.vz * this.nz;
+    if (depth <= -into * this.h) {
+      late = -depth / into;
+      b.x -= b.vx * late;
+      b.y -= b.vy * late;
+      b.z -= b.vz * late;
+      depth = s ? this.reach(b, s, 1) : 0;
+    }
+    const { nx, ny, nz } = this;
+    if (depth > 0) {
+      b.x += nx * depth;
+      b.y += ny * depth;
+      b.z += nz * depth;
+    }
+    this.bounceOff(b, nx, ny, nz, m, what);
+    b.x += b.vx * late;
+    b.y += b.vy * late;
+    b.z += b.vz * late;
+  }
+
+  private bounceOff(b: Ball, nx: number, ny: number, nz: number, m: Material, what: Touch): void {
     const vn = b.vx * nx + b.vy * ny + b.vz * nz;
     if (vn >= 0) return;
     this.listener?.touch?.(b, what, -vn, nx, ny);
@@ -480,8 +548,8 @@ export class World {
 
 const clamp = (u: number) => (u < 0 ? 0 : u > 1 ? 1 : u);
 
-/** faster hits bend and mark the metal, and bounce less */
-export const bounce = (m: Material, speed: number) => (speed < REST ? 0 : speed <= m.knee ? m.e : (m.e * m.knee) / speed);
+/** a hit that dents the metal gives back a share that falls with speed^(-1/4) */
+export const bounce = (m: Material, speed: number) => (speed < REST ? 0 : speed <= m.knee ? m.e : m.e * Math.sqrt(Math.sqrt(m.knee / speed)));
 
 /** n directions evenly around a circle, without trigonometry (3, 4 or 6) */
 function vaneDirections(n: number): { x: number; y: number }[] {

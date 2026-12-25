@@ -13,11 +13,32 @@ describe('the board of pachinko machine #1', () => {
     expect(r.lost).toEqual([]);
     expect(Object.values(r.count).reduce((a, b) => a + b)).toBe(job.shots);
     expect(share(r, 'gate')).toBe(0);
-    // the counted rate is 5.2% over 10,000 shots (tools/pachi.ts vary); here only that it is not broken
+    // the counted rate is 4.1% over 20,000 shots (tools/pachi.ts vary); here only that it is not broken
     expect(share(r, 'heso')).toBeGreaterThan(0.02);
     expect(share(r, 'heso')).toBeLessThan(0.1);
     expect(r.overlap.nail).toBeLessThan(2);
     expect(r.overlap.rail).toBeLessThan(2);
+  });
+
+  // measured in film: 0.25 m/s at the last nails of the road and 0.14 m/s in a field of nails (docs/research/pachinko-board.md)
+  it('makes balls dance on the nails instead of gliding along them', () => {
+    const at = { road: [] as number[], strip: [] as number[] };
+    const old = new Map<number, [number, number]>();
+    let i = 0;
+    fire({ ...job, shots: 150 }, (_, balls) => {
+      if (i++ % 33) return;
+      for (const b of balls) {
+        const p = old.get(b.id);
+        old.set(b.id, [b.x, b.y]);
+        if (!p || !b.entered) continue;
+        const v = Math.hypot(b.x - p[0], b.y - p[1]) / 16.5;
+        if (b.x > -49 && b.x < -7 && b.y > -111 && b.y < -83) at.road.push(v);
+        if (b.x < -118 && b.y > 60 && b.y < 137) at.strip.push(v);
+      }
+    });
+    const middle = (v: number[]) => v.sort((a, b) => a - b)[v.length >> 1];
+    expect(middle(at.road)).toBeLessThan(0.4);
+    expect(middle(at.strip)).toBeLessThan(0.3);
   });
 
   it('takes a full shot down the right to whichever mouth is open', () => {
@@ -26,7 +47,7 @@ describe('the board of pachinko machine #1', () => {
     expect(share(shut, 'out') + share(shut, 'side')).toBe(1);
     expect(share(fire({ ...right, doors: ['big'] }), 'big')).toBeGreaterThan(0.95);
     expect(share(fire({ ...right, doors: ['v'] }), 'v')).toBeGreaterThan(0.95);
-    expect(share(fire({ ...right, doors: ['den'] }), 'den')).toBeGreaterThan(0.6);
+    expect(share(fire({ ...right, doors: ['den'] }), 'den')).toBeGreaterThan(0.4);
   });
 
   it('has no place where a slow ball stays', () => {

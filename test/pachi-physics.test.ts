@@ -45,8 +45,32 @@ describe('pachinko balls', () => {
       while (!hit) w.step();
       return w.balls[0].vy / hit;
     };
-    expect(back(12)).toBeCloseTo(0.78, 2);
-    expect(back(100)).toBeLessThan(0.5);
+    expect(back(12)).toBeCloseTo(0.87, 2);
+    expect(back(100)).toBeCloseTo(0.87 * (500 / 1354) ** 0.25, 2);
+  });
+
+  it('strikes a nail the same way however fine the steps are', () => {
+    const off = (h: number) => {
+      const w = new World({ ...empty, nails: [{ x: 0, y: 0 }] }, { ...TUNING, lift: 0, lean: 0 }, h);
+      const b = w.add(3, 40);
+      b.vx = -120;
+      while (b.y > -20 && b.age < 0.13) w.step();
+      return b;
+    };
+    const fine = off(STEP / 16);
+    const now = off(STEP);
+    expect(Math.abs(now.vx - fine.vx)).toBeLessThan(15);
+    expect(Math.abs(now.y - fine.y)).toBeLessThan(1.5);
+  });
+
+  it('keeps a ball near the glass off the shaft by the width of the head', () => {
+    const w = new World({ ...empty, nails: [{ x: 0, y: 0 }] }, { ...TUNING, lift: 0, lean: 0 });
+    w.add(0, 20, TUNING.gap - BALL_R);
+    let hit = 0;
+    w.listener = { touch: (b, what) => what === 'nail' && !hit && (hit = b.y) };
+    while (!hit) w.step();
+    const dz = TUNING.headZ - (TUNING.gap - BALL_R);
+    expect(hit).toBeCloseTo(Math.sqrt((BALL_R + TUNING.headR) ** 2 - dz * dz), 1);
   });
 
   it('never gains energy from the nails, the walls and the glass', () => {

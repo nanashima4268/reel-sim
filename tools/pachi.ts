@@ -4,6 +4,7 @@
  *   node tools/pachi.ts check [speed]   overlap, leaks, resting balls, half step, speed of the sum
  *   node tools/pachi.ts vary [speed]    starts and returned balls when one nail setting moves
  *   node tools/pachi.ts trace [speed]   out/pachi/trace.json: the board and the paths of 40 balls
+ *   node tools/pachi.ts motion [speed]  how balls dance: speeds, turns and stays, as measured in film (docs/research/pachinko-board.md)
  * SHOTS=6000  DOORS=big,den  SET='{"heso":13}'  JITTER=0.006 (assumed)
  */
 import { mkdirSync, writeFileSync } from 'node:fs';
@@ -132,7 +133,7 @@ else if (import.meta.main) {
     }
   } else if (what === 'vary') {
     const now = { ...NAILS, ...base.set };
-    const steps: [keyof Nails, number[]][] = [['heso', [-1, -0.5, 0.5, 1]], ['yori', [-0.5, 0.5]], ['yoriX', [-1, -0.5, 0.5, 1]], ['warp', [-2, 2]], ['spill', [-2, 2]], ['side', [-1, 1]], ['feed', [-1.5, 1.5]], ['rightX', [-4, 4]]];
+    const steps: [keyof Nails, number[]][] = [['heso', [-1, -0.5, 0.5, 1]], ['yori', [-0.5, 0.5]], ['yoriX', [-1, -0.5, 0.5, 1]], ['warp', [-2, 2]], ['spill', [-2, 2]], ['side', [0.5, 1]], ['sideR', [-1, 1]], ['feed', [-1.5, 1.5]], ['rightX', [-4, 4]]];
     const jobs = [{ ...base, speed, set: now }, ...steps.flatMap(([k, ds]) => ds.map((d) => ({ ...base, speed, set: { ...now, [k]: now[k] + d } })))];
     const names = ['as set', ...steps.flatMap(([k, ds]) => ds.map((d) => `${k} ${d > 0 ? '+' : ''}${d}`))];
     (await fireAll(jobs)).forEach((r, i) => {
@@ -140,6 +141,30 @@ else if (import.meta.main) {
       const back = start * P1.prize.heso + side * P1.prize.side;
       console.log(names[i].padEnd(10), `start ${(start * 100).toFixed(2)} +-${(Math.sqrt(start / r.shots) * 100).toFixed(2)}  side ${(side * 100).toFixed(1)}  returned ${(back * 100).toFixed(1)}%  spins/250 balls ${((start / (1 - back)) * 250).toFixed(1)}  stuck ${r.stuck.length} lost ${r.lost.length}`);
     });
+  } else if (what === 'motion') {
+    // pictures at 60 a second, as in the film; the places are the same distances from the start mouth's left nail
+    const places = { 'last nails': [-49, -7, -111, -83], road: [-155, -30, -105, -20], 'left strip': [-199, -118, 60, 137] } as const;
+    const old = new Map<number, number[]>();
+    const seen = Object.fromEntries(Object.keys(places).map((k) => [k, { v: [] as number[], x: [] as number[], stay: new Map<number, number>(), turns: 0 }]));
+    let i = 0;
+    const r = fire({ ...base, shots: Math.min(base.shots, 600), speed }, (_, balls) => {
+      if (i++ % 100 && i % 100 !== 34 && i % 100 !== 68) return;
+      for (const b of balls) {
+        const p = old.get(b.id);
+        for (const [k, [x0, x1, y0, y1]] of Object.entries(places)) {
+          if (!p || !b.entered || b.x < x0 || b.x > x1 || b.y < y0 || b.y > y1 || p[0] < x0 || p[0] > x1 || p[1] < y0 || p[1] > y1) continue;
+          const s = seen[k];
+          s.v.push(Math.hypot(b.x - p[0], b.y - p[1]) * 0.06);
+          s.x.push((b.x - p[0]) * 0.06);
+          s.stay.set(b.id, (s.stay.get(b.id) ?? 0) + 1 / 60);
+          if (p[2] < -0.5 && b.y - p[1] > 0.5) s.turns++;
+        }
+        old.set(b.id, [b.x, b.y, p ? b.y - p[1] : 0]);
+      }
+    });
+    const spread = (v: number[]) => (v.sort((a, b) => a - b), [0.1, 0.25, 0.5, 0.75, 0.9].map((p) => (v[Math.floor(v.length * p)] ?? 0).toFixed(2)).join(' '));
+    console.log(line(r), '\nplace       speed m/s 10/25/50/75/90%    going back  stay s, 10-90%             bounces a second');
+    for (const [k, s] of Object.entries(seen)) console.log(k.padEnd(11), spread(s.v).padEnd(29), (s.x.filter((v) => v < -0.03).length / s.x.length).toFixed(2).padEnd(11), spread([...s.stay.values()]).padEnd(28), (s.turns / (s.v.length / 60)).toFixed(1));
   } else if (what === 'trace') {
     const paths = new Map<number, number[]>();
     let i = 0;

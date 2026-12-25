@@ -2,7 +2,7 @@
  * Type test of pachinko machine #1 (rule 別表第4 (1)ロ), and what a day pays. Mouths are entered by the
  * shares that tools/pachi.ts counts, not by computed balls, so thousands of days take seconds; the
  * draws, doors and rounds are the machine's own (PachiGame).
- *   node tools/pachi-test.ts            RUNS=4000  HESO=4.3  SIDE=6.9  SIDER=12  SPEC='{"small":700}'
+ *   node tools/pachi-test.ts            RUNS=4000  HESO=4.1  SIDE=7  SIDER=13  SPEC='{"small":700}'
  */
 import { availableParallelism } from 'node:os';
 import { isMainThread, parentPort, Worker, workerData } from 'node:worker_threads';
@@ -11,8 +11,8 @@ import { Rng } from '../src/engine/rng.ts';
 import { P1 } from '../src/machines/p1.ts';
 
 /** counted with tools/pachi.ts on 2026-12-25: share of shots, and seconds from the shot to the mouth */
-const SHARE = { heso: Number(process.env.HESO ?? 4.3) / 100, side: Number(process.env.SIDE ?? 6.9) / 100, gate: 0.97, sideR: Number(process.env.SIDER ?? 12) / 100, den: 0.57, big: 1, v: 0.99 };
-const FALL = 1.4;
+const SHARE = { heso: Number(process.env.HESO ?? 4.1) / 100, side: Number(process.env.SIDE ?? 7) / 100, gate: 0.97, sideR: Number(process.env.SIDER ?? 13) / 100, den: 0.58, big: 0.99, v: 0.99 };
+const FALL = { left: 2.7, right: 0.9 };
 
 interface Day {
   shot: number;
@@ -65,7 +65,9 @@ export function day(spec: PachiSpec, hours: number, seed: number, share = SHARE)
     }
     if (now >= next) {
       g.shoot();
-      flying.push({ at: now + FALL * TICKS, right: g.right });
+      flying.push({ at: now + (g.right ? FALL.right : FALL.left) * TICKS, right: g.right });
+      // the right-hand way is quicker: the first shots down it overtake
+      flying.sort((a, b) => a.at - b.at);
       next = now + every;
     }
     while (flying.length && flying[0].at <= now) {
@@ -77,7 +79,7 @@ export function day(spec: PachiSpec, hours: number, seed: number, share = SHARE)
         if (u < share.gate) read(g.enter('gate'));
         if (g.isOpen('den') && luck() < share.den) into = 'den';
         else if (luck() < share.sideR) into = 'side';
-        else if (g.isOpen('big')) into = 'big';
+        else if (g.isOpen('big') && luck() < share.big) into = 'big';
         else if (g.isOpen('v') && luck() < share.v) into = 'v';
       }
       if (into) read(g.enter(into));
