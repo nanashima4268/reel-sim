@@ -1,118 +1,230 @@
 import * as T from 'three';
 import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
-import { NOISE, toon } from './toon.ts';
+import { dice } from '../ice.ts';
+import type { Baked } from './bake.ts';
+import { Hud } from './hud.ts';
+import { digit, HUES, ornament } from './ornament.ts';
+import { at, Parts } from './parts.ts';
+import { Sparks } from './sparks.ts';
+import type { Air } from './stages.ts';
 
-/** The figures 1 to 8: a cut crystal in a bevelled steel frame, each number in its own colour (decision 0036). Our own letterforms. */
-type P = [number, number];
-const FORMS: { edge: P[]; holes?: P[][] }[] = [
-  { edge: [[12, 104], [42, 140], [70, 140], [70, 29], [92, 29], [92, 0], [12, 0], [12, 29], [36, 29], [36, 90], [26, 82]] },
-  { edge: [[0, 118], [22, 140], [78, 140], [100, 118], [100, 80], [44, 30], [100, 30], [100, 0], [0, 0], [0, 34], [67, 93], [67, 106], [61, 111], [39, 111], [33, 106], [33, 94], [0, 94]] },
-  { edge: [[0, 118], [22, 140], [78, 140], [100, 118], [100, 84], [87, 70], [100, 56], [100, 22], [78, 0], [22, 0], [0, 22], [0, 46], [33, 46], [33, 35], [39, 29], [61, 29], [67, 35], [67, 50], [61, 56], [38, 56], [38, 84], [61, 84], [67, 90], [67, 105], [61, 111], [39, 111], [33, 105], [33, 94], [0, 94]] },
-  { edge: [[46, 140], [84, 140], [84, 60], [100, 60], [100, 31], [84, 31], [84, 0], [51, 0], [51, 31], [0, 31], [0, 60]], holes: [[[51, 96], [32, 60], [51, 60]]] },
-  { edge: [[3, 140], [97, 140], [97, 109], [35, 109], [35, 91], [78, 91], [100, 69], [100, 22], [78, 0], [22, 0], [0, 22], [0, 44], [33, 44], [33, 35], [39, 29], [61, 29], [67, 35], [67, 56], [61, 62], [3, 62]] },
-  { edge: [[78, 140], [22, 140], [0, 118], [0, 22], [22, 0], [78, 0], [100, 22], [100, 65], [78, 87], [33, 87], [33, 105], [39, 111], [61, 111], [67, 105], [67, 98], [100, 98], [100, 118]], holes: [[[33, 58], [61, 58], [67, 52], [67, 35], [61, 29], [39, 29], [33, 35]]] },
-  { edge: [[0, 140], [100, 140], [100, 110], [56, 0], [19, 0], [61, 109], [0, 109]] },
-  { edge: [[22, 140], [78, 140], [100, 118], [100, 84], [88, 70], [100, 56], [100, 22], [78, 0], [22, 0], [0, 22], [0, 56], [12, 70], [0, 84], [0, 118]], holes: [[[39, 111], [61, 111], [67, 105], [67, 90], [61, 84], [39, 84], [33, 90], [33, 105]], [[39, 56], [61, 56], [67, 50], [67, 35], [61, 29], [39, 29], [33, 35], [33, 50]]] },
-];
-/** deep colour, bright colour (linear light) */
-export const HUES: [T.Color, T.Color][] = ([['#5a10a8', '#d48cff'], ['#0a7a3c', '#6cffb0'], ['#0a2ed0', '#4f9bff'], ['#a80f58', '#ff7fb8'], ['#0592b4', '#5cf4ff'], ['#5468a0', '#e6f0ff'], ['#d04a00', '#ffc64a'], ['#0a6a9a', '#7fd0ff']] as const).map(([a, b]) => [new T.Color(a), new T.Color(b)]);
-
-const SIZE = 0.01;
-function solids(f: (typeof FORMS)[number]) {
-  const lean = ([x, y]: P) => new T.Vector2((x - 50 + (y - 70) * 0.07) * SIZE, (y - 70) * SIZE);
-  const shape = () => {
-    const s = new T.Shape(f.edge.map(lean));
-    for (const h of f.holes ?? []) s.holes.push(new T.Path(h.map(lean)));
-    return s;
+/** cut faces of a stone: flat triangles of all directions (red, green), each with a light running across it (blue) */
+function facets() {
+  const N = 512, K = 7, S = N / K;
+  const c = Object.assign(document.createElement('canvas'), { width: N, height: N });
+  const g = c.getContext('2d')!;
+  const rnd = dice(64);
+  const off = Array.from({ length: K * K }, () => [(rnd() - 0.5) * 0.72, (rnd() - 0.5) * 0.72]);
+  const point = (i: number, j: number) => {
+    const o = off[(((j % K) + K) % K) * K + (((i % K) + K) % K)];
+    return [(i + o[0] + 0.5) * S, (j + o[1] + 0.5) * S];
   };
-  // the frame: a slab with a wide bevel; the stone sits in it, cut back from the edge
-  const frame = new T.ExtrudeGeometry(shape(), { depth: 0.16, bevelThickness: 0.05, bevelSize: 0.036, bevelOffset: 0.012, bevelSegments: 1 });
-  const stone = new T.ExtrudeGeometry(shape(), { depth: 0.001, bevelThickness: 0.075, bevelSize: 0.05, bevelOffset: -0.072, bevelSegments: 1 });
-  frame.translate(0, 0, -0.16);
-  stone.translate(0, 0, 0.012);
-  return { frame, stone };
+  const rows = Array.from({ length: K * K * 2 }, () => [rnd(), rnd(), rnd(), rnd()]);
+  for (let j = -1; j <= K; j++) for (let i = -1; i <= K; i++) for (const half of [0, 1]) {
+    const q = half ? [point(i + 1, j), point(i + 1, j + 1), point(i, j + 1)] : [point(i, j), point(i + 1, j), point(i, j + 1)];
+    const r = rows[((((j % K) + K) % K) * K + (((i % K) + K) % K)) * 2 + half];
+    const a = r[0] * 6.28318, tilt = 40 + r[1] * 80;
+    const [x, y] = [Math.round(128 + Math.cos(a) * tilt), Math.round(128 + Math.sin(a) * tilt)];
+    const m = q.reduce((s, p) => [s[0] + p[0] / 3, s[1] + p[1] / 3], [0, 0]);
+    const f = g.createLinearGradient(m[0] - Math.cos(a) * S * 0.6, m[1] - Math.sin(a) * S * 0.6, m[0] + Math.cos(a) * S * 0.6, m[1] + Math.sin(a) * S * 0.6);
+    const [lo, hi] = [r[2] ** 1.6 * 150, r[2] ** 0.8 * 205 + r[3] * 50];
+    f.addColorStop(0, `rgb(${x},${y},${Math.round(lo)})`);
+    f.addColorStop(1, `rgb(${x},${y},${Math.round(hi)})`);
+    g.fillStyle = g.strokeStyle = f;
+    g.lineWidth = 0.8;
+    g.beginPath();
+    q.forEach((p, k) => (k ? g.lineTo(p[0], p[1]) : g.moveTo(p[0], p[1])));
+    g.closePath(), g.fill(), g.stroke();
+  }
+  // the edges between the faces catch the light
+  g.globalCompositeOperation = 'lighter';
+  g.strokeStyle = 'rgba(0,0,255,.5)';
+  g.lineWidth = 1.6;
+  for (let j = -1; j <= K; j++) for (let i = -1; i <= K; i++) {
+    const [a, b, d] = [point(i, j), point(i + 1, j), point(i, j + 1)];
+    g.beginPath(), g.moveTo(b[0], b[1]), g.lineTo(a[0], a[1]), g.lineTo(d[0], d[1]), g.lineTo(b[0], b[1]), g.stroke();
+  }
+  const t = new T.CanvasTexture(c);
+  t.wrapS = t.wrapT = T.RepeatWrapping;
+  t.anisotropy = 4;
+  return t;
 }
+
+const MIRROR = /* glsl */ `
+  vec3 mirrored(vec3 R, float blur) { return textureLod(room, vec2(atan(R.z, R.x) * 0.1591549 + 0.5, R.y * 0.5 + 0.5), blur).rgb; }`;
+type Uniforms = Record<string, T.IUniform>;
+
+/** steel, brass, ice and lamps of the figures and of the shelf: one program, told apart by their vertices */
+function metal(u: Uniforms) {
+  return new T.ShaderMaterial({
+    uniforms: u, transparent: true,
+    vertexShader: /* glsl */ `
+      attribute vec3 tint; attribute vec4 stuff; uniform float spread, spin, behind;
+      varying vec3 vP, vW, vN, vTint; varying vec4 vStuff; varying vec2 vWing;
+      void main() {
+        vWing = uv.x > 2.0 && uv.x < 5.0 ? vec2(uv.x - 3.0, uv.y) : vec2(-1.0);
+        vec3 p = position, n = normal;
+        if (uv.x > 5.0) {
+          float s = sin(spin), c = cos(spin); mat2 m = mat2(c, s, -s, c);
+          p.xy = m * (p.xy - vec2(0.0, 0.06)) + vec2(0.0, 0.06); n.xy = m * n.xy;
+        } else if (uv.x > 2.0) {
+          // wings open from their roots
+          float side = sign(p.x), a = (1.0 - spread) * -1.25 * side, s = sin(-a), c = cos(a); mat2 m = mat2(c, s, -s, c);
+          vec2 root = vec2(0.30 * side, -0.30);
+          p.xy = m * (p.xy - root) * (0.45 + 0.55 * spread) + root; n.xy = m * n.xy;
+        }
+        vP = p; vTint = tint; vStuff = stuff;
+        vec4 w = modelMatrix * vec4(p, 1.0);
+        vW = w.xyz; vN = mat3(modelMatrix) * n;
+        gl_Position = projectionMatrix * viewMatrix * w;
+        gl_Position.z += behind * gl_Position.w;
+      }`,
+    fragmentShader: /* glsl */ `
+      varying vec3 vP, vW, vN, vTint; varying vec4 vStuff; varying vec2 vWing;
+      uniform sampler2D room, noise, facet; uniform vec3 deep1, bright, air; uniform float fade, sweep, time;
+      ${MIRROR}
+      void main() {
+        vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
+        if (dot(N, V) < 0.0) N = -N;
+        float shine = vStuff.x, brush = texture2D(noise, vec2(vP.x * 0.16 + vP.y * 0.16, (vP.y - vP.x) * 2.3)).r;
+        vec3 R = reflect(-V, N + vec3(0.0, (brush - 0.5) * 0.10 * shine, 0.0));
+        // near things: the mirrored room shifts along the part
+        R = normalize(R + vec3(vP.x * 0.32, vP.y * 0.30, 0.0));
+        vec3 m = mirrored(R, 4.0 - 3.6 * shine);
+        vec3 hue = mix(vTint, vTint * bright * 1.3, vStuff.w);
+        vec3 o;
+        if (vStuff.z > 0.5) {
+          // ice: what is behind it bent, its own light, a sharp mirror on top
+          if (vStuff.z < 0.9) {
+            // a globe: the light gathers at its far side, a window stands on it, the rim is bright
+            float nv = max(0.0, dot(N, V)), rimmed = pow(1.0 - nv, 2.2);
+            float pool = pow(max(0.0, dot(N, normalize(vec3(0.25, -0.75, 0.55)))), 2.5);
+            float ice1 = texture2D(facet, vP.xy * 5.0 + V.xy * 0.5).b;
+            o = mix(deep1 * 0.35, bright, 0.10 + 0.75 * pool + 0.25 * ice1 * nv) + bright * rimmed * 0.55 + vec3(0.75, 0.92, 1.0) * pow(rimmed, 2.0) * 0.6;
+            o += vec3(1.0) * smoothstep(0.90, 0.93, dot(N, normalize(vec3(-0.42, 0.55, 0.72)))) * 0.95 + m * 0.18;
+            gl_FragColor = vec4(o, fade);
+            #include <colorspace_fragment>
+            return;
+          }
+          vec3 b = mirrored(normalize(refract(-V, N, 0.72) + vec3(vP.xy * 0.5, 0.0)), 1.5);
+          float f = 0.05 + 0.95 * pow(1.0 - max(0.0, dot(N, V)), 3.0);
+          float vein = texture2D(noise, vP.xy * vec2(0.42, 0.25)).g;
+          o = hue * (b * 1.15 + 0.10 + 0.55 * smoothstep(0.35, 0.8, vein) * (0.35 + air)) + m * f * 1.4 + bright * 0.20 * (1.0 - f);
+          if (vWing.x > -0.5) {
+            // a crystal of the wing: deep in colour at its root, clear at the tip, faces within, its edges drawn with light
+            vec3 q = texture2D(facet, vP.xy * vec2(0.9, 0.55) + N.xy * 0.4).rgb;
+            vec3 low1 = mix(deep1 * 0.30, vec3(0.01, 0.06, 0.20), 0.45), high1 = mix(bright, vec3(0.45, 0.82, 1.0), 0.40);
+            float l = vWing.y;
+            o = mix(low1, high1, clamp(pow(q.b, 2.2) * 0.80 + l * l * l * 0.70 - 0.16 + 0.42 * dot(N, vec3(-0.5, 0.75, 0.2)), 0.0, 1.0));
+            o *= mix(0.75, 1.15, l);
+            o += m * f * 0.9 + m * m * 0.10;
+            float edge = smoothstep(0.10 + 0.05 * fwidth(vWing.x), 0.0, vWing.x);
+            o += (high1 * 0.55 + 0.25) * edge * (0.25 + 0.75 * l) + vec3(0.9, 0.97, 1.0) * smoothstep(0.86, 0.90, vWing.x) * 0.35 * l;
+          }
+        } else {
+          vec3 k = mix(vec3(1.0), hue, 0.55);
+          vec3 s = clamp(m * 1.12, 0.0, 1.0); s = s * s * (3.0 - 2.0 * s);
+          o = s * s * 0.55 * k + s * hue * mix(0.5, 1.12, shine) + hue * air * (1.0 - shine) * 0.55 + hue * 0.05;
+          // steel close to the stone takes its colour
+          o += bright * 0.10 * smoothstep(0.1, -0.8, N.y) * shine;
+        }
+        o = mix(o, hue * (0.75 + 0.5 * dot(N, V)), vStuff.y);
+        o *= mix(0.55, 1.0, smoothstep(-0.40, -0.10, vP.z));
+        o += vec3(1.0, 0.97, 0.9) * exp(-pow((vP.x + vP.y * 0.6 - sweep) * 6.0, 2.0)) * (vWing.x > -0.5 ? 0.22 : 0.62);
+        gl_FragColor = vec4(o, fade);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+/** the stone: faces on it, two depths of faces in it, a light that wanders, sparks where a face meets the eye */
+function gem(u: Uniforms) {
+  return new T.ShaderMaterial({
+    uniforms: u, transparent: true,
+    vertexShader: 'uniform float behind; varying vec3 vP, vW, vN; void main() { vP = position; vec4 w = modelMatrix * vec4(position, 1.0); vW = w.xyz; vN = mat3(modelMatrix) * normal; gl_Position = projectionMatrix * viewMatrix * w; gl_Position.z += behind * gl_Position.w; }',
+    fragmentShader: /* glsl */ `
+      varying vec3 vP, vW, vN;
+      uniform sampler2D room, facet; uniform vec3 deep1, bright, air; uniform float fade, sweep, time, seed;
+      ${MIRROR}
+      void main() {
+        vec3 N = normalize(vN), V = normalize(cameraPosition - vW);
+        float back = step(dot(N, V), 0.0); if (back > 0.5) N = -N;
+        vec2 u = vP.xy * 0.55 + seed;
+        vec3 a = texture2D(facet, u).rgb;
+        vec3 F = normalize(N + vec3((a.rg - 0.5) * 1.25, 0.0));
+        vec2 look = V.xy / max(0.3, V.z) + vP.xy * 0.30;
+        vec3 b = texture2D(facet, u * 1.35 + 0.31 - look * 0.13 - (a.rg - 0.5) * 0.16).rgb;
+        vec3 c = texture2D(facet, u.yx * 0.85 + 0.67 - look.yx * 0.24 - (a.gr - 0.5) * 0.24 - (b.gr - 0.5) * 0.1).rgb;
+        float wander = 0.5 + 0.5 * sin(time * 0.7 + seed * 9.0);
+        vec2 q = vP.xy - vec2(0.24 * cos(time * 0.5 + seed), -0.30 + 0.5 * wander);
+        float core = exp(-dot(q, q) * 2.6);
+        vec3 o = mix(deep1 * 0.26, mix(deep1, bright, 0.85) * 1.15, pow(b.b, 1.7));
+        o += mix(deep1, bright, 0.7) * pow(c.b, 2.6) * (0.50 + 1.0 * core);
+        o *= 0.74 + 0.90 * core + 0.34 * smoothstep(0.5, -0.7, vP.y);
+        // full colour in the shadows, white only at the peaks
+        o = max(vec3(0.0), mix(vec3(dot(o, vec3(0.2, 0.7, 0.1))), o, 1.42));
+        o = mix(o, vec3(1.0) * dot(o, vec3(0.33)) * 1.5, 0.30 * smoothstep(0.75, 1.6, dot(o, vec3(0.33)) * 2.0));
+        vec3 R = normalize(reflect(-V, F) + vec3(vP.xy * 0.22, 0.0));
+        float f = 0.07 + 0.93 * pow(1.0 - max(0.0, dot(F, V)), 4.0);
+        o += mirrored(R, 0.5) * f * 1.5 + smoothstep(0.72, 1.0, mirrored(R, 1.0).g) * 0.20;
+        // the cut rim
+        o += bright * 0.35 * smoothstep(0.3, 0.8, length(N.xy)) * smoothstep(-0.3, 0.7, N.y + 0.2);
+        float twinkle = pow(max(0.0, sin(time * 1.1 + b.r * 41.0 + b.g * 67.0 + seed * 5.0)), 40.0) * smoothstep(0.5, 0.9, b.b);
+        o += vec3(1.0, 0.98, 0.94) * (twinkle * 0.8 + exp(-pow((vP.x + vP.y * 0.6 - sweep) * 4.6, 2.0)) * 0.6);
+        gl_FragColor = vec4(o, fade);
+        #include <colorspace_fragment>
+      }`,
+  });
+}
+
+interface Shapes { frame: T.BufferGeometry; stone: T.BufferGeometry; behind: T.BufferGeometry }
+interface Pose { y: number; fade: number; size: number; stretch?: number; turn?: number; sweep?: number; spread?: number; spin?: number; bare?: boolean }
 
 class Slot {
   readonly group = new T.Group();
-  private readonly frame: T.Mesh;
-  private readonly stone: T.Mesh;
-  private readonly u: Record<string, T.IUniform>;
-  constructor(shapes: ReturnType<typeof solids>[], time: T.IUniform) {
-    this.u = { fade: { value: 1 }, sweep: { value: -9 }, deep: { value: new T.Color() }, bright: { value: new T.Color() }, time };
-    const { fade, sweep, deep, bright } = this.u;
-    // brushed steel that mirrors a night sky: a light band above, a dark one at the horizon, the stone's colour below
-    const steel = toon('#8b97a8', /* glsl */ `
-      float brush = noise(vec2(W.x * 5.0 + W.y * 5.0, (W.y - W.x) * 60.0));
-      vec3 R = reflect(-V, N);
-      float up = R.y * 0.5 + 0.5 + (brush - 0.5) * 0.045 + 0.12 * P.y;
-      vec3 m = mix(vec3(0.05, 0.08, 0.15), vec3(0.5, 0.58, 0.7), smoothstep(0.42, 0.66, up));
-      m = mix(m, vec3(0.95, 0.98, 1.0), smoothstep(0.76, 0.84, up));
-      m = mix(m, bright * 0.55, smoothstep(0.4, 0.15, up));
-      m += vec3(1.0) * exp(-pow((P.x + P.y * 0.6 - sweep) * 7.0, 2.0)) * 0.9;
-      c = vec3(0.0); lit = m; alpha = fade;`, { fade, sweep, bright }, { transparent: true });
-    // the stone: facets of its own, and a second set seen through them
-    const gem = toon('#000000', /* glsl */ `
-      vec2 q = P.xy * 4.4 + N.xy * 0.5;
-      vec2 s = V.xy * 0.9;
-      vec3 sum = vec3(0.0); float spark = 0.0;
-      for (int i = 0; i < 2; i++) {
-        vec2 a = (q - s * (0.6 + 1.1 * float(i))) * (0.8 + 0.5 * float(i)) + float(i) * 7.3;
-        // facets: the nearest of scattered points, so that every edge is straight
-        vec2 base = floor(a);
-        float d1 = 9.0, d2 = 9.0, h = 0.0; vec2 to = vec2(0.0);
-        for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) {
-          vec2 cell = base + vec2(float(x), float(y));
-          vec2 d = cell + 0.1 + 0.8 * vec2(hash(cell), hash(cell + 51.0)) - a;
-          float l = dot(d, d);
-          if (l < d1) { d2 = d1; d1 = l; to = d; h = hash(cell + 97.0); } else if (l < d2) d2 = l;
-        }
-        float slope = dot(to, vec2(cos(h * 40.0), sin(h * 40.0)));
-        float edge = sqrt(d2) - sqrt(d1);
-        float tone = clamp(0.12 + 0.75 * h * h + slope * 0.7, 0.0, 1.0);
-        sum += mix(deep * 0.22, bright, pow(tone, 2.2)) * (i == 0 ? 0.62 : 0.5);
-        sum += bright * 0.13 * (1.0 - smoothstep(0.0, 0.03 + fwidth(a.x) * 1.5, edge));
-        spark += pow(h, 9.0) * (0.5 + 0.5 * sin(time * 1.3 + h * 60.0));
-      }
-      // full colour: the facets' greys come only from the light on them
-      sum = max(vec3(0.0), mix(vec3(dot(sum, vec3(0.2, 0.7, 0.1))), sum, 1.45)) * 1.12;
-      // lit from below by the water, a cut rim round it
-      sum *= 0.72 + 0.5 * smoothstep(0.7, -0.7, P.y);
-      sum += bright * 0.4 * smoothstep(0.2, 0.9, length(N.xy)) * smoothstep(-0.2, 0.6, dot(N, moon));
-      sum += vec3(1.0) * (spark * 0.4 + exp(-pow((P.x + P.y * 0.6 - sweep) * 5.0, 2.0)) * 0.55);
-      c = vec3(0.0); lit = sum; alpha = fade;`, { fade, sweep, deep, bright, time }, { transparent: true });
-    this.frame = new T.Mesh(shapes[0].frame, steel);
-    this.stone = new T.Mesh(shapes[0].stone, gem);
+  private readonly number = new T.Group();
+  private readonly u: Uniforms;
+  private readonly parts: T.Mesh[];
+  private readonly shapes: Shapes[];
+  constructor(shapes: Shapes[], shared: Uniforms, order: number, seed: number, behind: number) {
     this.shapes = shapes;
-    this.group.add(this.frame, this.stone);
+    this.u = { ...shared, fade: { value: 1 }, sweep: { value: -9 }, spread: { value: 1 }, spin: { value: 0 }, seed: { value: seed }, behind: { value: behind }, deep1: { value: new T.Color() }, bright: { value: new T.Color() } };
+    const m = metal(this.u);
+    this.parts = [new T.Mesh(shapes[0].behind, m), new T.Mesh(shapes[0].frame, m), new T.Mesh(shapes[0].stone, gem(this.u))];
+    this.parts.forEach((p, i) => (p.renderOrder = order + i));
+    this.number.add(this.parts[1], this.parts[2]);
+    this.group.add(this.parts[0], this.number);
   }
-  private readonly shapes: ReturnType<typeof solids>[];
-
-  show(figure: number, y: number, fade: number, scale: number, turn: number, sweep: number, order: number) {
-    this.group.visible = fade > 0.01;
+  show(figure: number, p: Pose) {
+    this.group.visible = p.fade > 0.01;
     if (!this.group.visible) return;
-    this.frame.geometry = this.shapes[figure - 1].frame;
-    this.stone.geometry = this.shapes[figure - 1].stone;
-    this.frame.renderOrder = order;
-    this.stone.renderOrder = order + 1;
-    this.group.position.y = y;
-    this.group.scale.setScalar(scale);
-    this.group.rotation.y = turn;
-    this.u.fade.value = fade;
-    this.u.sweep.value = sweep;
-    (this.u.deep.value as T.Color).copy(HUES[figure - 1][0]);
+    const s = this.shapes[figure - 1];
+    this.parts[0].geometry = s.behind;
+    this.parts[1].geometry = s.frame;
+    this.parts[2].geometry = s.stone;
+    this.parts[0].visible = !p.bare;
+    this.group.position.y = p.y;
+    this.group.scale.set(p.size, p.size * (p.stretch ?? 1), p.size);
+    this.number.rotation.y = p.turn ?? 0;
+    this.u.fade.value = p.fade;
+    this.u.sweep.value = p.sweep ?? -9;
+    this.u.spread.value = p.spread ?? 1;
+    this.u.spin.value = p.spin ?? 0;
+    (this.u.deep1.value as T.Color).copy(HUES[figure - 1][0]);
     (this.u.bright.value as T.Color).copy(HUES[figure - 1][1]);
   }
 }
 
 const clamp = (x: number) => Math.max(0, Math.min(1, x));
 const ease = (x: number) => 1 - (1 - clamp(x)) ** 3;
+const smooth = (x: number) => clamp(x) ** 2 * (3 - 2 * clamp(x));
+/** goes a little past its end and comes back */
+const past = (x: number) => { const t = clamp(x) - 1; return 1 + 2.4 * t ** 3 + 1.4 * t ** 2; };
 
-/** places of the figures, left middle right; the screen is 3.25 x 2.39 */
-const AT: [number, number, number][] = [[-0.98, -0.27, 0], [0, -0.27, -0.06], [0.98, -0.27, 0]];
-const BIG = [0.78, 0.7, 0.78];
-/** where the slabs with the held balls float */
-const FLOOR = -1.04;
+/** places of the figures, left middle right; the screen is 3.25 x 2.39. The middle one stands back, so that the ship is seen over it */
+const AT: [number, number, number][] = [[-1.03, -0.235, 0], [0, -0.17, -0.3], [1.03, -0.235, 0]];
+const BIG = [0.71, 0.58, 0.71];
+/** where the shelf with the held balls is */
+const SHELF = -0.985;
 /** how long the old figures take to run out and the new ones to come down, ms (measured, docs/research/pachinko-cabinet.md) */
 const OUT = 270;
 const IN = 330;
@@ -120,103 +232,164 @@ const IN = 330;
 export class Figures {
   readonly scene = new T.Scene();
   readonly camera = new T.PerspectiveCamera(28.4, 272 / 200, 0.1, 50);
-  private readonly time = { value: 0 };
-  private readonly reels: { now: Slot; old: Slot; ghosts: Slot[] }[];
-  private readonly balls: T.InstancedMesh;
+  readonly hud: Hud;
+  private readonly shared: Uniforms;
+  private readonly reels: { now: Slot; old: Slot; trail: Slot[] }[];
+  private readonly sparks: Sparks;
+  private readonly globes: T.Mesh[];
   private readonly calm: boolean;
   /** how many balls were held in the last picture, when each came, and when one last left */
   private seen = 0;
   private born: number[] = [];
   private shiftAt = -1e9;
 
-  constructor(calm: boolean) {
+  constructor(calm: boolean, air: Air, baked: Baked) {
     this.calm = calm;
-    const shapes = FORMS.map(solids);
-    this.reels = AT.map(([x, , z]) => {
-      const make = () => {
-        const s = new Slot(shapes, this.time);
+    this.shared = { time: { value: 0 }, room: { value: baked.room }, noise: { value: baked.noise }, facet: { value: facets() }, air: air.u.sky };
+    const shapes = HUES.map((_, i): Shapes => ({ ...digit(i + 1), behind: ornament(i + 1) }));
+    this.reels = AT.map(([x, , z], i) => {
+      /** `behind`: in depth only, so that copies in the same place do not cut into one another */
+      const make = (order: number, behind = 0) => {
+        const s = new Slot(shapes, this.shared, order, i * 0.37, behind);
         const g = new T.Group();
         g.position.set(x, 0, z);
         g.add(s.group);
         this.scene.add(g);
         return s;
       };
-      return { now: make(), old: make(), ghosts: [make(), make()] };
+      return { trail: [make(2, 0.02), make(6, 0.01)], old: make(10), now: make(i === 1 ? 14 : 18) };
     });
-    // the slab the held balls lie on
-    const slab = new T.CylinderGeometry(0.62, 0.56, 0.15, 13, 1);
-    const p = slab.attributes.position;
-    for (let i = 0; i < p.count; i++) {
-      const key = Math.round(p.getX(i) * 50) * 7 + Math.round(p.getZ(i) * 50) * 3;
-      const k = 0.9 + 0.2 * (Math.abs(Math.sin(key * 12.9898) * 43758.5453) % 1);
-      p.setXYZ(i, p.getX(i) * k, p.getY(i), p.getZ(i) * 0.36 * k);
-    }
-    const flat = slab.toNonIndexed();
-    flat.computeVertexNormals();
-    const ice = toon('#9cc4e6', 'float up = smoothstep(0.5, 0.8, N.y); c = mix(vec3(0.16, 0.42, 0.7), vec3(0.72, 0.85, 0.96), up) * (0.85 + 0.3 * noise(P.xz * 14.0 + P.y * 40.0)); lit += vec3(0.0, 0.3, 0.5) * (1.0 - up) * 0.6; gloss = 0.3;');
-    const bed = new T.Mesh(flat, ice);
-    bed.position.set(-0.92, FLOOR, 0.05);
-    const one = new T.Mesh(flat, ice);
-    one.scale.set(0.34, 0.9, 0.9);
-    one.position.set(-0.04, FLOOR, 0.05);
-    this.scene.add(bed, one);
-    this.balls = new T.InstancedMesh(new T.SphereGeometry(0.082, 28, 18), toon('#1c86c8', /* glsl */ `
-      float rimm = pow(1.0 - max(0.0, dot(N, V)), 2.0);
-      float core = pow(max(0.0, dot(N, normalize(vec3(0.1, -0.5, 0.85)))), 3.0);
-      c *= 0.25;
-      lit += vec3(0.0, 0.1, 0.26) + vec3(0.1, 0.7, 1.0) * core * 0.8 + vec3(0.3, 0.8, 1.0) * rimm * 0.6;
-      lit += vec3(1.0) * smoothstep(0.93, 0.96, dot(N, normalize(vec3(-0.45, 0.62, 0.65))));`), 5);
-    this.balls.frustumCulled = false;
-    this.balls.renderOrder = 50;
-    this.scene.add(this.balls);
+    // --- the shelf: a steel rail hung with ice, cups for the held balls, a stand for the one that is being drawn
+    const u: Uniforms = { ...this.shared, fade: { value: 1 }, sweep: { value: -9 }, spread: { value: 1 }, spin: { value: 0 }, behind: { value: 0 }, deep1: { value: new T.Color('#0592b4') }, bright: { value: new T.Color('#7fe8ff') } };
+    const steel = metal(u);
+    const shelf = new T.Mesh(rail(), steel);
+    shelf.renderOrder = 40;
+    this.scene.add(shelf);
+    const ball = globe();
+    this.globes = Array.from({ length: 5 }, () => {
+      const m = new T.Mesh(ball, steel);
+      m.renderOrder = 44;
+      this.scene.add(m);
+      return m;
+    });
+    this.sparks = new Sparks(this.shared, AT, BIG);
+    this.hud = new Hud(this.shared);
+    this.scene.add(this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG));
     this.camera.position.set(0, 0.1, 4.75);
     this.camera.lookAt(0, 0, 0);
   }
 
   /** `t`: ms since `spin` started; `from`: the figures that stood before; `glow` gets the light they throw */
   update(now: number, spin: Spin, t: number, from: [number, number, number], held: number, running: boolean, glow: T.Color[]) {
-    this.time.value = now / 1000;
+    this.shared.time.value = (now / 1000) % 3600;
+    const live = this.calm ? 0 : 1;
+    this.camera.position.x = 0.05 * live * Math.sin(now / 2600);
+    this.camera.position.y = 0.1 + 0.02 * live * Math.sin(now / 1900);
+    this.camera.lookAt(0, 0, 0);
+    this.camera.updateMatrixWorld();
     this.reels.forEach((reel, i) => {
-      const y = AT[i][1];
-      const stop = spin.stops[i];
-      const live = this.calm ? 0 : 1;
-      // out: the old figure falls away, faster and faster
-      const out = clamp(t / OUT);
-      const idle = 0.012 * live * Math.sin(now / 900 + i * 1.7);
-      reel.old.show(from[i], y - 1.5 * out * out, 1 - out ** 1.5, BIG[i], 0, -9, 10);
-      // between: faint figures run through, if there is time
-      const run = clamp((t - OUT * 0.6) / 200) * clamp((stop - IN - t) / 200);
-      reel.ghosts.forEach((g, k) => {
-        const place = (t / 420 + k / 2 + i * 0.21) % 1;
-        const n = 1 + ((from[i] + Math.floor(t / 420 + k / 2 + i * 0.21) * 2 + k) % FIGURES);
-        g.show(n, y + 1.25 - 2.5 * place, stop > 900 ? 0.3 * run * Math.sin(place * Math.PI) : 0, BIG[i], 0, -9, 2);
+      const y = AT[i][1], size = BIG[i], stop = spin.stops[i];
+      const idle = 0.010 * live * Math.sin(now / 900 + i * 1.7);
+      // out: a breath upwards, then the old figure falls away, faster and faster, drawn out by its speed
+      const fall = (ms: number) => { const p = clamp((ms - 45) / (OUT - 45)); return { p, y: y + 0.030 * Math.sin(clamp(ms / 60) * Math.PI) - 1.75 * p ** 2.1 }; };
+      const a = fall(t);
+      reel.old.show(from[i], { y: a.y, fade: 1 - a.p ** 1.7, size, stretch: 1 + 0.28 * a.p, spread: 1 - 0.55 * smooth(t / 200) });
+      const come = (ms: number) => (ms - (stop - IN)) / IN;
+      const drop = (k: number) => y + 1.05 * (1 - ease(k)) ** 1.25;
+      const rest = t - stop, k = come(t);
+      const running1 = t > OUT && k < 0;
+      // copies that lag behind: the smear of a figure in motion. Between out and in, if there is time, others run through
+      reel.trail.forEach((g, n) => {
+        const lag = 26 * (n + 1);
+        if (a.p > 0.02 && a.p < 1) g.show(from[i], { y: fall(t - lag).y, fade: (0.34 - 0.13 * n) * (1 - a.p), size, stretch: 1 + 0.35 * a.p, spread: 0.45 });
+        else if (k > 0 && k < 1) g.show(spin.figures[i], { y: drop(come(t - lag * 1.3)) + 0.02, fade: (0.42 - 0.16 * n) * clamp(k * 3) * (1 - k), size, stretch: 1.12, spread: 0.2, bare: true });
+        else if (running1 && stop > 1100) {
+          const step = t / 300 + n / 2 + i * 0.21, place = step % 1;
+          const f = 1 + ((from[i] + Math.floor(step) * 2 + n) % FIGURES);
+          g.show(f, { y: y + 1.35 - 2.7 * place, fade: 0.5 * Math.sin(place * Math.PI) * clamp((t - OUT) / 200) * clamp((stop - IN - t) / 160), size, stretch: 1.22, bare: true });
+        } else g.show(1, { y: 0, fade: 0, size });
       });
-      // in: comes down from above out of the clear, and settles
-      const come = (t - (stop - IN)) / IN;
-      const rest = t - stop;
-      const land = rest > 0 && rest < 260 ? -0.022 * Math.sin((rest / 260) * Math.PI) : 0;
-      // half way through its rest it turns round once, struck by light
-      const beat = clamp((rest - 780) / 620);
-      const kick = beat > 0 && beat < 1 ? Math.sin(beat * Math.PI) : 0;
-      reel.now.show(spin.figures[i], y + 0.62 * (1 - ease(come)) + land + (rest > 0 ? idle : 0), clamp(come * 1.5) ** 1.3, BIG[i] * (1 + 0.07 * kick * live), live * Math.PI * 2 * beat * beat * (3 - 2 * beat), beat > 0 && beat < 1 ? -1.2 + 2.4 * beat : -9, 30);
+      // in: comes down from above out of the clear and stands; then the wings open and the wheel runs out
+      const settle = rest > 0 ? Math.exp(-rest / 70) * Math.cos(rest / 28) : 0;
+      // half way through its rest the number turns round once, struck by light, after a small swing the other way
+      const beat = clamp((rest - 760) / 680), on = beat > 0 && beat < 1;
+      const turn = live * (Math.PI * 2 * smooth((beat - 0.12) / 0.80) - 0.16 * Math.sin(clamp(beat / 0.24) * Math.PI) + 0.10 * Math.sin(clamp((beat - 0.86) / 0.14) * Math.PI));
+      const kick = on ? Math.sin(beat * Math.PI) : 0;
+      const open = rest > -40 ? past((rest + 40) / 420) : 0;
+      reel.now.show(spin.figures[i], {
+        y: drop(k) + (rest > 0 ? idle * clamp(rest / 400) : 0) - 0.012 * live * settle,
+        fade: clamp(k * 1.6) ** 1.3, size: size * (1 + 0.075 * kick * live), stretch: k < 1 ? 1 + 0.16 * (1 - clamp(k)) : 1 - 0.035 * live * settle,
+        turn, sweep: on ? -1.5 + 3.0 * beat : rest > 0 && rest < 420 ? -1.4 + (2.8 * rest) / 420 : -9,
+        spread: Math.max(0.12, open * (1 - 0.35 * kick)) + 0.03 * live * Math.sin(now / 700 + i),
+        spin: live * (0.10 * Math.sin(now / 1700 + i) + 2.4 * Math.exp(-Math.max(0, rest) / 260) + 6.28318 * smooth(beat) * (i === 1 ? -1 : 1) * 0.5),
+      });
+      this.sparks.set(i, { rest: rest / 1000, beat: on ? beat : -1, rush: Math.max(a.p > 0 && a.p < 1 ? Math.sin(a.p * Math.PI) : 0, running1 && stop > 1100 ? clamp((t - OUT) / 150) * 0.8 : 0, k > 0 && k < 1 ? Math.sin(k * Math.PI) * 0.9 : 0), hue: HUES[(k > 0 ? spin.figures[i] : from[i]) - 1][1] });
       const lit = rest > -80 ? clamp((rest + 80) / 160) : 0;
-      glow[i].copy(HUES[spin.figures[i] - 1][1]).multiplyScalar(0.5 * lit + 0.25 * kick);
-      glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - out)));
+      glow[i].copy(HUES[spin.figures[i] - 1][1]).multiplyScalar(0.5 * lit + 0.35 * kick + 0.45 * lit * Math.exp(-Math.max(0, rest) / 160));
+      glow[i].add(new T.Color().copy(HUES[from[i] - 1][1]).multiplyScalar(0.5 * (1 - a.p)));
     });
-    // --- held balls, first in at the right end; one of them goes over to the other slab when its draw starts
+    this.sparks.tick(this.shared.time.value as number, live);
+    this.hud.update(now, spin, t, from, running, this.calm);
+    // --- held balls, first in at the right end; one of them goes over to the stand when its draw starts
     if (held > this.seen) for (let i = this.seen; i < held; i++) this.born[i] = now;
     if (held < this.seen) this.shiftAt = now;
     this.seen = held;
-    const m = new T.Matrix4();
-    const slide = 1 - ease((now - this.shiftAt) / 240);
-    const x = (i: number) => -0.56 - i * 0.24;
+    const slide = 1 - ease((now - this.shiftAt) / 260);
     for (let i = 0; i < 4; i++) {
-      const age = clamp((now - (this.born[i] ?? 0)) / 220);
-      const s = i < held ? 0.4 + 0.6 * ease(age) + 0.18 * Math.sin(age * Math.PI) : 0;
-      this.balls.setMatrixAt(i, m.makeScale(s, s, s).setPosition(x(i) - 0.24 * slide, FLOOR + 0.155 + 0.03 * Math.sin(now / 700 + i) * (this.calm ? 0 : 0.4), 0.12));
+      const age = clamp((now - (this.born[i] ?? 0)) / 300);
+      const s = i < held ? 0.35 + 0.65 * past(age) : 0;
+      this.place(i, cup(i) - 0.235 * slide, SHELF + 0.105 + 0.22 * (1 - ease(age)) + 0.004 * live * Math.sin(now / 700 + i), s, now / 1600 + i * 1.3);
     }
-    const s = running ? 1.12 : 0;
-    this.balls.setMatrixAt(4, m.makeScale(s, s, s).setPosition(-0.04 - 0.52 * slide, FLOOR + 0.165 + 0.25 * Math.sin(slide * Math.PI), 0.12));
-    this.balls.instanceMatrix.needsUpdate = true;
+    this.place(4, STAND - 0.36 * slide, SHELF + 0.135 + 0.16 * Math.sin(slide * Math.PI), running ? 1.22 : 0, now / 500);
   }
+  private place(i: number, x: number, y: number, s: number, turn: number) {
+    const m = this.globes[i];
+    m.visible = s > 0;
+    m.position.set(x, y, 0.16);
+    m.scale.setScalar(s);
+    m.rotation.y = this.calm ? 0 : turn;
+  }
+}
+const cup = (i: number) => -0.36 - i * 0.235;
+const STAND = 0.02;
+
+function rail() {
+  const p = new Parts();
+  const chrome = { shine: 0.9 }, brass = { shine: 0.75 };
+  const x0 = cup(3) - 0.17, x1 = cup(0) + 0.16, w = x1 - x0, x = (x0 + x1) / 2;
+  p.box(w, 0.036, 0.16, '#ffffff', chrome, [x, SHELF, 0.12], 0.012);
+  p.box(w - 0.06, 0.05, 0.10, '#14305e', { shine: 0.6 }, [x, SHELF - 0.045, 0.11], 0.012);
+  p.box(w - 0.16, 0.010, 0.02, '#ff8a2a', { glow: 0.9 }, [x, SHELF - 0.045, 0.17], 0.003);
+  for (const s of [x0, x1]) p.add(new T.SphereGeometry(0.030, 12, 8), '#ffc060', brass, at(s, SHELF, 0.12, 0, 0, 0, [1, 1, 2.4]));
+  for (const s of [x0 + 0.05, x1 - 0.05]) p.add(new T.CylinderGeometry(0.009, 0.009, 0.4, 8), '#ffffff', chrome, [s, SHELF - 0.2, 0.05]);
+  const seat = (sx: number, sy: number, k: number) => {
+    p.add(new T.LatheGeometry([[0.030, -0.045], [0.062, -0.030], [0.074, 0.0], [0.080, 0.022], [0.070, 0.026], [0.060, 0.006], [0.0, -0.012]].map(([r, y]) => new T.Vector2(r * k, y * k)), 22), '#ffc060', brass, [sx, sy + 0.030, 0.16]);
+  };
+  for (let i = 0; i < 4; i++) seat(cup(i), SHELF + 0.015, 1);
+  // the stand: a stepped foot with a lamp, two wings of ice
+  p.add(new T.LatheGeometry([[0, 0.012], [0.05, 0.010], [0.062, -0.012], [0.095, -0.028], [0.15, -0.040], [0.17, -0.060], [0.15, -0.085], [0, -0.09]].map(([r, y]) => new T.Vector2(r, y)), 8), '#ffffff', chrome, at(STAND, SHELF + 0.02, 0.13, 0, Math.PI / 8));
+  p.add(new T.TorusGeometry(0.112, 0.008, 6, 32), '#ff8a2a', { glow: 0.9 }, at(STAND, SHELF - 0.008, 0.13, Math.PI / 2));
+  seat(STAND, SHELF + 0.035, 1.15);
+  for (const s of [-1, 1]) for (let i = 0; i < 3; i++) {
+    const g = new T.ConeGeometry(0.026, 0.17 - i * 0.03, 4);
+    g.translate(0, 0.08 - i * 0.014, 0);
+    p.add(g, '#bfe4ff', { shine: 0.9, plate: 1, snow: 0.6 }, at(STAND + s * (0.10 + i * 0.026), SHELF - 0.02, 0.13, 0, 0, s * -(0.42 + i * 0.36)), true);
+  }
+  // icicles under the rail
+  const rnd = dice(12);
+  for (let i = 0; i < 15; i++) {
+    const l = 0.03 + rnd() * 0.07;
+    p.add(new T.ConeGeometry(0.010, l, 5), '#bfe4ff', { shine: 0.9, plate: 1, snow: 0.4 }, at(x0 + 0.05 + rnd() * (w - 0.1), SHELF - 0.065 - l / 2, 0.14, Math.PI));
+  }
+  return p.build();
+}
+/** a held ball: a globe of clear ice in a brass cage, with a cut star of light in it */
+function globe() {
+  const p = new Parts();
+  p.add(new T.SphereGeometry(0.074, 32, 20), '#8fe6ff', { shine: 1, plate: 0.8, snow: 0.85 });
+  for (let i = 0; i < 4; i++) p.add(new T.OctahedronGeometry(0.036), '#ffffff', { shine: 0.8, glow: 0.8, snow: 0.45 }, at(0, 0, 0.058, 0, 0, (i * Math.PI) / 4, [i % 2 ? 0.26 : 0.34, i % 2 ? 0.95 : 1.55, 0.35]), true);
+  p.add(new T.TorusGeometry(0.078, 0.0055, 8, 40), '#ffc060', { shine: 0.85 }, at(0, 0, 0, 0, 0, 0, [1, 1, 1]));
+  for (const s of [-1, 1]) p.add(new T.SphereGeometry(0.0105, 8, 6), '#ffc060', { shine: 0.85 }, [s * 0.079, 0, 0.005]);
+  p.add(new T.LatheGeometry([[0, 0.106], [0.010, 0.100], [0.010, 0.092], [0.024, 0.088], [0.030, 0.076], [0.042, 0.066]].map(([r, y]) => new T.Vector2(r, y)), 18), '#ffc060', { shine: 0.8 });
+  return p.build();
 }
