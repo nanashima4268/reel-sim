@@ -102,78 +102,11 @@ def relief(name, X, Y, H, low, m, thick=2.5, soften=10, sharp=40):
         if len(f) > 2: fs.append(tuple(f)); fs.append(tuple(reversed(g)))
     return tidy(mesh(name, vs, fs, m, sharp), 1.2, sharp)
 
-class Field:
-    """a height over a grid that remembers which plane is on top at every point, so that the edges between planes can be cut exactly"""
-    def __init__(self, X, Y, low):
-        self.X, self.Y, self.low = X, Y, low; self.H = np.full(X.shape, float(low)); self.A = np.zeros(X.shape); self.B = np.zeros(X.shape); self.P = np.zeros(X.shape, int); self.n = 1
-    def lay(self, near, planes, keep=None):
-        """`planes` [(height, slope in x, slope in y)] over the points `near`: their lowest, where it stands above what is there"""
-        z = np.array([p[0] for p in planes]); k = np.argmin(z, 0); q = np.arange(z.shape[1]); z = z[k, q]; up = z > self.H[near] + 1e-6
-        if keep is not None: up &= keep
-        a = np.array([np.broadcast_to(p[1], z.shape) for p in planes])[k, q]; b = np.array([np.broadcast_to(p[2], z.shape) for p in planes])[k, q]
-        for F, v in ((self.H, z), (self.A, a), (self.B, b), (self.P, self.n + k)): t = F[near]; t[up] = v[up]; F[near] = t
-        self.n += len(planes)
-    def clip(self, z):
-        """cuts everything above the height z(x, y), a smooth surface: no edges are sought there"""
-        cut = self.H > z; self.H = np.where(cut, z, self.H); self.P = np.where(cut, 0, self.P)
-
-def shards(F, S, steep=5.0, g=random):
-    """raises the field by crystals: (x, y, direction, length, half width, height at the root, height at the tip), each cut by a few planes"""
-    low = F.low
-    for x, y, a, L, w, h0, h1 in S:
-        c, s = math.cos(a), math.sin(a); U = (F.X - x) * c + (F.Y - y) * s; V = -(F.X - x) * s + (F.Y - y) * c
-        near = (U > -w - 2) & (U < L + 2) & (abs(V) < w + 2)
-        e, k0, k1, f, t, m, q, r = g.uniform(-0.35, 0.35) * w, g.uniform(0.25, 0.6), g.uniform(0.35, 0.95), g.uniform(-0.25, 0.25), g.uniform(0.3, 1.0), L * g.uniform(0.55, 0.78), g.uniform(0.15, 0.4), g.uniform(-0.3, 0.3)
-        if not near.any(): continue
-        u, v = U[near], V[near]; d = (h1 - h0) / L; roof = h0 + d * u; tip = w / (L - m); G = lambda gu, gv: (gu * c - gv * s, gu * s + gv * c)
-        F.lay(near, [(roof - (v - e) * k0, *G(d, -k0)), (roof + (v - e) * k1, *G(d, k1)), (roof - t + f * v, *G(d, f)), (low + (w - v) * steep, *G(0, -steep)), (low + (w + v) * steep, *G(0, steep)),
-                     (low + ((L - u) * tip - v) * steep, *G(-tip * steep, -steep)), (low + ((L - u) * tip + v) * steep, *G(-tip * steep, steep)), (roof - (u - m) * q - v * r, *G(d - q, -r)), (low + (u + w) * steep, *G(steep, 0))])
-    return F
-
 def tidy(o, flat, sharp):
     """joins the triangles that lie in one plane"""
     import bmesh
     b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.dissolve_limit(b, angle_limit=math.radians(flat), use_dissolve_boundaries=False, verts=b.verts, edges=b.edges); bmesh.ops.triangulate(b, faces=[f for f in b.faces if len(f.verts) > 4]); b.to_mesh(o.data); b.free()
     o.data.polygons.foreach_set('use_smooth', [True] * len(o.data.polygons)); o.data.set_sharp_from_angle(angle=math.radians(sharp)); return o
-
-def cut(name, F, m, thick=2.5, soften=10, flat=2.0, sharp=12):
-    """the field as a moulding with exact edges: points next to an edge between two planes are moved onto it, then every plane becomes one face"""
-    H, low = F.H, F.low + 0.02; s = F.X[0, 1] - F.X[0, 0]; PX, PY, Z = F.X.copy(), F.Y.copy(), H.copy(); best = np.full(H.shape, 0.5 * s + 1e-9); on = np.zeros(H.shape, bool); In = H > low
-    for ax, sg in ((1, 1), (1, -1), (0, 1), (0, -1)):
-        W = np.roll(H, -sg, ax); a = F.A if ax else F.B; aw = np.roll(a, -sg, ax); ok = (F.P != np.roll(F.P, -sg, ax)) & (F.P > 0) & (np.roll(F.P, -sg, ax) > 0) & In & np.roll(In, -sg, ax)
-        edge = [slice(None)] * 2; edge[ax] = -1 if sg > 0 else 0; ok[tuple(edge)] = False
-        with np.errstate(divide='ignore', invalid='ignore'): t = (W - aw * s * sg - H) / (a - aw)
-        ok &= np.isfinite(t) & (t * sg > 0) & (abs(t) < best); t = np.where(ok, t, 0); best = np.where(ok, abs(t), best); on |= ok
-        PX = np.where(ok, F.X + (t if ax else 0), PX); PY = np.where(ok, F.Y + (0 if ax else t), PY); Z = np.where(ok, H + a * t, Z)
-    back = np.maximum(low, np.minimum(blur(H, soften) - thick, Z - 0.5)); vs = []; fs = []; top = {}; bot = {}; cuts = {}
-    def T(q):
-        if q not in top: top[q] = len(vs); vs.append((PX[q], PY[q], Z[q])); bot[q] = len(vs); vs.append((PX[q], PY[q], back[q]))
-        return top[q]
-    def C(a, b):
-        k = (a, b) if a < b else (b, a)
-        if k not in cuts: t = (low - Z[a]) / (Z[b] - Z[a]); cuts[k] = len(vs); vs.append((PX[a] + (PX[b] - PX[a]) * t, PY[a] + (PY[b] - PY[a]) * t, low))
-        return cuts[k]
-    any_ = In[:-1, :-1] | In[1:, :-1] | In[:-1, 1:] | In[1:, 1:]
-    for j, i in zip(*(q.tolist() for q in np.nonzero(any_))):
-        ring = [(j, i), (j, i + 1), (j + 1, i + 1), (j + 1, i)]; full = In[j, i] and In[j, i + 1] and In[j + 1, i + 1] and In[j + 1, i]
-        if full:
-            p = [T(q) for q in ring]; b = [bot[q] for q in ring]; o = [on[q] for q in ring]
-            fs += [(p[1], p[2], p[3]), (p[1], p[3], p[0])] if (o[1] and o[3] and not (o[0] and o[2])) else [(p[0], p[1], p[2]), (p[0], p[2], p[3])]
-            fs.append(tuple(reversed(b))); continue
-        f = []; g = []
-        for a, b in zip(ring, ring[1:] + ring[:1]):
-            if In[a]: f.append(T(a)); g.append(bot[a])
-            if In[a] != In[b]: c = C(a, b); f.append(c); g.append(c)
-        if len(f) > 2: fs.append(tuple(f)); fs.append(tuple(reversed(g)))
-    return tidy(mesh(name, vs, fs, m, sharp), flat, sharp)
-
-def rooted(F, start):
-    """drops what is not joined to the cells in `start`: nothing floats"""
-    H, low = F.H, F.low; on = H > low + 0.05; seen = on & start
-    while True:
-        P = np.pad(seen, 1); more = on & (P[1:-1, 1:-1] | P[:-2, 1:-1] | P[2:, 1:-1] | P[1:-1, :-2] | P[1:-1, 2:])
-        if (more == seen).all(): F.H = np.where(seen, H, low); return F
-        seen = more
 
 def grid(x0, x1, y0, y1, step):
     return np.meshgrid(np.arange(x0, x1 + step, step), np.arange(y0, y1 + step, step))
@@ -187,6 +120,25 @@ def paint(o, f, name='paint'):
     """colours a mesh by place: f(x, y, z in mm) -> rgb"""
     me = o.data; n = len(me.vertices); co = np.empty(n * 3); me.vertices.foreach_get('co', co); co = co.reshape(-1, 3) / K
     c = np.ones((n, 4)); c[:, :3] = f(co[:, 0], co[:, 1], co[:, 2]); me.color_attributes.new(name, 'FLOAT_COLOR', 'POINT').data.foreach_set('color', c.ravel()); return o
+
+def facets(o, f, seed, lo=0.15, hi=1.5, name='shine'):
+    """like paint(), but every facet has one brightness of its own, as cut resin has over a lamp; the dark ones have the deeper colour"""
+    me = o.data; g = np.random.default_rng(seed); n = len(me.polygons); c = np.empty(n * 3); me.polygons.foreach_get('center', c); c = c.reshape(-1, 3) / K; k = np.empty(n, 'i4'); me.polygons.foreach_get('loop_total', k)
+    v = np.ones((n, 4)); q = f(c[:, 0], c[:, 1], c[:, 2]); t = g.uniform(lo, hi, n)[:, None] ** 1.3; deep = np.where(q[:, 2:] > q[:, :1], np.array([[1.9, 1.25, 0.8]]), np.array([[0.8, 1.3, 1.7]]))
+    v[:, :3] = q * np.where(t < 1, t ** deep, t); v = np.repeat(v, k, 0); v[:, :3] *= g.uniform(0.35, 1.65, len(v))[:, None]; me.color_attributes.new(name, 'FLOAT_COLOR', 'CORNER').data.foreach_set('color', v.ravel()); return o
+
+def shatter(o, seed, high, cuts=1):
+    """cuts every facet into smaller ones that lie a little askew"""
+    import bmesh
+    g = random.Random(seed); b = bmesh.new(); b.from_mesh(o.data); bmesh.ops.triangulate(b, faces=b.faces[:]); old = set(b.verts); bmesh.ops.subdivide_edges(b, edges=b.edges[:], cuts=cuts, use_grid_fill=True)
+    for v in b.verts:
+        if v not in old: v.co.z += g.uniform(-high, high) * K
+    b.to_mesh(o.data); b.free(); o.data.set_sharp_from_angle(angle=math.radians(3)); return o
+
+def turned(name, prof, q, at=(0, 0, 0), n=48):
+    """a closed section turned about z: a ring that is open in the middle"""
+    c = len(prof); vs = [(at[0] + r * math.cos(2 * math.pi * i / n), at[1] + r * math.sin(2 * math.pi * i / n), at[2] + h) for r, h in prof for i in range(n)]
+    return fix(mesh(name, vs, [(j * n + i, j * n + (i + 1) % n, (j + 1) % c * n + (i + 1) % n, (j + 1) % c * n + i) for j in range(c) for i in range(n)], q, 38))
 
 def edged(m, r=0.12):
     """rounds the edges of a mesh that has none, as every tool leaves them"""
@@ -261,6 +213,14 @@ def dusty(m, scale=9, size=0.05, share=0.12, tone=(0.75, 0.74, 0.72, 1)):
     l.new(both.outputs[0], mx.inputs[0]); l.new(mx.outputs[2], b.inputs['Base Color'])
     return m
 
+def aged(m, tone=(0.16, 0.075, 0.025, 1)):
+    """brass that has been to sea: brown where nobody rubs it, bright on every edge"""
+    n = m.node_tree.nodes; l = m.node_tree.links; b = n['Principled BSDF']; bright = b.inputs['Base Color'].default_value[:]
+    ao = n.new('ShaderNodeAmbientOcclusion'); ao.samples = 4; ao.inputs['Distance'].default_value = 1.6 * K; co = n.new('ShaderNodeTexCoord'); x = n.new('ShaderNodeTexNoise'); x.inputs['Scale'].default_value = 5; x.inputs['Detail'].default_value = 5; l.new(co.outputs['Object'], x.inputs['Vector'])
+    k = n.new('ShaderNodeMapRange'); k.inputs[1].default_value = 0.3; k.inputs[2].default_value = 0.75; k.inputs[3].default_value = 0.72; k.inputs[4].default_value = 1.12; l.new(x.outputs[0], k.inputs[0]); q = n.new('ShaderNodeMath'); q.operation = 'MULTIPLY'; q.use_clamp = True; l.new(ao.outputs['AO'], q.inputs[0]); l.new(k.outputs[0], q.inputs[1])
+    r = n.new('ShaderNodeMapRange'); r.inputs[1].default_value = 0.35; r.inputs[2].default_value = 0.85; l.new(q.outputs[0], r.inputs[0]); mx = n.new('ShaderNodeMix'); mx.data_type = 'RGBA'; mx.inputs[6].default_value = tone; mx.inputs[7].default_value = bright; l.new(r.outputs[0], mx.inputs[0]); l.new(mx.outputs[2], b.inputs['Base Color'])
+    g = n.new('ShaderNodeMapRange'); g.inputs[3].default_value = 0.5; g.inputs[4].default_value = 0.2; l.new(q.outputs[0], g.inputs[0]); l.new(g.outputs[0], b.inputs['Roughness']); return edged(bump(m, 30, 0.06, 0.004, 3), 0.16)
+
 def materials():
     m = M()
     # clear polycarbonate and ABS: hardly yellow, waves from the mould, a slightly dull skin in places
@@ -268,24 +228,24 @@ def materials():
     m.worn = dusty(rough(bump(hazy(clear('w.worn', (0.95, 0.97, 0.975, 1), 1.53, 0.1, 0), 0.15), 45, 0.1, 0.004, 4, (0.25, 1, 1)), 0.06, 0.3, 3))  # where balls roll
     m.thin = dusty(scuffed(clear('w.thin', (0.98, 0.99, 0.99, 1), 1.53, 0.02, 0.01)))
     m.frost = clear('w.frost', (0.95, 0.98, 1, 1), 1.5, 0.32, 0)
-    m.lens = hazy(clear('w.lens', (0.93, 0.97, 1, 1), 1.53, 0.1, 0), 0.12)
     m.pearl = shining(painted(diffuser('w.pearl')))
-    m.ice = dusty(edged(hazy(clear('w.ice', (0.93, 0.975, 1.0, 1), 1.5, 0.03, 0.08), 0.04)), share=0.05)
-    m.amber = edged(clear('w.amber', (1.0, 0.36, 0.03, 1), 1.55, 0.05, 0.03), 0.55)
     m.zinc = rough(bump(mat('w.zinc', Base_Color=(0.74, 0.78, 0.83, 1), Metallic=1.0), 26, 0.08, 0.006, 4), 0.2, 0.42, 7)
     m.satin = rough(bump(mat('w.satin', Base_Color=(0.7, 0.72, 0.75, 1), Metallic=1.0), 60, 0.12, 0.004, 3), 0.28, 0.42, 5)
     m.steel = rough(mat('w.steel', Base_Color=(0.66, 0.66, 0.67, 1), Metallic=1.0), 0.16, 0.3, 6)
-    m.gold = rough(mat('w.gold', Base_Color=(0.94, 0.62, 0.27, 1), Metallic=1.0), 0.1, 0.26, 6)
-    m.silvered = painted(rough(mat('w.silvered', Base_Color=(0.85, 0.88, 0.92, 1), Metallic=1.0), 0.04, 0.14, 3))  # vacuum-plated, some of it under coloured lacquer
+    m.plated = rough(mat('w.plated', Base_Color=(0.92, 0.94, 0.97, 1), Metallic=1.0), 0.1, 0.24, 4)
+    m.gilt = edged(rough(mat('w.gilt', Base_Color=(1.0, 0.66, 0.26, 1), Metallic=0.6, Coat_Weight=0.4), 0.28, 0.42, 5), 0.16)  # gold paint: bright from every side, where plating shows the dark of the aisle
+    m.brass = aged(mat('w.brass', Base_Color=(0.78, 0.5, 0.19, 1), Metallic=1.0))
+    m.hull = rough(bump(mat('w.hull', Base_Color=(0.008, 0.03, 0.12, 1), Metallic=0.35, Coat_Weight=1.0, Coat_Roughness=0.04), 1.6, 0.05, 0.02, 1), 0.24, 0.4, 2)  # deep blue lacquer under gloss
+    m.orange = rough(mat('w.orange', Base_Color=(0.9, 0.17, 0.012, 1), Coat_Weight=1.0), 0.25, 0.4, 3)
+    m.paintwork = rough(mat('w.paintwork', Base_Color=(0.025, 0.085, 0.24, 1), Metallic=0.2, Coat_Weight=1.0, Coat_Roughness=0.1), 0.3, 0.45, 3)  # a ship's, lighter than the lacquer or she would be lost in the night
+    m.dark = rough(bump(mat('w.dark', Base_Color=(0.004, 0.006, 0.014, 1)), 34, 0.15, 0.004), 0.28, 0.45, 3)
+    m.blue = edged(hazy(clear('w.blue', (0.62, 0.87, 1.0, 1), 1.5, 0.012, 0.04), 0.01), 0.2)
+    m.arm = edged(hazy(clear('w.arm', (0.86, 0.95, 1.0, 1), 1.5, 0.015, 0.05), 0.015), 0.25)
+    m.honey = clear('w.honey', (1.0, 0.55, 0.12, 1), 1.55, 0.03, 0.02)
+    m.gold = edged(rough(mat('w.gold', Base_Color=(1.0, 0.7, 0.33, 1), Metallic=1.0), 0.16, 0.32, 6), 0.16)
     m.lit = shining(painted(rough(mat('w.lit', Base_Color=(0.85, 0.88, 0.92, 1), Metallic=1.0), 0.05, 0.16, 3)))
-    m.plate = scuffed(rough(bump(mat('w.plating', Base_Color=(0.86, 0.88, 0.9, 1), Metallic=1.0), 2.2, 0.05, 0.02), 0.06, 0.18, 4), much=0.14)
-    m.frosted = rough(bump(mat('w.frosted', Base_Color=(0.16, 0.34, 0.55, 1), Metallic=1.0), 22, 0.8, 0.03, 1), 0.3, 0.45, 5)
-    m.pale = scuffed(rough(bump(mat('w.pale', Base_Color=(0.46, 0.58, 0.71, 1), Metallic=1.0), 5, 0.3, 0.02, 4, (0.25, 1.6, 1)), 0.16, 0.36, 2.5), much=0.12)  # plating dulled and washed with grey-blue: under the hall's lamps bright chrome is a white stripe
-    m.grain = rough(bump(mat('w.grain', Base_Color=(0.02, 0.035, 0.075, 1), Metallic=0.6), 22, 0.9, 0.03, 1), 0.25, 0.4, 5)  # leather grain between plated lines
     m.black = rough(bump(mat('w.black', Base_Color=(0.013, 0.014, 0.017, 1)), 34, 0.22, 0.004), 0.38, 0.6, 4)
-    m.navy = rough(bump(mat('w.navy', Base_Color=(0.012, 0.02, 0.05, 1)), 34, 0.15, 0.004), 0.22, 0.4, 3)
     m.milk = mat('w.milk', Base_Color=(0.8, 0.82, 0.82, 1), Roughness=0.4, Subsurface_Weight=0.3)
-    m.frosty = clear('w.frosty', (0.93, 0.975, 1, 1), 1.46, 0.16, 0.3)
     m.wires = [mat(f'w.wire{i}', Base_Color=(*c, 1), Roughness=0.45) for i, c in enumerate(((0.5, 0.02, 0.02), (0.75, 0.72, 0.68), (0.02, 0.02, 0.03), (0.02, 0.09, 0.4)))]
     m.door = rough(mat('w.door', Base_Color=(0.8, 0.83, 0.87, 1), Metallic=1.0), 0.12, 0.3, 4)
     m.pcb = rough(mat('w.pcb', Base_Color=(0.66, 0.7, 0.7, 1)), 0.35, 0.55, 3)
@@ -293,11 +253,15 @@ def materials():
     return m
 
 TINT = {'board': (0.06, 0.36, 1.0), 'crystal': (1, 0.9, 0.8), 'mouths': (1, 0.9, 0.8)}
-def light(group, power):
-    """the material of a lamp: white, but for a trial"""
-    key = f'w.lamp.{group}.{power}'
-    c = TINT.get(group, (1, 1, 1)) if TRY else (1, 1, 1)
-    return bpy.data.materials.get(key) or glow(key, c, power)
+AZURE = (0.0, 0.11, 1.0)
+def ember(k):
+    """an amber lamp from its edge (0) to its middle (1)"""
+    k = np.clip(np.asarray(k, float), 0, 1)[..., None]; return np.array([1.0, 0.2, 0.01]) * (1 - k) + np.array([1.0, 0.6, 0.2]) * k
+def round_spot(x, y, r): return lambda X, Y, Z: ember(1.1 - np.hypot(X - x, Y - y) / r)
+def cut_spot(x, y, r, n=18):
+    """the same through a lens that is cut crosswise at its back"""
+    def f(X, Y, Z): t = np.arctan2(X - x, Y - y) * n / 2; q = np.hypot(X - x, Y - y) / r * 7; return ember(1.1 - q / 7) * (0.35 + 0.95 * abs(np.sin(t + q)) * abs(np.sin(t - q)) + 0.5 * np.clip(1 - q / 3, 0, 1))[:, None]
+    return f
 
 def pan(x, y, z, m, r=3.0, up=1.1, washer=True):
     """a zinc screw with a low head and a true cross recess, never turned the same way"""
@@ -309,6 +273,73 @@ def pan(x, y, z, m, r=3.0, up=1.1, washer=True):
     lathe('screw.floor', [(r * 0.8, z + 0.02), (r * 0.6, z + up * 0.3), (0.001, z + up * 0.12)], m.steel, (x, y, 0), 24)
     if washer: lathe('washer', [(r * 1.16, z - 0.35), (r * 1.18, z - 0.05), (r * 1.1, z + 0.06), (r * 0.6, z + 0.06)], m.zinc, (x, y, 0), 40)
 
+# ------------------------------------------------------------------------------------------------ what a ship is made of
+def ccw(ring): return ring if sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])) > 0 else ring[::-1]
+
+def disc(x, y, r, n=36): return [(x + r * math.cos(2 * math.pi * i / n), y + r * math.sin(2 * math.pi * i / n)) for i in range(n)]
+
+def rivet(x, y, z, r, q, n=16): return lathe('rivet', [(r, -0.3), (r, 0.12 * r), (r * 0.9, 0.42 * r), (r * 0.55, 0.7 * r), (0.001, 0.8 * r)], q, (x, y, z), n)
+
+def rope(name, line, z, r, m, lay=13.0, corner=7):
+    """a laid rope cast in one piece: three strands round one another, the half that is seen"""
+    step = 0.8; L = even(line, step, corner); n = 21; vs = []; fs = []
+    for x, y, a, i in L:
+        for j in range(n):
+            t = math.radians(-40 + 260 * j / (n - 1)); q = r * (0.76 + 0.24 * abs(math.cos(1.5 * (t - 2 * math.pi * i * step / lay))) ** 0.8); u = q * math.cos(t); vs.append((x - math.sin(a) * u, y + math.cos(a) * u, z + q * math.sin(t)))
+    for i in range(len(L) - 1): fs += [(i * n + j, (i + 1) * n + j, (i + 1) * n + j + 1, i * n + j + 1) for j in range(n - 1)]
+    o = fix(mesh(name, vs, fs, m, 50))
+    for q in (L[0], L[-1]):
+        with placed(q[0], q[1], q[2]): lathe('ferrule', [(r * 1.0, -4), (r * 1.22, -3.7), (r * 1.22, -2.4), (r * 1.08, -2.1), (r * 1.08, 2.1), (r * 1.22, 2.4), (r * 1.22, 3.7), (r * 1.0, 4), (0.001, 4)], m, (0, 0, z), 28, (0, math.pi / 2, 0))
+    return o
+
+def neon(name, line, d0, d1, z, m, hue=AZURE, peak=4.0, group='board', pitch=9.0, corner=6):
+    """a line of light: a milky strip over a row of lamps, a little brighter over each"""
+    L = even(offset(line, (d0 + d1) / 2), 1.5, corner); w = (d1 - d0) / 2; vs = []; fs = []; lit = []
+    for x, y, a, i in L:
+        k = 0.55 + 0.45 * math.cos(math.pi * i * 1.5 / pitch) ** 2
+        for u, h, q in ((-w, -0.5, 0.35), (-w * 0.6, 0.2, 0.8), (0, 0.4, 1.0), (w * 0.6, 0.2, 0.8), (w, -0.5, 0.35)): vs.append((x - math.sin(a) * u, y + math.cos(a) * u, z + h)); lit.append(k * q)
+    for i in range(len(L) - 1): fs += [(5 * i + j, 5 * i + 5 + j, 5 * i + 6 + j, 5 * i + 1 + j) for j in range(4)]
+    o = fix(mesh(name, vs, fs, m.pearl, 60)); lit = np.array(lit)[:, None]; tint = np.array(TINT.get(group, (1, 1, 1)) if TRY else (1, 1, 1)); hot = np.clip(lit * 1.25 - 0.95, 0, 1)
+    paint(o, lambda x, y, z: np.tile(np.array(hue) * 0.5 + 0.1, (len(x), 1))); paint(o, lambda x, y, z: (np.array(hue) * (1 - hot) + np.array([0.35, 0.75, 1.0]) * hot) * lit * peak * tint, 'shine'); return lamp(o, group)
+
+def hull(name, ring, z0, z1, m, rim=0.9, corner=1.6, holes=()):
+    """a plate of the ship's side: deep blue lacquer in a rim of old brass"""
+    ring = ccw(ring); plate(name, ring, z0, z1, m.hull, 0.3, corner=corner, holes=holes)
+    return sweep(name + '.rim', ring, [(-0.35, z1 - 0.9), (-0.35, z1 + rim * 0.65), (0.05, z1 + rim), (rim * 0.8, z1 + rim), (rim * 1.2, z1 + rim * 0.6), (rim * 1.25, z1 - 0.9)], m.brass, closed=True, r=corner, fillet=0.2)
+
+def fresnel(name, x, y, r, z, high, q, rings=5, n=56):
+    """a lamp's lens: a bull's eye in stepped rings"""
+    prof = [(r, z - 0.8), (r, z)]; dome = lambda t: z + high * (1 - t * t)
+    for i in range(rings): a, b = 1 - 0.62 * i / rings, 1 - 0.62 * (i + 1) / rings; prof += [(r * (a - 0.02), dome(a) + 0.1), (r * (b + 0.015), dome(b) + high * 0.02), (r * b, dome(b) - high * 0.12)]
+    prof += [(r * 0.36, dome(0.36)), (r * 0.25, dome(0.18)), (r * 0.12, dome(0.05)), (0.001, dome(0))]; o = lathe(name, prof, q, (x, y, 0), n); o.data.set_sharp_from_angle(angle=math.radians(28)); return o
+
+def porthole(x, y, z, r, m, peak=9.0, bolts=8, turn=0.2):
+    """a ship's window: a heavy cast ring with nuts and two wing screws, thick glass, a cabin lit behind it"""
+    turned('port', [(r * 0.62, -1.2), (r * 0.62, 1.2), (r * 0.65, 2.3), (r * 0.72, 2.9), (r * 0.8, 2.7), (r * 0.84, 1.7), (r * 0.98, 1.5), (r * 1.05, 0.9), (r * 1.06, -0.4)], m.brass, (x, y, z), 64)
+    for i in range(bolts): a = 2 * math.pi * i / bolts + turn; rivet(x + r * 0.93 * math.cos(a), y + r * 0.93 * math.sin(a), z + 1.5, r * 0.085, m.brass, 12)
+    fresnel('port.glass', x, y, r * 0.63, z + 1.5, 1.7, m.honey, 4, 48)
+    sheet('port.glow', disc(x, y, r * 0.64), z - 0.6, m, 'mouths', [(x, y + r * 0.1, 1.0)], cut_spot(x, y, r * 0.5, 16), peak * 1.3, r * 0.3, 0.14, 0.35)
+    for s in (0.6, 0.6 + math.pi):
+        with placed(x + r * 0.74 * math.cos(s), y + r * 0.74 * math.sin(s), s): lathe('dog', [(r * 0.13, 0), (r * 0.13, 1.6), (r * 0.09, 2.0), (0.001, 2.1)], m.brass, (0, 0, z + 2.4), 16); box('dog.wing', -r * 0.07, r * 0.07, -r * 0.27, r * 0.27, z + 3.0, z + 4.3, m.brass, 0.25)
+
+def berg(name, at, m, seed=1, group='board', peak=1.5, layer_z=0.0):
+    """a cluster of large crystals: blue resin over silvered ones lit from their roots. `at`: (x, y, direction in degrees, length, half width, z)"""
+    g = random.Random(seed); tint = np.array(TINT.get(group, (1, 1, 1)) if TRY else (1, 1, 1))
+    for x, y, d, L, W, z in at:
+        a = math.radians(d); z += layer_z; icicle(name + '.ice', x, y, a, L, W, z + 1.9, W * 0.62 + 1.2, m.blue, g, 0.35)
+        o = icicle(name + '.silver', x, y, a, L * 0.93, W * 0.86, z, 1.6, m.lit, g, 0); far = lambda X, Y: np.clip(1 - np.hypot(X - x, Y - y) / (L * 1.05), 0, 1)[:, None]
+        shatter(o, int(x * 5 + y), 0.4); paint(o, lambda X, Y, Z: np.array([0.8, 0.92, 1.0]) * far(X, Y) + np.array([0.12, 0.42, 0.85]) * (1 - far(X, Y)))
+        facets(o, lambda X, Y, Z: (np.array([0.10, 0.45, 1.0]) * far(X, Y) ** 1.5 + np.array([0.003, 0.07, 0.42]) * (1 - far(X, Y))) * peak * tint, int(x * 13 + y * 7 + 9000), 0.06, 1.5); lamp(o, group)
+
+def windows(x0, y0, x1, y1, high, z, m, pitch=6.4, peak=5.0):
+    """the long row of a bridge's windows, lit: a strip of amber glass in a brass frame with bars"""
+    L = math.hypot(x1 - x0, y1 - y0) / 2; h = high / 2
+    with placed((x0 + x1) / 2, (y0 + y1) / 2, math.atan2(y1 - y0, x1 - x0)):
+        ring = [(-L, -h), (L, -h), (L, h), (-L, h)]; n = max(2, round(2 * L / pitch)); spots = [(-L + (i + 0.5) * 2 * L / n, 0, 1) for i in range(n)]
+        sheet('win.glow', offset(ring, -0.2, True), z, m, 'mouths', spots, lambda X, Y, Z: ember(0.8 - abs(Y) / h), peak, 1.7, 0.16, 0.5, 0.4); plate('win.glass', ring, z + 1.5, z + 2.3, m.honey, 0.15, corner=0.8)
+        sweep('win.rim', ring, [(-0.7, z + 0.4), (-0.7, z + 2.7), (-0.4, z + 3.1), (0.2, z + 3.1), (0.45, z + 2.7), (0.45, z + 1.4)], m.brass, closed=True, r=0.9, fillet=0.15)
+        for i in range(1, n): x = -L + i * 2 * L / n; box('win.bar', x - 0.4, x + 0.4, -h, h, z + 1.6, z + 2.8, m.brass, 0.2)
+
 # ------------------------------------------------------------------------------------------------ the structure in the middle
 # its outer edge from the right end of the stage over the top to the warp, and on to the stage's left end
 OUTER = [(128, -32), (150, -22), (150, 84), (118, 138), (64, 164), (0, 172), (-64, 164), (-118, 138), (-150, 84), (-150, 62)]
@@ -319,48 +350,32 @@ def floor_at(x):
         if a <= x <= b: return p + (q - p) * (x - a) / (b - a)
     return -32
 
-def along(line, step, d=0.0, start=0.0):
-    """points at even steps along a line, d to its left, with the direction there"""
-    q = offset(line, d); out = []; s = start
-    for a, b in zip(q, q[1:]):
-        k = math.hypot(b[0] - a[0], b[1] - a[1]); u = ((b[0] - a[0]) / k, (b[1] - a[1]) / k)
-        while s <= k: out.append((a[0] + u[0] * s, a[1] + u[1] * s, math.atan2(u[1], u[0]), len(out))); s += step
-        s -= k
-    return out
-
+# the rope lies round the window; between it and the ring's two sides are plates of the ship's side
+ROPE = [(121.5, 1.5), (121.5, 105.4), (108.7, 127.1), (60, 150.8), (0, 158.3), (-60, 150.8), (-108.7, 127.1), (-121.5, 105.4), (-121.5, 6)]
 def centre(m):
     # the flange on the board, 1.7 mm, with ears for the screws
-    sweep('flange', OUTER, [(-5.2, 0.12), (-5.2, 1.0), (-4.5, 1.7), (0.4, 1.7), (0.4, 0.12)], m.resin, r=6, fillet=0.25)
-    # the outer wall, a groove, a broad slope over lenses, a bead, and the fall to the window: a shell of 1.6 mm
-    top = [(-0.75, 0.2), (-0.62, 17.2), (0.2, 18.2), (1.7, 18.2), (2.2, 17.5), (2.6, 13.4), (3.3, 13.3), (8.4, 10.9), (8.9, 12.2), (9.9, 12.4), (10.5, 11.8), (11.6, 6.5), (14.4, 3.2), (14.7, 0.4)]
-    under = [(13.2, 0.4), (12.9, 2.2), (10.2, 5.4), (9.3, 9.0), (3.2, 11.7), (1.0, 11.9), (0.8, 0.2)]
-    sweep('crown', CROWN, top + under, m.resin, r=6, fillet=0.4)
-    lenses('crown.lens', CROWN, 1.8, 9.2, 8.6, 6.3, 2.3, m)
-    for x, y, a, i in along(CROWN, 12.5, 5.4, 4): led(x, y, 1.0, a, m, power=34 if i % 2 else 20)
-    plate('crown.board', offset(CROWN, 1.6) + offset(CROWN, 9.4)[::-1], 0.25, 1.0, m.pcb, 0.15)
-    # a graduation like a compass bowl's on the slope, every fifth stroke long; screws' heads and rivets on the inner step
-    for x, y, a, i in along(CROWN, 3.1, 5.9, 2):
-        long = i % 5 == 0; w = 1.9 if long else 0.95
-        o = box('tick', -0.27, 0.27, -w, w, -0.5, 0.55, m.resin, 0.16); o.location = (x * K, y * K, 12.05 * K); o.rotation_mode = 'ZYX'; o.rotation_euler = (-0.44, 0, a)
-    # a plated band falls from the bead to the ice, in five lengths that butt with a gap
-    i = [k for k, p in enumerate(OUTER) if p[1] > 100]; mid = lambda a, b, t: (a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t)
-    cuts = [[(137.4, -27.73), OUTER[1], mid(OUTER[1], OUTER[2], 0.62)], [mid(OUTER[1], OUTER[2], 0.624), OUTER[2], OUTER[3], mid(OUTER[3], OUTER[4], 0.6)], [mid(OUTER[3], OUTER[4], 0.61), *OUTER[4:7], mid(OUTER[6], OUTER[7], 0.4)], [mid(OUTER[6], OUTER[7], 0.41), OUTER[7], *OUTER[8:]]]
-    for q in cuts:
-        sweep('trim', q, [(10.6, 11.4), (10.9, 12.9), (11.6, 13.1), (12.1, 12.4), (12.5, 9.4), (13.1, 8.9), (15.6, 6.2), (16.0, 5.4), (15.9, 4.2), (14.8, 4.0), (12.0, 7.4), (11.0, 10.8)], m.plate, r=6, fillet=0.3)
-        for x, y, a, i in even(offset(q, 14.4), 4.6, 6)[1:-1]: lathe('bead', [(0.9, -0.9), (0.9, 0.3), (0.62, 0.72), (0.001, 0.9)], m.plate, (x, y, 7.5), 14)
-    for x, y, a, i in along(CROWN, 27, 9.4, 13):
-        lathe('port', [(2.6, -2), (2.6, 0.9), (2.35, 1.3), (1.9, 1.3), (1.6, 1.0), (1.5, -0.6), (0.001, -0.7)], m.resin, (x, y, 12.1), 32)
-    # its lower end is closed by a wall of its own
-    sweep('crown.end', [(135.1, -28.77), (136.8, -28.0)], [(-0.75, 0.2), (-0.6, 18.4), (2.3, 18.4), (3.2, 14.2), (12.4, 13.9), (13.6, 10.2), (16.4, 7.4), (16.4, 0.2)], m.resin, r=0.1, fillet=0.5)
-    # joints at its corners, silver over the lenses, each with a screw
+    sweep('flange', OUTER, [(-2.0, 0.12), (-2.0, 1.1), (-1.5, 1.7), (0.4, 1.7), (0.4, 0.12)], m.resin, r=6, fillet=0.25)
+    # the outer wall that the balls touch, clear, with a line of light in it; the crystal passes over what lies inside, so that stays under 12
+    sweep('crown', CROWN, [(-0.75, 0.2), (-0.62, 17.2), (0.2, 18.2), (1.5, 18.2), (2.1, 17.4), (2.5, 12.0), (5.3, 11.3), (5.5, 10.4), (5.0, 9.5), (2.1, 9.9), (0.9, 9.2), (0.8, 0.2)], m.resin, r=6, fillet=0.35)
+    neon('crown.line', CROWN, 2.0, 4.9, 7.2, m, peak=4.5); sweep('crown.bed', CROWN, [(0.9, 4.0), (0.9, 5.6), (5.6, 5.6), (5.6, 4.0)], m.dark, r=6, fillet=0.2)
+    # a strake of the ship's side in blue lacquer, a bead of brass, rivets
+    sweep('strake', CROWN, [(5.3, 4), (5.4, 10.2), (6.2, 10.7), (8.8, 10.9), (11.2, 10.4), (11.9, 9.2), (12.0, 4)], m.hull, r=6, fillet=0.4)
+    sweep('strake.bead', CROWN, [(5.1, 10.0), (5.1, 11.2), (5.5, 11.6), (6.0, 11.6), (6.4, 11.2), (6.4, 10.0)], m.brass, r=6, fillet=0.25)
+    for x, y, a, i in even(offset(CROWN, 9.0), 8.6, 5)[1:-1]: rivet(x, y, 10.8, 1.25, m.brass)
+    # the crown's lower end is closed by a wall of its own
+    sweep('crown.end', [(135.1, -28.77), (136.8, -28.0)], [(-0.75, 0.2), (-0.6, 18.4), (2.3, 18.4), (3.2, 12.2), (12.4, 11.2), (12.6, 0.2)], m.resin, r=0.1, fillet=0.5)
+    rope('rope', ROPE, 8.4, 2.35, m.gold)
+    # between rope and display it is dark, as deep as the board
+    sweep('lip', ROPE, [(-3.0, 5.2), (1.6, 6.6), (2.2, 6.0), (-7.0, -33), (-9, -33), (-3.0, 4.0)], m.dark, r=7, fillet=0.2)
+    sides(m)
+    # straps of brass over the corners of the ring, over the rope as well, a screw in each
     for (x0, y0), (x, y), (x1, y1) in zip(OUTER, OUTER[1:], OUTER[2:]):
-        if y < -10: continue
+        if y < 100 or not x: continue
         a, b = math.atan2(y - y0, x - x0), math.atan2(y1 - y, x1 - x); mid = (a + b) / 2; t = (b - a) / 2
         with placed(x, y, mid):
             n = lambda u, d: (u - math.tan(t) * d * (1 if u > 0 else -1), d)
-            ring = [n(-5.4, 2.7), n(5.4, 2.7), n(6.6, 6), n(4.6, 10.2), n(-4.6, 10.2), n(-6.6, 6)]
-            plate('joint', ring, 11.4, 14.3, m.satin, 0.55, corner=1.4); plate('joint.top', offset(ring, 1.2, True), 14.2, 14.9, m.navy, 0.25, corner=1.0)
-            pan(0, 6.2, 14.9, m, 2.0, 0.8)
+            ring = [n(-5.6, 5.0), n(5.6, 5.0), n(6.6, 8), n(4.4, 11.4), n(4.4, 16.6), n(-4.4, 16.6), n(-4.4, 11.4), n(-6.6, 8)]
+            plate('strap', ring, 7.4, 11.5, m.brass, 0.5, corner=1.2); pan(0, 8.4, 11.4, m, 2.1, 0.6)
     # what holds it: screws through the ears, pins beside them, marks of the ejector pins
     ears = [(-137.5, 124, 0.9), (-92, 156.5, 0.6), (92, 156.5, -0.6), (139, 124, -0.9), (155.5, 30, 0)]
     for x, y, a in ears:
@@ -370,28 +385,66 @@ def centre(m):
     inner = [(-150, 62), (-134, 56), (-134, 8), (-116, -20)]; outer = [(-150, 40), (-150, 2), (-128, -32)]
     wall = [(-0.75, 0.2), (-0.7, 18.2), (0.7, 18.2), (0.75, 0.2)]
     sweep('warp.in', inner, wall, m.resin, r=5, fillet=0.35); sweep('warp.out', outer, wall, m.resin, r=5, fillet=0.35)
-    sweep('warp.flange', outer, [(-0.6, 0.12), (-0.6, 1.7), (-4.6, 1.6), (-5.2, 1.0), (-5.2, 0.12)], m.resin, r=6, fillet=0.2)
-    for y in range(4, 38, 5): box('warp.rib', -154, -150.9, y - 0.4, y + 0.4, 1.7, 9 - (y % 3), m.resin, 0.25)
+    sweep('warp.flange', outer, [(-0.6, 0.12), (-0.6, 1.7), (-1.5, 1.6), (-2.0, 1.0), (-2.0, 0.12)], m.resin, r=6, fillet=0.2)
     lathe('warp.ear', [(4.6, 0.1), (4.6, 1.2), (4.0, 1.8), (1.3, 1.8)], m.resin, (-154.5, -3, 0), 36); pan(-154.5, -3, 1.8, m, 2.5)
     back = [(-150, 61), (-134, 55), (-134, 8), (-117, -19), (-128, -31), (-149.5, 1.5), (-149.5, 40)]
     plate('warp.back', back, 0.1, 0.9, m.thin, 0.2, corner=2)
     # its mouth: a lip above and below, turned outwards, on ribs
-    sweep('warp.lip.up', [(-157, 64.4), (-150, 62), (-146, 60.5)], [(0.75, 0.3), (0.75, 18.2), (2.4, 18.2), (2.8, 17.4), (1.7, 16.4), (1.6, 0.3)], m.resin, r=3, fillet=0.3)
+    sweep('warp.lip.up', [(-150.5, 62.2), (-146, 60.5), (-142, 59)], [(0.75, 0.3), (0.75, 18.2), (2.4, 18.2), (2.8, 17.4), (1.7, 16.4), (1.6, 0.3)], m.resin, r=3, fillet=0.3)
     plate('warp.cheek', [(-150.4, 64), (-150.4, 80), (-146, 83), (-139, 74), (-135.6, 58.6)], 0.3, 1.9, m.resin, 0.5, corner=2)
     for i in range(4): y = 66 + i * 4.2; box('warp.rung', -147.8, -139.5 + i * 0.6, y - 0.4, y + 0.4, 1.8, 6.5, m.resin, 0.25)
     lathe('warp.eye', [(3.4, 1.8), (3.3, 3.4), (2.8, 3.8), (1.6, 3.8), (1.4, 2)], m.resin, (-143.8, 61.8, 0), 32)
     # fins on its back that slow the ball, as in every warp
     for i in range(9): y = 50 - i * 5.2; box('warp.fin', -148.6, -135.4, y - 0.35, y + 0.35, 0.8, 1.35, m.resin, 0.25)
 
+def sides(m):
+    """left and right of the window: the ship's side with lit portholes, and the glass that shows how much oil is left"""
+    right = [(144.6, -17), (144.6, 82.6), (131.4, 104.6), (123.9, 104.6), (123.9, 3), (134.6, 0.5), (138, -14)]; left = [(-144.6, 62.4), (-144.6, 82.6), (-131.4, 104.6), (-123.9, 104.6), (-123.9, 7), (-132.7, 7), (-132.7, 57.6)]
+    for ring in (right, left): hull('side', ring, 3, 12.0, m, 0.9, 2.0)
+    for y in (74, 46.5, 19): porthole(134.3, y, 12.0, 9.6, m, turn=y)
+    porthole(-134.0, 80, 12.0, 9.8, m, turn=1)
+    # laps of the plates, and their rivets
+    for x0, x1, y in ((125.6, 143.2, 60.2), (125.6, 143.2, 32.7), (126, 143.2, 5.2), (-131.4, -125.4, 65)):
+        box('lap', x0, x1, y - 0.45, y + 0.45, 11.8, 12.35, m.hull, 0.25)
+        for i in range(n := int((x1 - x0) / 4.2)): rivet(x0 + (i + 0.5) * (x1 - x0) / n, y - 1.9, 12.0, 0.8, m.brass, 12)
+    for x, y in ((128, 98.5), (133.2, 96), (140.6, -4), (140.6, -11), (-128, 98.5), (-133.2, 96), (-140, 66.6)): rivet(x, y, 12.0, 0.9, m.brass, 12)
+    # the gauge: a tube of glass between two brass cocks, a scale beside it
+    x, y0, y1 = -127.3, 17, 53; up = (-math.pi / 2, 0, 0)
+    for y, k in ((y0, 1), (y1, -1)):
+        lathe('cock', [(0.001, -4.2), (2.4, -4.2), (2.6, -3.8), (2.6, -1.4), (3.1, -1.2), (3.1, 1.2), (2.6, 1.4), (2.6, 3.4), (2.2, 3.8), (1.6, 3.8)], m.brass, (x, y, 15.2), 28, up if k > 0 else (math.pi / 2, 0, 0)); lathe('cock.foot', [(3.3, 0), (3.3, 0.8), (1.9, 1.2), (1.9, 3)], m.brass, (x, y, 11.8), 28)
+    lathe('gauge.glass', [(2.1, 0), (2.1, y1 - y0)], m.thin, (x, y0, 15.2), 28, up)
+    o = lathe('gauge.oil', [(0.001, 0), (1.5, 0), *[(1.5, 2.0 * i) for i in range(1, 18)], (0.001, 34)], m.pearl, (x, y0, 15.2), 24, up); n = len(o.data.vertices)
+    paint(o, lambda X, Y, Z: np.tile((0.9, 0.35, 0.05), (len(X), 1))); paint(o, lambda X, Y, Z: ember(0.25 + 0.6 * np.cos(Z / 5.5) ** 2) * (1.5 + 4 * np.cos(Z / 5.5) ** 2)[:, None], 'shine'); lamp(o, 'mouths')
+    plate('scale', [(-132.0, y0 + 1), (-130.2, y0 + 1), (-130.2, y1 - 1), (-132.0, y1 - 1)], 12, 13, m.brass, 0.15)
+    for i in range(12): y = y0 + 3 + i * 2.7; w = 1.5 if i % 4 == 0 else 0.8; box('scale.tick', -132.0, -132.0 + w, y - 0.16, y + 0.16, 12.9, 13.12, m.dark, 0)
+
+def name_plate(m):
+    """over the crystal: the machine's name in gilded letters on a plate of blue lacquer, a lamp at each end"""
+    ring = [(-49, 164.5), (-41, 157.4), (41, 157.4), (49, 164.5), (42, 174.4), (12, 176.2), (0, 178.4), (-12, 176.2), (-42, 174.4)]; hull('name', ring, 19.7, 21.6, m, 1.7, 1.5)
+    inner = offset(ccw(ring), 3.2, True); sweep('name.line', inner, [(0, 21.4), (0, 22.0), (0.45, 22.0), (0.45, 21.4)], m.gold, closed=True, r=1, fillet=0.1)
+    try:
+        import art
+        T = art._shape()
+        for part in T.letters(68):
+            part = [[(x, y + 166.5) for x, y in r] for r in part]; grown = [T.grow(r, 0.7) for r in part]
+            plate('name.shade', grown[0], 21.4, 22.6, m.dark, 0.1, holes=grown[1:]); plate('name.letter', part[0], 21.6, 24.0, m.gilt, 0.22, holes=part[1:], res=2)
+    except Exception as e: print('AURORA no letters', e)
+    for s in (-1, 1): bulb(s * 41.6, 165.4, 21.6, 3.0, m)
+
+def bulb(x, y, z, r, m, peak=9):
+    """a small lamp in a brass ring"""
+    turned('bulb.ring', [(r * 1.4, -0.3), (r * 1.4, 0.9), (r * 1.2, 1.5), (r * 1.02, 1.3), (r * 0.98, 0.2)], m.brass, (x, y, z), 32); fresnel('bulb.lens', x, y, r, z + 1.0, r * 0.55, m.honey, 3, 32)
+    sheet('bulb.glow', disc(x, y, r * 0.95, 24), z - 0.7, m, 'mouths', [(x, y, 1)], round_spot(x, y, r * 0.7), peak, r * 0.5, 0.2, 0.35, 0.4)
+
 def cover_warp(m):
     """before the balls"""
     ring = [(-152.5, 63.2), (-133, 57), (-133, 7.6), (-115, -20), (-121.5, -25.5), (-127.5, -33.6), (-151.4, 1.6), (-152.5, 39)]
     plate('warp.cover', ring, 19.2, 21.0, m.thin, 0.6, corner=3)
     sweep('warp.lip', offset(ring, -1.4, True), [(-0.8, 20.8), (-0.6, 21.9), (0.6, 21.9), (0.8, 20.8)], m.resin, closed=True, r=4, fillet=0.35)
-    # moulded chevrons show the way
+    # gilded chevrons show the way
     for i in range(3):
         y = 34 - i * 6; p = [(-146.5, y + 3), (-142, y), (-137.5, y + 3)]
-        sweep('warp.arrow', p, [(-0.7, 20.9), (-0.45, 21.7), (0.45, 21.7), (0.7, 20.9)], m.resin, r=1, fillet=0.2)
+        sweep('warp.arrow', p, [(-0.8, 20.9), (-0.5, 21.8), (0.5, 21.8), (0.8, 20.9)], m.gold, r=1, fillet=0.2)
     for x, y in ((-137.6, 50.5), (-131, -23)): lathe('warp.boss', [(2.6, 19.4), (2.4, 21.6), (1.9, 22.1), (1.3, 22.1), (1.2, 20)], m.resin, (x, y, 0), 28)
 
 def stage(m):
@@ -439,9 +492,9 @@ def apron(m):
     low = offset(bottom, 1.2)
     sweep('apron.edge', low, [(-0.9, 20.8), (-0.6, 22.2), (0.6, 22.2), (0.9, 20.8)], m.resin, r=3, fillet=0.4)
     wings(m)
-    # a ship's bow in the middle, where the ball falls: three folded plates of clear resin
-    for i, (w, h, z) in enumerate(((7.4, 0, 23.6), (5.4, -2.2, 24.4), (3.4, -4.2, 25.0))):
-        sweep('bow', [(-w, -48.4 + h), (0, -55.5 + h * 0.8), (w, -48.4 + h)], [(-0.9, 21.2), (-0.65, z), (0.5, z), (0.9, 21.2)], m.resin, r=0.8, fillet=0.35)
+    # a ship's bow in the middle, where the ball falls: folded plates of clear resin edged with brass
+    for w, h, z, q in ((7.4, 0, 23.4, m.resin), (5.2, -2.2, 24.2, m.brass), (3.0, -4.2, 24.8, m.resin)):
+        sweep('bow', [(-w, -48.4 + h), (0, -55.5 + h * 0.8), (w, -48.4 + h)], [(-0.9, 21.2), (-0.65, z), (0.5, z), (0.9, 21.2)], q, r=0.8, fillet=0.35)
     for s in (-1, 1):
         # hollow posts from the flange to the apron, a screw in each
         x, y = s * 63.5, -51.6
@@ -453,58 +506,29 @@ def apron(m):
             y = floor_at(x) - 1.6
             lathe('stud', [(1.0, 20.9), (0.95, 21.6), (0.6, 22.0), (0.001, 22.1)], m.resin, (x, y, 0), 18)
 
-def mirrored(o):
-    """the same shape for the other side"""
-    me = o.data.copy(); me.transform(Matrix.Scale(-1, 4, (1, 0, 0)))
-    if o.type == 'MESH': me.flip_normals()
-    q = bpy.data.objects.new(o.name, me); bpy.context.collection.objects.link(q); q.location = (-o.location.x, o.location.y, o.location.z); q['layer'] = o['layer']; return q
-
 def wings(m):
-    """plated reliefs under the stage's edge: spikes of ice swept outwards over a grained field, in a rim with barbs"""
-    z = 21.1; g = random.Random(4)
-    long = [(44.5, -57.2), (57, -55.8), (67, -56.8), (65, -53.8), (76, -51.6), (87.5, -51.4), (85, -48.4), (94, -45.4), (104.5, -44.0), (102, -41.2), (117, -33.2), (100, -35.6), (84, -39.0), (66, -42.4), (52, -44.0), (45, -44.4), (42.4, -50)]
-    short = [(9.4, -59.4), (13, -59.4), (19.5, -56.8), (24, -57.0), (29.5, -58.6), (28.8, -55.6), (35, -52.4), (29.6, -49.8), (32, -45.4), (20, -45.6), (10.6, -45.8), (8.6, -50)]
-    for ring, S, beads in ((long, [(45.6, -54.2, 65.6, -55.9, 2.2), (46, -50.6, 86, -50.6, 3.0), (47.5, -47.2, 103, -43.3, 3.0), (58, -44.2, 115, -34.2, 2.7), (70, -52, 80, -51.9, 0.8)], [(66 + i * 2.6, -47.9 + i * 0.5) for i in range(7)]),
-                    (short, [(10.6, -57.4, 28.4, -57.0, 2.2), (10.2, -53.2, 33.8, -52.4, 2.8), (11, -48.6, 30.8, -46.6, 2.4)], [(20 + i * 2.4, -49.9 + i * 0.12) for i in range(4)])):
-        made = [plate('wing.field', ring, z - 0.2, z + 0.6, m.frosted, 0.2, corner=0.5), *[icicle('wing.ice', x, y, math.atan2(q - y, p - x), math.hypot(p - x, q - y), w * 0.9, z + 0.4, w * 0.8 + 0.3, m.pale, g, 0.12) for x, y, p, q, w in S],
-                sweep('wing.rim', ring, [(-0.35, z - 0.3), (-0.32, z + 1.6), (-0.05, z + 2.1), (0.3, z + 2.1), (0.7, z + 1.5), (0.8, z + 0.6), (0.8, z - 0.3)], m.plate, closed=True, r=0.7, fillet=0.2, n=3)]
-        made += [lathe('bead', [(0.75, 0), (0.72, 0.35), (0.45, 0.72), (0.001, 0.85)], m.plate, (x, y, z + 0.5), 14) for x, y in beads]
-        for o in made: mirrored(o)
+    """the ship's side along the stage's front: blue lacquer edged with brass that ends in a point, a row of lit windows in it, rivets"""
+    z = 20.9
+    for s in (-1, 1):
+        side = lambda P: [(s * x, y) for x, y in P]
+        hull('bulwark', side([(43.4, -47.6), (62, -44.4), (92, -38.6), (113, -32.9), (128.5, -28.2), (118, -37.0), (92, -49.6), (62, -58.6), (49, -61.6), (43.2, -58)]), z, z + 1.6, m, 1.2, 1.2)
+        a, b = (52.5, -52.9), (101.5, -40.7); windows(s * a[0], a[1], s * b[0], b[1], 5.4, z + 0.9, m) if s > 0 else windows(s * b[0], b[1], s * a[0], a[1], 5.4, z + 0.9, m)
+        for i in range(9): x = 52 + i * 5.6; rivet(s * x, -59.4 + (x - 52) * 0.268, z + 1.6, 0.75, m.brass, 12)
+        for x, y in ((106.6, -38.9), (111.4, -37.0), (116, -34.6), (46.8, -55.8)): rivet(s * x, y, z + 1.6, 0.85, m.brass, 12)
+        hull('bulwark', side([(10.2, -47.2), (22, -46.4), (33.4, -46.2), (30.2, -51), (33.6, -57.0), (24, -60.6), (14, -59.8), (9.4, -55)]), z, z + 1.6, m, 1.2, 1.2)
+        bulb(s * 20.6, -53.2, z + 1.6, 3.6, m)
+        for x, y in ((12.6, -50), (28.6, -48.8), (28.6, -56.6), (13.6, -56.8)): rivet(s * x, y, z + 1.6, 0.8, m.brass, 12)
 
 def ice(m):
-    """broken ice round the window, moulded in one piece, over boards with lamps"""
-    X, Y = grid(-140, 146, -52, 166, 0.7); low = -33.0; F = Field(X, Y, low)
-    edge = [(130, -22), (143.6, -15), (143.6, 81), (110.8, 132), (61, 155.4), (0, 163.2), (-61, 155.4), (-110.8, 132), (-131.6, 99), (-131.6, 8), (-115, -19), (-118, -30)]
-    floor = [(x, floor_at(x) + 1.5 + 0.004 * abs(x)) for x in np.linspace(-118, 128, 24)]
-    region = edge + floor
-    inside = distance(X, Y, region)
-    S = []
-    rim = edge[:-1]
-    rows = [(6.5, 3.0, (9, 20), (3.4, 6.2)), (4.4, 0.0, (4, 10), (2.6, 4.6)), (5.2, -2.5, (6, 11), (3, 5)), (12, 4.0, (18, 32), (3.6, 6.0))]
-    for step, into, long, wide in rows:
-        for x, y, a, i in along(rim, step, into, random.uniform(0, 3)):
-            top = max(0, min(1, (y - 118) / 22)); over = abs(x) < 122 and y > 122   # the mechanism passes before the ice there
-            z0 = -23.5 if over else random.uniform(-6, 3.5); z1 = z0 - random.uniform(4, 15)
-            L = random.uniform(*long) * (0.62 if abs(x) > 100 and y < 105 else 1.0) * (0.8 if over else 1)
-            S.append((x + random.uniform(-1, 1), y + random.uniform(-1, 1), a + math.pi / 2 + random.gauss(0, 0.34) + (0.25 if x > 0 else -0.25) * top, L, random.uniform(*wide), z0, z1))
-    for x in np.arange(-116, 128, 4.6):
-        k = abs(x) / 128
-        S.append((x + random.uniform(-1.5, 1.5), floor_at(x) - 1, math.pi / 2 + random.gauss(0, 0.38), random.choice((6, 8, 10, 13, 16)) * random.uniform(0.85, 1.15) + 8 * k ** 4, random.uniform(3.0, 6.0), random.uniform(-19, -8), random.uniform(-27, -20)))
-    random.shuffle(S); shards(F, S)
-    foot = distance(X, Y, offset(OUTER, 15.0) + [(-133, 0), (0, -80), (128, -40)])
-    F.clip(np.minimum(low + inside * 5, np.where(foot < 0.4, -0.7 + np.minimum(0, foot) * 0.3, 99)))
-    cut('ice', rooted(F, inside < 2.5), m.ice, 2.4, 14)
-    # white boards with lamps behind it
-    pts = along(rim, 8.3, 6.0, 4)
-    for x, y, a, i in pts:
-        led(x, y, -38.2, a + random.uniform(-0.05, 0.05), m, s=0.75)
-    ring = offset(rim, -14); plate('ice.board', ring + offset(rim, 6)[::-1], -40.4, -39.0, m.pcb, 0.2)
-    lenses('reveal', rim, 0.5, -10.5, -33.8, -34.6, 2.2, m)
-    for x, y, a, i in along(rim, 11, -5.5, 6): led(x, y, -38.6, a, m, power=22)
-    # the wall of the hole in the board, with fine flutes that carry the light
-    sweep('reveal.wall', rim, [(-1.0, -10.3), (-2.6, -33), (-1.4, -33), (0.2, -10.3)], m.lens, r=2, fillet=0.2)
-    for x in range(-108, 121, 12): led(x + random.uniform(-2, 2), floor_at(x) + 4.6, -38.2, 0.1, m, s=0.7)
-    plate('ice.board', [(-118, -34), (-90, -43), (-46, -50), (46, -50), (90, -43), (124, -34), (124, -27), (90, -36), (46, -43), (-46, -43), (-90, -36), (-118, -27)], -40.4, -39.0, m.pcb, 0.2)
+    """great crystals that have grown into the corners of the window, over lamps"""
+    wall = [(143.4, 82), (143.4, -15), (130, -22)]
+    sweep('reveal', wall[::-1], [(-1.0, 3), (-1.0, -33), (0.2, -33), (0.2, 3)], m.dark, r=2, fillet=0)
+    sweep('reveal', [(-131.6, 99), (-131.6, 8), (-115, -19), (-118, -30)], [(-1.0, 3), (-1.0, -33), (0.2, -33), (0.2, 3)], m.dark, r=2, fillet=0)
+    # before the display, behind the balls
+    berg('ice', [(134, -30, 112, 34, 6.6, -14), (139, -22, 128, 27, 6.0, -8), (126, -36, 98, 25, 6.0, -20), (116, -38, 84, 15, 5.0, -24), (107, -41, 101, 10, 3.8, -22)], m, 3, peak=2.2)
+    berg('ice', [(-117, -36, 80, 22, 5.6, -20), (-108, -39, 97, 13, 4.6, -24), (-99, -41, 78, 9, 3.6, -22)], m, 5, peak=2.2)
+    # over the ship's side and the ring
+    berg('ice', [(141.5, -14, 104, 20, 4.8, 12.4), (143.4, -4, 121, 15, 4.0, 13.4), (137.5, -3, 78, 11, 3.4, 12.6)], m, 7, peak=1.6)
 
 def even(line, step, r=12):
     """points at even steps along a line whose corners are rounded, with the direction there turning evenly"""
@@ -513,45 +537,20 @@ def even(line, step, r=12):
     n = int(s[-1] / step); t = np.linspace(0, s[-1], n + 1); x = np.interp(t, s, [p[0] for p in q]); y = np.interp(t, s, [p[1] for p in q]); dx, dy = np.gradient(x), np.gradient(y)
     return [(x[i], y[i], math.atan2(dy[i], dx[i]), i) for i in range(n + 1)]
 
-def lenses(name, line, d0, d1, z0, z1, pitch, m, r=6):
-    """a strip of little pyramids under the resin, that breaks the lamps up"""
-    n = max(2, round(abs(d1 - d0) / pitch * 2)); L = even(offset(line, (d0 + d1) / 2), pitch / 2); rows = []
-    for j in range(n + 1):
-        d = d0 + (d1 - d0) * j / n; e = d - (d0 + d1) / 2
-        rows.append([(x - math.sin(a) * e, y + math.cos(a) * e, z0 + (z1 - z0) * j / n + (0.75 if (i + j) % 2 else -0.2) * (1 if (i % 2 or j % 2) else 1)) for x, y, a, i in L])
-    c = len(L); vs = [v for q in rows for v in q]; vs += [(x, y, z - 1.6) for x, y, z in vs]; fs = []; N = (n + 1) * c
-    for j in range(n):
-        for i in range(c - 1):
-            a, b, d, e = j * c + i, j * c + i + 1, (j + 1) * c + i + 1, (j + 1) * c + i
-            fs += ([(a, b, d), (a, d, e)] if (i + j) % 2 else [(a, b, e), (b, d, e)])
-    k = len(fs); fs.append(tuple(range(N, N + c)) + tuple(reversed(range(N + n * c, N + n * c + c))))
-    rim = [i for i in range(c)] + [j * c + c - 1 for j in range(1, n + 1)] + [n * c + i for i in reversed(range(c - 1))] + [j * c for j in reversed(range(1, n))]
-    fs = fs[:k]
-    for j in range(n):
-        for i in range(c - 1): a, b, d, e = (N + v for v in (j * c + i, j * c + i + 1, (j + 1) * c + i + 1, (j + 1) * c + i)); fs.append((e, d, b, a))
-    fs += [(a, N + a, N + b, b) for a, b in zip(rim, rim[1:] + rim[:1])]
-    return fix(mesh(name, vs, fs, m.lens, 5))
-
-def led(x, y, z, a, m, group='board', power=26, s=1.0):
-    for q, w, h, z0, z1 in ((m.milk, 1.75, 1.4, 0, 0.9), (light(group, power), 1.2, 1.0, 0.9, 0.98)):
-        o = box('led', -w * s, w * s, -h * s, h * s, z0, z1, q, 0.15 if z0 == 0 else 0); o.location = (x * K, y * K, (z + (z0 + z1) / 2) * K); o.rotation_euler = (0, 0, a)
-        if z0: lamp(o, group)
-
 def screen(m):
     """the display: a picture that shines through a dull pane, in a black tray with rounded corners"""
     x0, x1, y0, y1, z = (LCD[k] for k in ('x0', 'x1', 'y0', 'y1', 'z')); z += 6
-    q = mat('w.lcd', Base_Color=(0.006, 0.006, 0.008, 1), Roughness=0.23, Emission_Strength=1.55)
+    q = mat('w.lcd', Base_Color=(0.003, 0.003, 0.004, 1), Roughness=0.23, Emission_Strength=1.25)
     n = q.node_tree.nodes; l = q.node_tree.links; f = ROOT + '/out/blend/lcd.png'
     if os.path.exists(f): t = n.new('ShaderNodeTexImage'); t.image = bpy.data.images.load(f); t.extension = 'EXTEND'; l.new(t.outputs['Color'], n['Principled BSDF'].inputs['Emission Color'])
     lamp(decal('LCD', x0, x1, y0, y1, z, q), 'lcd').name = 'LCD'
     w = [(x0 + 3, y0 + 3), (x1 - 3, y0 + 3), (x1 - 3, y1 - 3), (x0 + 3, y1 - 3)]
     sweep('lcd.bezel', w, [(0, z + 0.4), (0, z + 1.6), (-1.6, z + 3.4), (-4.6, z + 3.4), (-4.6, z + 0.4)], m.black, closed=True, r=7, fillet=0.3)
-    sweep('lcd.line', w, [(-2.4, z + 3.2), (-2.4, z + 4.0), (-3.5, z + 4.0), (-3.5, z + 3.2)], m.satin, closed=True, r=7.5, fillet=0.2)
 
 # ------------------------------------------------------------------------------------------------ the crystal and what moves it
 HEART = (0, 142)
-ARMS = [(90, 16, 9, 1, 0), (24, 44, 12.5, 3, 0), (-9, 85, 15.5, 5, 1.3), (-45, 58, 14.5, 4, 0), (-90, 46, 14, 3, 1.3)]  # direction, length, half width, teeth, height
-BETWEEN = [(58, 24, 6.5, 2), (8, 50, 7.5, 3), (-27, 58, 8.5, 3), (-67, 42, 8, 3)]
+ARMS = [(90, 16.5, 9.5, 1, 0), (27, 43, 13.5, 2, 0), (-9, 88, 19, 3, 1.3), (-47, 60, 16.5, 3, 0), (-90, 50, 15.5, 3, 1.3)]  # direction, length, half width, teeth, height
+BETWEEN = [(59, 22, 6, 1), (9, 58, 8, 2), (-28, 62, 8.5, 2), (-68, 46, 7.5, 2)]
 
 class placed:
     """what is made inside stands turned by `a` round (x, y)"""
@@ -570,11 +569,11 @@ def bevel(o, w, seg=2, angle=12):
 
 def leaf(name, at, a, L, W, teeth, z, high, m, sides=(1, -1), grow=1.0, soft_=0.35, g=random, rim=0.2, gap=0.0):
     """an arm of a snow crystal moulded in one piece: a ridge along it, one to the tip of every tooth, valleys to the notches between. Returns the
-    mesh and its ridges; `sides` of one make the half of an arm that is parted down the middle"""
-    c, s = math.cos(a), math.sin(a); vs = []; fs = []; ridges = []; Z = lambda u: high * (1 - 0.62 * (u / L) ** 1.3); wide = lambda u: W * math.sin(math.pi * min(1, 0.1 + 0.9 * (u / L) ** 0.8)) ** 0.75
+    mesh, its ridges and its outline; `sides` of one make the half of an arm that is parted down the middle"""
+    c, s = math.cos(a), math.sin(a); vs = []; fs = []; ridges = []; Z = lambda u: high * (1 - 0.62 * (u / L) ** 1.3); wide = lambda u: W * math.sin(math.pi * min(1, 0.07 + 0.93 * (u / L) ** 1.15)) ** 0.85
     def V(u, v, h): u = L * (u / L * grow if u else 0); v *= grow; v += gap * (sides[0] if len(sides) == 1 else 0); vs.append((at[0] + u * c - v * s, at[1] + u * s + v * c, z + h)); return len(vs) - 1
     U = [L * (0.93 * i / teeth) ** 0.92 * (1 + (g.uniform(-0.05, 0.05) if 0 < i < teeth else 0)) for i in range(teeth)] + [L]
-    S = [V(u, 0, Z(u)) for u in U]; B = [V(u, 0, 0) for u in U]; line = [vs[q] for q in S]; ridges.append(line)
+    S = [V(u, 0, Z(u)) for u in U]; B = [V(u, 0, 0) for u in U]; line = [vs[q] for q in S]; ridges.append(line); edge = {}
     for sd in sides:
         N, T, M = [], [], []
         for i in range(teeth):
@@ -582,26 +581,20 @@ def leaf(name, at, a, L, W, teeth, z, high, m, sides=(1, -1), grow=1.0, soft_=0.
             if i == teeth - 1: ut = U[i] + 0.5 * d
             N.append((un, max(1.1, wide(un) * 0.46), high * rim * 0.75)); T.append((ut, vt, high * rim)); k = g.uniform(0.4, 0.5); M.append((U[i] * 0.62 + ut * 0.38, vt * k, Z(U[i] + 0.4 * d) * g.uniform(0.66, 0.78)))
         n = [V(u, sd * v, h) for u, v, h in N] + [S[-1]]; nb = [V(u, sd * v, 0) for u, v, h in N] + [B[-1]]; t = [V(u, sd * v, h) for u, v, h in T]; tb = [V(u, sd * v, 0) for u, v, h in T]; q = [V(u, sd * v, h) for u, v, h in M]
+        edge[sd] = [vs[v][:2] for pair in zip(n, t) for v in pair]
         for i in range(teeth):
             fs += [(S[i], n[i], q[i]), (n[i], t[i], q[i]), (t[i], n[i + 1], q[i]), (S[i + 1], S[i], q[i])] + ([(n[i + 1], S[i + 1], q[i])] if i < teeth - 1 else [])
             fs += [(nb[i], tb[i], t[i], n[i]), (tb[i], nb[i + 1], n[i + 1], t[i])]; fs += [(B[i], nb[i], tb[i]), (B[i], tb[i], nb[i + 1])] + ([(B[i], nb[i + 1], B[i + 1])] if i < teeth - 1 else [])
             base = vs[S[i]]; ridges.append([base, vs[q[i]], vs[t[i]]])
         fs.append((B[0], S[0], n[0], nb[0]))
     if len(sides) == 1: fs += [(B[i], B[i + 1], S[i + 1], S[i]) for i in range(teeth)]
+    root, tip = vs[S[0]][:2], vs[S[-1]][:2]; ring = [root, *edge.get(1, []), tip, *reversed(edge.get(-1, []))]
     o = fix(mesh(name, vs, fs, m, 6))
-    return (bevel(o, soft_, 2, 7) if soft_ else o), ridges
+    return (bevel(o, soft_, 2, 7) if soft_ else o), ridges, ccw(ring)
 
 def heart(co):
     """0 at the tips to 1 in the lantern"""
-    return np.clip(1.35 - np.hypot(co[0] - HEART[0], co[1] - HEART[1]) / 30, 0, 1)[:, None]
-
-def broken(x, y, size, seed, lo, hi):
-    """a brightness for each of many cells, as facets seen through facets have"""
-    g = np.random.default_rng(seed); w, h = x.max() - x.min() + 1, y.max() - y.min() + 1; n = max(4, int(w * h / size ** 2)); a = g.uniform(x.min(), x.max(), n); b = g.uniform(y.min(), y.max(), n); v = g.uniform(lo, hi, n)
-    tilt = g.normal(0, 0.05, (n, 2)); out = np.empty(len(x))
-    for i in range(0, len(x), 4000):
-        dx, dy = x[i:i + 4000, None] - a, y[i:i + 4000, None] - b; k = np.argmin(abs(dx) + abs(dy) + 0.5 * abs(dx + dy), 1); r = np.arange(len(k)); out[i:i + 4000] = v[k] + tilt[k, 0] * dx[r, k] + tilt[k, 1] * dy[r, k]
-    return np.clip(out, 0.1, 2)[:, None]
+    return np.clip(1.5 - np.hypot(co[0] - HEART[0], co[1] - HEART[1]) / 36, 0, 1)[:, None]
 
 def pipe(name, pts, w, m, group, peak):
     """a flat light pipe of milky resin along a ridge: amber where it leaves the lantern, the colour of ice at its end"""
@@ -617,36 +610,42 @@ def pipe(name, pts, w, m, group, peak):
     paint(o, lambda x, y, z: np.array([0.5, 0.16, 0.02]) * heart((x, y)) + np.array([0.55, 0.62, 0.7]) * (1 - heart((x, y)))); paint(o, shine, 'shine'); return lamp(o, group)
 
 def crystal(m):
-    """two halves of a great snowflake, each on a carriage: arms of clear resin, under them silvered facets washed with amber
-    lacquer towards the heart, and flat light pipes between the two"""
+    """two halves of a great snowflake, each on a carriage: broad arms of clear resin over silvered facets that are lit amber round the heart
+    and blue towards the tips, on dark plates with a gilded edge, so that it stands out from the display behind it"""
+    tint = np.array(TINT['crystal'] if TRY else (1, 1, 1))
     for k in (1, -1):
         g = random.Random(3301 if k > 0 else 6607); before = set(bpy.data.objects)
         def silver(x, y, z):
-            f = np.clip(heart((x, y)) * 1.2 - 0.1, 0, 1); b = np.clip(np.hypot(x - HEART[0], y - HEART[1]) / 46 - 0.35, 0, 1)[:, None]
-            return (np.array([0.82, 0.88, 0.93]) * (1 - b) + np.array([0.38, 0.66, 0.92]) * b) * (1 - f) + np.array([0.98, 0.38, 0.04]) * f
+            f = heart((x, y)) ** 2; return np.array([0.75, 0.9, 1.0]) * (1 - f) + np.array([1.0, 0.5, 0.12]) * f
+        def shine(x, y, z):
+            """from the lantern outwards: nearly white, amber, the paleness of ice, blue at the tips"""
+            r = np.hypot(x - HEART[0], y - HEART[1]); f = heart((x, y)); hot = np.clip(1.35 - r / 24, 0, 1)[:, None]
+            return ((np.array([1.0, 0.22, 0.01]) * (1 - hot) + np.array([1.0, 0.55, 0.16]) * hot) * f ** 2.2 * (1.5 + 5.5 * hot) + np.array([0.5, 0.78, 1.0]) * (1 - f) ** 0.8 * np.clip(1.5 - r / 75, 0.15, 1)[:, None] * 1.0 + np.array([0.0, 0.1, 0.8]) * np.clip(r / 50 - 0.5, 0, 1)[:, None] * 0.6) * tint
         for ang, L, W, teeth, up in ARMS:
-            upright = abs(ang) == 90; a = math.radians(ang if k > 0 or upright else 180 - ang); sides = ((-k if ang > 0 else k),) if upright else (1, -1); z = 11.2 + up; gap = 0.22 if upright else 0
-            leaf('arm', HEART, a, L, W, teeth, z, 7.2, m.ice, sides, 1.0, 0.3, g, gap=gap)
-            o, ridges = leaf('silver', HEART, a, L, W, teeth, z - 3.6, 2.7, m.silvered, sides, 0.9, 0.12, g, gap=gap + 0.2); paint(o, silver)
-            for i, r in enumerate(ridges): pipe('pipe', [(x + (0.5 * k if upright and i == 0 else 0), y, q + 0.35) for x, y, q in r], 0.5 if i == 0 else 0.32, m, 'crystal', 3.4)
-        # smaller, frosted, between the arms and behind them
-        for ang, L, W, teeth in BETWEEN: leaf('twig', HEART, math.radians(ang if k > 0 else 180 - ang), L, W, teeth, 4.6, 3.4, m.frosty, (1, -1), 1.0, 0.25, g)
-        # the lantern in the middle: a cut amber stone over a gilded cup
+            upright = abs(ang) == 90; a = math.radians(ang if k > 0 or upright else 180 - ang); sides = ((-k if ang > 0 else k),) if upright else (1, -1); z = 15.4 + up; gap = 0.22 if upright else 0
+            _, ridges, ring = leaf('arm', HEART, a, L, W, teeth, z, 7.2, m.arm, sides, 1.0, 0.3, g, gap=gap)
+            o, _, _ = leaf('silver', HEART, a, L, W, teeth, z - 2.4, 1.9, m.lit, sides, 0.94, 0, g, gap=gap + 0.2); shatter(o, k * 50 + ang, 0.45, 2 if L > 40 else 1); paint(o, silver); facets(o, shine, int(ang * 7 + 900 + k), 0.03, 1.75); lamp(o, 'crystal')
+            if upright:
+                # the plate of half an arm ends where the other half begins
+                back = [(max(0.1, x * k) * k, y) for x, y in offset(ring, -2.2, True)]
+            else: back = offset(ring, -2.2, True)
+            plate('back', back, z - 3.0 - up * 0.5, z - 2.2, m.dark, 0.1); sweep('back.rim', back, [(-0.3, z - 2.9), (-0.3, z - 1.4), (0.0, z - 1.1), (0.45, z - 1.1), (0.7, z - 1.4), (0.7, z - 2.9)], m.gold, closed=True, r=0.4, fillet=0.12, n=2)
+            for i, r in enumerate(ridges[:1]): pipe('pipe', [(x + (0.5 * k if upright and i == 0 else 0), y, z + 0.1 + (q - z) * 0.35) for x, y, q in r], 0.55, m, 'crystal', 5)
+        # smaller ones of blue resin between the arms, behind them
+        for ang, L, W, teeth in BETWEEN: leaf('twig', HEART, math.radians(ang if k > 0 else 180 - ang), L, W, teeth, 8.6, 3.0, m.blue, (1, -1), 1.0, 0.25, g)
+        # the lantern in the middle: a cut amber stone in a gilded bezel, lit from below
         if k > 0:
-            n = 12; R = [(8.7, 17.0, 0), (9.0, 17.3, 0), (9.0, 18.4, 0), (7.4, 20.8, 0.5), (5.0, 22.3, 0)]; vs = []; c = len(R)
+            n = 12; Y = HEART[1]; R = [(10.2, 20.4, 0), (10.6, 20.7, 0), (10.6, 21.6, 0), (8.6, 24.0, 0.5), (5.6, 25.3, 0)]; vs = []
             for r, z, t in R:
-                for i in range(n): b = 2 * math.pi * (i + t) / n + math.pi / 12; vs.append((r * math.cos(b), HEART[1] + r * math.sin(b), z))
+                for i in range(n): b = 2 * math.pi * (i + t) / n + math.pi / 12; vs.append((r * math.cos(b), Y + r * math.sin(b), z))
             fs = [(j * n + i, j * n + (i + 1) % n, (j + 1) * n + (i + 1) % n, (j + 1) * n + i) for j in range(2) for i in range(n)]
             for i in range(n): p, q = 2 * n + i, 2 * n + (i + 1) % n; u, v = 3 * n + i, 3 * n + (i + 1) % n; w, x = 4 * n + i, 4 * n + (i + 1) % n; fs += [(p, q, u), (q, v, u), (u, x, w), (u, v, x)]
-            fs += [tuple(reversed(range(n))), tuple(range(4 * n, 5 * n))]; bevel(fix(mesh('stone', vs, fs, m.amber, 6)), 0.2, 2, 8)
-            cup = [(r, z) for r, z in ((8.6, 16.6), (8.4, 16.0), (4.6, 13.2), (2.2, 12.9), (0.001, 12.9))]; lathe('stone.cup', cup, m.gold, (0, HEART[1], 0), 16, smooth=False)
-            sheet('glow', [(4.4 * math.cos(i * math.pi / 12), HEART[1] + 4.4 * math.sin(i * math.pi / 12)) for i in range(24)], 13.2, m, 'crystal', [(0, HEART[1], 1.2)], (1.0, 0.55, 0.22), 9, 2.4, 0.3, 0.4)
-            for n, a, b, t in ((4, 2.6, 0.7, math.pi / 4), (4, 4.6, 0.8, 0)):
-                ring = [((a if i % 2 == 0 else b) * math.sin(math.pi * i / n + t), (a if i % 2 == 0 else b) * math.cos(math.pi * i / n + t)) for i in range(2 * n)]
-                vs = [(x, HEART[1] + y, 22.32) for x, y in ring] + [(0, HEART[1], 23.2 if a > 3 else 22.8), (0, HEART[1], 22.3)]; fs = [(i, (i + 1) % (2 * n), 2 * n) for i in range(2 * n)] + [((i + 1) % (2 * n), i, 2 * n + 1) for i in range(2 * n)]
-                mesh('star', vs, fs, m.gold, 5)
-            lathe('stone.ring', [(8.8, 12.5), (10.2, 12.8), (10.6, 18.0), (10.3, 19.2), (9.8, 19.6), (9.3, 19.3), (9.15, 18.2), (9.15, 16.4)], m.satin, (0, HEART[1], 0), 48)
-            for i in range(12): b = math.pi * (i + 0.5) / 6; lathe('claw', [(0.75, 18.4), (0.7, 19.7), (0.45, 20.0), (0.001, 20.1)], m.gold, (9.75 * math.cos(b), HEART[1] + 9.75 * math.sin(b), 0), 12)
+            fs += [tuple(reversed(range(n))), tuple(range(4 * n, 5 * n))]; bevel(fix(mesh('stone', vs, fs, m.honey, 6)), 0.2, 2, 8)
+            lathe('stone.cup', [(0.001, 17.2), (10.4, 17.2), (10.4, 17.5), (0.001, 17.5)], m.gold, (0, Y, 0), 24)
+            sheet('glow', disc(0, Y, 9.0), 17.6, m, 'crystal', [(0, Y, 1.0)], cut_spot(0, Y, 7.0, 12), 17, 3.8, 0.14, 0.35)
+            turned('stone.ring', [(10.5, 13), (13.0, 13.4), (13.4, 19.0), (13.0, 20.8), (12.2, 21.6), (11.4, 21.6), (10.8, 20.9), (10.7, 19.4)], m.gold, (0, Y, 0), 64)
+            for i in range(24): b = math.pi * i / 12; rivet(12.0 * math.cos(b), Y + 12.0 * math.sin(b), 21.5, 0.55, m.gold, 10)
+            for i in range(8): b = math.pi * (i + 0.5) / 4; lathe('claw', [(1.0, 20.6), (0.95, 22.0), (0.6, 22.5), (0.001, 22.6)], m.gold, (10.9 * math.cos(b), Y + 10.9 * math.sin(b), 0), 14)
         # the arm that holds it, black, with the carriage that runs on the rods
         plate('bracket', [(k * 1.0, 139), (k * 30, 139), (k * 44, 141), (k * 62, 141), (k * 62, 152), (k * 40, 152), (k * 28, 156), (k * 1.0, 156)], -3.6, -1.2, m.black, 0.5, corner=2, holes=[[(k * 12, 143), (k * 26, 143), (k * 26, 152), (k * 12, 152)]])
         box('carriage', *sorted((k * 45, k * 63)), 136.8, 156.6, -20.5, -9, m.satin, 0.9); box('carriage.top', *sorted((k * 47.5, k * 60.5)), 139.5, 151.0, -9.2, -3.4, m.black, 0.7)
@@ -663,7 +662,7 @@ def drive(m):
         for y in (140.6, 152.6): lathe('rod', [(1.7, 0), (1.95, 0.3), (1.95, 88.7), (1.7, 89)], m.steel, (k * 28 if k > 0 else -117, y, -15), 28, (0, math.pi / 2, 0))
         plate('block', [(k * 107, 134), (k * 119, 134), (k * 119, 152), (k * 113, 158), (k * 107, 158)], -22, -10.6, m.black, 0.8, corner=1.2)
         for y in (137, 146.6): pan(k * 113, y, -10.6, m, 2.2, 1.2)
-        plate('rail.plate', [(k * 26, 135), (k * 112, 135), (k * 112, 157.5), (k * 26, 157.5)], -26, -24.6, m.navy, 0.4, corner=3, holes=[[(k * a, 143.4), (k * (a + 15), 143.4), (k * (a + 15), 149.8), (k * a, 149.8)] for a in (66, 85)])
+        plate('rail.plate', [(k * 26, 135), (k * 112, 135), (k * 112, 157.5), (k * 26, 157.5)], -26, -24.6, m.dark, 0.4, corner=3, holes=[[(k * a, 143.4), (k * (a + 15), 143.4), (k * (a + 15), 149.8), (k * a, 149.8)] for a in (66, 85)])
         box('rack', *sorted((k * 64, k * 106)), 145.2, 147.4, -18, -14.5, m.milk, 0.2)
         for i in range(27): box('tooth', k * (65.4 + i * 1.5) - 0.38, k * (65.4 + i * 1.5) + 0.38, 144.2, 145.4, -18, -14.5, m.milk, 0.15)
         # motor with its gear
@@ -684,14 +683,14 @@ def tube(name, pts, r, q):
 def plated(m, name, tone):
     q = bpy.data.materials.get(name)
     if not q:
-        q = painted(rough(mat(name, Base_Color=(*tone, 1), Metallic=1.0), 0.07, 0.2, 5)); n = q.node_tree.nodes; l = q.node_tree.links
+        q = shining(painted(rough(mat(name, Base_Color=(*tone, 1), Metallic=1.0), 0.14, 0.3, 5))); n = q.node_tree.nodes; l = q.node_tree.links
         # paint fills the hollows: where the attribute is dark it is lacquer, not metal
-        a = next(x for x in n if x.type == 'VERTEX_COLOR'); r = n.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = 0.35; r.inputs['From Max'].default_value = 0.5
+        a = next(x for x in n if x.type == 'VERTEX_COLOR' and x.layer_name == 'paint'); r = n.new('ShaderNodeMapRange'); r.inputs['From Min'].default_value = 0.35; r.inputs['From Max'].default_value = 0.5
         l.new(a.outputs['Alpha'], r.inputs[0]); l.new(r.outputs[0], n['Principled BSDF'].inputs['Metallic'])
     return q
 
-def emblem(name, ring, at, m, kind, z, tone, lacquer, res=0.27):
-    """a plated relief: a compass's rose, a snow crystal or a letter, with lacquer in its hollows"""
+def emblem(name, ring, at, m, kind, z, tone, lacquer, res=0.27, lit=(0, 0, 0)):
+    """a plated relief: a compass's rose, a snow crystal or a letter, with lacquer in its hollows that light shines through"""
     xs = [p[0] for p in ring]; ys = [p[1] for p in ring]; X, Y = grid(min(xs) - 0.3, max(xs) + 0.3, min(ys) - 0.3, max(ys) + 0.3, res)
     dx, dy = X - at[0], Y - at[1]; r = np.hypot(dx, dy); t = np.arctan2(dx, dy); D = distance(X, Y, ring); H = np.zeros(X.shape); tau = 2 * math.pi
     bar = lambda f, w, h: np.maximum(0, h * np.minimum(1, (w - f) * 1.6 / w))
@@ -718,16 +717,18 @@ def emblem(name, ring, at, m, kind, z, tone, lacquer, res=0.27):
     o = relief(name, X, Y, H + z, z, plated(m, 'w.plate', tone), 0.5, 4, 42)
     co = np.empty(len(o.data.vertices) * 3); o.data.vertices.foreach_get('co', co); co = co.reshape(-1, 3) / K
     metal = (co[:, 2] > z + 0.8 + 0.2).astype(float); c = np.array(lacquer)[None] * (1 - metal[:, None]) + np.array(tone)[None] * metal[:, None]
-    o.data.color_attributes.new('paint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.column_stack([c, metal]).ravel()); return o
+    o.data.color_attributes.new('paint', 'FLOAT_COLOR', 'POINT').data.foreach_set('color', np.column_stack([c, metal]).ravel())
+    if any(lit): far = np.hypot(co[:, 0] - at[0], co[:, 1] - at[1]) / 9; paint(o, lambda x, y, z_: np.array(lit) * ((1 - metal) * np.clip(1.25 - far, 0.1, 1))[:, None], 'shine'); lamp(o, 'board')
+    return o
 
-GOLD = (0.95, 0.66, 0.3); SILVER = (0.84, 0.86, 0.89)
+GOLD = (0.95, 0.66, 0.3); SILVER = (0.93, 0.95, 0.98)
 
 def cup(m, x, y, half, deep, start):
     """a pocket of clear resin on a plate screwed to the board, with a shield before it"""
     k = 1.0 if start else 0.86; w = half + 13 * k; X = lambda pts: [(x + a, y + b) for a, b in pts]
     # the plate on the board: an arch over the mouth, two ears
-    ring = [(-w - 4.6, -8), (-w - 2.5, -13.5), (-half - 2.6, -deep - 4), (-5 * k, -31 * k), (5 * k, -31 * k), (half + 2.6, -deep - 4), (w + 2.5, -13.5), (w + 4.6, -8), (w + 1.5, -1.5), (half + 4, 4.6), (half - 1, 7.0), (-half + 1, 7.0), (-half - 4, 4.6), (-w - 1.5, -1.5)]
-    way = [(-half + 0.6, 1.8), (-half + 1.6, -deep + 1.6), (half - 1.6, -deep + 1.6), (half - 0.6, 1.8), (half - 2.4, 4.4), (-half + 2.4, 4.4)]
+    ring = [(-w - 4.6, -8), (-w - 2.5, -13.5), (-half - 2.6, -deep - 4), (-5 * k, -31 * k), (5 * k, -31 * k), (half + 2.6, -deep - 4), (w + 2.5, -13.5), (w + 4.6, -8), (w + 1.5, -1.5), (half + 4, 3.8), (half - 1, 5.2), (-half + 1, 5.2), (-half - 4, 3.8), (-w - 1.5, -1.5)]
+    way = [(-half + 0.6, 1.4), (-half + 1.6, -deep + 1.6), (half - 1.6, -deep + 1.6), (half - 0.6, 1.4), (half - 2.4, 3.2), (-half + 2.4, 3.2)]
     plate('cup.plate', X(ring), 0.12, 2.0, m.resin, 0.5, corner=3.2, holes=[soft(X(way), 1.2)])
     for s in (-1, 1):
         lathe('cup.seat', [(3.9, 1.8), (3.8, 2.5), (3.3, 2.7), (1.2, 2.7)], m.resin, (x + s * w, y - 7.6, 0), 36); pan(x + s * w, y - 7.6, 2.6, m, 2.75, 1.0)
@@ -738,29 +739,60 @@ def cup(m, x, y, half, deep, start):
     sweep('cup.wall', X(line), [(0.75, 0.3), (0.75, 17.6), (0.4, 18.2), (-0.7, 18.2), (-0.95, 17.6), (-1.0, 0.3)], m.resin, r=2.2, fillet=0.3)
     for s in (-1, 1):
         # cheeks beside it, with rounded shoulders, and ribs to the plate
-        plate('cheek', X([(s * (half + 1.9), 1.6), (s * (half + 3.3), 0.4), (s * (half + 3.0), -deep + 2), (s * 5.2 * k, -29 * k), (s * 3.9 * k, -28.4 * k), (s * (half + 1.3), -deep + 2)]), 1.6, 17.8, m.resin, 0.5, corner=1)
-        for b in (-6.5, -13): box('cup.rib', *sorted((x + s * (half + 3.0), x + s * (half + 5.8))), y + b - 0.45, y + b + 0.45, 1.8, 8.5, m.resin, 0.25)
+        plate('cheek', X([(s * (half + 1.0), 1.0), (s * (half + 1.9), 0.2), (s * (half + 1.6), -deep + 2), (s * 5.2 * k, -29 * k), (s * 3.9 * k, -28.4 * k), (s * (half + 0.4), -deep + 2)]), 1.6, 17.8, m.resin, 0.5, corner=1)
+        for b in (-6.5, -13): box('cup.rib', *sorted((x + s * (half + 1.6), x + s * (half + 5.4))), y + b - 0.45, y + b + 0.45, 1.8, 3.2, m.resin, 0.25)
     box('cup.floor', x - half + 1.6, x + half - 1.6, y - deep + 0.8, y - deep + 1.6, 0.4, 17, m.resin, 0.25)
 
-def shield(m, x, y, half, deep, start):
-    """before the pocket: a thick frame of clear resin, a plated relief set in it, a lamp behind"""
-    k = 1.0 if start else 0.86; X = lambda pts, g=0: [(x + a, y + b) for a, b in pts]
-    if start: ring = [(-13.4, -1.6), (-12.0, -16.5), (-5.2, -32), (5.2, -32), (12.0, -16.5), (13.4, -1.6), (7.6, -4.2), (-7.6, -4.2)]
-    else: ring = [(-11.0, -3.6), (-11.4, -13), (-6.2, -23.5), (6.2, -23.5), (11.4, -13), (11.0, -3.6), (5.4, -1.8), (-5.4, -1.8)]
-    ring = X(ring); area = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(ring, ring[1:] + ring[:1])); ring = ring if area > 0 else ring[::-1]
-    z = 17.9
-    # the frame: cut at 45 degrees outside, a step inside that the relief lies in
-    sweep('shield', ring, [(0.3, z), (-0.5, z + 1.0), (-0.3, z + 3.2), (1.5, z + 5.0), (2.4, z + 5.0), (2.9, z + 4.4), (3.0, z + 2.2), (2.2, z + 1.8), (2.1, z)], m.resin, closed=True, r=1.8, fillet=0.35)
-    inner = offset(ring, 2.5, True); c = (x, y - (17.2 if start else 12.6))
-    emblem('rose' if start else 'snow', soft(inner, 1.2), c, m, 'rose' if start else 'snow', z + 1.6, GOLD if start else SILVER, (0.09, 0.012, 0.004) if start else (0.01, 0.05, 0.16))
-    if start:
-        # a cut stone the colour of a lantern in the middle of the rose, lit from behind
-        gem = lathe('gem', [(2.9, 0), (2.9, 0.9), (1.9, 2.3), (0.001, 2.45)], m.amber, (c[0], c[1], z + 3.1), 8, smooth=False); bevel(gem, 0.12, 2, 10); led(c[0], c[1], z + 2.2, 0.4, m, 'mouths', 12, 0.9)
-        lathe('claw', [(3.5, 0), (3.5, 1.1), (3.1, 1.4), (2.75, 1.2), (2.75, 0)], m.gold, (c[0], c[1], z + 3.0), 40)
-    # amber edges glow round the relief: a lens strip behind the frame
-    glass = m.amber if start else m.lens
-    sweep('shield.lens', ring, [(2.0, z - 1.4), (2.0, z - 0.2), (0.9, z - 0.2), (0.9, z - 1.4)], glass, closed=True, r=1.6, fillet=0.2)
-    sheet('shield.glow', ring, z - 2.6, m, 'mouths', [(a + (b - a) * 0.5, p + (q - p) * 0.5, 0.8) for (a, p), (b, q) in zip(ring, ring[1:] + ring[:1])], (0.42, 0.19, 0.055) if start else (0.2, 0.27, 0.36), 2.6 if start else 1.2, 1.9, 0.05)
+def burst(name, ring, at, r0, z, q, rays=44, high=1.0):
+    """a plated field of rays that run out from a lamp to the outline: every one catches another part of the hall"""
+    def reach(a):
+        dx, dy = math.sin(a), math.cos(a); out = []
+        for (x0, y0), (x1, y1) in zip(ring, ring[1:] + ring[:1]):
+            ex, ey = x1 - x0, y1 - y0; k = dx * ey - dy * ex
+            if abs(k) > 1e-9:
+                u, v = ((x0 - at[0]) * ey - (y0 - at[1]) * ex) / k, ((x0 - at[0]) * dy - (y0 - at[1]) * dx) / k
+                if u > 0 and -1e-9 <= v <= 1 + 1e-9: out.append(u)
+        return max(r0 + 0.01, min(out, default=r0))
+    vs = []; fs = []; w = 2 * math.pi / rays
+    for i in range(rays):
+        for k in range(5): a = (i + k / 4) * w; r = reach(a); h = z + 0.3 + (high if k == 2 else high * 0.35 if k in (1, 3) else 0); vs += [(at[0] + q_ * math.sin(a), at[1] + q_ * math.cos(a), h) for q_ in (r0, r)]
+        b = 10 * i; fs += [(b + 2 * k, b + 2 * k + 1, b + 2 * k + 3, b + 2 * k + 2) for k in range(4)]
+    return mesh(name, vs, fs, q, 8)
+
+def lantern(m, x, y):
+    """before the start mouth, to be found at once: the ship's great lamp in a gilded ring with a compass rose, on wings of blue lacquer"""
+    X = lambda pts: [(x + a, y + b) for a, b in pts]; z = 18.5; cy = y - 18.4
+    ring = [(-20.5, -2.6), (-26.5, -9.4), (-22.5, -22), (-15.2, -29.6), (-14.4, -38.6), (14.4, -38.6), (15.2, -29.6), (22.5, -22), (26.5, -9.4), (20.5, -2.6), (13, -5.2), (-13, -5.2)]
+    hull('lantern', X(ring), z, z + 1.7, m, 1.9, 1.4); burst('lantern.rays', offset(ccw(X(ring)), 1.4, True), (x, cy), 13.8, z + 1.6, m.plated)
+    # the ring: a wide gilded bezel with a knurled edge and a graduation
+    turned('lantern.ring', [(9.6, 0), (9.6, 3.2), (10.1, 4.6), (10.8, 5.0), (11.6, 4.6), (11.9, 3.7), (13.5, 3.3), (14.2, 2.6), (14.5, 1.4), (14.5, 0)], m.gold, (x, cy, z + 1.6), 96)
+    for i in range(48):
+        a = 2 * math.pi * i / 48
+        with placed(x + 12.75 * math.cos(a), cy + 12.75 * math.sin(a), a): box('lantern.mark', -0.75 if i % 4 else -1.0, 0.75 if i % 4 else 1.0, -0.2, 0.2, z + 4.9, z + 5.35, m.gold if i % 4 else m.dark, 0.1)
+    fresnel('lantern.lens', x, cy, 9.7, z + 3.6, 2.7, m.honey, 5, 72); sheet('lantern.glow', disc(x, cy, 9.6), z + 1.2, m, 'mouths', [(x, cy, 1.0)], cut_spot(x, cy, 7.5), 17, 4.2, 0.2, 0.3)
+    # the rose stands before the light, dark against it, gilded on its ridges
+    for n, long, wide, h, turn in ((4, 5.6, 1.1, 0.5, math.pi / 4), (4, 9.9, 1.5, 0.8, 0)):
+        vs = [(x, cy, z + 6.6 + h), (x, cy, z + 6.2)]; fs = []
+        for i in range(2 * n): b = math.pi * i / n + turn; r = long if i % 2 == 0 else wide; vs.append((x + r * math.sin(b), cy + r * math.cos(b), z + (5.0 if i % 2 == 0 and long > 9 else 6.2)))
+        for i in range(2 * n): fs += [(0, 2 + i, 2 + (i + 1) % (2 * n)), (1, 2 + (i + 1) % (2 * n), 2 + i)]
+        fix(mesh('rose', vs, fs, m.gilt, 5))
+    for s in (-1, 1):
+        bulb(x + s * 20.6, y - 10.2, z + 2.8, 2.5, m)
+        for a, b in ((19.6, -5.0), (20.2, -20.6), (16.6, -26.0)): rivet(x + s * a, y + b, z + 2.4, 0.9, m.brass, 12)
+    plate('start.seat', X([(-12.6, -37.8), (12.6, -37.8), (12.6, -31.4), (-12.6, -31.4)]), z + 1.6, z + 3.3, m.dark, 0.2, corner=1); strip = X([(-12, -37.2), (12, -37.2), (12, -31.9), (-12, -31.9)]); sweep('start.rim', strip, [(-0.1, z + 3.1), (-0.1, z + 4.0), (0.6, z + 4.0), (0.7, z + 3.1)], m.gold, closed=True, r=0.8, fillet=0.12)
+    label('plate-start', x, y - 34.55, z + 3.4, 1.12)
+
+def label(name, x, y, z, k=1.0, power=2.2):
+    """lettering that light shines through"""
+    try: import art; lamp(art.put(name, x, y, z, 'lit', k, power), 'mouths')
+    except Exception as e: print('AURORA no print', name, e)
+
+def shield(m, x, y, half, deep):
+    """before a prize mouth: a frame of old brass, in it a plated snow crystal on blue lacquer, light round its edge"""
+    X = lambda pts: [(x + a, y + b) for a, b in pts]; z = 17.9
+    ring = ccw(X([(-11.0, -3.6), (-11.4, -13), (-6.2, -23.5), (6.2, -23.5), (11.4, -13), (11.0, -3.6), (5.4, -1.8), (-5.4, -1.8)]))
+    sweep('shield', ring, [(0.3, z), (-0.5, z + 0.8), (-0.3, z + 2.6), (0.6, z + 3.7), (1.5, z + 3.7), (2.2, z + 3.0), (2.4, z + 1.8), (2.1, z)], m.brass, closed=True, r=1.8, fillet=0.35)
+    emblem('snow', soft(offset(ring, 2.2, True), 1.2), (x, y - 12.6), m, 'snow', z + 1.0, SILVER, (0.004, 0.025, 0.12), lit=(0.004, 0.12, 0.75))
 
 def mouths(m):
     for q in B['mouths']:
@@ -768,7 +800,7 @@ def mouths(m):
         start = q['id'] == 'heso'; cup(m, (q['x0'] + q['x1']) / 2, q['y'] + 2, 9, 16 if start else 13, start)
 def shields(m):
     for q in B['mouths']:
-        if q['id'] in ('heso', 'side'): start = q['id'] == 'heso'; shield(m, (q['x0'] + q['x1']) / 2, q['y'] + 2, 9, 16 if start else 13, start)
+        if q['id'] in ('heso', 'side'): x, y = (q['x0'] + q['x1']) / 2, q['y'] + 2; lantern(m, x, y) if q['id'] == 'heso' else shield(m, x, y, 9, 13)
 
 def door_of(i):
     w = next(w for w in B['walls'] if w.get('door') == i); a = (w['x0'], w['y0']); b = (w['x1'], w['y1'])
@@ -789,10 +821,9 @@ def beds(m):
             n = int(h / 5)
             for j in range(-n, n + 1): box('bed.rib', j * 4.6 - 0.4, j * 4.6 + 0.4, -tall + 1.4, -13.2, 2.4, 13, m.resin, 0.2)
     # the floors beside the doors
-    for q in B['walls']:
-        if q.get('door') or q.get('rail') or q.get('flap'): continue
-        key = (q['x0'], q['y0'], q['x1'], q['y1'])
-        if key in ((213, 0, 202, -4), (171, -15, 166, -17), (210, -40, 186, -48), (126, -68, 116, -71), (106, -84, 101, -86), (62, -99.5, 58, -101)):
+    W = B['walls']
+    for i, q in enumerate(W):
+        if any(W[j].get('door') for j in (i - 1, i + 1) if 0 <= j < len(W)) and not q.get('door'):
             l = sorted([(q['x0'], q['y0']), (q['x1'], q['y1'])]); sweep('sill', l, [(0.75, 0.2), (0.75, 18.4), (-0.75, 18.4), (-1.1, 0.2)], m.worn, r=1, fillet=0.35)
 
 def doors(m):
@@ -807,6 +838,13 @@ def doors(m):
         o = parts[0]; o.name = f'DOOR.{i}'; o.location = (x * K, y * K, 0); o.rotation_euler = (0, 0, a)
         for q in parts[1:]: q.parent = o
 
+def big_v(m, x, y, z):
+    """the sign of the mouth that carries the run on: a letter of light in a gilded edge"""
+    a = ccw([(x + u * 1.18, y + v * 1.12) for u, v in ((-7.0, 6.2), (-3.0, 6.2), (0, -1.2), (3.0, 6.2), (7.0, 6.2), (1.9, -6.4), (-1.9, -6.4))])
+    plate('v.bed', [(x - 10.4, y - 8.4), (x + 10.4, y - 8.4), (x + 10.4, y + 8.4), (x - 10.4, y + 8.4)], z, z + 0.6, m.dark, 0.1, corner=1.4)
+    sheet('v.glow', a, z + 0.1, m, 'mouths', [(x - 5, y + 4, 1), (x + 5, y + 4, 1), (x, y - 4, 1)], lambda X, Y, Z: ember(np.full(len(X), 0.75)), 9, 3.4, 0.5, 0.4, 0.4); plate('v.glass', a, z + 1.5, z + 2.5, m.honey, 0.2)
+    sweep('v.rim', a, [(-1.0, z + 0.5), (-0.95, z + 2.2), (-0.6, z + 2.9), (0.0, z + 3.0), (0.25, z + 2.5), (0.25, z + 0.5)], m.gold, closed=True, r=0.5, fillet=0.15)
+
 def fronts(m):
     """their fronts: thick clear resin with a plated frame, a bar of cut amber lenses, a name plate and screws"""
     for i, tall in TALL.items():
@@ -815,22 +853,21 @@ def fronts(m):
             ring = [(-h - 6.5, 2.0), (-h - 7.5, -0.5), (-h - 7.5, -tall + 2), (-h - 5.5, -tall - 1.5), (h + 5.5, -tall - 1.5), (h + 7.5, -tall + 2), (h + 7.5, -0.5), (h + 6.5, 2.0)]
             plate('front', ring, z, z + 2.0, m.thin, 0.5, corner=1.6)
             sweep('front.edge', ring, [(0.1, z + 1.9), (0.3, z + 3.9), (0.9, z + 4.4), (2.0, z + 4.4), (2.8, z + 3.4), (2.9, z + 1.9)], m.resin, closed=True, r=2.2, fillet=0.4)
-            name = {'big': ('plate-big', 0.78), 'den': ('plate-den', 0.86)}.get(i); up = 5.4 if name else 0
+            name = {'big': ('plate-big', 0.98), 'den': ('plate-den', 0.92)}.get(i); up = 6.6 if name else 0
             lo, hi = -tall + 2.4 + up, -3.4; mid = (lo + hi) / 2; b = h - 2.6
             if i == 'v':
-                r2 = [(-9.5, lo), (9.5, lo), (9.5, hi), (-9.5, hi)]; emblem('v', soft(r2, 1.6), (0, mid), m, 'v', z + 2.0, GOLD, (0.05, 0.008, 0.004)); bars = [(-b, -11), (11, b)]
+                big_v(m, 0, mid, z + 2.0); bars = [(-b, -11.4), (11.4, b)]
             elif i == 'big':
                 bars = [(-b, -1.0), (1.0, b)]
             else: bars = [(-b, b)]
             if name:
                 # its name, hot-stamped on a dark strip in a groove
-                w = 13.5 if i == 'den' else 25; strip = [(-w, -tall + 1.9), (w, -tall + 1.9), (w, -tall + 6.4), (-w, -tall + 6.4)]
-                plate('name.strip', strip, z + 1.9, z + 2.6, m.navy, 0.2, corner=0.8); sweep('name.rim', strip, [(0.0, z + 1.9), (0.0, z + 3.0), (0.5, z + 3.0), (0.6, z + 1.9)], m.satin, closed=True, r=0.8, fillet=0.12)
-                try: import art; art.put(name[0], 0, -tall + 4.15, z + 2.66, 'silk', name[1])
-                except Exception as e: print('AURORA no print', name, e)
+                w = h - 1.6; strip = [(-w, -tall + 1.8), (w, -tall + 1.8), (w, -tall + 7.4), (-w, -tall + 7.4)]
+                plate('name.strip', strip, z + 1.9, z + 2.6, m.dark, 0.2, corner=0.8); sweep('name.rim', strip, [(0.0, z + 1.9), (0.0, z + 3.0), (0.5, z + 3.0), (0.6, z + 1.9)], m.gold, closed=True, r=0.8, fillet=0.12)
+                label(name[0], 0, -tall + 4.6, z + 2.66, name[1])
             # between lamps and frame a grained plate in a plated rim, its corners cut
             p = h - 0.6; q = 3.2; face = [(-p, -tall + 0.6), (p, -tall + 0.6), (p, -1.4 - q), (p - q, -1.4), (-p + q, -1.4), (-p, -1.4 - q)]
-            plate('bezel', face, z + 1.9, z + 2.3, m.grain, 0.15, corner=0.8, holes=[[(u0 + 0.5, lo + 0.5), (u1 - 0.5, lo + 0.5), (u1 - 0.5, hi - 0.5), (u0 + 0.5, hi - 0.5)] for u0, u1 in bars]); sweep('bezel.rim', face, [(-0.3, z + 1.8), (-0.25, z + 2.9), (0.05, z + 3.3), (0.45, z + 3.3), (0.8, z + 2.9), (0.9, z + 2.2)], m.plate, closed=True, r=1.0, fillet=0.18)
+            plate('bezel', face, z + 1.9, z + 2.3, m.hull, 0.15, corner=0.8, holes=[[(u0 + 0.5, lo + 0.5), (u1 - 0.5, lo + 0.5), (u1 - 0.5, hi - 0.5), (u0 + 0.5, hi - 0.5)] for u0, u1 in bars]); sweep('bezel.rim', face, [(-0.3, z + 1.8), (-0.25, z + 2.9), (0.05, z + 3.3), (0.45, z + 3.3), (0.8, z + 2.9), (0.9, z + 2.2)], m.brass, closed=True, r=1.0, fillet=0.18)
             for u0, u1 in bars: lens_bar(m, u0, u1, lo, hi, z)
             for s in (-1, 1):
                 for v in ((-4.2, -tall + 3.4) if i == 'big' else (mid,)):
@@ -851,7 +888,7 @@ def marks(m):
 def lens_bar(m, u0, u1, lo, hi, z):
     """an amber lens cut into little pyramids on its face, in a plated frame, over a board with a few white lamps"""
     ring = [(u0, lo), (u1, lo), (u1, hi), (u0, hi)]
-    sweep('bar.frame', ring, [(-0.2, z + 1.9), (-0.1, z + 3.6), (0.3, z + 4.1), (0.8, z + 4.1), (1.15, z + 3.6), (1.35, z + 1.9)], m.plate, closed=True, r=1.6, fillet=0.2)
+    sweep('bar.frame', ring, [(-0.2, z + 1.9), (-0.1, z + 3.6), (0.3, z + 4.1), (0.8, z + 4.1), (1.15, z + 3.6), (1.35, z + 1.9)], m.gold, closed=True, r=1.6, fillet=0.2)
     a0, a1, b0, b1 = u0 + 1.2, u1 - 1.2, lo + 1.2, hi - 1.2; nx, ny = max(2, round((a1 - a0) / 3.1)), max(2, round((b1 - b0) / 3.1)); vs = []; fs = []; w = nx + 1
     dome = lambda x, y: 1.5 * (1 - (2 * (x - a0) / (a1 - a0) - 1) ** 4) * (1 - (2 * (y - b0) / (b1 - b0) - 1) ** 2)
     for j in range(ny + 1):
@@ -861,15 +898,15 @@ def lens_bar(m, u0, u1, lo, hi, z):
             x, y = a0 + (a1 - a0) * (i + 0.5) / nx, b0 + (b1 - b0) * (j + 0.5) / ny; k = len(vs); vs.append((x, y, z + 3.35 + dome(x, y))); p = j * w + i; fs += [(p, p + 1, k), (p + 1, p + w + 1, k), (p + w + 1, p + w, k), (p + w, p, k)]
     rim = [i for i in range(w)] + [j * w + nx for j in range(1, ny + 1)] + [ny * w + i for i in reversed(range(nx))] + [j * w for j in reversed(range(1, ny))]; k = len(vs)
     vs += [(vs[i][0], vs[i][1], z + 1.0) for i in rim]; c = len(rim); fs += [(rim[i], k + i, k + (i + 1) % c, rim[(i + 1) % c]) for i in range(c)] + [tuple(k + i for i in reversed(range(c)))]
-    fix(mesh('bar.lens', vs, fs, m.amber, 5))
+    fix(mesh('bar.lens', vs, fs, m.honey, 5))
     n = max(2, round((u1 - u0) / 7.5)); spots = [(u0 + (j + 0.5) * (u1 - u0) / n, (lo + hi) / 2, 1) for j in range(n)]
-    sheet('bar.glow', [(u0 + 0.8, lo + 0.8), (u1 - 0.8, lo + 0.8), (u1 - 0.8, hi - 0.8), (u0 + 0.8, hi - 0.8)], z - 1.6, m, 'mouths', spots, (1, 0.6, 0.3), 1.25, 1.3, 0.03)
+    sheet('bar.glow', [(u0 + 0.8, lo + 0.8), (u1 - 0.8, lo + 0.8), (u1 - 0.8, hi - 0.8), (u0 + 0.8, hi - 0.8)], z - 1.6, m, 'mouths', spots, lambda X, Y, Z: ember(0.9 - abs(Y - (lo + hi) / 2) / (hi - lo) * 1.8), 6.5, 2.5, 0.12)
     box('bar.board', u0 + 0.3, u1 - 0.3, lo + 0.3, hi - 0.3, z - 4.4, z - 3.6, m.pcb, 0.1); box('bar.back', u0 + 0.1, u1 - 0.1, lo + 0.1, hi - 0.1, z - 5.2, z - 4.5, m.black, 0.2)
 
 # ------------------------------------------------------------------------------------------------ the right-hand way
 def gate(m):
     q = next(q for q in B['mouths'] if q['id'] == 'gate'); x0, x1, y = q['x0'] - 1, q['x1'] + 1, q['y']
-    ring = [(x0 - 7, y - 11), (x1 + 7, y - 11), (x1 + 8, y + 2), (x1 + 4, y + 11), (x0 - 4, y + 11), (x0 - 8, y + 2)]
+    ring = [(x0 - 7, y - 11), (x1 + 7, y - 11), (x1 + 8, y + 2), (x1 + 1, y + 9.5), (x0 - 1, y + 9.5), (x0 - 8, y + 2)]
     plate('gate.plate', ring, 0.12, 1.9, m.resin, 0.5, corner=3, holes=[[(x0 + 3, y - 7), (x1 - 3, y - 7), (x1 - 3, y + 6), (x0 + 3, y + 6)]])
     for s, x in ((-1, x0), (1, x1)):
         sweep('gate.wall', [(x, y - 8), (x, y + 8)], [(-0.75, 0.3), (-0.7, 18.3), (0.7, 18.3), (0.75, 0.3)], m.resin, r=1, fillet=0.35)
@@ -881,7 +918,7 @@ def gate_front(m):
     q = next(q for q in B['mouths'] if q['id'] == 'gate'); x0, x1, y = q['x0'] - 1, q['x1'] + 1, q['y']; c = (x0 + x1) / 2
     ring = [(x0 - 3.5, y - 8), (c - 4, y - 12.5), (c + 4, y - 12.5), (x1 + 3.5, y - 8), (x1 + 3.5, y + 6), (x1 - 1, y + 10.5), (x0 + 1, y + 10.5), (x0 - 3.5, y + 6)]
     sweep('gate.frame', ring, [(0, 18.6), (0.1, 21.6), (0.8, 22.6), (2.2, 22.6), (3.0, 21.4), (3.1, 18.6)], m.resin, closed=True, r=2, fillet=0.4)
-    emblem('snow', soft(offset(ring, 2.9, True), 1.5), (c, y - 0.8), m, 'snow', 19.4, SILVER, (0.01, 0.06, 0.18))
+    emblem('snow', soft(offset(ring, 2.9, True), 1.5), (c, y - 0.8), m, 'snow', 19.4, SILVER, (0.004, 0.025, 0.12), lit=(0.004, 0.12, 0.75))
 
 def stopper(m):
     """what stops a full shot: a rubber strip on a clear block in the corner between it and the rail"""
@@ -895,7 +932,7 @@ def way_cover(m):
     z = 19.4
     a = [(144.5, 80), (144.5, -8), (152, -12.5), (168, -7), (204, 5), (211.5, 9), (211.5, 34), (206.5, 47), (209, 62), (204.5, 78), (197, 91), (178, 96), (160, 92)]
     c = [(134, -36.5), (150, -31.5), (168, -28), (206, -14.5), (210.5, -19), (210, -36), (186, -45), (128.5, -64), (127, -52)]
-    for ring, posts, ways in ((a, [(147.4, 70, 18.4), (147.4, 0, 18.4), (206.2, 57, 15.6), (207.5, 11, 1.8)], [[(158, 84), (158, 50), (165, 38), (165, 6)], [(196, 84), (190, 62), (200, 42), (204, 14)]]), (c, [(134.5, -47, 1.8), (205.5, -29, 1.8)], [[(146, -40), (172, -33.5), (202, -23)], [(140, -53.5), (184, -39.5)]])):
+    for ring, posts, ways in ((a, [(147.4, 70, 18.4), (147.4, 0, 18.4), (206.2, 57, 15.6), (207.5, 11, 1.8)], []), (c, [(134.5, -47, 1.8), (205.5, -29, 1.8)], [[(140, -53.5), (184, -39.5)]])):
         area = sum(p[0] * q[1] - q[0] * p[1] for p, q in zip(ring, ring[1:] + ring[:1])); ring = ring if area > 0 else ring[::-1]
         plate('cover', ring, z, z + 1.8, m.thin, 0.5, corner=4)
         sweep('cover.edge', ring, [(0.15, z + 1.7), (0.3, z + 3.0), (0.8, z + 3.4), (1.6, z + 3.4), (2.1, z + 2.8), (2.3, z + 1.7)], m.resin, closed=True, r=4, fillet=0.35)
@@ -903,8 +940,8 @@ def way_cover(m):
             lathe('cover.post', [(3.4, z0), (2.9, z - 0.1), (2.9, z + 0.1)], m.resin, (x, y, 0), 32); lathe('cover.seat', [(3.9, z + 1.6), (3.8, z + 3.0), (3.4, z + 3.4), (2.6, z + 3.4), (2.5, z + 2.0)], m.resin, (x, y, 0), 40); pan(x, y, z + 2.1, m, 2.3, 1.0, False)
         for w in ways: sweep('cover.rib', w, [(-0.8, z + 1.7), (-0.55, z + 2.7), (0.55, z + 2.7), (0.8, z + 1.7)], m.resin, r=5, fillet=0.3)
     # moulded arrows: this way
-    for x, y, t in ((178, 70, 0), (177, 62, 0), (176, 54, 0), (166, -44.5, -1.25), (158.5, -47, -1.25)):
-        with placed(x, y, t): sweep('cover.arrow', [(-5.2, 3), (0, -1.6), (5.2, 3)], [(-1.0, z + 1.7), (-0.6, z + 2.6), (0.6, z + 2.6), (1.0, z + 1.7)], m.resin, r=0.8, fillet=0.3)
+    for x, y, t in ((173, -40.6, -1.25), (165.5, -43.1, -1.25), (158, -45.6, -1.25)):
+        with placed(x, y, t): sweep('cover.arrow', [(-5.2, 3), (0, -1.6), (5.2, 3)], [(-1.0, z + 1.7), (-0.6, z + 2.6), (0.6, z + 2.6), (1.0, z + 1.7)], m.gold, r=0.8, fillet=0.3)
 
 def icicle(name, x, y, a, L, W, z, high, m, g, soft_=0.3):
     """a crystal cut by a few planes: two flanks from a ridge, a long point, a chamfer at the root"""
@@ -916,22 +953,55 @@ def icicle(name, x, y, a, L, W, z, high, m, g, soft_=0.3):
     o = fix(mesh(name, vs, fs, m, 6)); return bevel(o, soft_, 2, 7) if soft_ else o
 
 def shore(m):
-    """ice before the balls where none comes, under the big mouth: icicles of clear resin over silvered ones, in a plated rim"""
-    region = [(203, -72), (190, -77), (176, -82), (160, -87), (146, -92), (132, -96.5), (117, -101), (119, -112), (131, -118), (141, -129), (152, -126), (164, -133), (174, -118), (184, -109), (192, -92), (201, -82)][::-1]
-    up = [(203, -72), (176, -82), (146, -92), (117, -101)]; g = random.Random(9); tint = np.array(TINT['board'] if TRY else (1, 1, 1)); spots = [(g.uniform(120, 200), g.uniform(-126, -76), g.uniform(0.5, 1.3)) for i in range(18)]
-    def room(x, y, a, L):
-        """how long it may be before it leaves the region"""
-        u = np.linspace(0.3 * L, L, 60); d = distance(x + u * math.cos(a), y + u * math.sin(a), region); out = np.nonzero(d < 0.8)[0]; return u[out[0]] if len(out) else L
-    plate('shore.back', region, 3.4, 4.4, m.frosted, 0.3, corner=1.5); sweep('shore.rim', region, [(-0.4, 3.2), (-0.4, 13.4), (0.1, 14.2), (0.7, 14.1), (1.0, 13.0), (0.8, 3.2)], m.plate, closed=True, r=1.5, fillet=0.2)
-    for step, off, long, wide, z, high, clear_ in ((8.5, 3.5, (15, 24), (4, 5.6), 4.2, 4.2, False), (13.5, 2.2, (30, 46), (6.2, 8.2), 6.4, 6.6, True), (19, 1.6, (13, 19), (5, 6.6), 9.6, 5.6, True)):
-        for x, y, a, i in along(up, step, off, step * g.uniform(0.3, 0.6)):
-            a += math.pi / 2 + g.gauss(0, 0.09); L = room(x, y, a, g.uniform(*long)); W = min(g.uniform(*wide), 0.34 * L)
-            if L < 6: continue
-            if clear_: icicle('shore.ice', x, y, a, L, W, z + 1.7, high, m.ice, g)
-            o = icicle('shore.silver', x, y, a, L * 0.95, W * 0.9, z, 2.6 if clear_ else high, m.lit, g, 0); lamp(o, 'board')
-            deep = lambda X, Y: np.clip(1.15 - np.hypot(X - x, Y - y) / 34, 0, 1)[:, None]
-            paint(o, lambda X, Y, Z: np.array([0.74, 0.88, 0.97]) * deep(X, Y) + np.array([0.12, 0.42, 0.8]) * (1 - deep(X, Y)))
-            paint(o, lambda X, Y, Z: sum(k * np.exp(-((X - p) ** 2 + (Y - q) ** 2) / 20) for p, q, k in spots)[:, None] * 0.6 * tint, 'shine')
+    """under the big mouth, where no ball comes: the ship seen from ahead, breaking the ice, her great lamp lit"""
+    region = [(203, -72), (176, -82), (146, -92), (117, -101), (119, -112), (131, -118), (141, -129), (152, -126), (164, -133), (174, -118), (184, -109), (192, -92), (201, -82)][::-1]; tint = np.array(TINT['board'] if TRY else (1, 1, 1))
+    def night(X, Y, Z):
+        """a curtain of northern light over a dark horizon"""
+        v = Y + 97 - (X - 150) * 0.30 - 2.5 * np.sin(X / 9); fold = 0.45 + 0.55 * np.abs(np.sin(X * 0.55 + 1.6 * np.sin(X * 0.13))) ** 1.5
+        return np.array([0.004, 0.03, 0.14]) + np.array([0.01, 0.75, 0.38]) * (np.where(v > 0, np.exp(-v / 6.5), np.exp(v / 1.6)) * fold)[:, None]
+    sheet('shore.sky', offset(region, 0.6, True), 2.6, m, 'board', [(153, -100, 1.0)], night, 1.0, 40, 0.3, 0.8)
+    sweep('shore.rim', region, [(-0.4, 3.2), (-0.4, 13.4), (0.1, 14.4), (0.9, 14.4), (1.3, 13.4), (1.2, 3.2)], m.brass, closed=True, r=1.5, fillet=0.25)
+    prow(m, 151, -113.0, 0.80)
+    berg('floe', [(131, -112, 118, 15, 4.4, 5), (126, -106, 150, 9, 3.2, 6), (170, -117, 62, 24, 5.6, 5), (179, -107, 48, 21, 5.2, 7), (187, -95, 66, 15, 4.4, 6), (176, -110, 86, 19, 4.6, 10), (192, -86, 38, 10, 3.2, 8)], m, 11, peak=2.0)
+    berg('floe', [(145, -123, 172, 13, 3.6, 13), (146, -126, 200, 7, 2.8, 15), (157, -123, 8, 13, 3.6, 13), (156.5, -126, -40, 7, 2.8, 15), (151, -127.5, 262, 4.5, 2.6, 16), (148, -122, 140, 6, 2.2, 17), (154.5, -122, 40, 6, 2.2, 17)], m, 12, peak=2.6)
+
+def prow(m, cx, cy, k):
+    """an icebreaker's bow from ahead: flared sides of blue plate, a wedge of bare steel at the stem, a stripe over the water, a low bridge with its windows, the lamp"""
+    def S(u, v, s, up=0.0):
+        """a point of the side s: u from the stem outwards, v from the deck down to the water"""
+        half = 25.5 - 12.5 * v ** 0.7; return (cx + k * s * (half * u + up * 0.4), cy + k * (8.5 + 5.5 * (1 - u) ** 1.7 - v * (29 - 6 * u ** 1.5)), 4 + k * (17.5 - 16.5 * u ** (1.25 - 0.35 * v) - 2.6 * v + up))
+    def patch(name, f, q, up=0.0, nu=22, nv=16):
+        for s in (1, -1):
+            vs = [S(*f(i / nu, j / nv), s, up) for j in range(nv + 1) for i in range(nu + 1)]; w = nu + 1; o = mesh(name, vs, [(j * w + i, j * w + i + 1, (j + 1) * w + i + 1, (j + 1) * w + i) for j in range(nv) for i in range(nu)], q, 40)
+            b = o.modifiers.new('t', 'SOLIDIFY'); b.thickness = 0.5 * K; b.offset = 0; fix(o)
+    patch('ship.side', lambda u, v: (u, v), m.paintwork)
+    patch('ship.steel', lambda u, v: (u * (0.10 + 0.34 * v ** 1.4), 0.30 + 0.70 * v), m.steel, 0.5)
+    patch('ship.stripe', lambda u, v: (0.27 + 0.73 * u, 0.56 + 0.10 * v), m.orange, 0.35, 16, 3); patch('ship.lap', lambda u, v: (0.06 + 0.94 * u, 0.335 + 0.02 * v), m.paintwork, 0.45, 18, 2)
+    for s in (1, -1):
+        pts = [S(i / 16, 0, s, 0.4) for i in range(17)]; tube('ship.rail', pts, 0.62, m.brass)
+        for v in (0.12, 0.29, 0.40, 0.60):
+            for i in range(9):
+                u = 0.12 + i * 0.105
+                if u > 0.10 + 0.34 * max(0, (v - 0.3) / 0.7) ** 1.4 + 0.05: x, y, z = S(u, v, s, 0.35); rivet(x, y, z, 0.42, m.hull, 10)
+        x, y, z = S(0.46, 0.2, s, 0.5); lathe('ship.hawse', [(1.5, -1), (1.5, 0.3), (1.2, 0.6), (0.9, 0.4), (0.8, -0.6), (0.001, -0.6)], m.brass, (x, y, z), 24)
+    # the bridge and the lamp on it
+    q = lambda pts: [(cx + k * x, cy + k * y) for x, y in pts]
+    plate('ship.house', q([(-19, 6), (19, 6), (17.5, 14.5), (14, 19.6), (-14, 19.6), (-17.5, 14.5)]), 4.5, 8.5, m.paintwork, 0.6, corner=2.2); plate('ship.roof', q([(-15.5, 18.6), (15.5, 18.6), (13, 21), (-13, 21)]), 4.8, 10.0, m.satin, 0.5, corner=1)
+    windows(cx - 14.5 * k, cy + 14.6 * k, cx + 14.5 * k, cy + 14.6 * k, 3.6, 8.2, m, 4.4, 6.5)
+    x, y, r = cx, cy + 25.2 * k, 4.6
+    turned('ship.lamp', [(r * 0.94, 6), (r * 1.12, 6.6), (r * 1.18, 13.0), (r * 1.08, 13.8), (r * 0.98, 13.5), (r * 0.94, 11.4)], m.brass, (x, y, 0), 48); fresnel('ship.lens', x, y, r, 12.4, 1.6, m.honey, 3, 40); sheet('ship.glow', disc(x, y, r * 0.95), 10.2, m, 'mouths', [(x, y, 1)], round_spot(x, y, r), 13, 3, 0.4, 0.4)
+
+def near_nails():
+    """tells which parts cut a nail"""
+    g = bpy.context.evaluated_depsgraph_get(); hits = {}; N = np.array([(q['x'], q['y'], q.get('tx', 0), q.get('ty', 0)) for q in B['nails']])
+    for o in bpy.data.objects:
+        if o.type not in ('MESH', 'CURVE', 'FONT') or not o.data.materials or not o.data.materials[0] or not o.data.materials[0].name.startswith('w.'): continue
+        e = o.evaluated_get(g); me = e.to_mesh(); n = len(me.vertices); c = np.empty(n * 3); me.vertices.foreach_get('co', c); M_ = np.array(o.matrix_world); P = (c.reshape(-1, 3) @ M_[:3, :3].T + M_[:3, 3]) / K; e.to_mesh_clear()
+        P = P[(P[:, 2] > -8) & (P[:, 2] < 18.3)]
+        for x, y, tx, ty in N:
+            z = P[:, 2]; d = np.hypot(P[:, 0] - x - tx * z, P[:, 1] - y - ty * z); r = np.where(z < 1.6, 1.4, np.where(z < 14.4, 0.95, 2.1))
+            if (d < r).any(): hits[o.name.split('.')[0]] = hits.get(o.name.split('.')[0], []) + [(round(x), round(y), round(float((d - r).min()), 2))]
+    print('AURORA parts in nails:', hits)
 
 def standin(m):
     """a board to look through while board.py is not in the picture"""
@@ -942,7 +1012,7 @@ def build():
     m = materials()
     if 'board' not in ' '.join(sys.argv).split('--parts')[-1].split()[0]: standin(m)
     ok = os.environ.get('WORKS_ONLY', '').split(',') if os.environ.get('WORKS_ONLY') else None
-    base = [marks, centre, stage, ice, screen, drive, mouths, beds, gate, stopper]; front = [cover_warp, apron, shields, fronts, gate_front, way_cover, shore]; move = [crystal, doors]
+    base = [marks, centre, stage, ice, screen, drive, mouths, beds, gate, stopper]; front = [cover_warp, name_plate, apron, shields, fronts, gate_front, way_cover, shore]; move = [crystal, doors]
     for f in base:
         if not ok or f.__name__ in ok: f(m)
     with layer('front'):
@@ -957,4 +1027,5 @@ def build():
             if o.type == 'MESH' and o.data.materials and o.data.materials[0] and o.data.materials[0].name.startswith('w.'): k = o.name.split('.')[0]; big[k] = big.get(k, 0) + sum(len(f.vertices) - 2 for f in o.data.polygons)
         print('AURORA', sorted(big.items(), key=lambda q: -q[1])[:14])
         print('AURORA works triangles', sum(sum(len(f.vertices) - 2 for f in o.data.polygons) for o in bpy.data.objects if o.type == 'MESH' and o.data.materials and o.data.materials[0] and (o.data.materials[0].name.startswith('w.') or o.data.materials[0].name.startswith('art.'))))
+        near_nails()
         for x, y, z in ((-142, 20, 9), (-60, -40.6, 8), (3, -98, 9), (74, -39, 8)): ball(x, y, z, m.steel)

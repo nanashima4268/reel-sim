@@ -174,7 +174,9 @@ def steel_sheet(name='h.sheet', up=False):
     for turn, seed in ((.35, (.05, 1, .6)), (1.3, (1, .05, .7)), (-.7, (.6, 1, .06))):
         k = n.span(n.noise(7, 1, seed, turn=turn), .78, .82, 0, 1); cuts = k if cuts is None else n.math('MAXIMUM', cuts, k)
     grain = n.math('ADD', n.math('MULTIPLY', fine, .7), n.math('MULTIPLY', broad, .3)); tone = n.mix(n.span(grain, .3, .7, 0, 1), (.74, .75, .765), (.44, .445, .45))
-    n.set('Base Color', n.mix(n.math('MULTIPLY', n.span(dull, .52, .72, 0, 1), .35), n.mix(n.math('MULTIPLY', cuts, .55), tone, (.86, .87, .88)), (.42, .42, .41)))
+    # a cloth never gets to the back of it: lint and dust lie there, thinner towards the hands
+    sep = n.new('SeparateXYZ'); n.t.links.new(n.new('TexCoord').outputs['Object'], sep.inputs[0]); back = n.span(sep.outputs[2], 5, 21, 1, .12); specks = n.math('MULTIPLY', n.math('MAXIMUM', n.span(n.noise(17, 2), .66, .74, 0, 1), n.math('MULTIPLY', n.span(n.noise(1.3, 6, rough=.7), .4, .8, 0, 1), .5)), back)
+    n.set('Base Color', n.mix(n.math('MULTIPLY', specks, .6), n.mix(n.math('MULTIPLY', n.span(dull, .52, .72, 0, 1), .35), n.mix(n.math('MULTIPLY', cuts, .55), tone, (.86, .87, .88)), (.42, .42, .41)), (.3, .29, .27))); n.set('Metallic', n.math('SUBTRACT', 1, n.math('MULTIPLY', specks, .8)))
     n.bump(n.noise(.03, 1), .12, .06); t = n.new('Tangent', direction_type='UV_MAP'); n.set('Tangent', t.outputs[0])
     n.b.inputs['Anisotropic'].default_value = .95; return m
 
@@ -383,23 +385,25 @@ def tray():
     with at(-26, BOT + 20, 213.2, rx=-.07): art.put('tray-guide', 0, 0, .6, 'silk')
 
 def arm():
-    """pours lent balls into the upper tray: a clamp on the unit, a joint, two lengths with clipped lids, the spout"""
-    sx, sy, sz = SPOUT; g, s = M['abs'], M['satin']; ux = UNIT[0]; jx = ux + 30
-    tub('clamp', [(ux + 1, 12, 1), (ux + 1, 46, 7), (ux + 43, 46, 7), (ux + 43, 12, 1)], [(1.2, sy - 27), (0, sy - 26), (0, sy - 1), (.7, sy - .6), (.7, sy + .6), (0, sy + 1), (0, sy + 27), (1.4, sy + 28.4)], g)
-    tub('ring', [(ux, 12, 1), (ux, 48.5, 8), (ux + 44, 48.5, 8), (ux + 44, 12, 1)], [(1, sy - 39), (0, sy - 38), (0, sy - 29.6), (1, sy - 28.6)], M['chrome'])
-    lathe('joint', [(15, 0), (17, 1), (17, 14), (16.2, 14.5), (16.2, 15.5), (17, 16), (17, 37), (15.4, 38.6), (11, 39), (11, 41.4), (9.6, 42.6), (4, 42.6)], g, (jx, sy - 19, sz - 6), 56, (-pi / 2, 0, 0)); lathe('pin', [(3.8, 0), (3.4, 1.6), (2.4, 2), (2.2, 1), (.001, 1)], M['zinc'], (jx, sy + 23.4, sz - 6), 24, (-pi / 2, 0, 0))
-    box('link', ux + 14, ux + 42, sy - 14, sy + 16, 38, sz - 10, s, 4)
-    a, b = jx + 13, sx - 6; mid = (a + b) / 2 + 6
-    def length(x0, x1, dy, dz): # a channel with draft, a step half way up and a lid over it
-        with at(0, 0, 0):
-            for (y0, y1, w, m) in ((-11, 2, 11.6, g), (2.5, 9.5, 12.6, g), (10, 12.6, 11.4, s)):
-                loft('chan', [[(x, sy + dy + y, sz + dz + z) for y, z in ((y0 + 1, -w + .6), (y0, -w + 2), (y0, w - 2), (y0 + 1, w - .6), (y1 - 1, w), (y1, w - 1.4), (y1, -w + 1.4), (y1 - 1, -w))] for x in (x0, x0 + .8, x1 - .8, x1)][::1], m, (True, True))
-    length(a, mid - .4, 0, 0); length(mid + .4, b + 2, -1.2, .3)
-    for x in (a + 12, mid - 13, mid + 14, b - 12): # clips of the lids
-        box('clip', x - 4, x + 4, sy + 1, sy + 14, sz + 12, sz + 14.4, s, .8); box('nib', x - 2.6, x + 2.6, sy + 12.6, sy + 15.4, sz + 9, sz + 15, s, .7)
-    for i in range(3): box('window', a + 24 + i * 9, a + 30 + i * 9, sy - 6, sy, sz + 11.3, sz + 12, M['void'], .2)
-    tub('head', [(sx - 14, sz - 15, 4), (sx - 14, sz + 15, 6), (sx + 15, sz + 15, 8), (sx + 15, sz - 15, 5)], [(2.4, sy - 15), (.6, sy - 13.6), (0, sy - 10), (0, sy + 11), (.8, sy + 14), (3.4, sy + 15.4)], g)
-    tub('spout', [(sx - 10, sz - 12, 3), (sx - 10, sz + 12, 3), (sx + 12, sz + 12, 3), (sx + 12, sz - 12, 3)], [(4, sy - 19), (2.6, sy - 25), (1.6, sy - 25.4), (.6, sy - 24.6), (0, sy - 14)], s, (True, False)); cross(sx + 9, sy + 6, sz + 14.8, 2)
+    """pours lent balls into the upper tray: a collar on the unit, a link to the elbow, a slim channel with its lid, a head, a spout that points down"""
+    sx, sy, sz = SPOUT; g, s = M['abs'], M['satin']; ux = UNIT[0]; jx = ux + 34; jz = sz - 3
+    tub('collar', [(ux - .5, 12, 1), (ux - .5, 19, 4), (ux + 44.5, 19, 4), (ux + 44.5, 12, 1)], [(1, sy - 16), (0, sy - 15), (0, sy + .4), (.6, sy + .9), (.6, sy + 1.6), (0, sy + 2.1), (0, sy + 15), (.9, sy + 16)], s)
+    tub('band', [(ux - .3, 12, 1), (ux - .3, 18.8, 4), (ux + 44.3, 18.8, 4), (ux + 44.3, 12, 1)], [(.8, sy - 21), (0, sy - 20.2), (0, sy - 17.2), (.8, sy - 16.4)], M['alu'])
+    cross(ux + 9, sy - 7, 18.8, 1.9); cross(ux + 9, sy + 9, 18.8, 1.9)
+    # to the elbow: a cheek at either side of the link, a pin through it
+    box('cheek', jx - 8.2, jx + 8.2, sy - 9.5, sy + 9.5, 17, 27, g, 1.8); box('link', jx - 5.4, jx + 5.4, sy - 6.4, sy + 6.6, 20, jz, s, 2.2)
+    lathe('elbow', [(7.6, -11), (8.4, -10.2), (8.4, -1.2), (7.9, -.8), (7.9, -.2), (8.4, .2), (8.4, 9.4), (7.4, 10.4), (4.6, 10.8), (4.6, 11.8), (3.8, 12.4), (.001, 12.4)], g, (jx, sy, jz), 44, (-pi / 2, 0, 0)); lathe('pin', [(2.6, 0), (2.4, .8), (1.7, 1), (1.6, .4), (.001, .4)], M['zinc'], (jx, sy + 12.3, jz), 20, (-pi / 2, 0, 0))
+    a, b = jx + 6.5, sx - 9; mid = a + (b - a) * .54
+    def beam(name, x0, x1, y0, y1, w, k, m): # draft towards the head: the far end is `k` as thick
+        def ring(x, q, i=0.0): lo, hi, d = sy + y0 * q + i, sy + y1 * q - i, w * q - i; return [(x, lo + 1.4, sz - d), (x, lo, sz - d + 1.4), (x, lo, sz + d - 1.4), (x, lo + 1.4, sz + d), (x, hi - .9, sz + d), (x, hi, sz + d - .9), (x, hi, sz - d + .9), (x, hi - .9, sz - d)]
+        loft(name, [ring(x0, 1, .5), ring(x0 + .5, 1), ring(x1 - .5, k), ring(x1, k, .5)], m, (True, True))
+    beam('chan', a - 2, mid, -7, 3.1, 6.8, .95, s); beam('lid', a + 5, mid - 2, 3.5, 6.6, 6.4, .95, g)
+    beam('chan', mid - 1, b + 2, -6, 2.8, 5.7, .96, s); beam('lid', mid + 3, b + 1, 3.2, 5.9, 5.4, .96, g)
+    for x, w in ((a + 13, 6.7), (mid - 10, 6.4), (mid + 11, 5.6), (b - 7, 5.4)): box('latch', x - 2.4, x + 2.4, sy + .4, sy + 5.4, sz + w - .6, sz + w + .7, g, .45); box('nib', x - 1.5, x + 1.5, sy + 4.4, sy + 5.6, sz + w - .4, sz + w + 1.2, g, .4)
+    for x in (mid - 22, mid - 18, mid - 14): box('slit', x - 1.3, x + 1.3, sy - 4.4, sy - .6, sz + 6.0, sz + 6.75, M['void'], .2)
+    tub('head', [(sx - 11, sz - 8.6, 2.4), (sx - 11, sz + 8.6, 3.4), (sx + 10.4, sz + 8.6, 6), (sx + 10.4, sz - 8.6, 4)], [(1.4, sy - 9.4), (0, sy - 8.4), (0, sy + 1.4), (.45, sy + 1.8), (.45, sy + 2.3), (0, sy + 2.7), (0, sy + 5.8), (1.1, sy + 7.6), (3.4, sy + 8.3)], g)
+    tub('spout', [(sx - 7.4, sz - 7.4, 2.4), (sx - 7.4, sz + 7.4, 2.4), (sx + 7.8, sz + 7.4, 2.4), (sx + 7.8, sz - 7.4, 2.4)], [(.6, sy - 8.6), (.6, sy - 20), (0, sy - 20.6), (0, sy - 24.6), (.6, sy - 25.2), (1.8, sy - 25.2), (2.4, sy - 24), (3, sy - 11)], s, (False, True)); cross(sx + 5, sy - 3.4, sz + 8.4, 1.5)
+    rod('cable', [(ux + 15, sy + 14, 14), (ux + 16, sy + 24, 24), (ux + 24, sy + 22, 44), (jx - 3, sy + 9, 62), (jx - 2, sy + 5, 70)], 1.35, M['rubber'], 8)
 
 # ------------------------------------------------------------------ over the machine
 
@@ -459,6 +463,11 @@ def counter():
 
 # ------------------------------------------------------------------ one bay of the island
 
+def dusk():
+    """the row across the aisle in graphite boards, its cove low: the pane mirrors it before our board, where white boards would lie as a veil"""
+    was = dict(M); M['board'] = M['fascia'] = laminate('h.graphite', (.036, .038, .043, 1), (.027, .029, .034, 1), .5); M['sheet'] = steel_sheet('h.sheet.dark'); q = Nodes(M['sheet']); i = q.b.inputs['Base Color']; q.set('Base Color', q.mix(.8, i.links[0].from_socket, (.05, .052, .056)))
+    for k, c, v in (('cove', (1, .9, .75), 7), ('hem', (.45, .8, 1), 1.2)): M[k] = glow('h.' + k + '.low', c, v); M[k].cycles.emission_sampling = 'FRONT' if k == 'cove' else 'NONE'
+    bay(); M.update({k: v for k, v in was.items() if k in ('board', 'fascia', 'sheet', 'foot')}); [M.pop(k) for k in ('cove', 'hem')]; M.update({k: was[k] for k in ('cove', 'hem') if k in was})
 def bay():
     """what belongs to one machine: the ledge and what is under it, the boards beside and over it, unit and counter"""
     x0, x1 = -PITCH / 2, PITCH / 2; b0, b1 = X + 1.2, PITCH + UNIT[0] - 1.2; mid = (b0 + b1) / 2
@@ -602,14 +611,14 @@ def stills():
     """the neighbours' pictures: no two machines side by side are at the same moment"""
     out = []; q = F['lcd']
     def screen_(f, k):
-        m = mat(f'h.still.{f}', Base_Color=(0, 0, 0, 1), Roughness=.2); n = Nodes(m); im = n.new('TexImage'); im.image = bpy.data.images.load(f'{ROOT}/design/aurora/{f}.webp', check_existing=True); n.set('Emission Color', im.outputs[0]); n.b.inputs['Emission Strength'].default_value = k; m.cycles.emission_sampling = 'FRONT'; return m
+        m = mat(f'h.still.{f}', Base_Color=(0, 0, 0, 1), Roughness=.3, Specular_IOR_Level=.15); n = Nodes(m); im = n.new('TexImage'); im.image = bpy.data.images.load(f'{ROOT}/design/aurora/{f}.webp', check_existing=True); w, h = im.image.size; part = min(1, (q['x1'] - q['x0']) / (q['y1'] - q['y0']) * h / w); mp = n.new('Mapping'); mp.inputs['Scale'].default_value = (part, 1, 1); mp.inputs['Location'].default_value = ((1 - part) * .3, 0, 0); n.link(n.new('TexCoord').outputs['UV'], mp.inputs[0]); n.link(mp.outputs[0], im.inputs[0]); n.set('Emission Color', im.outputs[0]); n.b.inputs['Emission Strength'].default_value = k; m.cycles.emission_sampling = 'FRONT'; return m
     for i, (f, k) in enumerate((('lcd-place-3', 1.2), ('lcd-place-1', 1.1), ('lcd-cutin', 1.0), ('lcd-place-0', 1.3), ('lcd-place-2', 1.1), ('lcd-place-3', 1.2))):
         with group(f'still{i}') as c: lit(flat(q['x0'], q['x1'], q['y0'], q['y1'], q['z'] + .4, screen_(f, k)))
         out.append(c)
     return out
 
 ICE = [(.1, .35, 1), (.06, .55, 1), (.05, 1, .5), (.12, .4, 1), (.12, .4, 1), (.05, 1, .5), (.06, .55, 1), (.1, .35, 1)]
-TINT = {**{f'ice{i}': c for i, c in enumerate(ICE)}, 'crystal': (.7, .85, 1), 'board': (.35, .6, 1), 'lens': (1, .45, .1), 'mouths': (1, .8, .55)}
+TINT = {**{f'ice{i}': c for i, c in enumerate(ICE)}, 'crystal': (.7, .85, 1), 'board': (.35, .6, 1), 'lens': (1, .96, .88), 'mouths': (1, .8, .55)}
 def twin(made, name='twin', turn=0, tint=None, gain=1.1):
     """this machine once more, its lamps on: the same meshes, the lamps' white made into the colours the game shows at rest, or all of them into the shades `tint` while it shows itself off"""
     col = bpy.data.collections.new('hall.' + name); seen = {}
@@ -620,7 +629,7 @@ def twin(made, name='twin', turn=0, tint=None, gain=1.1):
             if n.use_nodes:
                 for q in n.node_tree.nodes:
                     for name in ('Emission Color', 'Color'):
-                        if q.type in ('BSDF_PRINCIPLED', 'EMISSION') and name in q.inputs and not q.inputs[name].is_linked: v = q.inputs[name].default_value; q.inputs[name].default_value = (v[0] * c[0], v[1] * c[1], v[2] * c[2], 1)
+                        if q.type in ('BSDF_PRINCIPLED', 'EMISSION') and name in q.inputs and not q.inputs[name].is_linked: v = q.inputs[name].default_value; q.inputs[name].default_value = (*[max(v[:3]) * e for e in c], 1)  # trial pictures have them coloured already
         return seen[(m.name, c)]
     pair = {}
     for o in made:
@@ -651,8 +660,8 @@ def cup():
     lathe('cup', [(24, 3), (25.6, .4), (26.8, 0), (27.2, .8), (27, 4), (35.6, 92)], p, rot=(-pi / 2, 0, 0), n=64); lathe('lid', [(35.8, 88), (37.8, 88.4), (38.8, 90), (38.2, 92.4), (39.6, 94), (39.4, 97), (37.4, 98), (35.4, 97), (34.2, 99), (33.6, 106), (32, 107.6), (30, 107), (29, 104), (.001, 103.6)], M['white'], rot=(-pi / 2, 0, 0), n=64); box('sip', -5, 5, 103.4, 104.4, 20, 25, M['void'], .4)
 
 def bottle():
-    w = [(16, 3), (23, 0), (27, .6), (31, 6)] + [(31.4 - 1.5 * math.sin((h - 10) * pi / 12) ** 2, h) for h in range(10, 76, 2)] + [(32, 80), (32, 134)] + [(32 - 19 * ((h - 134) / 46) ** 1.7, h) for h in range(136, 180, 3)] + [(12.6, 182), (12.4, 186), (16, 187), (16, 189), (12.4, 190), (12.2, 204)]; t = clear('h.tea', (.86, .52, .14, 1), 1.33, 0, 0)
-    o = lathe('pet', w, M['pane'], rot=(-pi / 2, 0, 0), n=56, smooth=True); o.data.set_sharp_from_angle(angle=math.radians(50)); lathe('tea', [(.001, 1.5)] + [(max(.1, r + .03), h + .4) for r, h in w if h < 178] + [(.001, 178)], t, rot=(-pi / 2, 0, 0), n=56)
+    w = [(16, 3), (23, 0), (27, .6), (31, 6)] + [(31.4 - 1.5 * math.sin((h - 10) * pi / 12) ** 2, h) for h in range(10, 76, 2)] + [(32, 80), (32, 134)] + [(32 - 19 * ((h - 134) / 46) ** 1.7, h) for h in range(136, 180, 3)] + [(12.6, 182), (12.4, 186), (16, 187), (16, 189), (12.4, 190), (12.2, 204)]; t = clear('h.tea', (.965, .88, .5, 1), 1.33, 0, 0)
+    o = lathe('pet', w, M['pane'], rot=(-pi / 2, 0, 0), n=56, smooth=True); o.data.set_sharp_from_angle(angle=math.radians(50)); lathe('tea', [(.001, 1.5)] + [(max(.1, r + .03), h + .4) for r, h in w if h < 146] + [(.001, 145.6)], t, rot=(-pi / 2, 0, 0), n=56)
     l = mat('h.label', Base_Color=(.02, .2, .07, 1), Roughness=.3); n = Nodes(l); s = n.new('SeparateXYZ'); n.t.links.new(n.new('TexCoord').outputs['Object'], s.inputs[0]); n.set('Base Color', n.mix(n.math('GREATER_THAN', n.math('ABSOLUTE', n.math('SUBTRACT', s.outputs[2], 10.7)), 1.9), (.75, .75, .62), (.02, .2, .07))); lathe('label', [(32.2, 82), (32.2, 132)], l, rot=(-pi / 2, 0, 0), n=56)
     n.set('Base Color', n.mix(n.new('NewGeometry').outputs['Backfacing'], (0, 0, 0), (.72, .72, .7))); q = n.b.inputs['Base Color'].links[0].from_node; n.t.links.new([x for x in n.t.nodes if x.type == 'MIX' and x != q][0].outputs[2], q.inputs[6])
     with at(0, 0, 32.4): text('緑茶', 0, 107, 0, 21, M['green'], '8')
@@ -678,11 +687,73 @@ def blanket(chair):
     m = mat('h.fleece', Base_Color=(.12, .02, .028, 1), Roughness=.95, Sheen_Weight=.6, Sheen_Roughness=.45, Sheen_Tint=(1, .6, .6, 1)); q = Nodes(m); q.bump(q.noise(14, 4, rough=.7), .7, .03); q.bump(q.noise(1.1, 3), .3, .05); q.set('Base Color', q.mix(q.span(q.noise(.5, 5), .3, .7, 0, 1), (.13, .022, .03), (.085, .013, .02)))
     o = obj(bpy.data.objects.new('blanket', out), m); a = o.modifiers.new('s', 'SUBSURF'); a.levels = a.render_levels = 1; a = o.modifiers.new('t', 'SOLIDIFY'); a.thickness = .32; a.offset = 1; a.use_rim = True
 
+def cushion(name, w, d, y, h, m, seed=0, n=5.0, soft_=.5, nap=0.0, res=(60, 46), droop=0.0):
+    """something soft that lies flat: two skins that meet at a rounded edge, both uneven"""
+    from mathutils import noise
+    us = [math.sin(pi / 2 * (2 * i / res[0] - 1)) for i in range(res[0] + 1)]; vs = [math.sin(pi / 2 * (2 * i / res[1] - 1)) for i in range(res[1] + 1)]; mid = y + h * .46
+    def at_(side):
+        def f(u, v):
+            x, z, e = squircle(u, v, n); q = max(0, 1 - e ** 7) ** soft_; X_, Z_ = x * w / 2, z * d / 2; p = Vector((X_ / 34, seed * 7.3, Z_ / 34))
+            wob = 1 + .018 * noise.noise(Vector((X_ / 26, seed * 3.1, Z_ / 26))); lift = h * (.54 if side > 0 else -.46) * q * (1 + .22 * noise.noise(p)) if side > 0 else -h * .46 * q
+            return X_ * wob, mid + lift + 1.6 * noise.noise(p * .8) * (1 - .6 * q) * (side > 0 or e > .9) + (nap * noise.noise(Vector((X_ / 1.7, side, Z_ / 1.7))) if nap else 0) - droop * (X_ / w * 2) ** 2, Z_ * wob
+        return f
+    return [sheet_of(name, at_(k), us, vs, m) for k in (1, -1)]
+
 def towel():
-    """a hand towel folded twice, not quite in line"""
-    m = mat('h.towel', Base_Color=(.74, .74, .72, 1), Roughness=.95, Sheen_Weight=.4); n = Nodes(m); n.bump(n.noise(9, 3), .8, .03); n.bump(n.noise(.5, 2), .4, .06)
-    for i, (x, r) in enumerate(((0, .02), (3, -.015), (-2, .03))):
-        with at(x, i * 10.6, 0, ry=r): tub('towel', [(-62, -48, 9), (-62, 48, 9), (62, 48, 9), (62, -48, 9)], [(5, .4), (1.4, 1.8), (0, 5.4), (1.4, 9), (5, 10.4), (16, 11.2), (30, 11.4)], m)
+    """a small towel folded twice: thick terry with a woven border, its layers not quite in line"""
+    m = mat('h.towel', Base_Color=(.2, .31, .38, 1), Roughness=1, Specular_IOR_Level=.1, Sheen_Weight=.55, Sheen_Roughness=.6); n = Nodes(m); s = n.new('SeparateXYZ'); n.t.links.new(n.new('TexCoord').outputs['Object'], s.inputs[0])
+    edge = n.math('MULTIPLY', n.math('GREATER_THAN', s.outputs[0], 3.6), n.math('LESS_THAN', s.outputs[0], 4.9)); inner = n.math('MULTIPLY', n.math('GREATER_THAN', s.outputs[0], 3.85), n.math('LESS_THAN', s.outputs[0], 4.65))
+    base = n.mix(n.span(n.noise(1.4, 5), .32, .68, 0, 1), (.15, .25, .32), (.25, .37, .43)); n.set('Base Color', n.mix(edge, base, n.mix(inner, (.62, .61, .55), (.1, .17, .24))))
+    v = n.new('TexVoronoi'); v.inputs['Scale'].default_value = 11; n.t.links.new(n.new('TexCoord').outputs['Object'], v.inputs['Vector']); n.bump(n.math('MULTIPLY', n.math('SUBTRACT', 1, v.outputs['Distance']), n.math('SUBTRACT', 1, edge)), .9, .05); n.bump(n.noise(1.2, 4), .5, .06)
+    for i, (x, z, r, w) in enumerate(((0, 0, .02, 128), (2.6, -1.5, -.012, 126), (-1.6, 1.8, .03, 129), (1.2, -.6, .008, 125))):
+        with at(x, 0, z, ry=r): cushion('towel', w, 94 - i, i * 7.4, 8.6, m, i + 1, 9.0, .42, .5, (90, 70), 1.6 * i)
+
+def pouch():
+    """somebody's zipped pouch, half full"""
+    m = mat('h.canvas', Base_Color=(.055, .06, .045, 1), Roughness=.85, Sheen_Weight=.2); n = Nodes(m); w = n.new('TexWave'); w.inputs['Scale'].default_value = 9; n.t.links.new(n.place((1, .2, 1)), w.inputs['Vector']); n.bump(w.outputs[0], .35, .01); n.bump(n.noise(.9, 3), .5, .08); n.set('Base Color', n.mix(n.span(n.noise(.5, 5), .35, .7, 0, 1), (.045, .05, .036), (.085, .088, .066)))
+    cushion('pouch', 158, 92, 0, 36, m, 3, 4.5, .5, 0, (60, 40)); ring_ = [squircle(math.sin(pi / 2 * u), math.sin(pi / 2 * v), 4.5) for u, v in [(i / 12, -1) for i in range(-12, 12)] + [(1, i / 8) for i in range(-8, 8)] + [(-i / 12, 1) for i in range(-12, 12)] + [(-1, -i / 8) for i in range(-8, 8)]]
+    line = [(x * 79.6, 17.2, z * 46.6) for x, z, _ in ring_]; loft('tape', [[(x, y + 3.6, z) for x, y, z in line], [(x * 1.012, y + 1.6, z * 1.018) for x, y, z in line], [(x * 1.012, y - 1.6, z * 1.018) for x, y, z in line], [(x, y - 3.6, z) for x, y, z in line]], M['rubber'])
+    for i in range(0, 60): # teeth along the front
+        x = -62 + i * 2.1; box('tooth', x - .6, x + .6, 15.6, 18.8, 45.6 + .9 * (1 - (x / 79) ** 4), 47.6 + .9 * (1 - (x / 79) ** 4), M['zinc'], .2)
+    with at(44, 17, 48.6, rz=-.5): plate('pull', rect(4.2, 9), 0, 1.4, M['zinc'], .4, corner=1.4); plate('pull', [(x, y - 13) for x, y in rect(5, 17)], 0, 1.6, M['leather'], .6, corner=2)
+
+def tissues():
+    """a packet of paper handkerchiefs as they are handed out before the door"""
+    f = mat('h.wrap', Base_Color=(.62, .72, .78, 1), Roughness=.16, Coat_Weight=.6, Coat_Roughness=.08); n = Nodes(f); n.bump(n.noise(1.6, 4, (1, .4, 1)), .5, .06); s = n.new('SeparateXYZ'); n.t.links.new(n.new('TexCoord').outputs['Object'], s.inputs[0])
+    n.set('Base Color', n.mix(n.math('LESS_THAN', n.math('ABSOLUTE', n.math('SUBTRACT', s.outputs[2], -1.9)), 1.1), (.66, .74, .78), (.03, .19, .42))); cushion('wrap', 104, 74, 0, 15, f, 5, 8, .4, 0, (44, 34))
+    with at(4, 14.6, 6, rx=-pi / 2, rz=.03): plate('slit', rect(76, 5), -.4, .5, M['paper'], .2, corner=2)
+
+def umbrella():
+    """a folded umbrella on the hook under the ledge, by the loop on its grip"""
+    m = mat('h.nylon', Base_Color=(.018, .022, .034, 1), Roughness=.5, Sheen_Weight=.3); n = Nodes(m); n.bump(n.noise(3, 3, (1, .25, 1)), .4, .03); f = []
+    for j in range(24):
+        t = j / 23; y = -78 - 215 * t; q = 24 + 3 * math.sin(pi * min(1, t * 1.3)) - 5 * t - 3.4 * dent(t - .42, .05); f.append([((q + 2.6 * abs(math.sin(4 * a + 2.4 * t)) ** .6) * math.cos(a), y, (q + 2.6 * abs(math.sin(4 * a + 2.4 * t)) ** .6) * math.sin(a)) for a in [2 * pi * i / 96 for i in range(96)]])
+    loft('cloth', f, m, (True, True), sharp=70); lathe('strap', [(24.6, -6), (25.4, -5), (25.4, 5), (24.6, 6)], m, (0, -168, 0), 48, (-pi / 2, 0, 0)); lathe('button', [(5, 0), (4.6, 1.2), (.001, 1.8)], M['zinc'], (0, -168, 25.2), 20)
+    lathe('grip', [(13, -80), (14, -76), (12.6, -60), (13.4, -34), (12.6, -27), (8, -24), (.001, -23.4)], M['rubber'], n=36, rot=(-pi / 2, 0, 0)); lathe('cap', [(10, -300), (12, -297), (12, -290), (9, -288)], M['satin'], n=30, rot=(-pi / 2, 0, 0))
+    rod('loop', [(-3, -25, 0), (-9, -8, 0), (0, 4, 0), (9, -8, 0), (3, -25, 0)], 1.3, M['rubber'], 8)
+
+def film(name, c, k, scale=2.2, lo=.42, hi=.66, gloss=.5):
+    """a trace on a surface: dirt or dried drink that hardly covers"""
+    m = mat('h.' + name, Base_Color=(*c, 1), Roughness=gloss); n = Nodes(m); n.set('Alpha', n.math('MULTIPLY', n.span(n.noise(scale, 6, rough=.65), lo, hi, 0, k), n.span(n.noise(.35, 2), .35, .6, .3, 1))); return m
+def soles():
+    """what a wet or dusty shoe leaves on the tiles: the tread of the ball of the foot, the heel"""
+    import numpy as np
+    m = film('sole', (.12, .112, .1), .42, 2.6, .4, .62, .6); n = Nodes(m); x, z = np.meshgrid((np.arange(96) + .5) / 96 * 100 - 50, (np.arange(280) + .5) / 280 * 290 - 145); row = np.floor((z + 145) / 7.2); side = (row % 2) * 6.5
+    ball = np.hypot(x / 44, (z + 70) / 72) < 1; arch = (np.abs(x) < 35 - .12 * np.abs(z)) & (z > -40) & (z < 24); heel = np.hypot(x / 33, (z - 92) / 42) < 1; tread = (np.abs((z + 145) % 7.2 - 3.6) < 2.4) & (np.abs((x + 50 + side) % 13 - 6.5) < 5.4)
+    k = ((ball | arch | heel) & tread).astype('f4'); im = bpy.data.images.new('h.sole', 96, 280, float_buffer=True, is_data=True); im.pixels.foreach_set(np.repeat(k[..., None], 4, 2).ravel()); im.pack()
+    t = n.new('TexImage'); t.image = im; t.extension = 'CLIP'; a = n.b.inputs['Alpha']; n.set('Alpha', n.math('MULTIPLY', n.math('MULTIPLY', a.links[0].from_socket, t.outputs[0]), n.span(n.noise(.28, 4), .46, .62, 0, 1)))  # never the whole of it
+    with at(0, .16, 0, rx=-pi / 2): o = flat(-50, 50, -145, 145, 0, m); o.visible_shadow = False
+def rubs():
+    """black strokes of rubber on the kick plate and under the rail, where feet rest, and on the tiles, where heels turn"""
+    m = film('rub', (.012, .012, .012), .85, 3.4, .5, .62, .7)
+    for x, z, w, t in ((-120, 380, 60, .5), (64, 430, 44, -.9), (150, 560, 72, .2), (-40, 690, 38, 1.3)):
+        with at(x, FLOOR + .2, z, rx=-pi / 2, rz=t): o = flat(-w / 2, w / 2, -1.6, 1.6, 0, m); o.visible_shadow = False
+    for x, y, w, t in ((-150, 34, 74, .3), (-96, 52, 46, -.5), (-40, 26, 88, .12), (30, 60, 38, .8), (74, 38, 62, -.2), (150, 22, 50, .4), (-210, 64, 30, 1.1), (118, 74, 34, -.9)):
+        with at(x, FLOOR + y, -49.25, rz=t): o = flat(-w / 2, w / 2, -2.2, 2.2, 0, m); o.visible_shadow = False
+def stain():
+    """the ring a wet cup has left on the ledge"""
+    m = film('stain', (.16, .1, .05), .5, 1.6, .3, .6, .35); o = lathe('ring', [(33.4, 0), (35.6, 0)], m, (0, .12, 0), 72, (-pi / 2, 0, 0)); o.visible_shadow = False
+    with at(26, .13, 17, rx=-pi / 2): disc(0, 0, 0, 2.6, m, 20); disc(7, 4, 0, 1.4, m, 16)
 
 def end_wall():
     """the wall at the end of the aisle, in the plane z = 0: a door, the sign over it, the box of the hydrant, framed prints, a skirting"""
@@ -737,16 +808,22 @@ def figures(s, x, y, z, w, h, on, off):
                 vs += [((x + k * w * 1.5 + u.x + .1 * u.y) * K, (y + u.y) * K, z * K) for u in (p + e + d * .6, p, p - e + d * .6, r_ - e - d * .6, r_, r_ + e - d * .6)]; fs.append(tuple(range(o, o + 6)))
         if vs: l = skin('figures', vs, fs, on if lit_ else off); lit(l) if lit_ else None
 
+GEMS = ((.25, .5, 1), (.2, 1, .55), (.62, .3, 1))
+def gem(x, y, z, a, b, n, k):
+    """a stone of clear resin, cut like glass, in a bright cup over its LED"""
+    m = M.get(f'gem{k}') or M.setdefault(f'gem{k}', clear(f'h.gem{k}', (*[.35 + .65 * c for c in GEMS[k]], 1), 1.52, .015, 0)); t = [2 * pi * (i + .5) / n for i in range(n)]; ring = lambda s, h: [(x + a * s * math.cos(q), y + b * s * math.sin(q), z + h) for q in t]
+    f = loft('gem', [ring(.7, -1.6), ring(1, .4), ring(1, 1.3), ring(.62, 3.8)], m, (True, True), sharp=8); loft('cup', [ring(1.14, 1), ring(1.14, .2), ring(.8, -2.4), ring(.3, -2.6)], M['chrome'], (False, True))
+    lit(lathe('led', [(1.3, -2.4), (.001, -2.2)], shine(f'gem.led{k}', GEMS[k], 26), (x, y, z), 10))
 def beacon():
     """the number lamp over a machine that staff look for from the end of the aisle: a post behind the cornice, a crooked arm, a bar of figures, a round lens"""
     s, g = M['satin'], M['gloss']; box('post', 128, 160, -150, 66, -70, -44, s, 4); box('knee', 122, 166, 40, 84, -76, 6, s, 7); box('base', 116, 172, -40, -30, -84, -30, s, 2)
     for y in (52, 72): cross(144, y, 5.8, 3)
     loft('neck', [[(x, 62 + y * h, -30 + z * d) for y, z in ((-1, -.8), (-.8, -1), (.8, -1), (1, -.8), (1, .8), (.8, 1), (-.8, 1), (-1, .8))] for x, h, d in ((132, 17, 27), (118, 24, 28), (112, 27, 29), (-104, 27, 29), (-108, 24, 27))], s, (True, True))
     plate('window', [(x + 6, y + 62) for x, y in rect(202, 44)], -1.5, 2, M['void'], .8, corner=5)
-    for i in range(15): lit(box('dash', -92 + i * 13, -83 + i * 13, 90.2, 93.6, -8, 2, milk(f'dash{i % 3}', ((.01, .14, 1), (.005, .6, .2), (.2, .02, 1))[i % 3], 1.2), .5))
+    for i in range(15): gem(-87.5 + i * 13, 92.2, -5, 5.2, 2.7, 8, i % 3)
     lathe('drum', [(50, -46), (52, -44), (52, -4), (50, 0), (46, 1.5), (45, -1)], s, (-96, 128, -10), 64); lit(lathe('lens', [(45, -1), (43, 1.4), (40, 2), (.001, 2.4)], shine('beacon', (.9, .95, 1), .95), (-96, 128, -10), 48)); lit(text('4', -106, 129, -5.5, 52, shine('beacon.ink', (.004, .04, .4), .8), face='DIN Alternate Bold')); lit(text('円', -78, 121, -5.5, 25, shine('beacon.ink', (), 0), '7'))
-    for i in range(3): # cut stones with an LED each at the bar's end
-        for j in range(4): lit(plate('stone', [(-114 + 11 * math.cos(a) * (1 - .25 * i) - 4 * i, 44 + j * 12 + 5.4 * math.sin(a)) for a in [2 * pi * q / 6 for q in range(6)]], 1 - 9 * i, 5 - 9 * i, milk(f'dash{(i + j) % 3}', (), 0), 1.2))
+    for i, z in ((0, 1), (1, -12)): # cut stones with an LED each at the bar's end
+        for j in range(4): gem(-114 - 5 * i, 44 + j * 12, z, 5.7, 5.7, 6, (i + j) % 3)
     rod('cable', [(140, -150, -78), (146, -60, -80), (150, 20, -82), (146, 60, -76)], 3, M['rubber'], 8)
 
 # ------------------------------------------------------------------ the room
@@ -799,10 +876,11 @@ def build():
     clock = [time.time()]; made = [o for o in bpy.data.objects if o.get('layer', 'base') != 'hall']
     materials(); w = bpy.data.worlds.new('hall'); bpy.context.scene.world = w; w.use_nodes = True; w.node_tree.nodes['Background'].inputs[0].default_value = (.05, .052, .056, 1); w.lightgroup = 'hall'
     with layer('hall'):
-        if len(made) > 20: own = [twin(made), twin(made, 'twin2', 2), twin(made, 'twin3', 0, [(.5, .06, 1), (1, .05, .5), (.15, .25, 1)])]
+        if len(made) > 20: own = [twin(made), twin(made, 'twin2', 0, [(.03, 1, .36), (.05, .8, .7), (.06, .5, 1), (.05, .8, .7)]), twin(made, 'twin3', 0, [(.42, .07, 1), (.8, .06, .7), (.15, .25, 1)]),
+            twin(made, 'twin4', 0, [(1, .4, .045), (1, .62, .2), (1, .3, .03), (1, .8, .5)]), twin(made, 'twin5', 0, [(.35, .6, 1), (.6, .8, 1)], .3)]
         else:
             with group('stand-in') as c: stand_in()
-            own = [c] * 3
+            own = [c] * 5
         clock.append(time.time())
         G = {}
         for n in ('hall-banner', 'hall-banner-1'):
@@ -811,7 +889,7 @@ def build():
         for i in range(3):
             with group(f'cards{i}') as c: cards(i)
             G[f'cards{i}'] = c
-        for f in (bay, counter, stool, taken, cup, bottle, can, phone, ballbox, flag, beacon, towel, end_wall, line_light, overhead):
+        for f in (bay, dusk, counter, stool, taken, cup, bottle, can, phone, ballbox, flag, beacon, towel, pouch, tissues, umbrella, soles, rubs, stain, end_wall, line_light, overhead):
             with group(f.__name__) as c: f()
             G[f.__name__] = c
         with group('blanket') as c: blanket(G['stool'])
@@ -819,7 +897,7 @@ def build():
         pictures = stills(); rnd = random.Random(7)
         for k in range(-SIDES, SIDES + 1):
             x = k * PITCH; put(G['bay'], x)
-            if k: put(own[(1, 0, 0, 2, 0, 1, 0, 1, 0, 2, 1, 0, 1)[k + SIDES]], x); put(pictures[(4, 1, 0, 5, 3, 2, 0, 0, 2, 4, 1, 3, 5)[k + SIDES]], x) if len(made) > 20 else None
+            if k: put(own[(0, 2, 1, 3, 4, 1, 0, 2, 3, 0, 1, 4, 2)[k + SIDES]], x); put(pictures[(4, 1, 2, 3, 0, 1, 0, 4, 2, 0, 3, 1, 4)[k + SIDES]], x) if len(made) > 20 else None
             rx, rz = rnd.uniform(-.012, .012), rnd.uniform(-.006, .006); put(G['counter'], x, TOP + 92, -84).rotation_euler = (.2 + rx, 0, rz)
             with at(x): number(317 + k, rx, rz)
             put(G[f'cards{(k * 2 + 4) % 3}'], x)
@@ -832,6 +910,12 @@ def build():
             if k in (-2, 4): put(G['blanket']).parent = s
         for q in (-1, 1): put(G['end_wall'], q * 7999, 0, ACROSS / 2, -q * pi / 2)
         y = BOT; put(G['towel'], 2 * PITCH - 250, y, 208, .3); put(G['bottle'], -PITCH + 254, y, 196, .5); put(G['cup'], PITCH + 254, y, 196, -.6); put(G['can'], 2 * PITCH + 256, y, 194, .8); put(G['cup'], -3 * PITCH + 252, y, 197, 2); put(G['bottle'], 4 * PITCH + 254, y, 196, -.9)
+        put(G['pouch'], -2 * PITCH + 232, y, 196, .22); put(G['tissues'], -PITCH + 196, y, 214, -.35); put(G['umbrella'], -PITCH + 287.5, y - 84, LEDGE - 52, .4); put(G['umbrella'], 3 * PITCH + 287.5, y - 84, LEDGE - 52, 1.9); put(G['stain'], 262, y, 190, .7); put(G['stain'], 2 * PITCH + 236, y, 182, 2.2)
+        for k in range(-4, 5): # where people sit down and get up
+            put(G['rubs'], k * PITCH)
+            for i in range(2 if k % 2 else 1):
+                x_, z_, t_ = k * PITCH + rnd.uniform(-190, 190), rnd.uniform(330, 600), rnd.uniform(-.7, .7); put(G['soles'], x_, FLOOR, z_, t_); put(G['soles'], x_ + rnd.uniform(95, 135), FLOOR, z_ + rnd.uniform(-40, 40), t_ + rnd.uniform(-.15, .25))
+        for i in range(8): x_, z_, t_ = rnd.uniform(-2600, 2600), rnd.uniform(1050, 1700), rnd.choice((-1, 1)) * pi / 2 + rnd.uniform(-.2, .2); put(G['soles'], x_, FLOOR, z_, t_); put(G['soles'], x_ + 330, FLOOR, z_ + 90, t_ + .1)
         put(G['phone'], PITCH + 268, y, 90, .24); rod('lead', [(PITCH + 287, -346, 0), (PITCH + 287, -360, 26), (PITCH + 300, -430, 60), (PITCH + 294, y + 3, 130), (PITCH + 262, y + 3, 206), (PITCH + 246, y + 5, 175), (PITCH + 252, y + 5, 164)], 1.7, M['white'], 8); box('plug', PITCH + 280.5, PITCH + 293.5, -350, -343, -2, 20, M['white'], 1.6)
         # empty boxes, one in the other, at the end of the row; the balls themselves are counted at every seat
         for i in range(9): put(G['ballbox'], SIDES * PITCH + 300 + rnd.uniform(-3, 3), FLOOR + 4 + i * 17, 330 + rnd.uniform(-3, 3), rnd.uniform(-.02, .02))
@@ -843,9 +927,9 @@ def build():
             box('next', -end, end, FLOOR, TOP + 440, z - 500, z, M['board'], 4); lit(box('next cove', -end, end, TOP + 330, TOP + 350, z, z + 8, shine('cove2', (.8, .92, 1), 5), 0))
             for k in range(-SIDES, SIDES + 1, 2): put(G['flag'], k * PITCH + 200, CEIL - 320, z, rnd.uniform(-.25, .25))
         # across the aisle: other machines in the same furniture
-        far = bpy.data.objects.new('HALL.across', None); bpy.context.collection.objects.link(far); far['layer'] = 'hall'; far.location = (0, 0, ACROSS * K); far.rotation_euler = (0, pi, 0); kinds = (0, 1, 2, 0, 1, 2, 0, 1, 0, 2, 1, 0, 1)
+        far = bpy.data.objects.new('HALL.across', None); bpy.context.collection.objects.link(far); far['layer'] = 'hall'; far.location = (0, 0, ACROSS * K); far.rotation_euler = (0, pi, 0); kinds = (3, 0, 2, 4, 1, 0, 2, 3, 1, 0, 4, 2, 0)
         for k in range(-SIDES, SIDES + 1):
-            for e in (put(G['hall-banner-1'], k * PITCH - 60, TOP + 372 + 48, -20), put(G['bay'], k * PITCH), put(G['counter'], k * PITCH, TOP + 92, -84), put(G[f'cards{k % 3}'], k * PITCH), put(own[kinds[k + SIDES]], k * PITCH), *([put(pictures[(k * 5 + 40) % 6], k * PITCH)] if len(made) > 20 else []), put(G['stool'], k * PITCH + rnd.uniform(-20, 20), FLOOR, 720 + rnd.uniform(-20, 60), rnd.uniform(-.35, .35)), put(G['beacon'], k * PITCH, TOP + 520, 30)): 
+            for e in (put(G['hall-banner-1'], k * PITCH - 60, TOP + 372 + 48, -20), put(G['dusk'], k * PITCH), put(G['counter'], k * PITCH, TOP + 92, -84), put(G[f'cards{k % 3}'], k * PITCH), put(own[kinds[k + SIDES]], k * PITCH), *([put(pictures[(k * 5 + 40) % 6], k * PITCH)] if len(made) > 20 else []), put(G['stool'], k * PITCH + rnd.uniform(-20, 20), FLOOR, 720 + rnd.uniform(-20, 60), rnd.uniform(-.35, .35)), put(G['beacon'], k * PITCH, TOP + 520, 30)): 
                 e.parent = far
                 if e.instance_collection is G['counter']: e.rotation_euler = (.2, 0, 0)
         # floor, ceiling, walls
@@ -853,7 +937,7 @@ def build():
         plane('floor', -8000, 8000, FLOOR, -7000, 6500, M['stone']); plane('ceiling', -8000, 8000, CEIL, -7000, 6500, M['ceiling'])
         wall = M['fascia']
         for n, a in (('wall', (-8000, 8000, FLOOR, CEIL, -7100, -7000)), ('wall', (-8000, 8000, FLOOR, CEIL, 6500, 6600)), ('wall', (-8100, -8000, FLOOR, CEIL, -7000, 6500)), ('wall', (8000, 8100, FLOOR, CEIL, -7000, 6500))): box(n, *a, wall, 0)
-        for z in (470, 1120, 1770, 2420, -1100, -2300, -4400, 3400, 4700):
+        for z in (470, 1120, 1770, 2420, -1100, -2300, -4400, 3400):  # none at 4000 to 5400: the leaning panes of the trays would mirror it into the player's eye
             for i in range(-5, 5): put(G['line_light'], i * 1500 + 750, 0, z)
         for i in range(-3, 4): put(G['overhead'], i * 2480)
         player()

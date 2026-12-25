@@ -155,4 +155,14 @@ head = json.dumps(out, separators=(',', ':')).encode(); head += b' ' * (-(len(he
 raw = len(head).to_bytes(4, 'little') + head + b''.join(blobs); open(TO + '/book.bin', 'wb').write(zlib.compress(raw, 9)); sizes['book.bin'] = os.path.getsize(TO + '/book.bin')
 
 for j in jobs: j.result()
+if TO.startswith(os.path.join(ROOT, 'public')):
+    # under a name of its own for what is in it: a page that has been open since before keeps asking for the old files, not for half of the new
+    import hashlib, shutil
+    mark = hashlib.sha256(b''.join(open(f'{TO}/{n}', 'rb').read() for n in sorted(sizes))).hexdigest()[:8]; place = f'{TO}-{mark}'
+    for old in glob.glob(TO + '-*'): shutil.rmtree(old)
+    os.rename(TO, place); first = [n for n in sorted(sizes) if n.startswith(('book', 'front', 'room'))]
+    open(ROOT + '/src/front/pachi/photo-place.ts', 'w').write(f'''/** Where the photographs of machine p1 lie in public/, and which of them are needed before it can be played. Written by tools/blender/bake_pack.py. */
+export const PHOTO = '{os.path.relpath(place, ROOT + '/public')}/';
+export const FIRST = {json.dumps(first).replace('"', "'")};
+''')
 print('PACK', f'{len(book)} pictures, {sum(sizes.values()) / 1e6:.2f} MB'); print('PACK', {k: f'{v / 1e3:.0f}k' for k, v in sorted(sizes.items())}); print('PACK front', next((c.get('size') for c in out['cams'] if c['name'] == 'front'), None), 'others', common)

@@ -147,107 +147,59 @@ def distance(mask, far):
         best[:, d:] = np.minimum(best[:, d:], q[:, :-d] + d * d); best[:, :-d] = np.minimum(best[:, :-d], q[:, d:] + d * d)
     return np.sqrt(np.minimum(best, far * far))
 
-def no_islands(mask, least, step=3):
-    """patches smaller than `least` mm2, of ink or of clear, go over to what is round them"""
-    small = mask[::step, ::step]; h, w = small.shape; seen = np.zeros((h, w), bool); mm2 = (2 * PX / w) ** 2; out = mask.copy()
-    for y0 in range(h):
-        for x0 in np.nonzero(~seen[y0])[0]:
-            if seen[y0, x0]: continue
-            v = small[y0, x0]; todo = [(y0, int(x0))]; seen[y0, x0] = True; got = []
-            while todo:
-                y, x = todo.pop(); got.append((y, x))
-                for a, b in ((y - 1, x), (y + 1, x), (y, x - 1), (y, x + 1)):
-                    if 0 <= a < h and 0 <= b < w and not seen[a, b] and small[a, b] == v: seen[a, b] = True; todo.append((a, b))
-            if len(got) * mm2 < least:
-                for y, x in got: out[max(0, (y - 1) * step):(y + 2) * step, max(0, (x - 1) * step):(x + 2) * step] = not v
-    return out
-
 _sd = None
 def shape_field():
-    """signed distance to the edge of the printed shapes in mm, positive in the ink"""
+    """signed distance to the edge of the ink in mm, positive in it; what stands behind the sheet asks for it"""
     global _sd
-    f = SOURCE + 'board-shapes.png'
-    if not os.path.exists(f): return None
-    a = pixels(f)[:, :, 0]; h, w = a.shape
-    a = a[:h // 2 * 2, :w // 2 * 2]; a = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4
-    # specks and frayed edges of the painting are no shapes a printer would cut
-    a = blur(a, 4.4) > 0.5; row = lambda y: int((y + PY) / 2 / PY * a.shape[0]); a[row(-117):row(-86)] = True
-    a = no_islands(a, 420); a = blur(a.astype(np.float32), 3.4); ink = a > 0.5; mm = 2 * PX / ink.shape[1]
-    _sd = blur((distance(~ink, 60) - distance(ink, 60)) * mm, 2.4)
-    im = bpy.data.images.new('board-sd', ink.shape[1], ink.shape[0], float_buffer=True, is_data=True)
-    q = np.ones((*_sd.shape, 4), np.float32); q[..., :3] = _sd[..., None] / 40 + 0.5; im.pixels.foreach_set(q.ravel()); im.pack()
-    return im
+    a = pixels(SOURCE + 'board-press.png')[:, :, 2]; h, w = a.shape; a = a[:h // 2 * 2, :w // 2 * 2]; ink = (a[::2, ::2] + a[1::2, ::2] + a[::2, 1::2] + a[1::2, 1::2]) / 4 > 0.5
+    _sd = blur((distance(~ink, 60) - distance(ink, 60)) * 2 * PX / ink.shape[1], 2.4)
 
 def ink(x, y):
     """mm inside the ink at a place on the board"""
     if _sd is None: return -9
     h, w = _sd.shape; return float(_sd[min(h - 1, max(0, int((y + PY) / 2 / PY * h))), min(w - 1, max(0, int((x + PX) / 2 / PX * w)))])
 
-def printed_art():
-    """the painting without its pen: thin dark strokes are closed, so that ice meets ice by light and shade; then a little crisper"""
-    a = pixels(SOURCE + 'board-art.png')
-    def over(q, f, k):
-        for ax in (0, 1): q = f.reduce([np.roll(q, d, ax) for d in range(-k, k + 1)])
-        return q
-    # scraps of night sky left inside the cut outline take the colour of the ice beside them
-    night = np.clip((0.22 - blur(a[:, :, :3].max(2) * np.array(0.6) + a[:, :, 1] * 0.4, 1)) * 20, 0, 1); night[:int((-82 + PY) / 2 / PY * len(a))] = 0
-    for c in range(3): q = a[:, :, c]; a[:, :, c] = q * (1 - night) + blur(over(q, np.maximum, 14), 3) * 0.8 * night
-    for c in range(3):
-        q = a[:, :, c]; shut = blur(over(over(q, np.maximum, 3), np.minimum, 3), 0.7); w = np.clip((shut - q - 0.05) * 6, 0, 1) * 0.5
-        q = q * (1 - w) + shut * w; a[:, :, c] = np.clip(q + 0.3 * (q - blur(q, 1.0)) + 0.2 * (q - blur(q, 5)), 0, 1)
-    # alpha: how thin the ink is. Only the deep water between the far floes is left almost clear
-    g = blur(a[:, :, :3] @ np.array([0.2, 0.7, 0.1], np.float32), 3); g[int((-88 + PY) / 2 / PY * len(g)):] = 1; a[:, :, 3] = blur(np.clip((0.30 - g) * 12, 0, 1), 2)
-    im = bpy.data.images.new('board-ink', a.shape[1], a.shape[0], alpha=True); im.alpha_mode = 'CHANNEL_PACKED'; im.pixels.foreach_set(np.clip(a, 0, 1).ravel()); im.pack(); return im
+def art_image(name, data=False):
+    im = bpy.data.images.load(SOURCE + name, check_existing=True)
+    if data: im.colorspace_settings.name = 'Non-Color'
+    return im
+
+def on_board(t, dx=0.0, dy=0.0):
+    """where a point of the board lies in its pictures"""
+    mp = t.add('Mapping'); mp.inputs['Scale'].default_value = (10 / 2 / PX, 10 / 2 / PY, 1); mp.inputs['Location'].default_value = (0.5 + dx / 2 / PX, 0.5 + dy / 2 / PY, 0)
+    t.to(t.add('TexCoord').outputs['Object'], mp.inputs[0]); return mp.outputs[0]
 
 def print_mat():
-    """ink on the back of the sheet: the picture, a dark line, a white line, a dark line. Under the light places lies white ink, which hides
-    what is behind; the blue ones let the lamps through, the deepest are left almost clear"""
+    """ink on the back of the sheet (art/source/board_print.py draws it): four colours over white, which the lamps behind light evenly, and
+    foil, a metal that only sends back what falls on it"""
     m = bpy.data.materials.new('board.print'); m.use_nodes = True; t = Tree(m); t.n.remove(t.n['Principled BSDF']); out = t.n['Material Output']
-    def at(dx=0.0, dy=0.0):
-        co = t.add('TexCoord'); mp = t.add('Mapping'); mp.inputs['Scale'].default_value = (10 / 2 / PX, 10 / 2 / PY, 1); mp.inputs['Location'].default_value = (0.5 + dx / 2 / PX, 0.5 + dy / 2 / PY, 0)
-        t.to(co.outputs['Object'], mp.inputs[0]); return mp.outputs[0]
-    # the four colours sit a hair off the lines
-    im = t.add('TexImage'); im.image = printed_art(); im.extension = 'EXTEND'; im.interpolation = 'Cubic'; t.to(at(0.22, -0.16), im.inputs[0])
-    ds = t.add('TexImage'); ds.image = shape_field(); ds.extension = 'EXTEND'; ds.interpolation = 'Cubic'; t.to(at(), ds.inputs[0])
-    d = t.math('MULTIPLY', t.math('SUBTRACT', ds.outputs[0], 0.5), 40.0)
-    lum = t.add('RGBToBW'); t.to(im.outputs[0], lum.inputs[0]); light = t.step(lum.outputs[0], 0.10, 0.55)
-    # the painting is soft from near by: frost, bubbles and hair cracks finer than its pixels are laid over it
-    frost = t.step(t.noise(8, 12, (1.5, 0.7, 1), 0.78), 0.36, 0.64); vo = t.add('TexVoronoi', feature='DISTANCE_TO_EDGE', Scale=1.0); wob = t.add('TexNoise', Scale=1.6, Detail=8, Roughness=0.65)
-    co = t.add('TexCoord').outputs['Object']; t.to(co, wob.inputs['Vector']); bent = t.add('VectorMath', operation='MULTIPLY_ADD'); t.to(wob.outputs[1], bent.inputs[0]); bent.inputs[1].default_value = (0.9, 0.9, 0); t.to(co, bent.inputs[2])
-    mp = t.add('Mapping'); mp.inputs['Scale'].default_value = (1.5, 0.7, 1); t.to(bent.outputs[0], mp.inputs[0]); t.to(mp.outputs[0], vo.inputs['Vector'])
-    crack = t.math('MULTIPLY', t.math('SUBTRACT', 1.0, t.step(vo.outputs['Distance'], 0.0, 0.034)), t.step(t.noise(0.9, 3), 0.44, 0.66))
-    even = t.math('ADD', t.math('ADD', 0.74, t.math('MULTIPLY', frost, 0.42)), t.math('MULTIPLY', crack, 0.55)); hs = t.add('HueSaturation', Saturation=0.96); deep = t.add('Gamma', Gamma=1.45); t.to(im.outputs[0], deep.inputs[0]); t.to(deep.outputs[0], hs.inputs['Color']); t.to(t.math('MULTIPLY', even, 1.12), hs.inputs['Value'])
+    im = t.add('TexImage', extension='EXTEND', interpolation='Cubic'); im.image = art_image('board-print.webp'); t.to(on_board(t, 0.05, -0.04), im.inputs[0])
+    pr = t.add('TexImage', extension='EXTEND', interpolation='Cubic'); pr.image = art_image('board-press.png', True); t.to(on_board(t), pr.inputs[0]); q = t.add('SeparateColor'); t.to(pr.outputs[0], q.inputs[0])
+    foil, flat_, there = t.step(q.outputs[0], 0.35, 0.65), q.outputs[1], t.step(q.outputs[2], 0.40, 0.60)
+    # frost finer than the picture's pixels lies over the ice alone
+    frost = t.step(t.noise(8, 12, (1.5, 0.7, 1), 0.78), 0.36, 0.64); even = t.math('ADD', 0.86, t.math('MULTIPLY', frost, 0.28)); even = t.math('ADD', t.math('MULTIPLY', even, t.math('SUBTRACT', 1.0, flat_)), flat_)
+    ink_ = t.add('HueSaturation', Saturation=1.04); t.to(im.outputs[0], ink_.inputs['Color']); t.to(even, ink_.inputs['Value'])
     # The light of the lamps behind is worked out here and shines from the ink itself: found by chance through the sheet, among the many
     # lamps of the frame, it was lost in pictures of few samples
-    v = t.add('TexVoronoi', Scale=10 / 18, Randomness=0.35); v.voronoi_dimensions = '2D'; t.to(t.add('TexCoord').outputs['Object'], v.inputs['Vector'])
-    spot = t.math('POWER', t.math('SUBTRACT', 1.0, t.step(v.outputs['Distance'], 0.0, 0.85)), 1.6)
-    lamps = t.math('MULTIPLY', t.math('ADD', 0.72, t.math('MULTIPLY', spot, 0.62)), t.math('ADD', 0.45, t.math('MULTIPLY', t.step(t.noise(0.22, 2), 0.34, 0.66), 0.75)))
-    flat = t.add('BsdfDiffuse'); lit = t.add('Emission'); t.to(hs.outputs[0], flat.inputs[0])
-    sat = t.add('HueSaturation', Value=1.0); t.to(t.math('SUBTRACT', 1.10, t.math('MULTIPLY', light, 0.12)), sat.inputs['Saturation']); t.to(hs.outputs[0], sat.inputs['Color']); t.to(sat.outputs[0], lit.inputs[0])
-    t.to(t.math('MULTIPLY', lamps, t.math('SUBTRACT', 1.25, t.math('MULTIPLY', light, 0.60))), lit.inputs[1])
+    v = t.add('TexVoronoi', Scale=10 / 26, Randomness=0.35); v.voronoi_dimensions = '2D'; t.to(t.add('TexCoord').outputs['Object'], v.inputs['Vector'])
+    pool = t.math('POWER', t.math('SUBTRACT', 1.0, t.step(v.outputs['Distance'], 0.0, 0.9)), 1.4)
+    ice = t.math('ADD', 0.72, t.math('MULTIPLY', pool, 1.10)); lamps = t.math('ADD', t.math('MULTIPLY', ice, t.math('SUBTRACT', 1.0, flat_)), t.math('MULTIPLY', flat_, t.math('ADD', 1.45, t.math('MULTIPLY', pool, 0.35))))
+    flat = t.add('BsdfDiffuse'); lit = t.add('Emission'); t.to(ink_.outputs[0], flat.inputs[0]); t.to(ink_.outputs[0], lit.inputs[0]); t.to(t.math('MULTIPLY', lamps, GLOW), lit.inputs[1])
     def plus(a, b): x = t.add('AddShader'); t.to(a, x.inputs[0]); t.to(b, x.inputs[1]); return x.outputs[0]
     none = t.add('BsdfTransparent'); none.inputs[0].default_value = (0, 0, 0, 1)
-    picture = plus(t.shader(t.math('SUBTRACT', 0.30, t.math('MULTIPLY', light, 0.22)), flat.outputs[0], none.outputs[0]), lit.outputs[0])
-    open_ = t.math('MULTIPLY', im.outputs[1], t.step(d, 1.0, 3.0))
-    see = t.add('BsdfTransparent'); see.inputs[0].default_value = (0.55, 0.84, 1.0, 1); picture = t.shader(t.math('MULTIPLY', open_, 0.6), picture, see.outputs[0])
-    dim = t.add('BsdfDiffuse'); dim.inputs[0].default_value = (0.035, 0.06, 0.11, 1)
-    chalk = t.add('BsdfDiffuse'); chalk.inputs[0].default_value = (0.90, 0.94, 0.97, 1); foil = t.add('BsdfAnisotropic'); foil.inputs[0].default_value = (0.92, 0.95, 0.98, 1); foil.inputs[1].default_value = 0.28
-    lit2 = t.add('Emission'); lit2.inputs[0].default_value = (0.85, 0.94, 1, 1); t.to(t.math('MULTIPLY', lamps, 0.42), lit2.inputs[1]); white = plus(t.shader(0.25, chalk.outputs[0], foil.outputs[0]), lit2.outputs[0])
+    picture = plus(t.shader(0.55, none.outputs[0], flat.outputs[0]), lit.outputs[0])
+    # hot-stamped foil is pressed into the sheet and is never quite flat, so every line sends back another part of the hall
+    g = t.add('BsdfAnisotropic', Roughness=0.24); t.to(im.outputs[0], g.inputs[0]); bp = t.add('Bump', Strength=0.35, Distance=0.02); t.to(t.math('ADD', t.noise(2.2, 2), t.math('MULTIPLY', t.noise(30, 2), 0.10)), bp.inputs['Height']); t.to(bp.outputs[0], g.inputs['Normal'])
+    glim = t.add('Emission'); t.to(im.outputs[0], glim.inputs[0]); glim.inputs[1].default_value = 0.75
+    picture = t.shader(foil, picture, plus(g.outputs[0], glim.outputs[0]))
     clear_ = t.add('BsdfTransparent'); clear_.inputs[0].default_value = (0.985, 0.992, 1, 1)
-    s = t.shader(t.step(d, -1.22, -1.14), clear_.outputs[0], dim.outputs[0]); s = t.shader(t.step(d, -1.0, -0.92), s, white); s = t.shader(t.step(d, -0.02, 0.06), s, dim.outputs[0]); s = t.shader(t.step(d, 0.16, 0.24), s, picture)
     m.cycles.emission_sampling = 'NONE'
-    t.to(s, out.inputs[0]); return m
+    t.to(t.shader(there, clear_.outputs[0], picture), out.inputs[0]); return m
+GLOW = 1.7  # how strongly the lamps shine through the ink
 
 # ---------------------------------------------------------------- materials
 
 M = {}
-def diamonds(m, pitch, high=0.5):
-    """small pyramids pressed into a plated plate, `pitch` mm apart"""
-    t = Tree(m); sp = t.add('SeparateXYZ'); t.to(t.add('TexCoord').outputs['Object'], sp.inputs[0]); k = 10 / pitch
-    u = t.math('MULTIPLY', t.math('ADD', sp.outputs[0], sp.outputs[1]), k * 0.7071); v = t.math('MULTIPLY', t.math('SUBTRACT', sp.outputs[0], sp.outputs[1]), k * 0.7071)
-    h = t.math('MINIMUM', t.math('PINGPONG', u, 0.5), t.math('PINGPONG', v, 0.5))
-    bp = t.add('Bump', Strength=1.0, Distance=pitch * high * K); t.to(h, bp.inputs['Height']); t.to(bp.outputs[0], m.node_tree.nodes['Principled BSDF'].inputs['Normal']); return m
-
 def materials():
     M.clear()
     # polished sheet; hands and cloths have been on it
@@ -257,8 +209,8 @@ def materials():
     bp = t.add('Bump', Strength=0.05, Distance=0.004); t.to(t.math('ADD', t.math('MULTIPLY', h, 0.4), t.math('MULTIPLY', t.noise(0.5, 1), 2.0)), bp.inputs['Height']); t.to(bp.outputs[0], b.inputs['Normal']); M['sheet'] = s
     # turned brass, no two alike: some are fresh and yellow, some brown from years of balls
     m = mat('brass', Metallic=1.0); t = Tree(m); b = t.n['Principled BSDF']; who = t.add('ObjectInfo').outputs['Random']
-    col = t.mix(who, (0.94, 0.68, 0.26), (0.77, 0.54, 0.20)); stain = t.step(t.noise(7, 5), 0.48, 0.72); col = t.mix(t.math('MULTIPLY', stain, 0.5), col, (0.36, 0.25, 0.10)); t.to(col, b.inputs['Base Color'])
-    t.to(t.math('ADD', t.math('ADD', 0.16, t.math('MULTIPLY', who, 0.12)), t.math('MULTIPLY', t.noise(5, 5), 0.18)), b.inputs['Roughness'])
+    col = t.mix(who, (1.0, 0.76, 0.30), (0.90, 0.64, 0.23)); stain = t.step(t.noise(7, 5), 0.48, 0.72); col = t.mix(t.math('MULTIPLY', stain, 0.28), col, (0.42, 0.28, 0.10)); t.to(col, b.inputs['Base Color'])
+    t.to(t.math('ADD', t.math('ADD', 0.10, t.math('MULTIPLY', who, 0.08)), t.math('MULTIPLY', t.noise(5, 5), 0.12)), b.inputs['Roughness'])
     rings = t.noise(3, 2, (0.2, 0.2, 40)); bp = t.add('Bump', Strength=0.16, Distance=0.01); t.to(t.math('ADD', rings, t.math('MULTIPLY', t.noise(22, 3), 0.6)), bp.inputs['Height']); t.to(bp.outputs[0], b.inputs['Normal']); M['brass'] = m
     # the nail's knurled foot in its bore: milky, uneven
     m = mat('sleeve', Base_Color=(0.86, 0.87, 0.85, 1), Roughness=0.32, Subsurface_Weight=0.25, Transmission_Weight=0.25); t = Tree(m); b = t.n['Principled BSDF']; b.inputs['Subsurface Radius'].default_value = (0.1, 0.1, 0.1)
@@ -266,30 +218,25 @@ def materials():
     # rolled stainless strip: drawn along its length, with the dull track of the balls
     m = mat('rail', Base_Color=(0.74, 0.75, 0.76, 1), Metallic=1.0); t = Tree(m); b = t.n['Principled BSDF']; g = t.add('NewGeometry').outputs['Position']; sp = t.add('SeparateXYZ'); t.to(g, sp.inputs[0]); z = sp.outputs['Z']
     track = t.math('SUBTRACT', 1.0, t.step(t.math('ABSOLUTE', t.math('SUBTRACT', z, 0.95)), 0.10, 0.42)); mottled = t.noise(3.2, 5)
-    t.to(t.math('ADD', t.math('ADD', 0.13, t.math('MULTIPLY', track, 0.16)), t.math('MULTIPLY', mottled, 0.12)), b.inputs['Roughness'])
+    t.to(t.math('ADD', t.math('ADD', 0.05, t.math('MULTIPLY', track, 0.10)), t.math('MULTIPLY', mottled, 0.10)), b.inputs['Roughness'])
     t.to(t.mix(t.math('MULTIPLY', track, 0.6), (0.78, 0.79, 0.80), (0.52, 0.52, 0.53)), b.inputs['Base Color'])
     bp = t.add('Bump', Strength=0.12, Distance=0.006); t.to(t.noise(5, 3, (0.4, 0.4, 24)), bp.inputs['Height']); t.to(bp.outputs[0], b.inputs['Normal']); M['rail'] = m
     M['zinc'] = rough(mat('board.zinc', Base_Color=(0.74, 0.77, 0.80, 1), Metallic=1.0), 0.18, 0.40, 8)
     M['chrome'] = rough(mat('board.chrome', Base_Color=(0.86, 0.87, 0.88, 1), Metallic=1.0), 0.05, 0.16, 5)
     M['hole'] = mat('board.hole', Base_Color=(0.004, 0.004, 0.005, 1), Roughness=0.6)
-    M['pit'] = rough(mat('board.pit', Base_Color=(0.30, 0.31, 0.33, 1), Metallic=1.0), 0.3, 0.5, 9)
-    M['silver'] = diamonds(rough(mat('board.silver', Base_Color=(0.66, 0.72, 0.80, 1), Metallic=1.0), 0.16, 0.30, 3), 2.6)
-    M['black'] = rough(bump(mat('board.black', Base_Color=(0.010, 0.011, 0.013, 1)), 26, 0.12, 0.006, 3), 0.22, 0.46, 1.7)
+    M['black'] = rough(bump(mat('board.black', Base_Color=(0.026, 0.028, 0.032, 1), Coat_Weight=0.35, Coat_Roughness=0.16), 26, 0.12, 0.006, 3), 0.34, 0.55, 1.7)
     M['matt'] = bump(mat('board.matt', Base_Color=(0.022, 0.023, 0.026, 1), Roughness=0.62), 40, 0.25, 0.006, 3)
-    M['navy'] = rough(bump(mat('board.navy', Base_Color=(0.045, 0.085, 0.19, 1), Metallic=0.75), 24, 0.10, 0.006, 3), 0.26, 0.46, 1.1)
-    M['ice'] = bump(clear('board.ice', (0.66, 0.87, 1.0, 1), 1.49, 0.03, 0), 2.6, 0.5, 0.03, 3, (1.6, 0.5, 1))
+    M['navy'] = rough(bump(mat('board.navy', Base_Color=(0.014, 0.026, 0.060, 1), Metallic=0.6), 24, 0.10, 0.006, 3), 0.26, 0.46, 1.1)
+    M['ice'] = bump(clear('board.ice', (0.26, 0.64, 1.0, 1), 1.49, 0.03, 0), 2.6, 0.5, 0.03, 3, (1.6, 0.5, 1))
     M['clear'] = clear('board.clear', (0.95, 0.98, 1, 1), 1.49, 0.025, 0.08)
     M['frost'] = clear('board.frost', (0.93, 0.97, 1, 1), 1.49, 0.30, 0.1)
-    M['water'] = bump(clear('board.water', (0.62, 0.92, 0.95, 1), 1.45, 0.06, 0), 2.2, 0.8, 0.06, 3, (0.5, 1.8, 1))
     M['pcb'] = rough(mat('board.pcb', Base_Color=(0.70, 0.73, 0.71, 1)), 0.35, 0.5, 3)
-    M['silk'] = mat('board.silk', Base_Color=(0.05, 0.06, 0.07, 1), Roughness=0.5)
     M['pack'] = mat('board.pack', Base_Color=(0.84, 0.84, 0.80, 1), Roughness=0.4)
-    M['lit'] = lit_sheet('bar.lit', 7, 9, 0.15)
+    M['lit'] = lit_sheet('bar.lit', 22, 9, 0.12)
     # the lens is a little milky, so that the lamps behind it melt into a band
     m = M['lens'] = clear('board.lens', (0.80, 0.95, 1.0, 1), 1.49, 0.10, 0.05); t = Tree(m); out = t.n['Material Output']; was = out.inputs[0].links[0].from_socket
     haze = t.add('BsdfTranslucent'); haze.inputs[0].default_value = (0.70, 0.92, 1.0, 1); t.to(t.shader(0.28, was, haze.outputs[0]), out.inputs[0])
-    M['gold'] = rough(mat('board.gold', Base_Color=(0.86, 0.60, 0.24, 1), Metallic=1.0), 0.10, 0.30, 6)
-    M['wire'] = [mat('wire%d' % i, Base_Color=(*c, 1), Roughness=0.42) for i, c in enumerate([(0.02, 0.02, 0.022), (0.35, 0.36, 0.37), (0.16, 0.03, 0.025), (0.03, 0.05, 0.14), (0.62, 0.62, 0.58)])]
+    M['gold'] = rough(mat('board.gold', Base_Color=(0.98, 0.70, 0.27, 1), Metallic=1.0), 0.16, 0.36, 6)
     M['rubber'] = bump(mat('board.rubber', Base_Color=(0.016, 0.016, 0.017, 1), Roughness=0.72), 34, 0.3, 0.008, 4)
 
 # ---------------------------------------------------------------- what the balls run on
@@ -330,7 +277,9 @@ def rails():
     lane = arc(0, -HIGH, 206.3, 233.6, 263.0, 24)
     sweep('lane', lane, [(-6.2, 0.1), (6.2, 0.1), (6.2, 13.2), (5.4, 14.2), (-5.4, 14.2), (-6.2, 13.2)], M['black'])
     for a in (238, 247, 257): p = arc(0, -HIGH, 206.3, a, a, 1)[0]; pan(p[0], p[1], 14.0, 2.4)
-    for a in (242.5, 252): sweep('groove', arc(0, -HIGH, 206.3, a - 2.6, a + 2.6, 6), [(-2.4, 14.15), (2.4, 14.15), (2.4, 14.3), (-2.4, 14.3)], M['hole'])
+    for a0, a1 in ((239.8, 245.2), (248.9, 255.1)):
+        for i in range(int((a1 - a0) / 0.52) + 1):
+            a = a0 + i * 0.52; p, q = arc(0, -HIGH, 202.2, a, a, 1)[0], arc(0, -HIGH, 210.4, a, a, 1)[0]; sweep('lane.rib', [p, q], [(-0.38, 14.0), (0.38, 14.0), (0.2, 15.0), (-0.2, 15.0)], M['black'], smooth=False)
 
 def nails():
     """turned pins with a round head. Four of them were modelled; tone, lean and depth differ from pin to pin"""
@@ -396,6 +345,7 @@ def holes():
     return out
 
 def sheet():
+    shape_field()
     cut = holes(); edge = field(224, 80)
     plate('board', edge, BACK, 0, M['sheet'], 0.35, holes=[INNER, *cut], corner=0)
     # the print is part of the sheet: it lies a hair inside its back, so no air comes between
@@ -403,7 +353,7 @@ def sheet():
     for ring in (field(223.5, 80), grown(INNER, 0.8), *[grown(q, 0.7) for q in cut]):
         s = c.splines.new('POLY'); s.points.add(len(ring) - 1); s.use_cyclic_u = True
         for p, (x, y) in zip(s.points, ring): p.co = (x * K, y * K, 0, 1)
-    lamp(obj(bpy.data.objects.new('print', c), print_mat() if os.path.exists(SOURCE + 'board-art.png') else mat('grey'), (0, 0, BACK + 0.03)), 'board')
+    lamp(obj(bpy.data.objects.new('print', c), print_mat(), (0, 0, BACK + 0.03)), 'board')
     for q in cut:
         # chutes: four walls and a floor, black
         o = grown(q, 1.6)
@@ -440,11 +390,17 @@ def corner():
     plate('corner.top', grown(ring, -2.6), 13.0, 14.6, M['black'], 0.5)
     # the straight edge the balls roll off
     sweep('corner.edge', [tuple(p), tuple(q)], [(0.0, 0.2), (1.1, 0.2), (1.1, 15.6), (0.8, 16.2), (0.2, 16.2), (0.0, 15.8)], M['clear'])
-    def on(t, rr=209.6): return arc(0, -HIGH, rr, t, t, 1)[0]
-    for t in (-80, -58.5, -33): q = on(t); lathe('sink', [(4.4, 14.61), (3.9, 14.66), (3.5, 14.4), (3.4, 13.8)], M['black'], (*q, 0), 32); pan(*q, 13.9, 2.5)
-    q = on(-46); o = prints.put('sticker-model', *q, 14.68, 'silk', 0.72, rot=math.radians(44))
-    q = on(-39); q = on(-71); o = prints.put('sticker-lot', *q, 14.70, 'paper', 0.62, rot=math.radians(20))
-    display(*on(-64.4, 208.8), 14.6, math.radians(26))
+    def on(t, rr=210.4): return arc(0, -HIGH, rr, t, t, 1)[0]
+    # a rim, ribs between the screws, a sunk window for the lamps, the card in its frame, small print
+    for r in (202.6, 220.4): sweep('corner.rim', arc(0, -HIGH, r, -78, -35 if r < 210 else -31, 40), [(-0.45, 14.4), (0.45, 14.4), (0.3, 15.5), (-0.3, 15.5)], M['black'])
+    for a0, a1 in ((-77.2, -68.4), (-41.2, -36.2)):
+        for i in range(6): sweep('corner.rib', arc(0, -HIGH, 205.2 + i * 2.5, a0, a1, 10), [(-0.4, 14.5), (0.4, 14.5), (0.22, 15.3), (-0.22, 15.3)], M['black'])
+    for t in (-80, -58.6, -33): q = on(t); lathe('sink', [(4.4, 14.61), (3.9, 14.66), (3.5, 14.4), (3.4, 13.8)], M['black'], (*q, 0), 32); pan(*q, 13.9, 2.5)
+    t = -49.6; q = on(t); turn = math.radians(t + 90)
+    prints.SIZES['source/board-cert'] = (37, 13.4)
+    o = plate('card.frame', [(-19.6, -7.9), (19.6, -7.9), (19.6, 7.9), (-19.6, 7.9)], 14.5, 15.7, M['clear'], 0.3, holes=[[(-18.8, -7.1), (18.8, -7.1), (18.8, 7.1), (-18.8, 7.1)]], corner=1.4); o.location = (q[0] * K, q[1] * K, 15.1 * K); o.rotation_euler = (0, 0, turn)
+    prints.put('source/board-cert', *q, 14.75, 'film', 1.0, rot=turn)
+    display(*on(-64.4, 210.0), 14.6, math.radians(25.6))
 
 def letters():
     """small words on the back of the sheet"""
@@ -602,28 +558,6 @@ def porthole(x, y, z, r=9.0):
     lathe('port.back', [(r * 0.86, -5), (r * 0.86, 0.6), (r * 0.8, 0.6), (r * 0.8, -4.5), (0.001, -4.5)], M['pack'], (x, y, z), 32)
     for i in range(6): a = PI / 3 * i + 0.3; lathe('bolt', [(0.8, 0), (0.75, 0.5), (0.4, 0.8), (0.001, 0.85)], M['zinc'], (x + r * 1.05 * math.cos(a), y + r * 1.05 * math.sin(a), z + 2.7), 12)
 
-def wires(pts, n, r=0.55):
-    """a bundle, tied"""
-    for i in range(n):
-        ox, oy, oz = random.uniform(-1.3, 1.3), random.uniform(-1.3, 1.3), random.uniform(-1, 1)
-        tube('wire', [(x + ox + random.uniform(-.5, .5), y + oy + random.uniform(-.5, .5), z + oz) for x, y, z in pts], r, M['wire'][(i * 7 + n) % len(M['wire'])])
-
-def ripples(nx=200, ny=105):
-    """open water: a plate of moulded waves, small at the horizon and wide before the player"""
-    vs = []; fs = []; v = Vector
-    for j in range(ny + 1):
-        y = -226 + (226 - 112) * (j / ny) ** 0.85; w = math.sqrt(max(1, 221 ** 2 - (min(0, y + HIGH)) ** 2)); s = 0.45 + 1.25 * ((-112 - y) / 114)
-        for i in range(nx + 1):
-            x = -w + 2 * w * i / nx; q = 0
-            for f, a in ((0.050, 1.0), (0.13, 0.42)): n = noise.noise(v((x * f / s, y * f * 3.6 / s + 0.4 * math.sin(x * 0.04), f * 90))); q += a * (1 - abs(n) * 2.6)
-            vs.append((x, y, -17.5 + 1.5 * s * q))
-    k = nx + 1; top = len(vs)
-    for j in range(ny):
-        for i in range(nx): a = j * k + i; fs.append((a, a + 1, a + k + 1, a + k))
-    rim = list(range(k)) + [j * k + nx for j in range(1, ny + 1)] + [ny * k + i for i in range(nx - 1, -1, -1)] + [j * k for j in range(ny - 1, 0, -1)]
-    vs += [(vs[i][0], vs[i][1], -23.0) for i in rim]; n = len(rim); fs += [(rim[i], top + i, top + (i + 1) % n, rim[(i + 1) % n]) for i in range(n)]; fs.append(tuple(top + i for i in reversed(range(n))))
-    o = solid('water', vs, fs, M['water']); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=1.2)
-
 def light_bar(ax, ay, bx, by, w, z, m, lamps=True):
     """lamps behind a ribbed lens: a plated tray with a row of LEDs, the lens drawn out to a point at its far end"""
     a, b = Vector((ax, ay)), Vector((bx, by)); L = (b - a).length; turn = math.atan2(b.y - a.y, b.x - a.x); parts = []
@@ -646,42 +580,37 @@ def light_bar(ax, ay, bx, by, w, z, m, lamps=True):
         c, s_ = math.cos(turn), math.sin(turn); px, py = ax + x * c - y * s_, ay + x * s_ + y * c
         lathe('bar.ear', [(3.3, -4), (3.3, -0.6), (3.0, -0.3), (1.2, -0.3)], M['black'], (px, py, z), 24); pan(px, py, z - 0.4, 2.2)
 
-def aurora_film():
-    """a film with the picture's aurora, deep in the works, lit from behind"""
-    if not os.path.exists(SOURCE + 'board-art.png'): return
-    m = bpy.data.materials.new('aurora.film'); m.use_nodes = True; t = Tree(m); t.n.remove(t.n['Principled BSDF'])
-    co = t.add('TexCoord'); mp = t.add('Mapping'); mp.inputs['Scale'].default_value = (10 / 2 / PX, 10 / 2 / PY, 1); mp.inputs['Location'].default_value = (0.5, 0.5, 0); t.to(co.outputs['Object'], mp.inputs[0])
-    im = t.add('TexImage'); im.image = bpy.data.images.load(SOURCE + 'board-art.png', check_existing=True); im.extension = 'EXTEND'; t.to(mp.outputs[0], im.inputs[0])
-    a, b, g = t.add('BsdfDiffuse'), t.add('BsdfTranslucent'), t.add('BsdfAnisotropic'); g.inputs[1].default_value = 0.12
-    for x in (a, b): t.to(im.outputs[0], x.inputs[0])
-    t.to(t.shader(0.05, t.shader(0.65, a.outputs[0], b.outputs[0]), g.outputs[0]), t.n['Material Output'].inputs[0])
-    def film(name, q, z, look, cut=()):
-        c = bpy.data.curves.new(name, 'CURVE'); c.dimensions = '2D'; c.fill_mode = 'FRONT'
-        for ring in (q, *cut):
-            s = c.splines.new('POLY'); s.points.add(len(ring) - 1); s.use_cyclic_u = True
-            for p, (x, y) in zip(s.points, ring): p.co = (x * K, y * K, 0, 1)
-        obj(bpy.data.objects.new(name, c), look, (0, 0, z))
-    # under the open water: the picture's own water
-    low = [q for q in arc(0, -HIGH, 221, 199.3, 340.7, 60)]
-    w = m.copy(); w.name = 'film.water'; v = Tree(w)
-    ds = v.add('TexImage'); ds.image = bpy.data.images['board-sd']; ds.extension = 'EXTEND'; v.to(next(x for x in v.n if x.type == 'MAPPING').outputs[0], ds.inputs[0])
-    # where the painting goes over to its floes the film stays dark water, or white rags would show beside the ink
-    im_ = next(x for x in v.n if x.type == 'TEX_IMAGE' and x != ds)
-    mul = v.n.new('ShaderNodeMix'); mul.data_type = 'RGBA'
-    v.to(v.step(ds.outputs[0], 0.5 - 1.6 / 40, 0.5 - 0.2 / 40), mul.inputs[0]); v.to(im_.outputs[0], mul.inputs[6]); mul.inputs[7].default_value = (0.012, 0.13, 0.24, 1)
-    for x in v.n:
-        if x.type in ('BSDF_DIFFUSE', 'BSDF_TRANSLUCENT'): v.to(mul.outputs[2], x.inputs[0])
-    film('film.water', low, -29, w)
-    # over the horizon: the last green of the sky
-    g_ = bpy.data.materials.new('film.dusk'); g_.use_nodes = True; u = Tree(g_); u.n.remove(u.n['Principled BSDF']); sp = u.add('SeparateXYZ'); u.to(u.add('TexCoord').outputs['Object'], sp.inputs[0])
-    rays = u.noise(1.1, 3, (2.2, 0.10, 1)); up = u.math('ADD', sp.outputs[1], u.math('MULTIPLY', u.math('SUBTRACT', rays, 0.5), 5.5)); f_ = u.step(up, -8.6, -4.6)
-    fine = u.noise(2.6, 4, (4.0, 0.06, 1)); beam = u.math('MULTIPLY', u.step(rays, 0.36, 0.66), u.math('ADD', 0.35, u.math('MULTIPLY', u.step(fine, 0.3, 0.7), 0.65)))
-    col = u.mix(f_, u.mix(beam, (0.008, 0.07, 0.13), (0.09, 0.72, 0.52)), (0.006, 0.020, 0.075)); q1, q2 = u.add('BsdfDiffuse'), u.add('BsdfTranslucent')
-    for x in (q1, q2): u.to(col, x.inputs[0])
-    u.to(u.shader(0.7, q1.outputs[0], q2.outputs[0]), u.n['Material Output'].inputs[0])
-    film('film.dusk', [(-139, -24), (-128, -30.5), (-46, -51.5), (46, -51.5), (128, -30.5), (150, -24), (190, -60), (150, -98), (-150, -98), (-165, -50)], -33, g_)
-    ring = arc(0, HIGH, 221, 12, 168, 60); low = [(x, y) for x, y in ((-140, 118), (-112, 137), (-62, 161), (0, 169), (62, 161), (112, 137), (150, 84))]
-    film('film', ring + low, -34, m)
+def film(name, ring, z, m, cut=()):
+    """a thin sheet behind the board"""
+    c = bpy.data.curves.new(name, 'CURVE'); c.dimensions = '2D'; c.fill_mode = 'FRONT'
+    for q in (ring, *cut):
+        s = c.splines.new('POLY'); s.points.add(len(q) - 1); s.use_cyclic_u = True
+        for p, (x, y) in zip(s.points, q): p.co = (x * K, y * K, 0, 1)
+    return lamp(obj(bpy.data.objects.new(name, c), m, (0, 0, z)), 'board')
+
+def lit_film(name, colour, t, power, gloss=0.05):
+    """its lamps stand close behind it, so it shines by itself; a little gloss"""
+    a, e, g, s = t.add('BsdfDiffuse'), t.add('Emission'), t.add('BsdfAnisotropic', Roughness=0.10), t.add('AddShader')
+    for x in (a, e): t.to(colour, x.inputs[0])
+    if isinstance(power, float): e.inputs[1].default_value = power
+    else: t.to(power, e.inputs[1])
+    t.to(t.shader(gloss, a.outputs[0], g.outputs[0]), s.inputs[0]); t.to(e.outputs[0], s.inputs[1]); t.to(s.outputs[0], t.n['Material Output'].inputs[0])
+
+def sky():
+    """films deep in the works: over the display the picture's aurora, under it the last light on the horizon"""
+    m = bpy.data.materials.new('film.aurora'); m.use_nodes = True; t = Tree(m); t.n.remove(t.n['Principled BSDF'])
+    im = t.add('TexImage', extension='EXTEND', interpolation='Cubic'); im.image = art_image('board-cg.webp'); t.to(on_board(t), im.inputs[0]); deep = t.add('Gamma', Gamma=1.25); t.to(im.outputs[0], deep.inputs[0])
+    lit_film('film.aurora', deep.outputs[0], t, 2.6); m.cycles.emission_sampling = 'NONE'
+    film('film', arc(0, HIGH, 221, 12, 168, 60) + [(x, y) for x, y in ((-140, 118), (-112, 137), (-62, 161), (0, 169), (62, 161), (112, 137), (150, 84))], -34, m)
+    m = bpy.data.materials.new('film.dusk'); m.use_nodes = True; u = Tree(m); u.n.remove(u.n['Principled BSDF']); sp = u.add('SeparateXYZ'); u.to(u.add('TexCoord').outputs['Object'], sp.inputs[0])
+    # from the ice up: a band of amber, rose, then night; a faint curtain of green stands in it on the left
+    up = u.math('ADD', sp.outputs[1], u.math('MULTIPLY', u.math('SUBTRACT', u.noise(0.5, 3, (0.5, 1.6, 1)), 0.5), 0.55)); far = u.math('MULTIPLY', u.math('ABSOLUTE', u.math('SUBTRACT', sp.outputs[0], 1.5)), 0.055); up = u.math('ADD', up, far)
+    ramp = u.add('ValToRGB'); e = ramp.color_ramp.elements; e[0].position = 0.0; e[0].color = (1.0, 0.50, 0.13, 1); e[1].position = 1.0; e[1].color = (0.0012, 0.0035, 0.014, 1)
+    for at, c in ((0.16, (0.95, 0.30, 0.06, 1)), (0.34, (0.20, 0.055, 0.060, 1)), (0.56, (0.012, 0.022, 0.075, 1))): q = e.new(at); q.color = c
+    u.to(u.step(up, -9.2, -5.6), ramp.inputs[0])
+    rays = u.noise(1.1, 3, (2.2, 0.10, 1)); high = u.math('MULTIPLY', u.step(sp.outputs[1], -8.0, -6.6), u.math('SUBTRACT', 1.0, u.step(sp.outputs[1], -6.6, -3.6))); green = u.math('MULTIPLY', u.math('MULTIPLY', u.step(rays, 0.42, 0.72), high), u.step(u.math('ABSOLUTE', u.math('SUBTRACT', sp.outputs[0], 0.0)), 2.5, 9.0))
+    lit_film('film.dusk', u.mix(u.math('MULTIPLY', green, 0.40), ramp.outputs[0], (0.02, 0.85, 0.48)), u, 3.4); m.cycles.emission_sampling = 'NONE'
+    film('film.dusk', [(-139, -24), (-128, -30.5), (-46, -51.5), (46, -51.5), (128, -30.5), (150, -24), (190, -60), (150, -98), (-150, -98), (-165, -50)], -33, m)
 
 def curtain():
     """a fluted clear moulding hung before the film: its ribs draw the light out into rays. Three folds, one behind the other"""
@@ -700,8 +629,17 @@ def curtain():
         o = solid('curtain', vs, fs, M['clear']); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=0.7)
     fold(-46, 58, lambda x: 230, lambda x: 193 + 9 * math.sin(x * 0.045 + 0.6) + 0.10 * x, -24, 2.4, 0.075, 0)
     fold(34, 128, lambda x: 216 + 4 * math.sin(x * 0.05), lambda x: 176 - 0.22 * (x - 34) + 6 * math.sin(x * 0.06), -19, 2.2, 0.07, 1.2)
-    rim = lambda x: -51 + max(0, abs(x) - 46) * 0.256
-    fold(-132, 132, rim, lambda x: -97, -22, 2.0, 0.06, 0.4, 2.6)
+
+def icicle(x, y, z, h, r):
+    """clear resin grown downwards from y: swollen rings, thinner and thinner, a little out of true"""
+    n = 18; rows = 44; vs = []; fs = []; seed = random.random() * 50
+    for j in range(rows + 1):
+        t = j / rows; q = r * (1 - t) ** 0.82 * (1 + 0.16 * noise.noise((t * h * 0.42, seed, 0)) + 0.07 * math.sin(t * h * 1.5 + seed)) + 0.12; dx, dz = 0.9 * noise.noise((t * 2.2, seed, 5)), 0.7 * noise.noise((t * 2.2, seed, 9))
+        for i in range(n): a = 2 * PI * i / n; k = q * (1 + 0.13 * noise.noise((math.cos(a) * 1.3, math.sin(a) * 1.3 + seed, t * 2.5))); vs.append((x + dx + k * math.cos(a), y - h * t, z + dz + k * math.sin(a)))
+    for j in range(rows):
+        for i in range(n): a, b = j * n + i, j * n + (i + 1) % n; fs.append((a, a + n, b + n, b))
+    fs += [tuple(range(n)), tuple(reversed(range(rows * n, (rows + 1) * n)))]
+    o = solid('icicle', vs, fs, M['ice']); o.data.shade_smooth(); o.data.set_sharp_from_angle(angle=1.0)
 
 def depths():
     hole = grown(INNER, 3)
@@ -709,27 +647,23 @@ def depths():
     hull()
     # --- ice that grows on behind the printed ice, into the clear
     near = lambda x, y: ok(x, y) and -11 < ink(x, y) < 5
-    s1 = spread((-216, -60, -128, 200), 150, 5.6, lambda x, y: ok(x, y) and -26 < ink(x, y) < 9)
-    cut_ice('ice.left', s1, (-222, -70, -120, 210), lambda x, y: near(x, y) and y > -52, -27, -13.5, M['ice'], stretch=2.6, turn=PI / 2 + 0.12)
-    plate('film.silver', [(-158, -50), (-150, -10), (-156, 30), (-163, 70), (-172, 96), (-150, 134), (-150, 172), (-186, 118), (-196, 60), (-188, 10), (-182, -50)], -31.6, -31.2, M['silver'], 0.05)
-    for q in ((-187, 97, -146, 122, 9), (-174, 52, -139, 68, 8), (-163, -6, -137, 6, 7), (-140, 141, -104, 166, 9)): light_bar(*q, -22, M['lens'])
-    s2 = spread((-160, 110, 150, 226), 150, 7.0, lambda x, y: ok(x, y) and ink(x, y) > -26)
-    cut_ice('ice.top', s2, (-170, 100, 160, 232), lambda x, y: ok(x, y) and y > 128 and -8 < ink(x, y) < 6, -26, -13, M['ice'], stretch=1.8, turn=PI / 2)
-    # --- open water between the floes: a rippled teal plate over lamps
-    ripples()
+    s1 = spread((-216, -60, -128, 200), 60, 10.0, lambda x, y: ok(x, y) and -26 < ink(x, y) < 9)
+    cut_ice('ice.left', s1, (-222, -70, -120, 210), lambda x, y: near(x, y) and y > -30, -27, -13.5, M['ice'], stretch=3.0, turn=PI / 2 + 0.12)
+    # one bar of lamps along the first row of nails
+    light_bar(-141, 139, -100, 164, 8, -21, M['lens'])
+    # icicles in the round hang on behind the printed ones, over the night
+    for x, z, h, r in ((-98, -19, 46, 5.4), (-86, -25, 30, 4.0), (-66, -17, 40, 5.0), (-51, -24, 24, 3.6), (-33, -20, 33, 4.4), (-14, -26, 18, 3.0), (8, -21, 25, 3.8), (74, -22, 15, 2.8), (92, -27, 22, 3.4)): icicle(x, HIGH + math.sqrt(214 ** 2 - x * x), z, h, r)
+    # splinters of clear ice before the last light, higher towards the sides
+    s3 = spread((-140, -96, 160, -34), 90, 8.5, lambda x, y: ok(x, y))
+    tall = lambda x: -90 + 34 * min(1, max(0, abs(x - 6) - 34) / 80) ** 1.3 + 5 * noise.noise((x * 0.09, 1.7, 0))
+    cut_ice('ice.low', s3, (-150, -100, 170, -26), lambda x, y: ok(x, y) and y < tall(x), -28, -14, M['ice'], stretch=2.4, turn=PI / 2 + 0.06, tilt=0.5)
     # --- boards with lamps behind diffusers, seen where the ink leaves the sheet clear
-    led_board('pcb.low', [(-196, -58), (-134, -36), (-50, -55), (50, -55), (130, -36), (204, -58), (198, -88), (60, -104), (-60, -104), (-196, -90)], -44, 18, 5)
-    led_board('pcb.mid', [(-192, -96), (-60, -110), (60, -110), (194, -94), (172, -142), (60, -152), (-60, -152), (-170, -138)], -47, 19, 2.2)
-    led_board('pcb.foot', [(-164, -146), (-60, -159), (60, -159), (164, -150), (130, -186), (60, -207), (-60, -207), (-136, -184)], -45, 18, 2.2)
     led_board('pcb.right', [(152, -28), (206, -40), (213, 0), (211, 50), (196, 100), (160, 150), (118, 178), (110, 146), (150, 92)], -44, 18, 2.2)
-    led_board('pcb.top', [(-120, 146), (-62, 171), (0, 178), (62, 171), (106, 150), (106, 190), (50, 214), (-50, 214), (-120, 186)], -52, 22, 4)
-    led_board('pcb.left', [(-211, -52), (-176, -52), (-174, 30), (-184, 90), (-160, 140), (-120, 176), (-124, 184), (-166, 150), (-204, 80), (-212, 20)], -32, 14, 2.2)
-    aurora_film(); curtain()
+    led_board('pcb.left', [(-211, -52), (-176, -52), (-174, 30), (-184, 88), (-192, 100), (-204, 80), (-212, 20)], -32, 14, 1.1)
+    sky(); curtain()
     porthole(-150, 92, -39.3, 7.4); porthole(-151.5, 14, -35.8, 6.4)
     chain([(-161, 152), (-165, 120), (-163.5, 88), (-159, 52), (-157, 18), (-159, -8), (-154.5, -40)], 2.6, M['gold'], -17.5)
-    wires([(-30, 176, -27), (10, 182, -29), (50, 176, -28), (96, 156, -27), (122, 134, -26)], 3, 0.5)
-    wires([(-168, -112, -34), (-110, -122, -33), (-40, -116, -34), (30, -134, -32), (96, -128, -34), (170, -112, -33)], 5)
-    for x, y in ((-168, 152), (-141, 126), (-171, -99), (-60, -190), (74, -188), (-104, -150), (118, 176), (-24, 206), (62, 200), (172, 120), (178, -90), (-146, -78)): post(x, y)
+    for x, y in ((-168, 152), (-141, 126), (-171, -99), (-112, -160), (62, -186), (118, 176), (-24, 206), (62, 200), (172, 120)): post(x, y)
 
 def dust():
     """a few specks on the sheet, and in the corner of the rail where nobody wipes"""
