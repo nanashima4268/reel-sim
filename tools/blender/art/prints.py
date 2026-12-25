@@ -286,13 +286,13 @@ def sign(p, x, y, w, rim=(('#051a3c', 2.6), ('#ffb35a', 0.9)), light=(-0.45, 0.7
 @sheet('counter-lcd', 286, 86, 10)
 def _(p):
     """what the display over a machine shows while nobody plays: the name and the odds"""
-    picture(p, 'board-art.png', 0, -8, 286, 304); p.rect(0, 0, 286, 86, '#020b1e', op=0.28); sign(p, 143, 33, 190, (('#041530', 3.6), ('#ffb35a', 1.1)))
+    picture(p, 'board-cg.webp', 0, -8, 286, 304); p.rect(0, 0, 286, 86, '#020b1e', op=0.28); sign(p, 143, 33, 190, (('#041530', 3.6), ('#ffb35a', 1.1)))
     p.rect(0, 64.6, 286, 21.4, p.grad([(0, '#04122a', 0.6), (0.2, '#04122a', 0.92), (1, '#020a1a', 0.96)])); p.path('M 0 64.8 H 286', 'none', '#ffb35a', 0.5)
     p.text('大当り確率', 38, 75.6, 8.0, '#dfe9f4', track=0.06); p.sum([('約', 7.4, dict(fill='#ffd27a')), ('1/199.8', 17, dict(font='L', fill='#ffd27a', track=0.02))], 74, 81.2, 'l', 1.4)
     p.path('M 146 68.5 V 82.5', 'none', '#4d6c8c', 0.4); p.text('右打ち中', 176, 75.6, 8.0, '#dfe9f4', kana=0.96, track=0.04); p.sum([('約', 7.4, dict(fill='#7fe9c8')), ('1/55.2', 17, dict(font='L', fill='#7fe9c8', track=0.02))], 208, 81.2, 'l', 1.4)
 @sheet('poster', 420, 594, 4)
 def _(p):
-    picture(p, 'board-art.png', -10, -8, 440, 468)
+    picture(p, 'board-cg.webp', -10, -8, 440, 468)
     p.rect(0, 330, 420, 264, p.grad([(0, '#020b1e', 0), (0.3, '#041a38', 0.8), (0.47, '#04152f', 1), (1, '#020b1e', 1)])); p.rect(0, 0, 420, 150, p.grad([(0, '#020b1e', 0.75), (1, '#020b1e', 0)]))
     M.rose(p, 210, 236, 58, '#ffd9a0'); sign(p, 210, 112, 376, (('#041530', 6), ('#ffb35a', 1.5)))
     p.text('極北をゆく砕氷船の航海', 210, 322, 15, '#eaf6ff', track=0.42, rim=('#041530', 1.4))
