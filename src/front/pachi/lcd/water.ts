@@ -18,7 +18,7 @@ export function waterMaterial(air: Air, baked: Baked, snow: T.IUniform, more: Re
       vec2 q = vW.xz, p = q + vec2(run, 0.0);
       float hull = aside(q);
       // --- waves: two layers against each other, flatter far away
-      vec4 a = texture2D(water, p * 0.052 + time * vec2(0.010, 0.016)), b = texture2D(water, p.yx * 0.117 - time * vec2(0.021, 0.012)), d = texture2D(water, p * 0.31 + time * vec2(-0.03, 0.05));
+      vec4 a = texture2D(water, p * 0.052 + time * vec2(0.018, 0.028)), b = texture2D(water, p.yx * 0.117 - time * vec2(0.036, 0.022)), d = texture2D(water, p * 0.31 + time * vec2(-0.05, 0.08));
       vec2 slope = (a.rg - 0.5) * 1.5 + (b.rg - 0.5) * 1.1 + (d.rg - 0.5) * 0.5;
       // waves from her sides
       float behind = clamp((16.6 - q.x) / 34.0, 0.0, 1.6);

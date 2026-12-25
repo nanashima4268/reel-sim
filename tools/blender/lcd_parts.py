@@ -118,11 +118,17 @@ def instruments(x0, y0, brass, chrome, dark, cream, red, glass, amber, rope):
 
 def shelf(brass, chrome, dark, m, snow, amber):
     """a held ball; the ice the balls lie on, broken at its front, with a steel band; the place of the ball in play"""
-    group(1.0, 1.0); ball(0.72, m[1], (0, 0, 0), 64)
-    q = Mesh()
-    for i in range(6):
-        for s in (-1, 1): a = i * 1.0472; L = 0.42; w = 0.10; q.poly([(0, 0, 0.12), (math.sin(a) * L, math.cos(a) * L, 0), (math.sin(a + s * 0.5) * w * 1.6, math.cos(a + s * 0.5) * w * 1.6, 0)][::s])
-    q.make('star', light('star', (1, 1, 1), 1.6)); ring(0.775, 0.045, brass, (0, 0, 0), 'z'); PARENT[0] = None
+    # a thin clear shell, a dark ground, before it a star of cut faces that shines, rings round it
+    group(1.0, 1.0); shell = clear('shell', wave=0, r=0.01, ior=1.22); ball(0.74, shell, (0, 0, 0), 64)
+    slab(disc(0.70, 64), 0.05, mat('ground', Base_Color=(0.02, 0.02, 0.022, 1), Roughness=0.25), (0, 0, -0.18), 0.02)
+    for r, w in ((0.60, 0.018), (0.50, 0.010)): ring(r, w, light('ring', (1, 1, 1), 0.55), (0, 0, -0.10))
+    for i in range(12):
+        L, w = ((0.60, 0.125) if i % 2 == 0 else (0.34, 0.075)); a = i * math.pi / 6
+        for side, power in ((-1, 1.5), (1, 0.42)):
+            q = Mesh(); q.poly([(0, L, 0), (0, 0, 0.12), (side * w, w, 0)] if side < 0 else [(0, 0, 0.12), (0, L, 0), (side * w, w, 0)]); o = q.make('ray', light('ray', (1, 1, 1), power)); o.location = (0, 0, -0.08); o.rotation_euler = (0, 0, a)
+    ring(0.775, 0.050, brass, (0, 0, 0), 'z')
+    for i in range(4): a = i * math.pi / 2 + math.pi / 4; ball(0.075, brass, (0.775 * math.cos(a), 0.775 * math.sin(a), 0.04), 14)
+    PARENT[0] = None
     for k, (x, y, w, n) in enumerate(((2.3, 0.75, 6.6, 26), (9.3, 0.75, 2.7, 12))):
         group(x, y); rnd = random.Random(40 + k); top = []; low = []
         for i in range(n + 1): u = i / n; top.append(V3((w * u, 0.10 * rnd.uniform(-1, 1) * (0 < i < n), 0.55 + 0.22 * rnd.uniform(-1, 1)))); low.append(V3((w * u + rnd.uniform(-0.1, 0.1), -0.62 - 0.5 * math.sin(3.14159 * u) ** 0.5 * rnd.uniform(0.25, 1.0), 0.18 + 0.22 * rnd.uniform(-1, 1))))

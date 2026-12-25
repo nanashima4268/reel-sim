@@ -61,9 +61,11 @@ export class Ship {
           float side = abs(dot(normalize(vN), normalize(vV)));
           float mist = texture2D(noise, vec2(vP.x * 0.022 - time * 0.03, vP.y * 0.05 + time * 0.006)).r;
           float fine = texture2D(noise, vec2(vP.x * 0.09 - time * 0.05 * wind, vP.y * 0.16)).b;
-          float fade = exp(-vP.x * 0.050) * smoothstep(0.0, 0.9, vP.x) * smoothstep(46.0, 30.0, vP.x);
-          o = mix(vec3(0.85, 0.27, 0.03), vec3(1.0, 0.52, 0.14), pow(side, 4.0)) * pow(side, 1.8) * fade * (0.40 + 0.95 * mist + 0.25 * snow * fine) * (0.62 + 0.25 * snow);
-          gl_FragColor = vec4(o, 1.0);
+          float fade = exp(-vP.x * 0.050) * (0.85 + 1.5 * exp(-vP.x * 0.22)) * smoothstep(0.0, 0.9, vP.x) * smoothstep(46.0, 30.0, vP.x);
+          float much = pow(side, 1.8) * fade * (0.40 + 0.95 * mist + 0.25 * snow * fine) * (0.62 + 0.25 * snow);
+          o = mix(vec3(0.95, 0.30, 0.01), vec3(1.0, 0.54, 0.10), pow(side, 4.0)) * much;
+          // it hides some of the blue behind it, or the sum of both would be white
+          gl_FragColor = vec4(o, min(0.85, much * 0.95));
         } else {
           float r = length(vP.xy);
           o = vec3(1.0, 0.50, 0.14) * (0.26 * pow(max(0.0, 1.0 - r), 3.0) + 0.22 * exp(-abs(vP.y) * 60.0) * pow(max(0.0, 1.0 - abs(vP.x)), 2.5)) + vec3(1.0, 0.9, 0.7) * 0.30 * exp(-r * r * 120.0);
@@ -91,7 +93,7 @@ export class Ship {
     const cone = new T.CylinderGeometry(LENS + long * 0.17, LENS * 0.92, long, 64, 1, true);
     cone.rotateZ(-Math.PI / 2);
     cone.translate(long / 2, 0, 0);
-    const ray = new T.Mesh(cone, glow(0, { ...ADD, side: T.FrontSide }));
+    const ray = new T.Mesh(cone, glow(0, { ...ADD, side: T.FrontSide, blending: T.CustomBlending, blendSrc: T.OneFactor, blendDst: T.OneMinusSrcAlphaFactor }));
     ray.position.x = REACH;
     ray.renderOrder = 20;
     ray.frustumCulled = false;
@@ -133,7 +135,7 @@ export class Ship {
     const { light, group } = this, p = PLACES[this.place];
     // she heaves and pitches slowly
     const sway = this.picture.material.uniforms.sway.value as T.Matrix4;
-    sway.makeRotationZ(0.008 * k * Math.sin(t * 0.9)).setPosition(0, 0.07 * k * Math.sin(t * 0.8 + 0.5) - 0.06, 0);
+    sway.makeRotationZ(0.013 * k * Math.sin(t * 1.0)).setPosition(0, 0.12 * k * Math.sin(t * 0.9 + 0.5) - 0.11, 0);
     this.picture.visible = !!this.picture.material.uniforms.map.value;
     light.position.copy(LAMP).applyMatrix4(sway);
     light.rotation.set(0, p.beam[0] + 0.012 * k * Math.sin(t * 0.21), p.beam[1] + 0.012 * k * Math.sin(t * 0.17 + 2), 'YZX');

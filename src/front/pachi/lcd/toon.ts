@@ -60,6 +60,8 @@ export function iceMaterial(air: Air, baked: Baked, snow: T.IUniform) {
       o += (shallow * 1.2 + sky * 0.35) * thin * (1.0 - top) * (0.35 + 0.9 * fissure);
       float glint = pow(max(0.0, dot(reflect(-V, N), sun)), 24.0);
       o += key * glint * (1.0 - top) * 0.7 * smoothstep(0.4, 0.7, fissure);
+      // small pieces are light through and through
+      o = mix(o, (sky * 0.30 + key * 0.45 + shallow * 0.35) * (0.55 + 0.75 * fissure) + key * 0.35 * top, 0.75 * smoothstep(1.6, 0.6, vTop));
       o += edged(N, V) * 0.5;
       // the searchlight's warmth on what lies in its way
       vec3 b = vW - beamFrom; float along = dot(b, beamTo), off = length(b - beamTo * along);

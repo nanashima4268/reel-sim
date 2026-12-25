@@ -45,11 +45,11 @@ const PAINT = /* glsl */ `
     if (moon.z > 0.0) {
       // seas with soft shores, craters that throw rays, a darker limb
       vec2 w = m + 0.010 * (vec2(n(m * 9.0), n(m * 9.0 + 0.4)) - 0.5);
-      float seas = smoothstep(0.40, 0.72, n(w * 3.1 + 0.21) * 0.72 + n(w * 9.0 + 0.4) * 0.28);
+      float seas = smoothstep(0.30, 0.85, n(w * 2.3 + 0.21) * 0.55 + n(w * 6.0 + 0.4) * 0.30 + n(w * 17.0) * 0.15);
       float rays = 0.0;
       for (int i = 0; i < 5; i++) { vec2 h = (hash2(vec2(float(i), 4.0)) - 0.5) * 1.3; vec2 d = m / moon.z - h; float l = length(d); rays += (0.30 * exp(-l * 9.0) * (0.4 + texture2D(noise, vec2(atan(d.y, d.x) * 1.3, 0.2 * float(i))).g) + 0.22 * smoothstep(0.07, 0.05, l) * smoothstep(0.02, 0.05, l)); }
       float fine1 = texture2D(noise, m * 21.0).g;
-      vec3 face = mix(vec3(1.0, 0.99, 0.94), vec3(0.66, 0.77, 0.95), clamp(seas * 0.80 - rays, 0.0, 1.0)) * (0.98 + 0.10 * fine1) * (0.74 + 0.26 * pow(max(0.0, 1.0 - r * r), 0.35));
+      vec3 face = mix(vec3(1.0, 0.99, 0.94), vec3(0.58, 0.70, 0.90), clamp(seas - rays, 0.0, 1.0)) * (0.84 + 0.14 * fine1) * (0.74 + 0.26 * pow(max(0.0, 1.0 - r * r), 0.35));
       lit = exp(-max(0.0, r - 1.0) * 0.55);
       c += glow * (lit * 0.26 + 0.12 / (1.0 + r * 0.6));
       float ring = exp(-pow((r - 3.5) * 5.5, 2.0)) + 0.35 * exp(-pow((r - 3.75) * 2.4, 2.0));
@@ -68,7 +68,7 @@ const PAINT = /* glsl */ `
     vec3 k = mix(mix(cloudDark, middle, 0.35), mix(mix(cloud, middle * 1.25, 0.55 * smoothstep(0.10, 0.50, up)), low, 0.35 * exp(-up * 6.0)), light * (0.42 + 0.58 * exp(-up * 3.2)) + lit * 0.5);
     k += glow * 0.45 * smoothstep(0.16, 0.0, body - 0.35) * body * exp(-side * side * 1.6 - up * 2.2);
     float open1 = 1.0 - body;
-    c = mix(c, k, body * (0.92 - 0.75 * disc) * smoothstep(-0.01, 0.05, q.y));
+    c = mix(c, k, body * (0.92 - 0.90 * disc) * smoothstep(-0.01, 0.05, q.y));
     // two ranges of mountains; the far one paler, the other way round
     for (int i = 0; i < 2; i++) {
       float f = float(i), tall = i == 0 ? 0.075 : 0.105;

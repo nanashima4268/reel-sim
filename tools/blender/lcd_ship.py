@@ -413,11 +413,11 @@ def series(want, place, view):
     s = bpy.context.scene; s.render.film_transparent = True; arg = lambda k, d: sys.argv[sys.argv.index(k) + 1] if k in sys.argv else d
     def look(*a): s.view_settings.view_transform = 'Filmic'; s.view_settings.look = 'High Contrast'; s.view_settings.exposure = 0.35
     bpy.app.handlers.render_init.append(look); bpy.app.handlers.render_pre.append(look)
-    w, h = map(int, arg('--size', '520x382').split('x')); out = sys.argv[sys.argv.index('--') + 1] if '--' in sys.argv else ''
+    w, h = map(int, arg('--size', '520x382').split('x')); out = next((a for a in sys.argv if a.endswith('.png')), '')
     for i in want[1:]:
         place(i); p = view(i); level([v * 10 for v in p['eye']], [v * 10 for v in p['to']], p['fov'], w, h)
         r = s.render; r.use_border = r.use_crop_to_border = True; x0, y0, x1, y1 = p['crop']; r.border_min_x, r.border_max_x, r.border_min_y, r.border_max_y = x0, x1, 1 - y1, 1 - y0
         r.engine = 'CYCLES'; c = s.cycles; c.samples = int(arg('--samples', '32')); c.use_adaptive_sampling = True; c.adaptive_threshold = 0.04; c.use_denoising = True; c.denoiser = 'OPENIMAGEDENOISE'; c.denoising_input_passes = 'RGB_ALBEDO_NORMAL'
-        c.max_bounces = 8; c.sample_clamp_indirect = 8; c.caustics_reflective = c.caustics_refractive = False; r.threads_mode = 'FIXED'; r.threads = 7
+        c.max_bounces = 8; c.sample_clamp_indirect = 8; c.caustics_reflective = c.caustics_refractive = False; r.threads_mode = 'FIXED'; r.threads = int(arg('--threads', '6'))
         r.image_settings.file_format = 'PNG'; r.filepath = os.path.abspath(re.sub(r'(-\d)?\.png$', f'-{i}.png', out)); bpy.ops.render.render(write_still=True)
     place(want[0]); sys.modules['__main__'].camera = level

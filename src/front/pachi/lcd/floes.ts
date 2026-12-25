@@ -105,8 +105,14 @@ export function skirt(rim: [number, number][]) {
   return g;
 }
 
+/** a flat, sharp piece, broken out of a plate */
 export function splinter() {
-  const at: number[] = [];
-  block(at, dice(5), [0, -0.4, 0], 0.27, 0.95, 0.9);
+  const at: number[] = [], rnd = dice(5), n = 5;
+  const rim = Array.from({ length: n }, (_, i): V3 => { const a = ((i + (rnd() - 0.5) * 0.7) / n) * Math.PI * 2, r = 0.22 + rnd() * 0.30; return [Math.cos(a) * r, 0, Math.sin(a) * r * 0.62]; });
+  for (let i = 0; i < n; i++) {
+    const [p, q] = [rim[i], rim[(i + 1) % n]], up = (v: V3): V3 => [v[0] * 0.8, 0.09, v[2] * 0.8], low = (v: V3): V3 => [v[0] * 0.86, -0.07, v[2] * 0.86];
+    tri(at, up(p), [0.03, 0.11, 0], up(q)), tri(at, low(q), [0, -0.09, 0], low(p));
+    tri(at, p, up(p), q), tri(at, q, up(p), up(q)), tri(at, low(p), p, low(q)), tri(at, low(q), p, q);
+  }
   return solid(at);
 }

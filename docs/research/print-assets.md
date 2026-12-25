@@ -12,6 +12,8 @@
 - `public/lcd/fox-dancer-white.webp`・`fox-dancer-black.webp`（高さ520）は、3号機の対決の舞い手。2026-12-17 に gpt-6.3-astra へ依頼し、内蔵の画像生成で緑の背景に描かせた。緑を抜いて透明にし、縁の緑を消してから縮めた（WebP 品質86）。
 - `public/panels/ice-cave.webp`（1024×1090）は、パチンコ1号機の盤面の奥の絵。2案からユーザーが選んだ。2026-12-25 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成。色と雰囲気の参照は、同じく生成した本作の `design/aurora/front.webp` だけ。1024×1536 から盤面の比に切り抜き、WebP 品質86。釘の影は `src/front/pachi/board.ts` で重ねる。
 - `public/lcd/aurora-far.webp`（1536×222。生成した遠景から山だけを切り抜き、空を透明にした）・`aurora-ice.webp`（512×512、上下左右がつながる）は、パチンコ1号機の液晶の遠景と流氷の表面。2026-12-25 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成。色と雰囲気の参照は、同じく生成した本作の `design/aurora/lcd-normal.webp` だけ。WebP 品質88・84。空・極光・海・船・流氷の形・図柄・場所の題字は描画コードで作る。
+- `public/lcd/aurora-navigator.webp`（576×784）は、パチンコ1号機の液晶に出る航海士。生成した本作の `design/aurora/lcd-cutin.webp` から人物を切り抜き（macOS の前景抽出と色の差）、絵の上端で切れていた髪と、まばたきの閉じた目を描き足した。2026-12-25。WebP 品質88。
+- `public/lcd/aurora-ship-0.webp`〜`aurora-ship-3.webp`・`aurora-parts.webp`（2048×1024）は、パチンコ1号機の液晶の船と、図柄の飾り。`tools/blender/lcd_ship.py`・`lcd_parts.py` の自作の形と材質を Blender（Cycles）で撮ったもので、外部の素材は使っていない。2026-12-25。
 - `src/front/pachi/title.ts` は、パチンコ1号機の題字「極光航路」の輪郭。貸機の書体と同じ BIZ UDPGothic Bold（SIL OFL 1.1、`public/type/bizudpgothic.txt`）の4字から `tools/pachi-title.py` で取り出した。
 - 上の背景に、実在機の写真やロゴは使っていない。
 - `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols-m3.ts` が3号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）の原画。リールと配当表で共用し、文字もパスで描画する。

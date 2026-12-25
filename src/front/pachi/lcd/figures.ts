@@ -243,11 +243,12 @@ export class Figures {
     // --- the shelf: a slab of ice for the held balls, and a smaller one for the ball that is being drawn
     const u: Uniforms = { ...this.shared, fade: { value: 1 }, sweep: { value: -9 }, spread: { value: 1 }, spin: { value: 0 }, deep1: { value: new T.Color('#0467a8') }, bright: { value: new T.Color('#6fdcff') } };
     const cut = cardMaterial(u);
+    const slab = cardMaterial({ ...u, deep1: { value: new T.Color('#07407e') }, bright: { value: new T.Color('#48a4e6') } });
     const shelf = new T.Mesh(cards([
-      { cell: PARTS.shelf, at: [(cup(0) + cup(3)) / 2, SHELF - 0.008, 0], high: 0.205, tint: 0.92 },
-      { cell: PARTS.stand, at: [STAND, SHELF - 0.012, 0], high: 0.205, tint: 0.92 },
+      { cell: PARTS.shelf, at: [(cup(0) + cup(3)) / 2, SHELF - 0.008, 0], high: 0.205, tint: 0.92, dim: 0.25 },
+      { cell: PARTS.stand, at: [STAND, SHELF - 0.012, 0], high: 0.205, tint: 0.92, dim: 0.25 },
       { cell: PARTS.cradle, at: [STAND, SHELF + 0.052, 0], high: 0.105 },
-    ]), cut);
+    ]), slab);
     shelf.renderOrder = 40;
     this.scene.add(shelf);
     const ball = cards([{ cell: PARTS.ball, at: [0, 0, 0], high: 0.185, tint: 0.92 }]);
@@ -285,7 +286,7 @@ export class Figures {
     this.camera.updateMatrixWorld();
     this.reels.forEach((reel, i) => {
       const y = AT[i][1], size = BIG[i], stop = spin.stops[i];
-      const idle = 0.010 * live * Math.sin(now / 900 + i * 1.7);
+      const idle = 0.014 * live * Math.sin(now / 620 + i * 1.7);
       // out: a breath upwards, then the old figure falls away, faster and faster, drawn out by its speed
       const fall = (ms: number) => { const p = clamp((ms - 45) / (OUT - 45)); return { p, y: y + 0.030 * Math.sin(clamp(ms / 60) * Math.PI) - 1.75 * p ** 2.1 }; };
       const a = fall(t);
@@ -315,9 +316,10 @@ export class Figures {
       reel.now.show(spin.figures[i], {
         y: drop(k) + (rest > 0 ? idle * clamp(rest / 400) : 0) - 0.012 * live * settle,
         fade: clamp(k * 1.6) ** 1.3, size: size * (1 + 0.075 * kick * live), stretch: k < 1 ? 1 + 0.16 * (1 - clamp(k)) : 1 - 0.035 * live * settle,
-        turn, sweep: on ? -1.5 + 3.0 * beat : rest > 0 && rest < 420 ? -1.4 + (2.8 * rest) / 420 : -9,
+        // between its turns it swings a little, so that the light runs along the steel
+        turn: turn + 0.13 * live * Math.sin(now / 760 + i * 1.3) * clamp((rest - 200) / 500) * (on ? 0 : 1) * clamp(rest > 1440 ? (rest - 1440) / 400 : (760 - rest) / 300), sweep: on ? -1.5 + 3.0 * beat : rest > 0 && rest < 420 ? -1.4 + (2.8 * rest) / 420 : -9,
         spread: Math.max(0.12, open * (1 - 0.35 * kick)) + 0.03 * live * Math.sin(now / 700 + i),
-        spin: live * (0.10 * Math.sin(now / 1700 + i) + 2.4 * Math.exp(-Math.max(0, rest) / 260) + 6.28318 * smooth(beat) * (i === 1 ? -1 : 1) * 0.5),
+        spin: live * (0.16 * Math.sin(now / 1100 + i) + 2.4 * Math.exp(-Math.max(0, rest) / 260) + 6.28318 * smooth(beat) * (i === 1 ? -1 : 1) * 0.5),
       });
       this.sparks.set(i, { rest: rest / 1000, beat: on ? beat : -1, rush: Math.max(a.p > 0 && a.p < 1 ? Math.sin(a.p * Math.PI) : 0, running1 && stop > 1100 ? clamp((t - OUT) / 150) * 0.8 : 0, k > 0 && k < 1 ? Math.sin(k * Math.PI) * 0.9 : 0), hue: HUES[(k > 0 ? spin.figures[i] : from[i]) - 1][1] });
       const lit = rest > -80 ? clamp((rest + 80) / 160) : 0;

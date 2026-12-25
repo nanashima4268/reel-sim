@@ -32,7 +32,7 @@ export function cards(list: Card[]) {
       pos.push(...place(u, v), at[2]);
       uv.push((x + (u + 0.5) * w) / SHEET[0], 1 - (y + (0.5 - v) * h) / SHEET[1]);
       root.push(...o);
-      how.push(move === 'spin' ? 1 : move === 'grow' ? 2 : 0, tint - dim, i * 0.37);
+      how.push(move === 'spin' ? 1 : move === 'grow' ? 2 : 0, tint, i * 0.37, 1 - dim);
     }
     index.push(...[0, 1, 2, 0, 2, 3].map((j) => i * 4 + j));
   });
@@ -40,7 +40,7 @@ export function cards(list: Card[]) {
   g.setAttribute('position', new T.Float32BufferAttribute(pos, 3));
   g.setAttribute('uv', new T.Float32BufferAttribute(uv, 2));
   g.setAttribute('root', new T.Float32BufferAttribute(root, 2));
-  g.setAttribute('how', new T.Float32BufferAttribute(how, 3));
+  g.setAttribute('how', new T.Float32BufferAttribute(how, 4));
   g.setIndex(index);
   return g;
 }
@@ -50,13 +50,13 @@ export function cardMaterial(u: Record<string, T.IUniform>) {
   return new T.ShaderMaterial({
     uniforms: u, transparent: true, depthTest: false, depthWrite: false, side: T.DoubleSide,
     vertexShader: /* glsl */ `
-      attribute vec2 root; attribute vec3 how; uniform float spread, spin, time; varying vec2 vUv, vP; varying vec2 vHow;
+      attribute vec2 root; attribute vec4 how; uniform float spread, spin, time; varying vec2 vUv, vP; varying vec2 vHow;
       void main() {
-        vUv = uv; vHow = how.yz; vec3 p = position;
+        vUv = uv; vHow = how.yw; vec3 p = position;
         if (how.x > 0.5) {
           float a = spin, k = 1.0;
           // crystals shoot out from their root, each cluster a little later than the last, and sway a hair's breadth
-          if (how.x > 1.5) { k = max(0.0, spread - how.z * 0.08 * (1.0 - min(1.0, spread))); a = 0.35 * (1.0 - spread) * sign(root.x) + 0.010 * sin(time * 1.3 + how.z * 9.0); k = 0.25 + 0.75 * k; }
+          if (how.x > 1.5) { k = max(0.0, spread - how.z * 0.08 * (1.0 - min(1.0, spread))); a = 0.35 * (1.0 - spread) * sign(root.x) + 0.022 * sin(time * 2.1 + how.z * 9.0); k = 0.25 + 0.75 * k; }
           float s = sin(a), c = cos(a); p.xy = mat2(c, s, -s, c) * (p.xy - root) * k + root;
         }
         vP = p.xy;
@@ -66,11 +66,11 @@ export function cardMaterial(u: Record<string, T.IUniform>) {
       varying vec2 vUv, vP; varying vec2 vHow; uniform sampler2D map, noise; uniform vec3 deep1, bright; uniform float fade, sweep, time;
       void main() {
         vec4 c = texture2D(map, vUv);
-        vec3 o = c.rgb * (1.0 + min(0.0, vHow.x));
+        vec3 o = c.rgb * vHow.y;
         if (vHow.x > 0.0) {
           // from the light in the grey crystal to the figure's own colours: dark and full, bright, white only at the peaks
           float l = dot(o, vec3(0.3333));
-          float glint = texture2D(noise, vUv * vec2(7.0, 3.5) + vec2(time * 0.013, -time * 0.008)).g;
+          float glint = texture2D(noise, vUv * vec2(7.0, 3.5) + vec2(time * 0.045, -time * 0.028)).g;
           vec3 k = mix(deep1 * 0.10, deep1 * 1.05, smoothstep(0.0, 0.16, l));
           k = mix(k, bright * 0.95, smoothstep(0.12, 0.62, l));
           k = mix(k, vec3(1.0), smoothstep(0.62, 1.0, l) * 0.8);

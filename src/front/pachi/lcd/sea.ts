@@ -129,9 +129,9 @@ export class Sea {
     this.run.value = (k * t * SPEED) % 1000;
     const [w, h] = [Math.round(height * 1.36 * GLASS), Math.round(height * GLASS)];
     if (this.glass.height !== h) this.glass.setSize(w, h);
-    camera.position.set(place.eye[0] + 0.9 * k * Math.sin(t * 0.13), place.eye[1] + 0.22 * k * Math.sin(t * 0.5), place.eye[2] + 1.0 * k * Math.sin(t * 0.09));
+    camera.position.set(place.eye[0] + 1.3 * k * Math.sin(t * 0.31), place.eye[1] + 0.35 * k * Math.sin(t * 0.62), place.eye[2] + 1.3 * k * Math.sin(t * 0.23));
     camera.lookAt(...place.to);
-    camera.rotateZ(0.006 * k * Math.sin(t * 0.43));
+    camera.rotateZ(0.011 * k * Math.sin(t * 0.55));
     camera.updateMatrixWorld();
     this.ship.update(t, this.calm, camera);
     const m = new T.Matrix4(), q = new T.Quaternion(), e = new T.Euler(), p = new T.Vector3(), s = new T.Vector3();

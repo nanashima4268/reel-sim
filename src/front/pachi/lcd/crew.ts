@@ -36,15 +36,16 @@ export class Navigator {
           if (blink > 0.5 && e.x > 0.0 && e.y > 0.0 && e.x < ${LIDS[2]}.0 && e.y < ${LIDS[3]}.0) { vec4 l = texture2D(map, vec2((e.x + ${LIDS[0]}.0) / SIZE.x, 1.0 - (e.y + ${LIDS[1]}.0) / SIZE.y)); c.rgb = mix(c.rgb, l.rgb, l.a); }
           // light stands round her
           float near = 0.0, wide = 0.0;
-          for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; vec2 d = vec2(cos(a), sin(a)); near = max(near, at(p + d * 5.0).a); wide += at(p + d * 20.0).a / 12.0; }
+          for (int i = 0; i < 12; i++) { float a = float(i) * 0.5236; vec2 d = vec2(cos(a), sin(a)); near += at(p + d * (i % 2 == 0 ? 6.0 : 3.0)).a / 12.0; wide += at(p + d * 20.0).a / 12.0; }
+          near = smoothstep(0.02, 0.38, near);
           vec3 o = c.rgb * mix(vec3(1.0), key, 0.28) * 1.12;
           // the light from behind catches her outline
           float inner = 1.0 - min(at(p + vec2(7.0, -5.0)).a, at(p + vec2(3.0, -9.0)).a);
           o += rim * inner * c.a * 0.55;
-          vec3 ring = mix(vec3(1.0, 0.42, 0.08), vec3(1.0, 0.85, 0.55), near * near);
-          float halo = max(near, wide * 0.55);
+          vec3 ring = mix(vec3(1.0, 0.40, 0.06), vec3(1.0, 0.86, 0.60), near);
+          float halo = max(near, wide * 0.7);
           o = mix(ring, o, c.a);
-          float a = max(c.a, halo * (0.92 - 0.35 * (1.0 - near)));
+          float a = max(c.a, halo * (0.55 + 0.40 * near));
           // she fades out where the wheel's picture ends
           a *= smoothstep(${HIGH}.0, ${HIGH - 130}.0, p.y);
           gl_FragColor = vec4(o, a * show);
@@ -58,6 +59,9 @@ export class Navigator {
   async load(base: string) {
     const map = await new T.TextureLoader().loadAsync(`${base}aurora-navigator.webp`);
     map.colorSpace = T.SRGBColorSpace;
+    // read at places that jump from pixel to pixel, where no level could be chosen rightly; she is drawn at two thirds of its size
+    map.generateMipmaps = false;
+    map.minFilter = T.LinearFilter;
     this.mesh.material.uniforms.map.value = map;
   }
   arrive(now: number) {
