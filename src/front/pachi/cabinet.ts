@@ -64,9 +64,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     const [fw, fh, cy] = VIEWS[view];
     const half = Math.tan((camera.fov * Math.PI) / 360);
     const wide = fw / 2 / (half * camera.aspect);
-    // on a tall screen the machine stands at the top, clear of the controls under it
+    // on a tall screen the machine stands between the figures and the controls
     const spare = Math.max(0, wide * half - fh / 2);
-    control.aim(camera, cy - spare * 0.8, Math.max(wide, fh / 2 / half) + 60, h, F.bottom);
+    control.aim(camera, cy - spare * 0.35, Math.max(wide, fh / 2 / half) + 60, h, F.bottom);
   };
   const resize = () => {
     renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);

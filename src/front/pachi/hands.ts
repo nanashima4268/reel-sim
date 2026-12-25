@@ -11,6 +11,9 @@ const TIME = { back: 160, turn: 260, down: 35, up: 90, slide: 120 };
 /** how far the push button sinks (measured), and the small keys (mm, provisional) */
 const SINK = { button: 7, key: 1.8, purge: 3, stop: 2.5, slide: 28 };
 
+/** ms a still finger is on the handle until the scale comes, and until letting go no longer counts as a tap */
+const HOLD = { show: 160, look: 450 };
+
 type Key = 'handle' | 'stop' | 'button' | 'lend' | 'back' | 'purge' | 'slide';
 
 /**
@@ -99,11 +102,15 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
   });
 
   // --- fingers: before the view's own handling, which would turn the machine
-  let grab: { id: number; x: number; y: number; dir: number; raw: number; moved: boolean } | null = null;
+  let grab: { id: number; x: number; y: number; dir: number; raw: number; at: number; moved: boolean } | null = null;
   const around = (e: PointerEvent) => {
     const c = grip();
     return { dir: (Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180) / Math.PI, far: Math.hypot(e.clientX - c.x, e.clientY - c.y) };
   };
+  // a finger held on the machine selects no text of the page and calls up no menu
+  document.body.style.cssText += ';user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent';
+  canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
+  canvas.addEventListener('contextmenu', (e) => e.preventDefault());
   canvas.addEventListener('pointerdown', (e) => {
     if (e.button !== 0 || e.shiftKey) return;
     const key = find(e);
@@ -111,30 +118,32 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     e.stopImmediatePropagation();
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     if (key === 'handle') {
-      dial.show();
-      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: around(e).dir, raw: s.angle, moved: false };
+      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: around(e).dir, raw: s.angle, at: performance.now(), moved: false };
     } else press(key, e.pointerId);
   }, true);
   canvas.addEventListener('pointermove', (e) => {
-    if (e.pointerType === 'mouse' && !e.buttons && find(e) === 'handle') dial.show(true);
+    if (e.pointerType === 'mouse' && !e.buttons && find(e) === 'handle') dial.hover();
     if (grab?.id !== e.pointerId) return;
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return;
     const { dir, far } = around(e);
     // on the handle the hand turns it from where it stands; out on the scale it points at the figure
-    if (far > dial.reach) grab.raw = dial.reading(e.clientX, e.clientY);
+    dial.hold();
+    const there = dial.reading(e.clientX, e.clientY);
+    if (there !== null) grab.raw = there;
     // through the middle a direction means nothing
     else if (far > 10 && grab.moved) grab.raw = Math.max(0, Math.min(TURN, grab.raw + ((dir - grab.dir + 540) % 360) - 180));
     turnTo(Math.round(grab.raw));
     s.angle = s.set;
-    dial.show();
     grab.dir = dir;
     grab.moved = true;
   });
   const end = (e: PointerEvent) => {
     letGo(e.pointerId);
     if (grab?.id !== e.pointerId) return;
-    if (!grab.moved && e.type === 'pointerup') toggle();
+    // a long hold only looks at the scale
+    if (!grab.moved && e.type === 'pointerup' && performance.now() - grab.at < HOLD.look) toggle();
     grab = null;
+    dial.release();
   };
   canvas.addEventListener('wheel', (e) => find(e) === 'handle' && dial.roll(e), { capture: true, passive: false });
   for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) canvas.addEventListener(type, end);
@@ -150,13 +159,14 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     else if (e.code === 'KeyU') !e.repeat && scoop();
     else if (KEYS[e.code]) !e.repeat && press(KEYS[e.code], e.code);
     else return;
-    if (/^(Arrow|Enter)/.test(e.code)) dial.show();
+    if (/^(Arrow|Enter)/.test(e.code)) dial.key();
     e.preventDefault();
   });
   window.addEventListener('keyup', (e) => letGo(e.code));
   window.addEventListener('blur', () => {
     for (const by of [...s.held.keys()]) letGo(by);
     grab = null;
+    dial.release();
   });
 
   /** a tap on the balls of the lower tray lifts a handful into the upper one */
@@ -186,6 +196,8 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     deck.lend.lamp.emissiveIntensity = purse.canLend ? 0.55 : 0;
     deck.back.lamp.emissiveIntensity = purse.s.card !== null && !purse.s.lent ? 0.55 : 0;
     deck.card.show(purse.s.card);
+    // a tap passes without it
+    if (grab && performance.now() - grab.at > HOLD.show) dial.hold();
     dial.tick(ms);
   };
   return { s, dial, press, letGo, turnTo, toggle, scoop, pick, tick };

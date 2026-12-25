@@ -1,14 +1,16 @@
 import { TURN } from '../../engine/pachi/table.ts';
 
 /**
- * The scale that opens round the handle under a finger or the mouse: the handle itself is too small on a phone to be set to
- * a degree. The finger points at a figure, or steps by one; two marks lead back to the strengths last used on each side.
+ * The scale that is there while a finger holds the handle, or the mouse is over it: the handle itself is too small on a
+ * phone to be set to a degree. The finger slides out of the handle to a figure, or to one of two marks that lead back to
+ * the strengths last used on each side, and lets go. Colours and type are the page's (src/ui/theme.css).
  */
 const SVG = 'http://www.w3.org/2000/svg';
-/** px: radius of the scale's middle and its width; the direction of 0 degrees (anticlockwise from the right) */
-const R = 128, BAND = 54, ZERO = 200;
-/** ms it stays after the last touch, and after the mouse has left */
-const STAY = { touch: 3000, mouse: 500 };
+/** px: radius of the scale's middle and its width, of the marks; the direction of 0 degrees (anticlockwise from the right) */
+const R = 128, BAND = 54, MARKS = 79, ZERO = 200;
+const INNER = R - BAND / 2, OUTER = R + BAND / 2;
+/** ms it stays after a key */
+const KEY_STAY = 700;
 /** which side of the board a strength is for; between them balls go nowhere good */
 const LEFT = [38, 72] as const, RIGHT = 80;
 
@@ -22,6 +24,7 @@ export interface DialUse {
 const rad = (deg: number) => (deg * Math.PI) / 180;
 const at = (r: number, angle: number) => [r * Math.cos(rad(ZERO - angle)), -r * Math.sin(rad(ZERO - angle))] as const;
 const f1 = (n: number) => n.toFixed(1);
+const FIGURE = '700 28px Gauge, PanelUI, sans-serif';
 
 export function handleDial(use: DialUse) {
   const make = (tag: string, attrs: Record<string, string | number>, parent: Element, text?: string) => {
@@ -36,95 +39,96 @@ export function handleDial(use: DialUse) {
     return `M${f1(p[0])} ${f1(p[1])}A${r} ${r} 0 0 1 ${f1(q[0])} ${f1(q[1])}`;
   };
   const root = document.createElementNS(SVG, 'svg');
-  root.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:visible;opacity:0;transition:opacity .12s;pointer-events:none;touch-action:none;user-select:none;-webkit-user-select:none;font-family:PanelUI,system-ui,sans-serif;outline:none';
-  for (const [k, v] of Object.entries({ role: 'slider', tabindex: '0', 'aria-label': 'ハンドルの強さ', 'aria-valuemin': '0', 'aria-valuemax': String(TURN) })) root.setAttribute(k, v);
+  root.style.cssText = 'position:fixed;left:0;top:0;width:1px;height:1px;overflow:visible;visibility:hidden;pointer-events:none;touch-action:none;outline:none';
+  for (const [k, v] of Object.entries({ role: 'slider', 'aria-label': 'ハンドルの強さ', 'aria-valuemin': '0', 'aria-valuemax': String(TURN) })) root.setAttribute(k, v);
   document.body.append(root);
 
   const wheel = make('g', {}, root);
-  const band = make('path', { d: arc(R, -6, TURN + 6), fill: 'none', stroke: '#081426', 'stroke-opacity': 0.88, 'stroke-width': BAND }, wheel);
-  band.style.cursor = 'grab';
-  const filled = make('path', { fill: 'none', 'stroke-width': 4 }, wheel);
+  const band = make('path', { d: arc(R, -6, TURN + 6), fill: 'none', 'stroke-width': BAND, style: 'stroke:#1c2024f0;filter:drop-shadow(0 4px 10px #0007);cursor:grab' }, wheel);
+  make('path', { d: arc(R - 21, 0, TURN), fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round', style: 'stroke:var(--input)' }, wheel);
+  const filled = make('path', { fill: 'none', 'stroke-width': 4, 'stroke-linecap': 'round' }, wheel);
   let ticks = ['', '', ''];
   for (let d = 0; d <= TURN; d++) {
     const kind = d % 10 === 0 ? 2 : d % 5 === 0 ? 1 : 0;
-    const [a, b] = [at(R - 19, d), at(R - [14, 10, 5][kind], d)];
+    const [a, b] = [at(R - 14, d), at(R - [9, 6, 2][kind], d)];
     ticks[kind] += `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}`;
-    if (d % 20 === 0) make('text', { x: f1(at(R + 11, d)[0]), y: f1(at(R + 11, d)[1] + 4), fill: '#cfe6ff', 'font-size': 11, 'text-anchor': 'middle' }, wheel, String(d));
+    if (d % 20 === 0) make('text', { x: f1(at(R + 13, d)[0]), y: f1(at(R + 13, d)[1] + 5), 'text-anchor': 'middle', style: 'fill:var(--muted-foreground);font:700 14px Gauge,sans-serif' }, wheel, String(d));
   }
-  ticks.forEach((d, i) => make('path', { d, stroke: '#cfe6ff', 'stroke-width': [0.7, 1, 1.8][i], 'stroke-opacity': [0.6, 0.85, 1][i] }, wheel));
+  ticks.forEach((d, i) => make('path', { d, 'stroke-width': [0.7, 1, 1.6][i], style: `stroke:var(--${i === 2 ? 'foreground' : 'muted-foreground'})` }, wheel));
   const needle = make('path', { 'stroke-width': 3, 'stroke-linecap': 'round' }, wheel);
 
   const last = { left: 52, right: 100 };
-  const button = (parent: Element, label: string, press: () => void) => {
-    const g = make('g', { role: 'button', 'aria-label': label }, parent);
-    g.style.cursor = 'pointer';
-    g.addEventListener('pointerdown', (e) => {
-      e.preventDefault();
-      e.stopPropagation();
-      press();
-    });
-    return g;
-  };
   const marks = (['left', 'right'] as const).map((side) => {
-    const g = button(wheel, side === 'left' ? '前の左打ちの強さ' : '前の右打ちの強さ', () => set(last[side]));
-    make('circle', { r: 21, fill: 'transparent' }, g);
-    make('circle', { r: 14, fill: '#0d1c36', stroke: '#6ff0b8', 'stroke-width': 1.2 }, g);
-    make('text', { y: 4.5, 'font-size': 13, 'font-weight': 700, fill: '#6ff0b8', 'text-anchor': 'middle' }, g, side === 'left' ? '左' : '右');
-    return { g, side };
+    const g = make('g', { style: 'cursor:pointer' }, wheel);
+    make('circle', { r: 17, style: 'fill:#1c2024f0;filter:drop-shadow(0 2px 6px #0007)' }, g);
+    const text = make('text', { y: 5, 'text-anchor': 'middle', style: 'font:700 14px PanelUI,sans-serif' }, g, side === 'left' ? '左' : '右');
+    return { g, side, text };
   });
+  // the figure goes with the needle, outside the scale, where the finger does not cover it
+  const label = make('g', {}, root);
+  make('rect', { x: -33, y: -21, width: 66, height: 42, rx: 12, style: 'fill:#1c2024f0;filter:drop-shadow(0 4px 10px #0007)' }, label);
+  const figure = make('text', { y: 10, 'text-anchor': 'middle', style: `font:${FIGURE};fill:var(--foreground)` }, label);
 
-  // the figure, where no finger covers it, between two keys of one degree each
-  const box = make('g', {}, root);
-  make('rect', { x: -80, y: -27, width: 160, height: 54, rx: 14, fill: '#081426', 'fill-opacity': 0.92, stroke: '#35608f' }, box);
-  const figure = make('text', { y: 5, 'font-size': 26, 'font-weight': 700, fill: '#fff', 'text-anchor': 'middle' }, box);
-  const state = make('text', { y: 20, 'font-size': 10, 'text-anchor': 'middle' }, box);
-  let repeat = 0;
-  const letUp = () => clearTimeout(repeat);
-  for (const [x, by] of [[-56, -1], [56, 1]]) {
-    const g = button(box, by < 0 ? '1度弱く' : '1度強く', () => {
-      const go = (wait: number) => {
-        set(use.angle() + by);
-        repeat = window.setTimeout(go, wait, 110);
-      };
-      letUp();
-      go(420);
-    });
-    make('rect', { x: x - 24, y: -27, width: 48, height: 54, fill: 'transparent' }, g);
-    make('path', { d: `M${x - 8} 0H${x + 8}${by > 0 ? `M${x} -8V8` : ''}`, stroke: '#9fd0ff', 'stroke-width': 3, 'stroke-linecap': 'round' }, g);
-  }
-  for (const type of ['pointerup', 'pointercancel', 'blur']) window.addEventListener(type, letUp);
-
-  let left = 0;
-  let over = false;
-  let centre = { x: 0, y: 0 };
-  const show = (mouse = false) => (left = Math.max(left, mouse ? STAY.mouse : STAY.touch));
-  function set(angle: number) {
-    use.turnTo(Math.round(angle));
-    show();
-  }
-  /** the figure a point of the screen lies at */
-  const reading = (x: number, y: number) => {
+  /** held by a finger or a pressed mouse; the mouse only over it; ms left after a key */
+  let held = false, over = false, left = 0;
+  let centre = { x: 0, y: 0, k: 1, r: 46 };
+  const far = (x: number, y: number) => Math.hypot(x - centre.x, y - centre.y);
+  /** the figure a point of the screen lies at; past the ends it is under 0 or over TURN */
+  const direction = (x: number, y: number) => {
     const dir = (Math.atan2(centre.y - y, x - centre.x) * 180) / Math.PI;
-    // measured from the middle of the part that has no scale, so that both ends hold
-    const turned = (((ZERO - dir + (360 - TURN) / 2) % 360) + 360) % 360 - (360 - TURN) / 2;
-    return Math.max(0, Math.min(TURN, turned));
+    const spare = (360 - TURN) / 2;
+    return ((((ZERO - dir + spare) % 360) + 360) % 360) - spare;
   };
-  let drag: { id: number; off: number } | null = null;
-  band.addEventListener('pointerdown', (e) => {
+  const markAt = (x: number, y: number) =>
+    marks.find(({ side }) => {
+      const [mx, my] = at(MARKS * centre.k, last[side]);
+      return Math.hypot(x - centre.x - mx, y - centre.y - my) < 20 * centre.k;
+    })?.side;
+  /** what a finger there means: a figure of the scale, a mark, or nothing (null): still on the handle */
+  const reading = (x: number, y: number) => {
+    const side = markAt(x, y);
+    if (side) return last[side];
+    return far(x, y) > (INNER - 6) * centre.k ? Math.max(0, Math.min(TURN, direction(x, y))) : null;
+  };
+  const hold = () => {
+    held = true;
+  };
+  /** let go: it is gone at once, and the strength is kept for the marks */
+  const release = () => {
+    held = over = false;
+    left = 0;
+    if (!use.shooting()) return;
+    const a = use.angle();
+    if (a >= LEFT[0] && a <= LEFT[1]) last.left = a;
+    else if (a >= RIGHT) last.right = a;
+  };
+
+  // the mouse can also press on the scale itself
+  let drag: number | null = null;
+  const point = (e: PointerEvent) => {
+    const to = reading(e.clientX, e.clientY);
+    if (to !== null) use.turnTo(Math.round(to));
+  };
+  wheel.addEventListener('pointerdown', (e) => {
     e.preventDefault();
-    band.setPointerCapture(e.pointerId);
-    // near the needle the finger takes hold of it as it is; elsewhere the needle comes to the finger
-    const off = use.angle() - reading(e.clientX, e.clientY);
-    drag = { id: e.pointerId, off: Math.abs(off) < 7 ? off : 0 };
-    set(reading(e.clientX, e.clientY) + drag.off);
+    wheel.setPointerCapture(e.pointerId);
+    drag = e.pointerId;
+    hold();
+    point(e);
   });
-  band.addEventListener('pointermove', (e) => {
-    if (drag?.id === e.pointerId) set(reading(e.clientX, e.clientY) + drag.off);
+  wheel.addEventListener('pointermove', (e) => drag === e.pointerId && point(e));
+  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const)
+    wheel.addEventListener(type, (e) => {
+      if (drag !== e.pointerId) return;
+      drag = null;
+      release();
+      over = type === 'pointerup' && e.pointerType === 'mouse';
+    });
+  window.addEventListener('pointermove', (e) => {
+    if (!over || held) return;
+    const d = far(e.clientX, e.clientY), a = direction(e.clientX, e.clientY);
+    if (d > centre.r + 8 && (d > OUTER * centre.k + 8 || a < -12 || a > TURN + 12)) release();
   });
-  for (const type of ['pointerup', 'pointercancel', 'lostpointercapture'] as const) band.addEventListener(type, () => (drag = null));
-  root.addEventListener('pointerenter', (e) => (over = e.pointerType === 'mouse'));
-  root.addEventListener('pointerleave', () => (over = false));
-  root.addEventListener('focus', () => root.matches(':focus-visible') && show());
   let rolled = 0;
   /** a mouse wheel or two fingers on a pad: a degree for every notch */
   const roll = (e: WheelEvent) => {
@@ -133,46 +137,39 @@ export function handleDial(use: DialUse) {
     rolled -= e.deltaMode ? Math.sign(e.deltaY) * 40 : e.deltaY;
     const by = Math.trunc(rolled / 40);
     rolled -= by * 40;
-    if (by) set(use.angle() + Math.max(-3, Math.min(3, by)));
-    show(true);
+    if (by) use.turnTo(Math.round(use.angle()) + Math.max(-3, Math.min(3, by)));
+    over = true;
   };
-  root.addEventListener('wheel', roll, { passive: false });
+  wheel.addEventListener('wheel', roll, { passive: false });
 
   let drawn = '';
   const tick = (ms: number) => {
-    if (drag || over) show(true);
     const angle = use.angle();
-    if (!drag && use.shooting()) {
-      if (angle >= LEFT[0] && angle <= LEFT[1]) last.left = angle;
-      else if (angle >= RIGHT) last.right = angle;
-    }
-    left = Math.max(0, left - ms);
-    const c = left > 0 ? use.place() : null;
-    const open = !!c;
-    root.style.opacity = open ? '1' : '0';
-    band.style.pointerEvents = box.style.pointerEvents = open ? 'auto' : 'none';
-    for (const { g } of marks) g.style.pointerEvents = open ? 'auto' : 'none';
+    if (left > 0 && (left -= ms) <= 0 && !held && !over) release();
+    const c = held || over || left > 0 ? use.place() : null;
+    root.style.visibility = c ? 'visible' : 'hidden';
+    wheel.style.pointerEvents = c ? 'auto' : 'none';
     root.setAttribute('aria-valuenow', String(Math.round(angle)));
     if (!c) return;
-    centre = c;
     // clear of a handle that is large on the screen
-    const k = Math.max(1, (c.r + 45) / (R - BAND / 2));
-    const x = Math.max(90, c.x - (R + 52) * k), y = Math.max(40, c.y - (R + 16) * k);
+    const k = Math.max(1, (c.r + 45) / INNER);
+    centre = { ...c, k };
     const now = [f1(c.x), f1(c.y), f1(k), f1(angle), use.shooting(), last.left, last.right].join();
     if (now === drawn) return;
     drawn = now;
     wheel.setAttribute('transform', `translate(${f1(c.x)} ${f1(c.y)}) scale(${k.toFixed(3)})`);
-    box.setAttribute('transform', `translate(${f1(x)} ${f1(y)})`);
-    const ink = use.shooting() ? '#ff8a2a' : '#8b98a8';
-    filled.setAttribute('d', arc(R - 22, 0, Math.max(0.1, angle)));
-    const [a, b] = [at(R - 26, angle), at(R + 24, angle)];
+    const [lx, ly] = at(OUTER * k + 34, angle);
+    label.setAttribute('transform', `translate(${f1(Math.min(innerWidth - 41, Math.max(41, c.x + lx)))} ${f1(Math.max(30, c.y + ly))})`);
+    const ink = use.shooting() ? 'var(--highlight)' : 'var(--muted-foreground)';
+    const [a, b] = [at(INNER, angle), at(OUTER, angle)];
+    filled.setAttribute('d', arc(R - 21, 0, Math.max(0.1, angle)));
     needle.setAttribute('d', `M${f1(a[0])} ${f1(a[1])}L${f1(b[0])} ${f1(b[1])}`);
-    filled.setAttribute('stroke', ink);
-    needle.setAttribute('stroke', ink);
-    figure.textContent = `${Math.round(angle)}°`;
-    state.textContent = use.shooting() ? '発射中' : '停止中';
-    state.setAttribute('fill', ink);
-    for (const { g, side } of marks) g.setAttribute('transform', `translate(${at(R - 49, last[side]).map(f1).join(' ')})`);
+    filled.style.stroke = needle.style.stroke = ink;
+    figure.textContent = `${Math.round(angle)}`;
+    for (const { g, side, text } of marks) {
+      g.setAttribute('transform', `translate(${at(MARKS, last[side]).map(f1).join(' ')})`);
+      text.style.fill = use.shooting() && Math.round(angle) === last[side] ? 'var(--highlight)' : 'var(--foreground)';
+    }
   };
-  return { show, tick, reading, roll, reach: R - BAND / 2, last };
+  return { hold, release, hover: () => (over = true), key: () => (left = KEY_STAY), tick, reading, roll, last };
 }

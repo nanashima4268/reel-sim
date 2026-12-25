@@ -8,7 +8,8 @@ import { Table } from '../../engine/pachi/table.ts';
 import { proof } from '../../machines/p1-proof.ts';
 import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
-import { actions } from '../../ui/bridge.ts';
+import { actions, applyThemeAttributes } from '../../ui/bridge.ts';
+import '../../ui/theme.css';
 import { step, tell } from '../boot.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
@@ -32,38 +33,38 @@ export async function main(key: string) {
   await lcd.load();
   const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
 
-  const box = document.createElement('div');
-  box.id = 'ui-root';
-  box.style.cssText = 'position:fixed;left:16px;right:16px;bottom:calc(env(safe-area-inset-bottom) + 12px);display:grid;gap:6px;text-align:center;pointer-events:none';
-  // beside the machine where there is room
-  if (innerWidth > 1.3 * innerHeight) Object.assign(box.style, { right: 'auto', width: '240px' });
-  const figures = document.createElement('p');
-  const proved = document.createElement('p');
-  figures.style.margin = proved.style.margin = '0';
-  // stands in for the lending unit until there is one (docs/plans/pachinko.md)
-  const note = Object.assign(document.createElement('button'), { type: 'button', textContent: '1万円を入れる（仮）' });
-  note.style.cssText = 'min-height:44px;padding:0 16px';
-  const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'この端末の計算を照合' });
-  button.style.cssText = 'min-height:44px;padding:0 16px';
-  const row = document.createElement('div');
-  row.style.cssText = 'display:flex;gap:8px;justify-content:center;flex-wrap:wrap';
-  row.append(note, button);
-  // the machine is touched through the text
-  row.style.pointerEvents = 'auto';
-  box.append(figures, row, proved);
-  document.body.append(box);
-  const trays = new TrayBalls();
-  const hands = bindHands(canvas, cab, table, trays);
-  note.addEventListener('click', () => (purse.s.card = (purse.s.card ?? 0) + 10000));
+  // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
+  applyThemeAttributes('p1', 'A');
+  const root = document.getElementById('ui-root')!;
+  root.innerHTML = `
+    <header class="pointer-events-none fixed top-[calc(env(safe-area-inset-top)+12px)] left-[calc(env(safe-area-inset-left)+12px)] z-[6] phone:right-3">
+      <dl class="float flex items-end gap-5 rounded-xl px-4 py-2 whitespace-nowrap phone:justify-between phone:gap-2">
+        ${['差玉', '持ち玉', '計数', '回転'].map((name, i) => `<div><dt class="text-xs text-muted-foreground">${name}</dt><dd class="font-gauge ${i ? 'text-xl' : 'text-[28px]'} leading-none">0</dd></div>`).join('')}
+      </dl>
+    </header>
+    <div class="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+12px)] left-[calc(env(safe-area-inset-left)+12px)] z-[5] grid justify-items-start gap-2 phone:right-3 phone:justify-items-center">
+      <p role="status" class="float rounded-lg px-3 py-2 text-sm" hidden></p>
+      <div class="pointer-events-auto flex gap-2">
+        ${['10,000円入れる（仮）', '計算を確認'].map((name) => `<button type="button" class="float h-11 touch-manipulation rounded-lg px-4 text-xs whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground active:bg-card">${name}</button>`).join('')}
+      </div>
+    </div>`;
+  const figures = [...root.querySelectorAll('dd')];
+  const status = root.querySelector('p')!;
+  // the first stands in for the lending unit until there is one (docs/plans/pachinko.md)
+  const [note, button] = root.querySelectorAll('button');
+  let proved = '';
   const check = () => {
     const t0 = performance.now();
     const r = proof();
     const result = { ...r, ms: Math.round(performance.now() - t0) };
-    proved.textContent = `${r.balls}玉　照合番号 ${r.hash}　${result.ms}ミリ秒`;
+    proved = `${r.balls}玉　番号 ${r.hash}　${result.ms}ミリ秒`;
     return result;
   };
   button.addEventListener('click', check);
   (window as unknown as { __proof?: unknown }).__proof = check;
+  const trays = new TrayBalls();
+  const hands = bindHands(canvas, cab, table, trays);
+  note.addEventListener('click', () => (purse.s.card = (purse.s.card ?? 0) + 10000));
 
   addEventListener('resize', cab.resize);
   bindView(canvas, cab.control, cab.aim, hands.pick, () => false, () => false);
@@ -100,10 +101,14 @@ export async function main(key: string) {
     const { held: waiting } = table.game.s;
     lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
     cab.renderer.render(cab.scene, cab.camera);
-    const { shot, paid, held } = table.game.s;
+    const { shot, paid } = table.game.s;
     const { upper, lower, counted, full } = purse.s;
-    const text = full ? '下皿が満杯です。下皿の前のつまみを動かして玉を抜いてください' : `試作　上皿 ${upper}　下皿 ${lower}　計数 ${counted}　発射 ${shot}　払い出し ${paid}　回転 ${spins}　保留 ${held[0].length}・${held[1].length}`;
-    if (figures.textContent !== text) figures.textContent = text;
+    [paid - shot, upper + lower, counted, spins].forEach((n, i) => {
+      const text = `${i === 0 && n > 0 ? '+' : ''}${n.toLocaleString()}`;
+      if (figures[i].textContent !== text) figures[i].textContent = text;
+    });
+    const say = full ? '下皿が満杯です。前のつまみで玉を抜いてください' : proved;
+    if (status.textContent !== say) status.hidden = !(status.textContent = say);
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
