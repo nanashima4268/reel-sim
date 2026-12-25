@@ -30,6 +30,16 @@ const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
   '2b': [...ALL, ...M2],
 };
 const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700'), ...pictures(0, 'panels/ice-cave'), ...pictures(1, 'lcd/aurora-far', 'lcd/aurora-ice')] };
+/** the loading screen in the machine's own look: its lower panel (among the files above), the part of it to keep in view, the colour the picture ends in below, the machine's bright colour (--highlight in src/ui/theme.css) and the face of its name */
+const M2_LOOK = { art: 'panels/ruby-lower.webp', at: '86% 40%', ground: '#2a0708', bright: '#f2c14e', face: 'Shaft' };
+const LOOKS: Record<string, typeof M2_LOOK> = {
+  m1: { art: 'panels/swallow-lower.webp', at: '50% 0%', ground: '#021450', bright: '#ffd400', face: 'Flight' },
+  m2: M2_LOOK,
+  m3: { art: 'panels/fox-lower.webp', at: '84% 30%', ground: '#1c0a26', bright: '#ff8a4a', face: 'Matsuri' },
+  '2a': M2_LOOK,
+  '2b': M2_LOOK,
+  p1: { art: 'panels/ice-cave.webp', at: '50% 60%', ground: '#0d2a40', bright: '#ff9a3c', face: 'PanelUI' },
+};
 /** the tray of the machines that pay medals out: a script of its own, with the physics */
 export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
 
@@ -42,7 +52,7 @@ export interface Built {
 /** the data index.html reads: `size` tells the bytes of a file of public/; without `built` (the development server) only the names */
 export function needs(size: (file: string) => number, built?: Built) {
   const script = ([url, bytes]: [string, number]): Need => [url, 'script', 1, bytes];
-  const of = (key: string, m: { name: string }, files: Need[]) => [key, { name: shortName(m), files: built ? files : [] }] as const;
+  const of = (key: string, m: { name: string }, files: Need[]) => [key, { name: shortName(m), kind: Object.hasOwn(PACHI_MACHINES, key) ? 'pachi' : 'slot', look: LOOKS[key], files: built ? files : [] }] as const;
   return Object.fromEntries([
     ...Object.entries(MACHINES).map(([key, m]) =>
       of(key, m, [

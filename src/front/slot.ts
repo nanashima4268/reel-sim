@@ -1,4 +1,4 @@
-import { LIGHT_TEXT, SLOW_MS, step, tell, timed } from './boot.ts';
+import { breathe, LIGHT_TEXT, SLOW_MS, step, tell, timed } from './boot.ts';
 import { crafted } from './craft.ts';
 import { capHeight, leverAngle } from './actuators.ts';
 import { bindView, type CameraCommand } from './view-control.ts';
@@ -48,6 +48,7 @@ import { HALL_MESSAGE, LCD_H, LCD_W, type LcdModel, loadBackdrop, loadCounterFon
 import { COUNTER_KEYS, type CounterKey, idle, initialUi, pressKey } from './counter-ui.ts';
 import { type LenderKey, type LenderPage, lenderType } from './lender-screen.ts';
 import { drawTape } from './symbols.ts';
+import { timingDone } from './timing.ts';
 import { actions, type AnswerView, applyThemeAttributes, data as dataStore, type DataView, info, covered, play, safariRate, type PlayView, type Prefs, prefs, saveFailed, screen, tune as tuneStore, uiOwnsKey } from '../ui/bridge.ts';
 import { clearInsets } from '../ui/layout.ts';
 import { asApp, firstMachine, LAST_KEY, nameMachine, watchInstall } from '../ui/install.ts';
@@ -139,7 +140,8 @@ const store = {
 
 /** the first notice, while it is still being read (main.ts closes it; index.html removes it if it was read before) */
 const notice = document.getElementById('notice');
-const loadingScreen = $('loading').cloneNode(true);
+const loadingScreen = $('loading').cloneNode(true) as HTMLElement;
+loadingScreen.querySelector('#timing')?.remove();
 const machineKey = firstMachine(new URLSearchParams(location.search), store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k));
 const SESSION_KEY = sessionKey(machineKey);
 watchInstall();
@@ -208,13 +210,16 @@ function tellRetired(s: SavedSession) {
   ok.focus();
 }
 
+/** index.html: gives a loading screen the look of a machine */
+declare function loadLook(box: HTMLElement, machine: string): void;
 /** another machine is on its way: its loading screen appears at once and goes on in the next page */
 function showLeaving(url = location.href) {
   const box = loadingScreen.cloneNode(true) as HTMLElement;
   box.className = 'over';
-  box.querySelector('i')!.style.transform = '';
-  box.querySelector('p')!.lastChild!.textContent = 'データ読み込み中'; // the copy tells how far this page was
-  box.querySelector('b')!.textContent = shortName(MACHINES[firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k))]);
+  loadLook(box, firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k)));
+  box.querySelector<HTMLElement>('i')!.style.transform = ''; // the copy tells how far this page was
+  box.querySelector('.what')!.textContent = 'データ読み込み中';
+  box.querySelector('.note')!.textContent = '';
   document.body.append(box);
 }
 
@@ -1821,6 +1826,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await step(0.75, '台と店内を描画中');
   await cab.warm((share) => tell(0.75 + 0.2 * share));
   timed('pictures');
+  await breathe();
   lcd?.prepare(cab.renderer);
   foxLcd?.picture.prepare(cab.renderer);
   {
@@ -1860,11 +1866,16 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   }
   hud();
   timed('prepare');
+  await breathe();
   await tray?.prepare(cab.prepare);
+  await breathe();
   await cab.room.lender.prepare(cab.prepare);
+  await breathe();
   await cab.prepare();
   timed('probe');
   if (!(await probed)) await pace.probe();
+  const late = await timingDone(() => tell(1, '準備ができました'));
+  if (late !== null) prefs.update({ offset: (offset = late) });
   timed('play');
   loop();
   mountUi($('ui-root'));

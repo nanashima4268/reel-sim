@@ -30,17 +30,32 @@ function loadStep(work, text) {
   loading.work = Math.max(loading.work, work);
   if (text) loading.text = text;
   const box = document.getElementById('loading');
-  if (!box || !box.querySelector('i')) return;
+  if (!box || !box.querySelector('.status')) return;
   // files and work each fill their part, so it never goes back
   const share = 0.4 * loading.fetched + 0.6 * loading.work;
-  box.querySelector('b').textContent = loading.needs[loading.machine].name;
   box.querySelector('i').style.transform = `scaleX(${share})`;
   box.querySelector('[role=progressbar]').setAttribute('aria-valuenow', Math.round(100 * share));
-  // the files' size below: alone while nothing else is done, named when some are still on their way later on
+  // the files' size beside it: alone while nothing else is done, named when some are still on their way later on
   const size = loading.bytes && `${(loading.fetched * loading.bytes / 1e6).toFixed(1)} / ${(loading.bytes / 1e6).toFixed(1)} MB`;
-  const [what, note] = loading.text.split('\n');
-  const below = size && what === 'データ読み込み中' ? size : size && loading.work && loading.fetched < 1 ? `データ ${size}` : note;
-  box.querySelector('p').lastChild.textContent = below ? `${what}\n${below}` : what;
+  const [what, note = ''] = loading.text.split('\n');
+  box.querySelector('.what').textContent = what;
+  box.querySelector('.note').textContent = size && what === 'データ読み込み中' ? size : size && loading.work && loading.fetched < 1 ? `データ ${size}` : note;
+}
+// the machine's name, colours and picture; the picture is among its files and fades in when it is there
+function loadLook(box, key) {
+  const { name, look } = loading.needs[key];
+  // the first notice stands on the same ground, beside this screen
+  const { style } = box.className === 'over' ? box : document.documentElement;
+  style.setProperty('--ground', look.ground);
+  style.setProperty('--bright', look.bright);
+  const title = box.querySelector('b');
+  title.textContent = name;
+  title.style.fontFamily = `${look.face},PanelUI,sans-serif`;
+  const art = box.querySelector('img');
+  art.style.objectPosition = look.at;
+  art.onload = () => art.classList.add('there');
+  art.classList.remove('there');
+  art.src = './' + look.art;
 }
 {
   const query = new URLSearchParams(location.search);
@@ -111,18 +126,84 @@ addEventListener('error', ({ target: t }) => {
 #nav b{position:absolute;transform:translate(-50%,-100%);display:grid;place-items:center;border-radius:10px;background:#d8102c;color:#fff;font-family:Gauge,sans-serif;font-weight:900;box-shadow:0 0 18px #ff3355aa;border:2px solid #fff}
 #nav b.done{opacity:.25;box-shadow:none}
 #toast{position:fixed;left:50%;top:calc(env(safe-area-inset-top) + 140px);transform:translateX(-50%);padding:8px 18px;border-radius:999px;background:#000c;border:1px solid #ffd400;color:#ffd400;font-weight:800;font-size:18px;white-space:nowrap;z-index:3;pointer-events:none}
-#loading{position:fixed;inset:0;display:grid;place-items:center;font-size:14px}
-#loading p{margin:0;width:min(280px,70vw);text-align:center}
-#loading b{display:block;min-height:1.6em;font-size:20px}
-#loading [role=progressbar]{display:block;height:4px;margin:12px 0 10px;border-radius:2px;background:#ffffff26;overflow:hidden}
-#loading i{display:block;height:100%;border-radius:2px;background:#e8ecef;transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
-#loading p>:last-child{display:block;min-height:3.2em;line-height:1.6;white-space:pre-line;font-variant-numeric:tabular-nums;color:#b9c2c9} /* room for a second line, so that the bar stays where it is */
-#view:has(~ #loading:not(.over)){visibility:hidden} /* the cabinet is drawn piece by piece meanwhile; also behind the first notice, which lets the page show through */
-#loading:has(~ #notice):not([role]){z-index:1000;place-items:end center;padding-bottom:calc(env(safe-area-inset-bottom) + 24px);pointer-events:none} /* below the first notice, while it is read */
-@media (max-height:640px){#loading:has(~ #notice):not([role]){padding-bottom:0} #loading:has(~ #notice):not([role]) p>:not([role]){display:none}} /* no room but for the bar */
-#loading.over{z-index:1000;background:inherit} /* the way to another machine: over the one being left */
-#loading[role=alert]{z-index:1000;background:#1c2024;color:#e8ecef;text-align:center} /* above the first notice, which cannot be closed without the script */
-#loading button{display:block;min-height:44px;margin:16px auto 0;padding:8px 24px;border:0;border-radius:8px;background:#e8ecef;color:#1c2024;font:inherit;font-weight:700;cursor:pointer}
+/* the loading screen: the machine's picture, what can be done meanwhile, and how far it is, always at the bottom (docs/specs/loading.md) */
+html{--status:calc(104px + env(safe-area-inset-bottom));--side:max(24px,env(safe-area-inset-right))}
+#loading{position:fixed;inset:0;z-index:1;display:grid;grid-template:minmax(0,1fr) auto var(--status)/minmax(0,1fr);background:var(--ground);color:#fff;font-size:14px;line-height:1.6}
+#loading.over{z-index:1000} /* the way to another machine: over the one being left */
+#loading img{width:100%;height:100%;object-fit:cover;opacity:0}
+#loading img.there{opacity:1;transition:opacity .4s}
+#loading .status{grid-row:3;align-self:start;padding:16px var(--side) 0 24px}
+#loading b{display:block;font-size:20px;line-height:28px;font-weight:400}
+#loading [role=progressbar]{display:block;height:6px;margin:8px 0;border-radius:3px;background:#ffffff33;overflow:hidden}
+#loading i{display:block;height:100%;border-radius:3px;background:var(--bright);transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
+#loading .line{display:flex;justify-content:space-between;gap:16px;white-space:nowrap;font-variant-numeric:tabular-nums}
+#loading .note{color:#ffffffb8}
+#view:has(~ #loading:not(.over)){visibility:hidden} /* the cabinet is drawn piece by piece meanwhile */
+#loading button{min-height:44px;padding:8px 24px;border:0;border-radius:8px;background:var(--bright);color:#14100a;font:700 16px PanelUI,system-ui,sans-serif;cursor:pointer}
+#loading :focus-visible{outline:2px solid #fff;outline-offset:2px}
+#loading[role=alert]{z-index:1000;display:grid;grid-template:1fr/1fr;place-items:center;text-align:center} /* above the first notice, which cannot be closed without the script */
+#loading[role=alert] button{display:block;margin:16px auto 0}
+/* the first notice stands where the measuring will */
+#notice.first{padding:0;background:none;place-items:end stretch}
+#notice.first>div{max-width:none;max-height:100dvh;padding:24px var(--side) 24px 24px;border-radius:0;background:var(--ground)}
+#loading:has(~ #notice.first)~#notice.first{bottom:var(--status)}
+#loading:has(~ #notice.first)~#notice.first>div{max-height:calc(100dvh - var(--status))}
+/* measuring the timing meanwhile (src/front/timing.ts) */
+#notice.first button{border-radius:8px;background:var(--bright);color:#14100a}
+#notice.first h2{margin:0 0 8px;font-size:20px;line-height:28px}
+#notice.first dl{margin:0;font-size:14px;line-height:28px}
+#notice.first dl>div{display:flex;justify-content:space-between;gap:16px;padding:8px 0;border-bottom:1px solid #ffffff2e}
+#notice.first dd{display:flex;gap:6px;align-items:center;margin:0}
+#notice.first kbd{min-width:28px;padding:3px 8px;border-color:#ffffff80;background:none}
+#notice.first p span{display:inline-block}
+#notice.first p{margin:16px 0;font-size:12px;color:#ffffffb8}
+#loading:has(~ #notice.first) #timing{visibility:hidden}
+#timing{grid-row:2;padding:16px var(--side) 0 24px}
+#timing.open{padding-top:24px}
+#timing h2{margin:0 0 4px;font-size:20px;line-height:28px}
+#timing .say{min-height:3.2em;line-break:strict;color:#ffffffd9}
+#timing .strip{position:relative;height:72px;margin-top:16px;border-radius:8px;overflow:hidden;background:linear-gradient(var(--bright),var(--bright)) center/4px 100% no-repeat #ffffff1f}
+#timing .strip span{position:absolute;inset:10px 0;will-change:transform;background:linear-gradient(#fff,#fff) center/6px 100% no-repeat}
+#timing button.pad{display:grid;place-items:center;align-content:center;width:100%;height:112px;margin-top:12px;background:none;box-shadow:inset 0 0 0 2px #ffffff80;color:#fff;font-weight:400;font-size:14px;touch-action:none;user-select:none;-webkit-user-select:none;-webkit-tap-highlight-color:transparent}
+#timing .pad b{font:700 40px/1.1 Gauge,sans-serif;font-variant-numeric:tabular-nums}
+#timing button.pad.down{background:#ffffff29}
+#timing .value{display:grid;align-content:center;height:196px;margin-top:16px;font:700 40px/1 Gauge,sans-serif}
+#timing .value small{margin-top:8px;font:14px/1.6 PanelUI,sans-serif;color:#ffffffb8}
+#timing .acts{display:flex;gap:12px;margin-top:16px}
+#loading button.plain{background:none;box-shadow:inset 0 0 0 1px #ffffff80;color:#fff;font-weight:400;font-size:14px}
+#timing .acts button{flex:1}
+@media (min-width:840px),(max-height:520px){ /* side by side: the picture, and the rest at its right */
+#loading:has(#timing.open),#loading:has(~ #notice.first){grid-template-columns:minmax(0,1fr) min(480px,58vw)}
+#loading:has(#timing.open) img,#loading:has(~ #notice.first) img{grid-area:1/1/4/2}
+#loading:has(#timing.open) .status,#loading:has(~ #notice.first) .status{grid-column:2}
+#timing.open{grid-area:1/2/3/3;align-self:center}
+#notice.first{place-items:stretch end}
+#notice.first>div{width:min(480px,58vw);display:grid;align-content:center}
+}
+@media (min-width:840px) and (min-height:521px){
+#loading .status,#timing,#notice.first>div{padding-left:40px;padding-right:40px}
+#loading b{font-size:28px}
+html{--status:120px}
+}
+@media (max-width:839px) and (min-height:521px){ /* the notice and the measuring start at the same height; 396px: what the measuring needs */
+html{--art:max(0px,min(36dvh,100dvh - var(--status) - 396px))}
+#loading:has(#timing.open),#loading:has(~ #notice.first){grid-template-rows:var(--art) 1fr var(--status)}
+#notice.first{place-items:stretch}
+#notice.first>div{margin-top:var(--art);max-height:none !important}
+}
+@media (max-height:520px){ /* a phone on its side */
+#notice.first dl>div{padding:4px 0}
+#notice.first p{margin:8px 0}
+html{--status:calc(84px + env(safe-area-inset-bottom))}
+#loading .status{padding-top:4px}
+#timing.open{padding-top:8px}
+#timing h2{font-size:16px;line-height:24px;margin:0}
+#timing .strip{height:44px;margin-top:8px}
+#timing button.pad{height:72px;margin-top:8px}
+#timing .pad b{font-size:28px}
+#timing .value{height:124px;margin-top:8px}
+#timing .acts{margin-top:8px}
+}
 </style>
 <link rel="stylesheet" href="/src/front/console.css">
 </head>
@@ -132,17 +213,33 @@ addEventListener('error', ({ target: t }) => {
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
 <div id="ui-root"></div>
-<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>データ読み込み中</span></p></div>
-<script>loadStep(0)</script>
-<div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
-  <h2 id="notice-title">回胴模擬遊技台</h2>
-  <p>オリジナルの機種を打てるシミュレーターです。実際の遊技とは異なります。</p>
-  <p>メダルに金銭的な価値はなく、換金や景品との交換はできません。18歳未満の方の実際の遊技は法律で禁止されています。のめり込みにご注意ください。</p>
-  <p class="keys"><kbd>Space</kbd> レバー　<kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd> 停止　<kbd>B</kbd> ベット</p>
-  <p class="touch">レバーとボタンは、台を直接タップして動かします。</p>
-  <button id="notice-ok" type="button" autofocus>打ち始める</button>
+<div id="loading"><img alt=""><div class="status"><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><div class="line"><span class="what">データ読み込み中</span><span class="note"></span></div></div></div>
+<script>loadLook(document.getElementById('loading'), loading.machine); loadStep(0)</script>
+<div id="notice" class="first" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
+  <h2 id="notice-title">操作</h2>
+  <dl data-kind="slot" class="keys">
+    <div><dt>レバー</dt><dd><kbd>Space</kbd></dd></div>
+    <div><dt>停止（左・中・右）</dt><dd><kbd>J</kbd> <kbd>K</kbd> <kbd>L</kbd></dd></div>
+    <div><dt>ベット</dt><dd><kbd>B</kbd></dd></div>
+  </dl>
+  <dl data-kind="slot" class="touch">
+    <div><dt>レバー・停止・ベット</dt><dd>台を直接タップ</dd></div>
+  </dl>
+  <dl data-kind="pachi" class="keys">
+    <div><dt>ハンドルを回す</dt><dd><kbd>←</kbd> <kbd>→</kbd></dd></div>
+    <div><dt>打つ・止める</dt><dd><kbd>Enter</kbd></dd></div>
+    <div><dt>玉を借りる</dt><dd><kbd>L</kbd></dd></div>
+    <div><dt>押しボタン</dt><dd><kbd>Space</kbd></dd></div>
+  </dl>
+  <dl data-kind="pachi" class="touch">
+    <div><dt>ハンドル</dt><dd>つまみをなぞって回す</dd></div>
+    <div><dt>玉貸・押しボタン</dt><dd>台を直接タップ</dd></div>
+  </dl>
+  <p>実際の遊技場には、18歳未満の方は客として立ち入れません。<span>（風営法 第18条・第22条）</span></p>
+  <button id="notice-ok" type="button" autofocus>わかりました</button>
 </div></div>
 <script>
+for (const dl of document.querySelectorAll('#notice dl')) if (dl.dataset.kind !== loading.needs[loading.machine].kind) dl.remove();
 // already read: gone before it is ever shown (main.ts sees to a first visit)
 try { if (localStorage.getItem('rs.notice') === '1') document.getElementById('notice').remove(); } catch { /* storage is blocked: show it */ }
 </script>
