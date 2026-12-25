@@ -2,6 +2,7 @@ import { readdirSync } from 'node:fs';
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_SOUND, hopperDelay, PAY_MS, parseSoundSettings, SOUND_KEY, Sound, stepGain } from '../src/front/audio.ts';
 import { HOPPER_START_MS, type Voice } from '../src/front/medal-sound.ts';
+import { P1_BANK, P1_FILES } from '../src/front/pachi/sound.ts';
 import { BANK, CUES, effectsOf, fileOf, musicFiles, type MachineNo } from '../src/front/sound-bank.ts';
 
 describe('sound settings (rs.sound)', () => {
@@ -35,7 +36,7 @@ describe('sound settings (rs.sound)', () => {
 
 describe('sound bank', () => {
   const machines: MachineNo[] = [1, 2, 3];
-  const shipped = new Set([...machines.flatMap(effectsOf), ...musicFiles()]);
+  const shipped = new Set([...machines.flatMap(effectsOf), ...musicFiles(), ...P1_FILES]);
 
   it('ships only the selected tracks', () => {
     expect(musicFiles().sort()).toEqual(['music/b10-the-rush', 'music/b7-suspense', 'music/b8-pixel-sprinter', 'music/m2-cz', 'music/m2-normal', 'music/m3-art', 'music/m3-big', 'music/m3-normal', 'music/m3-pre', 'music/m3-reg']);
@@ -47,6 +48,10 @@ describe('sound bank', () => {
   it('has every file it needs and no file it does not', () => {
     const files = readdirSync('public/sounds', { recursive: true }).map((f) => String(f).replaceAll('\\', '/')).filter((f) => f.endsWith('.mp3'));
     expect(files.map((f) => f.slice(0, -4)).sort()).toEqual([...shipped].sort());
+  });
+  it('the pachinko machine names no outcome in its cues: the figures sound the same for every draw', () => {
+    expect(Object.keys(P1_BANK).sort()).toEqual(['bgm.normal', 'confirm', 'deny', 'full', 'go', 'lend', 'reach', 'side', 'start', 'stop', 'stop1']);
+    for (const def of Object.values(P1_BANK)) expect(def.takes).toHaveLength(1);
   });
   it('gives each machine its own operation and win sounds', () => {
     for (const id of ['bet', 'start', 'stop', 'pay', 'payEnd', 'replay'] as const) {
@@ -66,7 +71,7 @@ describe('payout', () => {
     const cues: [id: string, when: number, length?: number][] = [];
     Object.assign(sound, { play: (id: string, o: { when?: number; length?: number } = {}) => (cues.push([id, o.when ?? 0, o.length]), true) });
     const runs: [medals: number, when: number][] = [];
-    Object.assign(sound, { medals: (list: Voice[], after = 0) => runs.push([list.filter((v) => v.sound.startsWith('chute')).length, after]) });
+    Object.assign(sound, { voices: (list: Voice[], after = 0) => runs.push([list.filter((v) => v.sound.startsWith('chute')).length, after]) });
     return { sound, cues, runs };
   };
   it('sounds one step per medal and ends on the last one', () => {

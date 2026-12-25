@@ -1,6 +1,6 @@
 # 音（効果音・曲・音量）
 
-範囲：`src/front/audio.ts`（`Sound`）、`src/front/medal-sound.ts`（メダルの音）、`src/front/lender-sound.ts`（貸機の音）、`src/front/sound-bank.ts`（合図と素材の対応）、`public/sounds/`。対象は全機種。
+範囲：`src/front/mixer.ts`（`Mixer`。音量・経路・曲の入れ替え）、`src/front/audio.ts`（`Sound`。スロット）、`src/front/pachi/sound.ts`（`PachiSound`）、`src/front/pachi/ball-sound.ts`（玉の音）、`src/front/medal-sound.ts`（メダルの音）、`src/front/lender-sound.ts`（貸機の音）、`src/front/sound-bank.ts`（合図と素材の対応）、`public/sounds/`。対象は全機種。
 S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の合図は [presentation](presentation.md)。
 
 ## 守ること
@@ -56,6 +56,30 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - **箱へ移す時**（140枚目）：両手ですくう音と箱へあける音。**仮**。
 - 全体に、下皿のくぼみの短い反射（操作部の下面、筐体の前面、ひざ）を掛ける。反射の時刻は寸法からの**推定**。
 - 音は、最初に触れた後、1コマ 4 ms までに刻んで計算する（Mac で合計約0.4秒）。終わる前に落ちたメダルは、その音が鳴らないことがある。
+
+## パチンコの音
+
+`src/front/pachi/`。決定 [0040](../decisions/0040-aurora-sound.md)、比べた録音と数値は [research/pachinko-ball-sound](../research/pachinko-ball-sound.md)。曲と効果音は `tools/synth/p1.py`。
+
+- **当落を渡さない。** `PachiSound` が受け取るのは、玉の当たり・入った口・払い出し・図柄の表示（`Spin`）だけ。`Draw` は渡さない。同じ図柄と時刻なら、当たりでも外れでも同じ音になる。
+- **盤面**：`World.listener.touch` の1回ごとに1音。釘は、しんちゅうの棒と周りの木の短い響きで、**同じ釘はいつも同じ高さ**。樹脂の壁、風車、ガラス、板、玉どうしは別の音。レールを滑る当たりは鳴らさない（発射の音に含む）。9 cm/s より遅い当たりは鳴らさない。
+- **発射**：低い打撃と「カチッ」→ 22ミリ秒後に戻る打撃 → 32ミリ秒後からレールを上る音（約0.25秒、だんだん大きく）。順と間隔は測定。レールの音の長さは、打つ強さで少し変わる。
+- **入賞口・一番下の穴**：受けの中で2〜3回当たって奥へ抜ける音。**仮**（単独の録音がない）。
+- **皿**：`TrayBalls.onHit` の1回ごと。直前の大きな音に隠れるものは、メダルと同じ決まり（`audible`）で鳴らさない。すくう時は、指で玉をかき分ける音を足す。玉抜きは、計数の通路を通る音（**仮**）。
+- 1コマの間の当たりは、20ミリ秒遅らせて、起きた時刻の間隔のまま鳴らす。
+- 押しボタン・小さいボタン・つまみの音は**仮**。
+
+|合図|時点|
+|---|---|
+|`start`／`side`|始動口に入った／賞球のある、ほかの口に入った|
+|`go`|回り始め。小さい音|
+|`stop1`|長い回転で、左・右が止まった時。左右が同じ図柄なら、右の代わりに `reach`|
+|`stop`|3つ同時、または最後の1つが止まった時。曲より約6 dB 大きい（測定）|
+|`lend`・`deny`|玉貸・返却を受けた／受けない|
+|`full`|下皿が満杯。5秒ごと（仮）|
+|曲|最初の回転から鳴り、回転をまたいで続く。回転のない時間が30秒続くと消える（仮）|
+
+リーチ・大当り・右打ち中の音と曲、長いリーチの後の無音は段階5で作る。
 
 ## 貸機の音
 
@@ -171,11 +195,12 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 
 - `npm test`（`test/sound.test.ts`）：設定の読み込み、各台が必要なファイルがあって余分なファイルがないこと、台ごとに別の音であること、払い出しの刻みと最後の1枚の時刻。
 - 鳴る時点：`?soundlog=1` で `window.__soundLog` に残る。`node tools/sound-timing.ts <名前> [--wait]` が1〜3号機を表にする（GPU ありのブラウザで測る）。期待値は、`start` がリール始動 ±5ms、`stop(i)` が押下 ±5ms、`rest(i)` が停止 ±5ms、ウェイト中のレバーでは `lever` だけが鳴り `start` はウェイト明け。結果は [sound-timing](../research/sound-timing.md)。
-- 出力：`node tools/sound-record.ts <m1|m2|m3> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
+- 出力：`node tools/sound-record.ts <m1|m2|m3|p1> <名前> [--play ...]` が、リミッターの後の音を録って、最大値、0dBFS を超えた数、最後の0.5秒の大きさ、読み込んだファイルの出だしの遅れ（8ms を超えたら失敗）を出す。
+- パチンコ：`node tools/sound-record.ts p1 <名前> --before "<js>"` が画面の出力を録る。玉の音だけなら `node tools/ball-sound.ts <出力.wav> <秒> <ハンドルの角度> [scoop]` が、ブラウザなしで盤面と皿と音を混ぜて書き出し、種類ごとの数と大きさを出す。
 - メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert|note|card]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
 - 長時間：`node tools/day-run.ts <m1|m2|m3>` が、オートで1日分（既定 8,000G）を実時間の数十倍の速さで通し、コンソールのエラー、止まらない音、二重の曲、音割れ（リミッターの後の出力）、進まなくなることを探す。時計と乱数を差し替えるだけで、画面と音は本物の経路を通る。1日分は `--rate 8000 --step 2`（10〜16分、メモリ約1.3GB）、音割れは 44100（既定）で `--games 1000`。3000 まで下げると、出力が上限をわずかに超える誤報が出る。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
-- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
+- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）、パチンコの曲と効果音は `python3 tools/synth/p1.py`（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
 ## 未検証
 

@@ -35,6 +35,8 @@ export interface TrayHit {
   /** closing speed, mm/s */
   speed: number;
   x: number;
+  /** s before the end of the time just gone through */
+  ago: number;
 }
 /** the lower tray's outline as planes a ball's centre stays inside of */
 const SIDES = (() => {
@@ -310,7 +312,7 @@ export class TrayBalls {
           z[j] -= nz * p;
         }
         if (vn < 0) {
-          if (vn < -BOUNCE.rest) this.onHit?.({ pan: this.pan[i] as Pan, on: 'ball', speed: -vn, x: x[i] });
+          if (vn < -BOUNCE.rest) this.onHit?.({ pan: this.pan[i] as Pan, on: 'ball', speed: -vn, x: x[i], ago: this.owed });
           const q = -(1 + (vn < -BOUNCE.rest ? BOUNCE.ball : 0)) * vn * share;
           const ut = Math.sqrt(Math.max(0, ux * ux + uy * uy + uz * uz - vn * vn));
           const k = ut > 0 ? share * Math.min(1, (DRAG.ball * -vn) / ut) : 0;
@@ -335,7 +337,7 @@ export class TrayBalls {
     z[i] += nz * depth;
     const vn = vx[i] * nx + vy[i] * ny + vz[i] * nz;
     if (vn >= 0) return;
-    if (vn < -BOUNCE.rest) this.onHit?.({ pan: this.pan[i] as Pan, on: 'pan', speed: -vn, x: x[i] });
+    if (vn < -BOUNCE.rest) this.onHit?.({ pan: this.pan[i] as Pan, on: 'pan', speed: -vn, x: x[i], ago: this.owed });
     const q = -(1 + (vn < -BOUNCE.rest ? BOUNCE.floor : 0)) * vn;
     const side = roll ? ROLL : 1;
     vx[i] += nx * q * side;
