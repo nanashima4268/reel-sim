@@ -53,6 +53,14 @@ export class PachiLcd {
     this.running = false;
   }
 
+  /** the picture with other figures standing in it, for the neighbours' photographs */
+  still(renderer: T.WebGLRenderer, figures: [number, number, number], now: number) {
+    const own = this.spin;
+    this.spin = { ...own, figures };
+    this.draw(renderer, now, 0);
+    this.spin = own;
+  }
+
   draw(renderer: T.WebGLRenderer, now: number, held: number) {
     this.figures.update(now, this.spin, now - this.at, this.from, held, this.running, this.sea.glow);
     this.sea.update(now, LCD_H);

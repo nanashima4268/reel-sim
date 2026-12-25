@@ -1,6 +1,6 @@
 /**
  * A pachinko machine's page: the machine in the round with the real balls and draws. Reached only by its address
- * (?m=p1) until the machine is finished (docs/plans/pachinko.md): the big wins and the hall are still to come.
+ * (?m=p1) until the machine is finished (docs/plans/pachinko.md): the big wins are still to come.
  */
 import { TICKS } from '../../engine/pachi/game.ts';
 import { TUNING } from '../../engine/pachi/physics.ts';
@@ -11,7 +11,8 @@ import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
 import { actions, applyThemeAttributes } from '../../ui/bridge.ts';
 import '../../ui/theme.css';
-import { LIGHT_TEXT, step, tell } from '../boot.ts';
+import { LIGHT_TEXT, SLOW_MS, step, tell } from '../boot.ts';
+import { atRest, lenderType } from '../lender-screen.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
 import { buildCabinet, type PachiView } from './cabinet.ts';
@@ -29,8 +30,8 @@ export async function main(key: string) {
   const cave = new Image();
   cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
-  await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
-  await step(0.05, '台を組み立て中');
+  await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却'), document.fonts.load('700 16px Gauge', '0'), lenderType()]);
+  await step(0.05, '台と店内を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
   const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
@@ -93,8 +94,24 @@ export async function main(key: string) {
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
   Object.assign(window, { __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands, __sound: sound });
   await step(0.5, LIGHT_TEXT);
-  await cab.prepare((share) => tell(0.5 + 0.5 * share));
+  const since = performance.now();
+  await cab.prepare((share, drawing) => tell(0.5 + 0.5 * share, drawing ? '台と店内を描画中' : performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
 
+  const { lender } = cab.room;
+  // what the unit's panel tells: the card and the balls that were counted. It is worked from stage 5 on
+  const panel = atRest(250);
+  let [lending, shown] = [0, -1e6];
+  const showPanel = (now: number) => {
+    const { card, counted, lent } = purse.s;
+    panel.lent += Math.max(0, lent - lending);
+    lending = lent;
+    lender.move(now, { note: -1, card: -1, lending: lent > 0 });
+    // its picture is made anew a few times a second at most
+    if (now - shown < 160) return;
+    shown = now;
+    lender.show({ ...panel, balance: card ?? 0, held: counted });
+  };
+  showPanel(performance.now());
   let last = performance.now();
   let owed = 0;
   let spins = 0;
@@ -129,6 +146,7 @@ export async function main(key: string) {
     sound.tick(now, purse.s.full);
     cab.deck.place(trays);
     cab.tick(now);
+    showPanel(now);
     const { held: waiting } = table.game.s;
     lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
     cab.renderer.render(cab.scene, cab.camera);

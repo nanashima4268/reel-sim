@@ -68,6 +68,12 @@ export function panelKeys(medals: boolean, v: LenderView): PanelKey[] {
   ];
 }
 
+/** what is lent, in the words of the machine it is lent to */
+const WORDS = {
+  medal: { unit: '枚', lend: 'メダル貸出', held: '持メダル', adding: '持メダルに加えています' },
+  ball: { unit: '玉', lend: '玉貸', held: '持玉', adding: '上皿に払い出しています' },
+};
+const wordsOf = (look: HallLook) => WORDS[look.balls ? 'ball' : 'medal'];
 export type Pen = CanvasRenderingContext2D;
 /** the panel's and the unit's own type, so that it looks alike on every device: tools/lender-fonts.py */
 export const TYPE = 'LenderType, sans-serif';
@@ -332,7 +338,7 @@ function scheme(g: Pen, x: number, y: number, medals: boolean, v: LenderView) {
 }
 
 /** a band that says what to do now, in outlined type; its chevrons run while something is on its way */
-function banner(g: Pen, y: number, h: number, v: LenderView) {
+function banner(g: Pen, y: number, h: number, v: LenderView, adding: string) {
   const busy = v.state !== 'ready';
   slab(g, 0, y, SCREEN.w, h, 0, busy ? '#3c1014' : '#10141c', busy ? '#1d0709' : '#05070b');
   const step = busy ? v.beat % 3 : 0;
@@ -348,7 +354,7 @@ function banner(g: Pen, y: number, h: number, v: LenderView) {
   const t =
     v.state === 'note' ? '紙幣を確認しています'
     : v.state === 'card' ? 'カードをお取りください'
-    : v.state === 'lend' ? '持メダルに加えています'
+    : v.state === 'lend' ? adding
     : v.paid ? '1,000円 入金しました'
     : v.balance ? '貸出を押してください'
     : '紙幣を入れてください';
@@ -457,8 +463,9 @@ function home(g: Pen, look: HallLook, v: LenderView, put: Put) {
     put('back', 'red', (ink, cx, cy) => say(g, '返却', cx, cy + 0.15, 4.4, ink, { track: 0.35, room: 12 }));
     return;
   }
+  const words = wordsOf(look);
   woven(g);
-  put('lend', 'gold', (ink, cx, cy) => say(g, 'メダル貸出', cx, cy + 0.3, 7, ink, { weight: 700, track: 0.04, room: 44 }));
+  put('lend', 'gold', (ink, cx, cy) => say(g, words.lend, cx, cy + 0.3, 7, ink, { weight: 700, track: words.lend.length > 2 ? 0.04 : 0.5, room: 44 }));
   put('back', 'red', (ink, cx, cy) => say(g, '返却', cx, cy + 0.3, 5.6, ink, { weight: 700, track: 0.3 }));
   put('call', 'blue', (ink, cx, cy) => say(g, '呼出', cx, cy + 0.3, 5.6, ink, { weight: 700, track: 0.3 }));
   g.save();
@@ -469,12 +476,12 @@ function home(g: Pen, look: HallLook, v: LenderView, put: Put) {
     const pale = '#eef3f8';
     for (const y of [44.8, 53]) lines(g, '#a9bacb', 0.2, [3.8, y, 50.2, y]);
     say(g, '残高', 5.4, 39, 3.9, pale, { align: 'left' });
-    say(g, `${v.rate}枚/1,000円`, 48.8, 34.6, 2.9, pale, { align: 'right' });
+    say(g, `${v.rate}${words.unit}/1,000円`, 48.8, 34.6, 2.9, pale, { align: 'right' });
     amount(g, v.balance, '円', 48.8, 43, 6.2, '#ffffff', true);
-    say(g, '持メダル', 5.4, 49.2, 3.6, pale, { align: 'left' });
-    amount(g, v.held, '枚', 48.8, 51.6, 5.4, '#ffffff', true);
+    say(g, words.held, 5.4, 49.2, 3.6, pale, { align: 'left' });
+    amount(g, v.held, words.unit, 48.8, 51.6, 5.4, '#ffffff', true);
     say(g, '貸出計', 5.4, 57.4, 3.6, pale, { align: 'left' });
-    amount(g, v.lent, '枚', 48.8, 59.8, 5.4, '#ffffff', true);
+    amount(g, v.lent, words.unit, 48.8, 59.8, 5.4, '#ffffff', true);
   } else {
     slab(g, 3.6, 32, 46.8, 28.2, 0.5, '#07080a');
     scheme(g, 5.6, 37, false, v);
@@ -482,12 +489,12 @@ function home(g: Pen, look: HallLook, v: LenderView, put: Put) {
     slab(g, 33, 35.4, 16, 5.8, 0.4, v.beat % 4 < 2 ? tone : shade(tone, 0.6));
     say(g, v.state === 'lend' ? '加算中' : state, 41, 38.5, 3.8, '#ffffff', { weight: 700 });
     if (v.state === 'lend') {
-      amount(g, v.out, '枚', 48.8, 50.4, 6.4, '#ffffff', true);
+      amount(g, v.out, words.unit, 48.8, 50.4, 6.4, '#ffffff', true);
       slab(g, 33, 53, 16, 1.6, 0.3, '#2d2c28');
       slab(g, 33, 53, Math.max(0.1, (16 * v.out) / v.rate), 1.6, 0.3, '#ffdc3c');
     }
   }
-  banner(g, 62.4, 6.4, v);
+  banner(g, 62.4, 6.4, v, words.adding);
   put('menu', 'teal', (ink, cx, cy) => say(g, 'メニュー', cx, cy + 0.3, 4.4, ink, { room: 21 }));
   put('loans', 'brown', (ink, cx, cy) => say(g, '明細', cx, cy + 0.3, 4.8, ink, { track: 0.4 }));
   chips(g, v, 81.8, 4.8);
@@ -510,6 +517,7 @@ function woven(g: Pen) {
 
 function page(g: Pen, look: HallLook, v: LenderView, put: Put) {
   const { medals } = look;
+  const { unit } = wordsOf(look);
   if (medals) (g.fillStyle = GROUND), g.fillRect(0, 0, 54, 95);
   else woven(g);
   const bar = g.createLinearGradient(0, 0, 0, 10.6);
@@ -535,10 +543,10 @@ function page(g: Pen, look: HallLook, v: LenderView, put: Put) {
       lines(g, '#3a4240', 0.2, [1.5, base + 2, 52.5, base + 2]);
       say(g, String(from + i + 1), 8.4, base - 1.4, 3.8, '#c4cac8', { align: 'right' });
       amount(g, 1000, '円', 32, base, 3.9, '#e6e9ee');
-      amount(g, n, '枚', 51.6, base, 3.9, '#ffffff');
+      amount(g, n, unit, 51.6, base, 3.9, '#ffffff');
     });
     if (!v.loans.length) say(g, 'ご利用はありません', 27, 38, 3.8, '#9aa3a0');
-    row(g, 62, 6.4, '合計', true, () => (amount(g, v.loans.length * 1000, '円', 36.6, 66.8, 3.8, '#ffffff'), amount(g, v.lent, '枚', 52, 66.8, 3.8, '#ffffff')));
+    row(g, 62, 6.4, '合計', true, () => (amount(g, v.loans.length * 1000, '円', 36.6, 66.8, 3.8, '#ffffff'), amount(g, v.lent, unit, 52, 66.8, 3.8, '#ffffff')));
     row(g, 69.2, 6.4, '残高', true, () => amount(g, v.balance, '円', 52, 74.1, 4.4, '#ffffff'));
   } else if (v.page === 'light') {
     g.fillStyle = '#000000';
@@ -554,7 +562,7 @@ function page(g: Pen, look: HallLook, v: LenderView, put: Put) {
     g.fillRect(1, 12, 52, 63.4);
     [
       ['紙幣を1枚ずつ入れます。', '硬貨は使えません。'],
-      ['貸出を押します。', `1,000円ごとに${v.rate}枚です。`],
+      ['貸出を押します。', `1,000円ごとに${v.rate}${unit}です。`],
       ['終わるときは返却。', 'カードをお取りください。'],
       ['困ったときは呼出。', '係員がうかがいます。'],
     ].forEach(([a, b], i) => {

@@ -24,7 +24,7 @@ main に入ると https://reel-sim.pman.workers.dev へ自動で公開される�
 |---|---|
 |`src/engine/`（抽選・制御・AT・設定推測・保存）、`test/engine.test.ts`|[engine](docs/specs/engine.md)、[machines](docs/specs/machines.md)|
 |`src/machines/`|[machines](docs/specs/machines.md)、[engine](docs/specs/engine.md)|
-|`src/engine/pachi/`、`src/machines/p1*.ts`、`src/front/pachi/`、`tools/pachi*.ts`|[pachinko](docs/specs/pachinko.md)|
+|`src/engine/pachi/`、`src/machines/p1*.ts`、`src/front/pachi/`、`tools/pachi*.ts`|[pachinko](docs/specs/pachinko.md)（店は [cabinet](docs/specs/cabinet.md) も）|
 |`src/engine/show.ts`、`src/front/lcd/`、`M2_SHOW`|[presentation](docs/specs/presentation.md)|
 |`src/engine/show-m3.ts`、`src/machines/m3-show.ts`、`src/front/fox-lcd.ts`・`fox-screen.ts`・`fox-depth.ts`・`fox-bits.ts`・`fox-wood.ts`・`fox-fair.ts`|[presentation-m3](docs/specs/presentation-m3.md)|
 |`src/front/audio.ts`・`mixer.ts`・`pachi/sound.ts`・`pachi/ball-sound.ts`・`sound-bank.ts`・`medal-sound.ts`・`lender-sound.ts`、`public/sounds/`|[sound](docs/specs/sound.md)|

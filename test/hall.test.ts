@@ -4,6 +4,9 @@ import { expect, test } from 'vitest';
 import { hallScene } from '../src/front/finishes.ts';
 import { HALL_LOOKS } from '../src/front/hall.ts';
 import { madeUpDays } from '../src/front/neighbours.ts';
+import { COUNTER, SPOUT, UNIT } from '../src/front/pachi/ball-unit.ts';
+import { FRAME } from '../src/front/pachi/chassis.ts';
+import { BOWL, front, TRAY } from '../src/front/pachi/deck-shape.ts';
 import { PACHI } from '../src/machines/names.ts';
 import { HALL } from '../src/machines/registry.ts';
 
@@ -27,6 +30,9 @@ test('the hall and the neighbours cannot know anything about the game', () => {
   expect(imports('src/front/mint.ts')).toEqual(['./craft.ts', './craft-jobs.ts']);
   expect(imports('src/front/lender-chute.ts')).toEqual([]);
   expect(imports('src/front/hall-props.ts')).toEqual(['./hall.ts']);
+  expect(imports('src/front/pachi/island.ts')).toEqual(['../hall.ts', '../hall-lender.ts', './ball-unit.ts', './chassis.ts']);
+  expect(imports('src/front/pachi/ball-unit.ts')).toEqual(['../hall.ts', '../hall-props.ts', './chassis.ts']);
+  expect(imports('src/front/pachi/chassis.ts')).toEqual([]);
   expect(imports('src/front/neighbours.ts')).toEqual(['./counter-data.ts']);
 });
 
@@ -55,4 +61,22 @@ function brightness(room: T.Scene, n = 6000) {
 
 test('every room the finishes reflect is equally bright on the whole, so that materials hold in all of them', () => {
   for (const [id, look] of Object.entries(HALL_LOOKS)) expect(brightness(hallScene(look, look.mirror.gain)) / 0.1629, id).toBeCloseTo(1, 1);
+});
+
+test('the ball unit reaches the trays it serves and stands clear of the machine', () => {
+  const { drain } = BOWL;
+  // what falls through the drain lands in the counting tray, which lies wholly under the lower tray and on the ledge
+  expect(drain.x - drain.r).toBeGreaterThan(COUNTER.x0);
+  expect(drain.x + drain.r).toBeLessThan(COUNTER.x1);
+  expect(drain.z - drain.r).toBeGreaterThan(COUNTER.z0);
+  expect(drain.z + drain.r).toBeLessThan(COUNTER.z1);
+  expect(COUNTER.rim).toBeLessThan(FRAME.lower[0]);
+  expect(COUNTER.floor).toBeGreaterThan(FRAME.bottom);
+  // the arm ends over the upper tray, above its rim
+  expect(SPOUT.x).toBeGreaterThan(TRAY.x0);
+  expect(SPOUT.z).toBeGreaterThan(TRAY.back);
+  expect(SPOUT.z).toBeLessThan(front(SPOUT.x, TRAY.top));
+  expect(SPOUT.y - 25).toBeGreaterThan(TRAY.top);
+  // 44 mm of unit between the machine and the board
+  expect(UNIT.x + 44).toBeLessThanOrEqual(-FRAME.half);
 });
