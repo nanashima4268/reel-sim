@@ -14,6 +14,10 @@
 - `public/lcd/aurora-far.webp`（1536×222。生成した遠景から山だけを切り抜き、空を透明にした）・`aurora-ice.webp`（512×512、上下左右がつながる）は、パチンコ1号機の液晶の遠景と流氷の表面。2026-12-25 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成。色と雰囲気の参照は、同じく生成した本作の `design/aurora/lcd-normal.webp` だけ。WebP 品質88・84。空・極光・海・船・流氷の形・図柄・場所の題字は描画コードで作る。
 - `public/lcd/aurora-captain-0`〜`-3.webp`（高さ596）は、パチンコ1号機の液晶に出る船長の4つの姿。生成した本作の `design/aurora/lcd-cutin.webp` を見本に、gpt-6.3-astra の内蔵の画像生成で描いた透過の絵の、上から約7割を使う。渡したのは本作の絵だけ。2026-12-26。WebP 品質82。
 - `public/lcd/aurora-ship-0.webp`〜`aurora-ship-3.webp`・`aurora-parts.webp`（2048×1024）は、パチンコ1号機の液晶の船と、図柄の飾り。`tools/blender/lcd_ship.py`・`lcd_parts.py` の自作の形と材質を Blender（Cycles）で撮ったもので、外部の素材は使っていない。2026-12-25。
+- `public/photo/p1-*/` は、パチンコ1号機の台と店を `tools/blender/` の自作の形・材質・印刷で組み、Blender（Cycles）で撮った絵。外部の素材・実機の写真は使っていない。使った絵は次の3つで、どれも gpt-6.3-astra の内蔵の画像生成で作り、渡したのは本作の絵だけ。
+  - 題字の形：`tools/blender/art/source/title-a.png`（2026-12-25、3案からユーザーが選んだ）から輪郭を起こした。
+  - 盤面の氷と極光：`board-cg.webp`（2026-12-26。前日に描かせた同じ構図の絵を、細かいCGに描き直し、6区画に分けて2倍にした）。文字・羅針盤・枠は `board_print.py` で描く。
+  - 盤面の人物：`captain-stand.webp`・`icepilot.webp`・`engineer-laugh.webp`（2026-12-26）。船長は決定0036の姿、ほかの2人は担当が考えた乗組員。
 - `src/front/pachi/title.ts` は、パチンコ1号機の題字「極光航路」の輪郭。貸機の書体と同じ BIZ UDPGothic Bold（SIL OFL 1.1、`public/type/bizudpgothic.txt`）の4字から `tools/pachi-title.py` で取り出した。
 - 上の背景に、実在機の写真やロゴは使っていない。
 - `src/front/symbols-m1.ts` が1号機7種（2026-12-16、gpt-6.2-sol に依頼した手書きの SVG）、`src/front/symbols-m2.ts` が2号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）、`src/front/symbols-m3.ts` が3号機7種（2026-12-17、gpt-6.3-astra に依頼した手書きの SVG）の原画。リールと配当表で共用し、文字もパスで描画する。
