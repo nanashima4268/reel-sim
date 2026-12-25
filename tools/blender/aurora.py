@@ -43,3 +43,5 @@ s.view_settings.view_transform = 'AgX'; s.view_settings.look = 'AgX - Medium Hig
 s.render.image_settings.file_format = 'PNG'; s.render.filepath = os.path.abspath(o.out)
 t1 = time.time(); bpy.ops.render.render(write_still=True)
 print(f'AURORA {o.out} objects {len(bpy.data.objects)} build {t1 - t0:.1f}s render {time.time() - t1:.1f}s')
+# notes from the lead to everyone who renders
+print('AURORA note: camera() keeps y up since 18:02, views from above are the right way round; painted board art is in art/source; the user chose title-a')

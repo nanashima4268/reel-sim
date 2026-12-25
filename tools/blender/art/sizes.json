@@ -1,0 +1,382 @@
+{
+"lend-label": [
+13,
+4.6
+],
+"return-label": [
+13,
+4.6
+],
+"balance-label": [
+13,
+4.6
+],
+"lend-panel": [
+74,
+21
+],
+"key-lend": [
+13,
+13
+],
+"key-return": [
+13,
+13
+],
+"drain-label": [
+22,
+5
+],
+"drain-slide": [
+34,
+6
+],
+"volume-label": [
+36,
+8
+],
+"light-label": [
+36,
+8
+],
+"select-label": [
+26,
+5
+],
+"push-label": [
+26,
+7
+],
+"warn-button": [
+86,
+19
+],
+"warn-handle": [
+44,
+15
+],
+"warn-tray": [
+64,
+7
+],
+"warn-touch": [
+58,
+9
+],
+"warn-glass": [
+78,
+5
+],
+"warn-pinch": [
+26,
+13
+],
+"warn-hot": [
+26,
+11
+],
+"warn-shock": [
+40,
+22
+],
+"warn-sensor": [
+46,
+12
+],
+"plate-rating": [
+72,
+30
+],
+"sticker-serial": [
+46,
+14
+],
+"sticker-maker": [
+30,
+9
+],
+"sticker-check": [
+13,
+13
+],
+"sticker-seal": [
+34,
+9
+],
+"sticker-lot": [
+24,
+11
+],
+"sticker-spec": [
+44,
+74
+],
+"sticker-notice": [
+66,
+34
+],
+"sticker-model": [
+60,
+7
+],
+"out": [
+26,
+10
+],
+"out-mark": [
+26,
+18
+],
+"plate-start": [
+19,
+5
+],
+"plate-gate": [
+17,
+5
+],
+"plate-side": [
+19,
+4
+],
+"plate-big": [
+56,
+7
+],
+"plate-den": [
+24,
+5
+],
+"plate-v": [
+12,
+12
+],
+"plate-prize-3": [
+6,
+6
+],
+"plate-prize-5": [
+6,
+6
+],
+"plate-prize-15": [
+9,
+6
+],
+"plate-rose": [
+14,
+14
+],
+"right-shot": [
+60,
+17
+],
+"board-name": [
+78,
+9
+],
+"board-chart": [
+70,
+40
+],
+"handle-cap": [
+46,
+46
+],
+"handle-scale": [
+110,
+110
+],
+"lender-note": [
+32,
+6
+],
+"lender-card": [
+36,
+6
+],
+"lender-replay": [
+26,
+6
+],
+"lender-call": [
+16,
+6
+],
+"lender-notes": [
+34,
+11
+],
+"lender-way": [
+12,
+22
+],
+"lender-card-mark": [
+20,
+14
+],
+"lender-touch": [
+20,
+20
+],
+"lender-new-note": [
+34,
+11
+],
+"lender-minor": [
+38,
+24
+],
+"lender-plate": [
+26,
+10
+],
+"lender-panel": [
+44,
+797
+],
+"lender-screen": [
+27,
+78
+],
+"counter-lcd": [
+286,
+86
+],
+"poster": [
+420,
+594
+],
+"rival-ember": [
+220,
+80
+],
+"rival-jade": [
+220,
+80
+],
+"rival-violet": [
+220,
+80
+],
+"rival-sun": [
+250,
+80
+],
+"counter-face": [
+430,
+118
+],
+"hall-rate": [
+297,
+420
+],
+"hall-rules": [
+297,
+420
+],
+"hall-minors": [
+210,
+297
+],
+"hall-smoke": [
+150,
+200
+],
+"hall-exit": [
+330,
+110
+],
+"hall-banner": [
+1200,
+260
+],
+"hall-banner-1": [
+1200,
+260
+],
+"hall-new": [
+420,
+130
+],
+"pop-popular": [
+420,
+130
+],
+"pop-easy": [
+420,
+130
+],
+"pop-more": [
+420,
+130
+],
+"kiosk-guide": [
+200,
+90
+],
+"rate-strip": [
+420,
+34
+],
+"number-315": [
+46,
+28
+],
+"number-316": [
+46,
+28
+],
+"number-317": [
+46,
+28
+],
+"number-318": [
+46,
+28
+],
+"number-319": [
+46,
+28
+],
+"number-338": [
+46,
+28
+],
+"number-339": [
+46,
+28
+],
+"number-340": [
+46,
+28
+],
+"island-number": [
+240,
+240
+],
+"seat-taken": [
+120,
+170
+],
+"hall-belongings": [
+148,
+105
+],
+"charge-plate": [
+34,
+46
+],
+"tray-guide": [
+90,
+12
+],
+"call-plate": [
+40,
+26
+],
+"hall-stop": [
+210,
+80
+]
+}

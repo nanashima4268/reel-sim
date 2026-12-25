@@ -1,0 +1,150 @@
+"""
+Makes the files the game loads (src/front/pachi/photo-files.ts reads them) from what bake.py took. Runs in Blender's own Python, without Blender:
+  zsh tools/blender/bake.sh --pack --out out/bake/p1 --to public/photo/p1 [--colour 62] [--lamps 55]
+
+A camera's pictures lie on one sheet, in three files: <cam>.c.avif the hall's light in full colour; <cam>.l.avif the light of the
+lamp groups, eight grey pictures and the covers' clearness as tiles, half as large; <cam>.t.avif the colour the machine's own
+light has at each place, a quarter as large. Light is written as log2(1 + x / DARK) / log2(1 + MOST / DARK).
+  <cam>.h.avif  the hall behind      room-*.avif  surroundings for chrome, tiled the same way in one file each
+  book.bin      shapes, places, cameras, and what colours a picture by Blender has (AgX, medium high contrast) for any light, as a
+                cube of SIDE: deflated; a header of JSON, then the numbers
+"""
+import argparse, json, math, os, subprocess, sys, tempfile, zlib
+from concurrent.futures import ThreadPoolExecutor
+import numpy as np, OpenImageIO as oiio
+ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
+a = argparse.ArgumentParser(); a.add_argument('--pack', action='store_true'); a.add_argument('--out', default='out/bake/p1'); a.add_argument('--to', default='public/photo/p1')
+a.add_argument('--colour', type=int, default=62); a.add_argument('--lamps', type=int, default=55); a.add_argument('--speed', type=int, default=5)
+o, _ = a.parse_known_args()
+IN, TO = os.path.join(ROOT, o.out), os.path.join(ROOT, o.to); os.makedirs(TO, exist_ok=True)
+DARK, MOST, SIDE, GUTTER = 0.01, 32.0, 40, 6
+# which of the eight grey pictures a lamp group goes into; those that share one are far apart on the machine
+CHANNEL = {**{f'ice{i}': i % 4 for i in range(8)}, 'crystal': 4, 'lens': 4, 'mouths': 5, 'board': 6, 'lcd': 7}
+write = lambda x: np.log2(1 + np.clip(x, 0, MOST) / DARK) / math.log2(1 + MOST / DARK)
+
+def read(path):
+    i = oiio.ImageInput.open(path); s = i.spec(); p = i.read_image('float'); n = list(s.channelnames); i.close(); out = {}
+    for g in dict.fromkeys(c.split('.')[0] for c in n):
+        k = [n.index(f'{g}.{c}') for c in 'RGB' if f'{g}.{c}' in n] or [n.index(c) for c in n if c.startswith(g + '.')][:1]
+        out[g] = np.nan_to_num(p[..., k], nan=0, posinf=MOST).clip(0, None)
+    return out
+
+def half(x):
+    h, w = x.shape[:2]; x = np.pad(x, ((0, h % 2), (0, w % 2), (0, 0)), 'edge'); return (x[0::2, 0::2] + x[1::2, 0::2] + x[0::2, 1::2] + x[1::2, 1::2]) / 4
+def double(x, h, w): return np.repeat(np.repeat(x, 2, 0), 2, 1)[:h, :w]
+def fill(x, w):
+    """colours for places without one (w = 0), from their neighbours: the edges of the machine must not take the dark beside it"""
+    if min(x.shape[:2]) < 2 or w.min() > 0.999: return x / np.maximum(w, 1e-6)
+    s = half(np.concatenate([x, w], 2)); k = np.minimum(1, s[..., -1:] * 4) / np.maximum(s[..., -1:], 1e-6)
+    low = double(fill(s[..., :-1] * k, s[..., -1:] * k), *x.shape[:2]); return x + low * (1 - w)
+
+def split(p, alpha=None):
+    """a picture's light as [hall rgb], [eight lamps], [tint rgb]"""
+    h, w = p['hall'].shape[:2]; lamps = {g: v for g, v in p.items() if g in CHANNEL}; total = sum(lamps.values()) if lamps else np.zeros((h, w, 3), 'f4')
+    if alpha is not None:
+        k = np.where(alpha > 0.02, 1, 0).astype('f4')
+        flat = np.concatenate([p['hall'], total, *lamps.values()], 2) * k; solid = alpha * k
+        flat = np.where(solid > 0.5, flat / np.maximum(solid, 1e-3), flat); solid = np.where(solid > 0.5, 1, solid).astype('f4')
+        flat = fill(flat, solid); p = {'hall': flat[..., :3]}; total = flat[..., 3:6]; lamps = {g: flat[..., 6 + 3 * i:9 + 3 * i] for i, g in enumerate(lamps)}
+    # dark places take the tint of what is round them, which costs nothing in the file
+    soft = total; sizes = []
+    for _ in range(5):
+        if min(soft.shape[:2]) < 8: break
+        sizes.append(soft.shape[:2]); soft = half(soft)
+    for z in reversed(sizes): soft = double(soft, *z)
+    t = total + 0.05 * soft + 1e-5; t = t / t.max(2, keepdims=True); grey = np.zeros((h, w, 8), 'f4')
+    for g, v in lamps.items(): grey[..., CHANNEL[g]] += ((v * t).sum(2) / (t * t).sum(2))
+    return p['hall'], grey, t
+
+jobs = []; pool = ThreadPoolExecutor(3); sizes = {}
+def save(name, x, q, yuv='444'):
+    """x: 0 to 1"""
+    x = (x.clip(0, 1) * 255 + 0.5).astype('u1'); x = x if x.ndim == 3 else x[..., None]
+    def run():
+        with tempfile.TemporaryDirectory() as d:
+            png = d + '/x.png'; i = oiio.ImageOutput.create(png); i.open(png, oiio.ImageSpec(x.shape[1], x.shape[0], x.shape[2], 'uint8')); i.write_image(np.ascontiguousarray(x)); i.close()
+            f = f'{TO}/{name}'
+            subprocess.run(['nice', 'avifenc', '-q', str(q), '-s', str(o.speed), '-j', '3', '-y', yuv, '--cicp', '1/13/1', '-r', 'full', png, f], check=True, stdout=subprocess.DEVNULL)
+            sizes[name] = os.path.getsize(f)
+    jobs.append(pool.submit(run))
+def tiles(x, across):
+    h, w, n = x.shape; down = -(-n // across); s = np.zeros((h * down, w * across), x.dtype)
+    for i in range(n): s[(i // across) * h:(i // across + 1) * h, (i % across) * w:(i % across + 1) * w] = x[..., i]
+    return s
+
+# --- the sheets
+book = json.load(open(IN + '/shots.json')); info = json.load(open(IN + '/bake.json')); shape = json.load(open(IN + '/shape.json')); cams = {}
+for key, b in book.items(): cams.setdefault(key.split('/')[0], {})[key.split('/')[1]] = b
+def pack(boxes, width):
+    """shelves: {name: (w, h)} → {name: (x, y)}, height"""
+    x = y = tall = 0; at = {}
+    for n, (w, h) in sorted(boxes.items(), key=lambda q: -q[1][1]):
+        w, h = w + 2 * GUTTER, h + 2 * GUTTER
+        if x + w > width: x, y, tall = 0, y + tall, 0
+        at[n] = (x + GUTTER, y + GUTTER); x += w; tall = max(tall, h)
+    return at, y + tall
+def best(boxes):
+    widest = max(w for w, _ in boxes.values()) + 2 * GUTTER; tries = [(pack(boxes, w), w) for w in range(widest, widest * 3, 32)]
+    (at, h), w = min(tries, key=lambda q: q[1] * q[0][1] + 0.02 * max(q[1], q[0][1]) ** 2); return at, w, h
+plans = {}
+for c, pics in cams.items(): plans[c] = best({n: b['size'] for n, b in pics.items() if n != 'hall' and not n.endswith('-pass')}) if set(pics) - {'hall'} else None
+up = lambda n: -(-n // 16) * 16
+wide = [p for c, p in plans.items() if c != 'front' and p]; common = (up(max(p[1] for p in wide)), up(max(p[2] for p in wide))) if wide else (16, 16)
+out = {'dark': DARK, 'most': MOST, 'side': SIDE, 'aim': info['aim'], 'reach': info['reach'], 'cams': [], 'parts': {}, 'shapes': []}
+def lay(sheet, x, at):
+    """with its edge drawn out over the gutter"""
+    g = GUTTER; h, w = x.shape[:2]; sheet[at[1] - g:at[1] + h + g, at[0] - g:at[0] + w + g] = np.pad(x, ((g, g), (g, g), (0, 0)), 'edge')
+for c, pics in cams.items():
+    first = pics['base']; entry = {'name': c, 'turn': first['turn'], 'eye': first['eye'], 'right': first['right'], 'up': first['up'], 'ahead': first['ahead'], 'shots': {}}; out['cams'].append(entry)
+    if plans[c]:
+        at, W, H = plans[c]; W, H = (up(W), up(H)) if c == 'front' else common
+        colour, grey, tint = np.zeros((H, W, 3), 'f4'), np.zeros((H, W, 9), 'f4'), np.full((H, W, 3), 0.5, 'f4'); grey[..., 8] = 1
+        for n, xy in at.items():
+            p = read(f'{IN}/{c}/{n}.exr'); alpha = p.pop('alpha'); hall, lamps, t = split(p, alpha if n == 'base' else None)
+            lay(colour, write(hall), xy); lay(tint, t, xy); g = write(lamps); clear = np.ones((*g.shape[:2], 1), 'f4')
+            if n + '-pass' in pics:
+                q = 1 - read(f'{IN}/{c}/{n}-pass.exr')['alpha']; q = np.median(np.stack([np.roll(q, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]), 0); iy = np.minimum((np.arange(g.shape[0]) * q.shape[0] / g.shape[0]).astype(int), q.shape[0] - 1); ix = np.minimum((np.arange(g.shape[1]) * q.shape[1] / g.shape[1]).astype(int), q.shape[1] - 1); clear = q[iy][:, ix]
+            lay(grey, np.concatenate([g, clear], 2), xy); s = pics[n]
+            if n == 'glass': entry['mirror'] = {k: s[k] for k in ('eye', 'right', 'up', 'ahead')}
+            entry['shots'][n] = {'box': s['box'], 'rect': [xy[0] / W, xy[1] / H, (xy[0] + s['size'][0]) / W, (xy[1] + s['size'][1]) / H]}
+        entry['size'] = [W, H]; save(f'{c}.c.avif', colour, o.colour); save(f'{c}.l.avif', tiles(half(grey), 3), o.lamps, '400'); save(f'{c}.t.avif', half(half(tint)), 50)
+    if 'hall' in pics:
+        p = read(f'{IN}/{c}/hall.exr'); s = pics['hall']; entry['hall'] = {'box': s['box'], 'size': s['size']}; save(f'{c}.h.avif', write(p['hall']), o.colour - 6)
+rooms = json.load(open(IN + '/rooms.json')) if os.path.exists(IN + '/rooms.json') else {}; out['rooms'] = {}
+for n, at in rooms.items():
+    if not os.path.exists(f'{IN}/room/{n}.exr'): continue
+    p = read(f'{IN}/room/{n}.exr'); hall, lamps, t = split(p); h, w = hall.shape[:2]; out['rooms'][n] = {'at': at, 'size': [w, h]}
+    save(f'room-{n}.avif', np.concatenate([write(hall), np.repeat(write(lamps[..., 0:4].sum(2, keepdims=True)), 3, 2), np.repeat(write(lamps[..., 4:6].sum(2, keepdims=True)), 3, 2), np.repeat(write(lamps[..., 6:7]), 3, 2), np.repeat(write(lamps[..., 7:8]), 3, 2), t], 0), o.colour)
+
+# --- shapes: numbers as differences, their bytes sorted by weight, so that they deflate well
+z = np.load(IN + '/shape.npz'); blobs = []
+def put(x):
+    blobs.append(x.tobytes()); return [sum(len(b) for b in blobs[:-1]), len(x)]
+def planes(d, wide_):
+    u = ((d << 1) ^ (d >> 31)).astype('u4'); return np.concatenate([((u >> (8 * k)) & 255).astype('u1') for k in range(wide_)])
+def solid(name, normals=False):
+    v, t = z[name + '.v'], z[name + '.t']; used, i = np.unique(t.ravel(), return_index=True); order = used[np.argsort(i)]; new = np.empty(len(v), 'i8'); new[order] = np.arange(len(order)); v = v[order]; t = new[t]
+    lo, hi = v.min(0), v.max(0); step = np.maximum((hi - lo) / 65535, 1e-6); q = np.rint((v - lo) / step).astype('i4'); d = np.diff(q, axis=0, prepend=0)
+    e = {'low': [round(float(c), 4) for c in lo], 'step': [float(c) for c in step], 'corners': len(v), 'triangles': len(t), 'at': put(planes(d.T.ravel(), 3)), 'order': put(planes(np.diff(t.ravel(), prepend=0).astype('i4'), 3))}
+    if normals:
+        n = np.cross(v[t[:, 1]] - v[t[:, 0]], v[t[:, 2]] - v[t[:, 0]]); m = np.zeros_like(v); [np.add.at(m, t[:, k], n) for k in range(3)]; m /= np.maximum(np.linalg.norm(m, axis=1, keepdims=True), 1e-9); e['normals'] = put((np.rint(m * 127).astype('i1')).T.ravel())
+    return e
+for n in shape['shapes']: out['shapes'].append({'name': n, **solid(n)})
+for n, p in shape['parts'].items(): out['parts'][n] = {'at': p['at'], 'turn': p['turn'], 'shot': p['shot'], 'meshes': [{'look': m['look'], **solid(m['key'], True)} for m in p['meshes']]}
+# --- the look: what Blender shows for a given light
+def look():
+    cfg = os.environ.get('OCIO') or os.path.join(sys.prefix, '../datafiles/colormanagement/config.ocio')
+    import PyOpenColorIO as ocio
+    c = ocio.Config.CreateFromFile(cfg); g = ocio.LookTransform(); 
+    t = ocio.GroupTransform(); t.appendTransform(ocio.LookTransform(src='Linear Rec.709', dst='Linear Rec.709', looks='AgX - Medium High Contrast')); t.appendTransform(ocio.DisplayViewTransform(src='Linear Rec.709', display='sRGB', view='AgX', looksBypass=True))
+    cpu = c.getProcessor(t).getDefaultCPUProcessor(); e = np.arange(SIDE) / (SIDE - 1); x = (np.exp2(e * math.log2(1 + 64 / DARK)) - 1) * DARK
+    b, gr, r = np.meshgrid(x, x, x, indexing='ij'); rgb = np.stack([r, gr, b], -1).astype('f4').reshape(-1, 3).copy(); cpu.applyRGB(rgb); cube = rgb.reshape(SIDE, SIDE, SIDE, 3)
+    return (cube.clip(0, 1) * 255 + 0.5).astype('u1').reshape(-1, 3).T.ravel()  # red, green and blue apart; red runs fastest
+out['look'] = put(look())
+
+if shape.get('ice'): out['ice'] = shape['ice']
+head = json.dumps(out, separators=(',', ':')).encode(); head += b' ' * (-(len(head) + 4) % 4)
+raw = len(head).to_bytes(4, 'little') + head + b''.join(blobs); open(TO + '/book.bin', 'wb').write(zlib.compress(raw, 9)); sizes['book.bin'] = os.path.getsize(TO + '/book.bin')
+
+for j in jobs: j.result()
+print('PACK', f'{len(book)} pictures, {sum(sizes.values()) / 1e6:.2f} MB'); print('PACK', {k: f'{v / 1e3:.0f}k' for k, v in sorted(sizes.items())}); print('PACK front', next((c.get('size') for c in out['cams'] if c['name'] == 'front'), None), 'others', common)

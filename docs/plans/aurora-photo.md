@@ -13,9 +13,17 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)（[最初�
 
 1. `tools/blender/data.ts` が、ゲームと共有する寸法（枠、釘と壁、皿の面）を `out/blend/data.json` に書く。**玉が触れる物の位置はここから読み、書き直さない。**
 2. `tools/blender/<部品>.py` の `build()` が部品を作る。道具と材質は `kit.py`、仮の店の光は `lights.py`。
-3. `zsh tools/blender/render.sh out/blend/<名前>.png --parts board,frame --view full` で撮る（視点・切り抜き・画質の指定は `aurora.py`）。
+3. `zsh tools/blender/render.sh out/blend/<名前>.png --parts board,frame --view full` で撮る（視点・切り抜き・画質の指定は `aurora.py`）。小さい試し描きはこの Mac で1本ずつ、大きい絵は自動で GitHub の計算機に回る（`cloud.ts`、下の「どこで計算するか」）。
 4. 台の灯りは群ごとに白で撮り分け、ゲームが色と強さを掛けて足す。光は足し算なので、灯りが変わっても正確になる。
 5. ゲームは、数方向から撮った絵を、撮った時と同じ形に投影して混ぜる。玉・扉・風車・結晶・ボタン・ハンドル・液晶は、ゲームが描く。
+
+## どこで計算するか
+
+開発に使う Mac の GPU（Radeon Pro Vega 48）は、Blender 4.3 以降の Cycles では使えず、描画は CPU だけになる。手元で続けると、Mac のほかの作業を圧迫する。
+
+- **手元**：小さい試し描きだけ。同時に1本、6スレッド、最低の優先度（`render.sh`・`bake.sh`）。
+- **GitHub の計算機**（2026-12-25、ユーザーが選んだ）：画素×標本が 1200万を超える絵と、`bake.sh` の `draft`・`final`。`tools/blender/cloud.ts` が、その時の `tools/blender/` を1つのコミットにして `render` タグに載せ、`.github/workflows/render.yml` が最大12台で分けて描く。絵はタイルに、撮影はカメラごとに分ける。公開リポジトリの標準の計算機は無料。**送ったものは公開される**ので、手元のパスやアドレスが混じると送信を止める。
+- 店の文字は、手元ではヒラギノ、GitHub では Noto Sans CJK で組まれる（書体のファイルは送らない）。最後の撮影は GitHub で行うので、完成の絵は Noto になる。
 
 ## 層と灯りの群
 
@@ -57,3 +65,4 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)（[最初�
 ## 分かったこと
 
 - 始動口まわりの試作（2026-12-25、`heso.py`）で、透明樹脂・氷・鋼球・釘は写真に近い質感になった。800×530、24回の標本で約1分（この Mac は CPU だけで計算する）。
+- 題字は、氷の刃の案（`tools/blender/art/source/title-a.png`）にする（2026-12-25、ユーザーが3案から選んだ）。題字の形と盤面の印刷の絵は、同じ日に gpt-6.3-astra の内蔵の画像生成で作った。渡したのは本作の絵だけ。

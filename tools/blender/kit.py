@@ -1,6 +1,6 @@
 """Parts and materials for the path-traced pachinko machine (1 unit = 10 mm, x right, y up, z to the player)."""
 import bpy, json, math, os, random
-from mathutils import Vector
+from mathutils import Matrix, Vector
 K = 0.1  # units per mm
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 DATA = json.load(open(ROOT + '/out/blend/data.json'))
@@ -128,17 +128,23 @@ def screw(x, y, z, r, m, dark):
     for k in (0, math.pi / 2):
         o = box('cross', -r * 0.55, r * 0.55, -r * 0.13, r * 0.13, 0, r * 0.1, dark, 0.06 * r); o.location = (x * K, y * K, (z + 0.69 * r) * K); o.rotation_euler = (0, 0, a + k)
 
+def facing(at, look):
+    """turned from `at` to `look` with y up (z where that is the way it looks); Blender's own tracking takes z for up"""
+    f = (Vector(look) - Vector(at)).normalized()
+    r = f.cross(Vector((0, 0, -1) if abs(f.y) > 0.999 else (0, 1, 0))).normalized()
+    return Matrix((r, r.cross(f), -f)).transposed().to_euler()
+
 def panel(name, at, look, w, h, radiance, color=(1, 1, 1), group='hall'):
     """a shining rectangle: `radiance` 1 is as bright as white paper under full light"""
     L = bpy.data.lights.new(name, 'AREA'); L.shape = 'RECTANGLE'; L.size = w * K; L.size_y = h * K; L.color = color
     L.energy = radiance * math.pi * math.pi * (w * K) * (h * K) / math.pi * 1.0
     o = bpy.data.objects.new(name, L); bpy.context.collection.objects.link(o); o.location = [c * K for c in at]; o['layer'] = 'hall'
-    o.rotation_euler = (Vector(look) - Vector(at)).to_track_quat('-Z', 'Y').to_euler(); return lamp(o, group)
+    o.rotation_euler = facing(at, look); return lamp(o, group)
 
 def camera(at, look, fov, w, h):
     c = bpy.data.cameras.new('cam'); c.lens_unit = 'FOV'; c.sensor_fit = 'VERTICAL'; c.angle = math.radians(fov); c.clip_start = 1; c.clip_end = 5000
     o = bpy.data.objects.new('cam', c); bpy.context.collection.objects.link(o); o.location = [v * K for v in at]
-    o.rotation_euler = (Vector(look) - Vector(at)).to_track_quat('-Z', 'Y').to_euler()
+    o.rotation_euler = facing(at, look)
     s = bpy.context.scene; s.camera = o; s.render.resolution_x = w; s.render.resolution_y = h; return c
 
 def art(name, size=None):

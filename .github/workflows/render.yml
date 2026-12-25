@@ -1,0 +1,83 @@
+# Path-traces machine p1 for tools/blender/cloud.ts, which moves the tag "render" to a snapshot of the scene with a list of jobs.
+# A single tag for all requests: caches are kept per ref, and tags start neither CI nor a preview.
+name: Render
+
+on:
+  push:
+    tags: [render]
+
+permissions:
+  contents: read
+
+env:
+  BLENDER: blender-4.5.16-linux-x64
+  SHA256: 23432b064977908beb1ab4b7f32f024e7331105c875c187dce002aff84b10c11
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    outputs:
+      jobs: ${{ steps.jobs.outputs.jobs }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - id: jobs
+        run: echo "jobs=$(jq -c .jobs render-request.json)" >> "$GITHUB_OUTPUT"
+      - id: cache
+        uses: actions/cache@v6
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+      - if: steps.cache.outputs.cache-hit != 'true'
+        run: |
+          curl -fsSLo /tmp/blender.tar.xz "https://download.blender.org/release/Blender4.5/$BLENDER.tar.xz"
+          echo "$SHA256  /tmp/blender.tar.xz" | sha256sum -c
+          mkdir -p ~/blender && tar -xJf /tmp/blender.tar.xz -C ~/blender --strip-components=1
+
+  render:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: 350
+    strategy:
+      fail-fast: false
+      max-parallel: 12
+      matrix:
+        job: ${{ fromJSON(needs.plan.outputs.jobs) }}
+    name: ${{ matrix.job.name }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.sha }}
+          persist-credentials: false
+      - uses: actions/cache/restore@v6
+        with:
+          path: ~/blender
+          key: ${{ env.BLENDER }}
+          fail-on-cache-miss: true
+      - run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq --no-install-recommends libxi6 libxfixes3 libxxf86vm1 libxkbcommon0 libxrender1 libsm6 libice6 libgl1 libegl1 fonts-noto-cjk fonts-dejavu-extra > /dev/null
+          # the lettering of the hall is set in fonts of the Mac: free ones take their places
+          fonts=/System/Library/Fonts; noto=/usr/share/fonts/opentype/noto/NotoSansCJK; sudo mkdir -p $fonts
+          for w in 0 1 2 3 4 5; do sudo ln -s $noto-Regular.ttc "$fonts/ヒラギノ角ゴシック W$w.ttc"; done
+          for w in 6 7 8 9; do sudo ln -s $noto-Bold.ttc "$fonts/ヒラギノ角ゴシック W$w.ttc"; done
+          sudo ln -s /usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf "$fonts/DIN Alternate Bold.ttf"
+          sudo ln -s /usr/share/fonts/truetype/dejavu/DejaVuSansCondensed-Bold.ttf "$fonts/DIN Condensed Bold.ttf"
+          nproc; lscpu | grep 'Model name'
+      - env:
+          JOB: ${{ toJSON(matrix.job) }}
+        run: |
+          mapfile -t args < <(jq -r '.args[]' <<< "$JOB")
+          script=$(jq -r .script <<< "$JOB")
+          mkdir -p out/cloud
+          set -o pipefail
+          ~/blender/blender -b --factory-startup --python-exit-code 1 -P "tools/blender/$script" -- --threads "$(nproc)" "${args[@]}" 2>&1 | grep --line-buffered -E 'rror|Traceback|File "|^AURORA|^    '
+      - uses: actions/upload-artifact@v7
+        with:
+          name: ${{ matrix.job.name }}
+          path: out/cloud
+          retention-days: 1
+          compression-level: 0
