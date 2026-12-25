@@ -19,18 +19,19 @@ export function judge(taps: readonly number[]): Measured {
   return use.length < 8 ? 'few' : { ms: Math.round(q(0.5)), spread: Math.round((q(0.75) - q(0.25)) / 2) };
 }
 
-/** collects the taps on `pad` and the space key around the beats from `t0` on; returns what ends it */
-export function listen(pad: HTMLElement, t0: number, taps: number[], tapped: () => void): () => void {
+/** collects the taps on `pad` and the space key around the beats from `t0` to the `last`; returns what ends it */
+export function listen(pad: HTMLElement, t0: number, taps: number[], tapped: () => void, last = BEATS): () => void {
   const tap = (ts: number) => {
     const k = Math.round((ts - t0) / PERIOD);
-    if (k < 0 || k > BEATS) return;
+    if (k < 0 || k > last) return;
     taps.push(ts - (t0 + k * PERIOD));
     tapped();
   };
   const touch = (e: TouchEvent) => (tap(e.timeStamp), e.preventDefault());
   const mouse = (e: MouseEvent) => tap(e.timeStamp);
   const key = (e: KeyboardEvent) => {
-    if (e.key !== ' ' || !pad.isConnected) return;
+    // the first notice and other buttons keep their key
+    if (e.key !== ' ' || !pad.isConnected || document.getElementById('notice') || (e.target instanceof HTMLButtonElement && e.target !== pad)) return;
     if (!e.repeat) tap(e.timeStamp);
     e.preventDefault();
     e.stopImmediatePropagation();

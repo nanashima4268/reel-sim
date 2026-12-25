@@ -210,13 +210,16 @@ function tellRetired(s: SavedSession) {
   ok.focus();
 }
 
+/** index.html: gives a loading screen the look of a machine */
+declare function loadLook(box: HTMLElement, machine: string): void;
 /** another machine is on its way: its loading screen appears at once and goes on in the next page */
 function showLeaving(url = location.href) {
   const box = loadingScreen.cloneNode(true) as HTMLElement;
   box.className = 'over';
-  box.querySelector('i')!.style.transform = '';
-  box.querySelector('p')!.lastChild!.textContent = 'データ読み込み中'; // the copy tells how far this page was
-  box.querySelector('b')!.textContent = shortName(MACHINES[firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k))]);
+  loadLook(box, firstMachine(new URL(url).searchParams, store.get(LAST_KEY), (k) => Object.hasOwn(MACHINES, k)));
+  box.querySelector<HTMLElement>('i')!.style.transform = ''; // the copy tells how far this page was
+  box.querySelector('.what')!.textContent = 'データ読み込み中';
+  box.querySelector('.note')!.textContent = '';
   document.body.append(box);
 }
 
@@ -1867,7 +1870,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await cab.prepare();
   timed('probe');
   if (!(await probed)) await pace.probe();
-  const late = await timingDone(() => tell(1, '準備ができました\nタイミングを決めると始まります'));
+  const late = await timingDone(() => tell(1, '準備ができました'));
   if (late !== null) prefs.update({ offset: (offset = late) });
   timed('play');
   loop();

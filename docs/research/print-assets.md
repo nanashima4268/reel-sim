@@ -22,7 +22,7 @@
 |delagothicone|DelaGothicOne-Regular.ttf|1号機の題字に添えるカタカナ|71884|
 |shipporiminchob1|ShipporiMinchoB1-ExtraBold.ttf|紅玉坑道の機種名|13820|
 |reggaeone|ReggaeOne-Regular.ttf|2号機の液晶（ユーザーの許可 2026-12-17）|33500|
-|bizudpgothic|BIZUDPGothic-Regular.ttf|UI・配当・カウンター|116580|
+|bizudpgothic|BIZUDPGothic-Regular.ttf|UI・配当・カウンター|117240|
 |barlowcondensed|BarlowCondensed-Bold.ttf|計器・カウンター・押しボタン|14016|
 |shrikhand|Shrikhand-Regular.ttf（2026-12-17 取得）|1号機の題字・見出し・札・表示器の名前|10436|
 |yujiboku|YujiBoku-Regular.ttf（2026-12-17 取得）|3号機の題字と液晶の名前|42632|
