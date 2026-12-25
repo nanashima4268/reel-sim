@@ -23,7 +23,7 @@ a.add_argument('--out', default='out/bake/p1'); a.add_argument('--parts', defaul
 a.add_argument('--quality', default='quick', choices=['quick', 'draft', 'final'])
 a.add_argument('--cams', default=''); a.add_argument('--shots', default=''); a.add_argument('--skip', default=''); a.add_argument('--stages', default='shape,shots,rooms')
 a.add_argument('--scale', type=float, default=0); a.add_argument('--samples', type=int, default=0); a.add_argument('--threads', type=int, default=7)
-a.add_argument('--fresh', action='store_true'); a.add_argument('--triangles', type=int, default=260000); a.add_argument('--view'); a.add_argument('--balls', default=''); a.add_argument('--window', help='x0/x1/y0/y1: only this piece of the machine, mm, to judge the finish without a whole run'); a.add_argument('--find', help='x/y/z: which objects have a corner there'); a.add_argument('--save')
+a.add_argument('--tile', help='i/n: only this band of each picture, counted from above; bake_pack.py puts them together'); a.add_argument('--fresh', action='store_true'); a.add_argument('--triangles', type=int, default=260000); a.add_argument('--view'); a.add_argument('--balls', default=''); a.add_argument('--window', help='x0/x1/y0/y1: only this piece of the machine, mm, to judge the finish without a whole run'); a.add_argument('--find', help='x/y/z: which objects have a corner there'); a.add_argument('--save')
 o = a.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
 # yaw and pitch (degrees) a camera looks at the machine from, as ViewControl counts them. The first is the player's own view and the
@@ -52,6 +52,7 @@ OUT = os.path.join(ROOT, o.out); os.makedirs(OUT, exist_ok=True)
 PARTS = ['HANDLE.stop', 'HANDLE', 'DECK.button', 'DECK.lend', 'DECK.back', 'DECK.card', 'DECK.purge', 'DECK.slide', 'DECK.lid', 'LCD', 'GLASS',
          *[f'DOOR.{m["door"]}' for m in DATA['board']['mouths'] if m.get('door')], *[f'WHEEL.{i}' for i in range(len(DATA['board']['wheels']))], 'CRYSTAL.1', 'CRYSTAL.-1']
 PHASES = 4
+BAND = 24  # px by which bands reach over each other (also in bake_pack.py)
 SCREENS = ['LCD', 'DECK.card', 'GLASS']  # drawn by the game alone
 SHARE = {'CRYSTAL.1': 'crystal', 'CRYSTAL.-1': 'crystal', 'DECK.lend': 'keys', 'DECK.back': 'keys', 'HANDLE.stop': 'handle', 'HANDLE': 'handle', 'DECK.lid': 'drain', 'DECK.slide': 'drain'}
 share = lambda part: SHARE.get(part) or ('doors' if part.startswith('DOOR.') else re.sub(r'\W', '', part).lower())
@@ -363,7 +364,11 @@ if 'shots' in o.stages:
             glass = name == 'glass'; eye_ = mirrored(e) if glass else e; box = HALL if name == 'hall' else frame(eye_, pts, pad)
             # from beside this camera other parts of the hall are mirrored
             if glass: x, y, w, h = (box[0] + box[1]) / 2, (box[2] + box[3]) / 2, box[1] - box[0], box[3] - box[2]; box = [x - w, x + w, y - h, y + h]
-            os.makedirs(f'{OUT}/{cam_name}', exist_ok=True); box, size = aim(eye_, box, scale_); show(*layers)  # whoever stands before the glass is left out: seen between two cameras there would be two of him
+            os.makedirs(f'{OUT}/{cam_name}', exist_ok=True); box, size = aim(eye_, box, scale_); band = ''
+            if o.tile:
+                i, n = map(int, o.tile.split('/')); k = REACH * scale_; band = f'.t{i}'
+                aim(eye_, [box[0], box[1], box[3] - min(size[1], round(size[1] * (i + 1) / n) + BAND) / k, box[3] - max(0, round(size[1] * i / n) - BAND) / k], scale_)
+            show(*layers)  # whoever stands before the glass is left out: seen between two cameras there would be two of him
             # only what lies before the glass is mirrored in it
             cam.clip_start = min((Vector(q) - eye_.at).dot(eye_.ahead) for q in edge) * K if glass else (REACH - 1000) * K
             passing = name.endswith('-pass'); r.film_transparent = name not in ('hall', 'glass'); c.film_transparent_glass = passing; c.film_transparent_roughness = 1
@@ -373,7 +378,7 @@ if 'shots' in o.stages:
             turned = re.match(r'wheel(\d+)_(\d+)$', name)
             if turned:
                 wheel = bpy.data.objects[f'WHEEL.{turned[1]}']; angle = 2 * math.pi / DATA['board']['wheels'][int(turned[1])]['vanes'] * int(turned[2]) / PHASES; was = wheel.matrix_world.copy(); wheel.matrix_world = was @ Matrix.Rotation(angle, 4, 'Z')
-            take(key, 48 if passing else samples // 2 if name == 'hall' else samples)  # the hall is large, and never looked at from near
+            take(key + band, 48 if passing else samples // 2 if name == 'hall' else samples)  # the hall is large, and never looked at from near
             if turned: wheel.matrix_world = was
             if passing:
                 for ob in bpy.data.objects: ob.hide_render = ob.name in hidden_from_all

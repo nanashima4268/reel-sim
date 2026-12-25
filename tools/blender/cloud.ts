@@ -129,9 +129,9 @@ if (given[0] === 'bake') {
   if (stages.includes('shape')) jobs.push(job('shape', '--stages', 'shape', '--cams', cams.join(',')));
   if (stages.includes('rooms')) jobs.push(job('rooms', '--stages', 'rooms', '--cams', cams[0]));
   if (stages.includes('shots')) for (const c of cams) {
-    // the sharp camera's three large pictures each have a computer to themselves
-    const large = ['base', 'front', 'hall'];
-    if (c === 'front' && !shots) { for (const l of large) jobs.push(job(`${c}-${l}`, '--stages', 'shots', '--cams', c, '--shots', l)); jobs.push(job(`${c}-rest`, '--stages', 'shots', '--cams', c, '--skip', large.join(','))); }
+    // the sharp camera's three large pictures each have a computer to themselves, or several: they are taken in bands
+    const large = ['base', 'front', 'hall'], bands = quality === 'final' ? { base: 5, front: 1, hall: 2 } as Record<string, number> : {};
+    if (c === 'front' && !shots) { for (const l of large) for (let i = 0, n = bands[l] ?? 1; i < n; i++) jobs.push(job(`${c}-${l}${n > 1 ? i : ''}`, '--stages', 'shots', '--cams', c, '--shots', l, ...(n > 1 ? ['--tile', `${i}/${n}`] : []))); jobs.push(job(`${c}-rest`, '--stages', 'shots', '--cams', c, '--skip', large.join(','))); }
     else jobs.push(job(c, '--stages', 'shots', '--cams', c, ...(shots ? ['--shots', shots] : [])));
   }
   const { dir, at, made, gone } = await order(jobs);

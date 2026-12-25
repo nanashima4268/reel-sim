@@ -9,7 +9,7 @@ light has at each place, a quarter as large. Light is written as log2(1 + x / DA
   book.bin      shapes, places, cameras, and what colours a picture has for any light (tone.py), as a
                 cube of SIDE: deflated; a header of JSON, then the numbers
 """
-import argparse, json, math, os, subprocess, sys, tempfile, zlib
+import argparse, glob, json, math, os, subprocess, sys, tempfile, zlib
 from concurrent.futures import ThreadPoolExecutor
 import numpy as np, OpenImageIO as oiio
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__))); import tone
@@ -23,7 +23,17 @@ DARK, MOST, SIDE, GUTTER = 0.01, 32.0, 40, 6
 CHANNEL = {**{f'ice{i}': i % 4 for i in range(8)}, 'crystal': 4, 'lens': 4, 'mouths': 5, 'board': 6, 'lcd': 7}
 write = lambda x: np.log2(1 + np.clip(x, 0, MOST) / DARK) / math.log2(1 + MOST / DARK)
 
+BAND = 24
 def read(path):
+    if os.path.exists(path): return read_one(path)
+    # taken in bands (bake.py --tile), which reach over each other
+    bands = [read_one(f) for f in sorted(glob.glob(path[:-4] + '.t*.exr'), key=lambda f: int(f.split('.t')[-1][:-4]))]; out = {}
+    for g in bands[0]:
+        whole = bands[0][g]
+        for b in bands[1:]: k = 2 * BAND; f = ((np.arange(k) + 0.5) / k).astype('f4')[:, None, None]; whole = np.concatenate([whole[:-k], whole[-k:] * (1 - f) + b[g][:k] * f, b[g][k:]])
+        out[g] = whole
+    return out
+def read_one(path):
     i = oiio.ImageInput.open(path); s = i.spec(); p = i.read_image('float'); n = list(s.channelnames); i.close(); out = {}
     for g in dict.fromkeys(c.split('.')[0] for c in n):
         k = [n.index(f'{g}.{c}') for c in 'RGB' if f'{g}.{c}' in n] or [n.index(c) for c in n if c.startswith(g + '.')][:1]
