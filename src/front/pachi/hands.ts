@@ -11,8 +11,8 @@ const TIME = { back: 160, turn: 260, down: 35, up: 90, slide: 120 };
 /** how far the push button sinks (measured), and the small keys (mm, provisional) */
 const SINK = { button: 7, key: 1.8, purge: 3, stop: 2.5, slide: 28 };
 
-/** ms a still finger is on the handle until the scale comes, and until letting go no longer counts as a tap */
-const HOLD = { show: 160, look: 450 };
+/** ms a still finger is on the handle until the scale comes, and until letting go no longer counts as a tap; and on a mark until it is taken */
+const HOLD = { show: 160, look: 450, mark: 180 };
 
 type Key = 'handle' | 'stop' | 'button' | 'lend' | 'back' | 'purge' | 'slide';
 
@@ -95,18 +95,12 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
       const r = canvas.getBoundingClientRect();
       return c.x > r.left && c.x < r.right && c.y > r.top && c.y < r.bottom ? { ...c, r: 46 / cab.control.mmPerPixel } : null;
     },
-    turnTo: (angle) => {
-      turnTo(angle);
-      s.angle = s.set;
-    },
+    turnTo: (angle) => turnTo(angle),
   });
 
   // --- fingers: before the view's own handling, which would turn the machine
-  let grab: { id: number; x: number; y: number; dir: number; raw: number; at: number; moved: boolean } | null = null;
-  const around = (e: PointerEvent) => {
-    const c = grip();
-    return { dir: (Math.atan2(e.clientY - c.y, e.clientX - c.x) * 180) / Math.PI, far: Math.hypot(e.clientX - c.x, e.clientY - c.y) };
-  };
+  /** `mark`: the mark the finger is on and since when */
+  let grab: { id: number; x: number; y: number; at: number; moved: boolean; on: boolean; mark: { to: number; at: number } | null } | null = null;
   // a finger held on the machine selects no text of the page and calls up no menu
   document.body.style.cssText += ';user-select:none;-webkit-user-select:none;-webkit-touch-callout:none;-webkit-tap-highlight-color:transparent';
   canvas.addEventListener('touchstart', (e) => e.preventDefault(), { passive: false });
@@ -118,29 +112,31 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     e.stopImmediatePropagation();
     if (e.isTrusted) canvas.setPointerCapture(e.pointerId);
     if (key === 'handle') {
-      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, dir: around(e).dir, raw: s.angle, at: performance.now(), moved: false };
+      if (!grab) grab = { id: e.pointerId, x: e.clientX, y: e.clientY, at: performance.now(), moved: false, on: false, mark: null };
     } else press(key, e.pointerId);
   }, true);
   canvas.addEventListener('pointermove', (e) => {
     if (e.pointerType === 'mouse' && !e.buttons && find(e) === 'handle') dial.hover();
     if (grab?.id !== e.pointerId) return;
     if (!grab.moved && Math.hypot(e.clientX - grab.x, e.clientY - grab.y) < 6) return;
-    const { dir, far } = around(e);
-    // on the handle the hand turns it from where it stands; out on the scale it points at the figure
-    dial.hold();
-    const there = dial.reading(e.clientX, e.clientY);
-    if (there !== null) grab.raw = there;
-    // through the middle a direction means nothing
-    else if (far > 10 && grab.moved) grab.raw = Math.max(0, Math.min(TURN, grab.raw + ((dir - grab.dir + 540) % 360) - 180));
-    turnTo(Math.round(grab.raw));
-    s.angle = s.set;
-    grab.dir = dir;
     grab.moved = true;
+    dial.hold();
+    // on the way to the scale nothing changes; there the needle comes to the finger
+    const to = dial.reading(e.clientX, e.clientY, grab.on);
+    if (to !== null) {
+      grab.on = true;
+      turnTo(Math.round(to));
+    }
+    // a mark lies on that way: it counts when the finger stays on it or lets go there
+    const mark = to === null ? dial.markAt(e.clientX, e.clientY) : null;
+    if (mark === null) grab.mark = null;
+    else if (grab.mark?.to !== mark) grab.mark = { to: mark, at: performance.now() };
   });
   const end = (e: PointerEvent) => {
     letGo(e.pointerId);
     if (grab?.id !== e.pointerId) return;
     // a long hold only looks at the scale
+    if (grab.mark && e.type === 'pointerup') turnTo(grab.mark.to);
     if (!grab.moved && e.type === 'pointerup' && performance.now() - grab.at < HOLD.look) toggle();
     grab = null;
     dial.release();
@@ -198,6 +194,7 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
     deck.card.show(purse.s.card);
     // a tap passes without it
     if (grab && performance.now() - grab.at > HOLD.show) dial.hold();
+    if (grab?.mark && performance.now() - grab.mark.at > HOLD.mark) turnTo(grab.mark.to);
     dial.tick(ms);
   };
   return { s, dial, press, letGo, turnTo, toggle, scoop, pick, tick };

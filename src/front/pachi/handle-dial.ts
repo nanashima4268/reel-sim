@@ -9,6 +9,8 @@ const SVG = 'http://www.w3.org/2000/svg';
 /** px: radius of the scale's middle and its width, of the marks; the direction of 0 degrees (anticlockwise from the right) */
 const R = 128, BAND = 54, MARKS = 79, ZERO = 200;
 const INNER = R - BAND / 2, OUTER = R + BAND / 2;
+/** degrees a ms the needle comes to the finger with, about as the hand turns the handle */
+const SWEEP = TURN / 260;
 /** ms it stays after a key */
 const KEY_STAY = 700;
 /** which side of the board a strength is for; between them balls go nowhere good */
@@ -79,17 +81,16 @@ export function handleDial(use: DialUse) {
     const spare = (360 - TURN) / 2;
     return ((((ZERO - dir + spare) % 360) + 360) % 360) - spare;
   };
-  const markAt = (x: number, y: number) =>
-    marks.find(({ side }) => {
+  /** the strength of the mark a finger is on, else null */
+  const markAt = (x: number, y: number) => {
+    const on = marks.find(({ side }) => {
       const [mx, my] = at(MARKS * centre.k, last[side]);
-      return Math.hypot(x - centre.x - mx, y - centre.y - my) < 20 * centre.k;
-    })?.side;
-  /** what a finger there means: a figure of the scale, a mark, or nothing (null): still on the handle */
-  const reading = (x: number, y: number) => {
-    const side = markAt(x, y);
-    if (side) return last[side];
-    return far(x, y) > (INNER - 6) * centre.k ? Math.max(0, Math.min(TURN, direction(x, y))) : null;
+      return Math.hypot(x - centre.x - mx, y - centre.y - my) < 18 * centre.k;
+    });
+    return on ? last[on.side] : null;
   };
+  /** the figure of the scale a finger is on; null while it is still on its way there. Once `on` it, it need not keep to the edge */
+  const reading = (x: number, y: number, on = false) => (far(x, y) > (on ? INNER - 30 : INNER) * centre.k && !(on && markAt(x, y) !== null) ? Math.max(0, Math.min(TURN, direction(x, y))) : null);
   const hold = () => {
     held = true;
   };
@@ -106,7 +107,7 @@ export function handleDial(use: DialUse) {
   // the mouse can also press on the scale itself
   let drag: number | null = null;
   const point = (e: PointerEvent) => {
-    const to = reading(e.clientX, e.clientY);
+    const to = markAt(e.clientX, e.clientY) ?? reading(e.clientX, e.clientY);
     if (to !== null) use.turnTo(Math.round(to));
   };
   wheel.addEventListener('pointerdown', (e) => {
@@ -143,14 +144,18 @@ export function handleDial(use: DialUse) {
   wheel.addEventListener('wheel', roll, { passive: false });
 
   let drawn = '';
+  let shown = 0;
   const tick = (ms: number) => {
-    const angle = use.angle();
+    const goal = use.angle();
     if (left > 0 && (left -= ms) <= 0 && !held && !over) release();
     const c = held || over || left > 0 ? use.place() : null;
     root.style.visibility = c ? 'visible' : 'hidden';
     wheel.style.pointerEvents = c ? 'auto' : 'none';
-    root.setAttribute('aria-valuenow', String(Math.round(angle)));
+    root.setAttribute('aria-valuenow', String(Math.round(goal)));
+    // it never jumps while it is seen
+    shown = c ? shown + Math.max(-SWEEP * ms, Math.min(SWEEP * ms, goal - shown)) : goal;
     if (!c) return;
+    const angle = shown;
     // clear of a handle that is large on the screen
     const k = Math.max(1, (c.r + 45) / INNER);
     centre = { ...c, k };
@@ -168,8 +173,8 @@ export function handleDial(use: DialUse) {
     figure.textContent = `${Math.round(angle)}`;
     for (const { g, side, text } of marks) {
       g.setAttribute('transform', `translate(${at(MARKS, last[side]).map(f1).join(' ')})`);
-      text.style.fill = use.shooting() && Math.round(angle) === last[side] ? 'var(--highlight)' : 'var(--foreground)';
+      text.style.fill = use.shooting() && Math.round(goal) === last[side] ? 'var(--highlight)' : 'var(--foreground)';
     }
   };
-  return { hold, release, hover: () => (over = true), key: () => (left = KEY_STAY), tick, reading, roll, last };
+  return { hold, release, hover: () => (over = true), key: () => (left = KEY_STAY), tick, reading, markAt, roll, last };
 }
