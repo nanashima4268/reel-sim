@@ -45,3 +45,5 @@ t1 = time.time(); bpy.ops.render.render(write_still=True)
 print(f'AURORA {o.out} objects {len(bpy.data.objects)} build {t1 - t0:.1f}s render {time.time() - t1:.1f}s')
 # notes from the lead to everyone who renders
 print('AURORA note: camera() keeps y up since 18:02, views from above are the right way round; painted board art is in art/source; the user chose title-a')
+print('AURORA note: frame.py pane() lets the light of the hall through to the board since 21:39 (Fresnel behind a single sheet), the board is brighter than before')
+print('AURORA note: to the board: next to a photograph the print still looks drawn (dark outlines round every shape) and the brass nails hardly show')

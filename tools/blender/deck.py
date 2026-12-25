@@ -1,5 +1,5 @@
 """Everything below the opening: both trays, the wheel with its lens, the lending panel, the handle, the plate at the foot.
-The hull is lofted: Z(x, y) is the skin of the upper unit, every trim follows it. What balls touch comes from DATA.deck.
+The front leans in the plane of DATA.deck (plane), every trim is laid on it; what balls touch comes from there too.
 Moving parts carry the names of src/front/pachi/deck.ts and have their origin at the pivot used there."""
 import numpy as np
 from mathutils import Matrix
@@ -8,6 +8,7 @@ from kit import *
 D = DATA['deck']; FR = DATA['frame']; FACE = FR['face']; LEAN = D['lean']; FOLD = D['fold']
 BX, BY = FR['button']; HX, HY = FR['handle']; FOOT = FR['foot']; BOT = FR['bottom']; BOWL = D['bowl']; DR = BOWL['drain']
 M = {}
+LOOK = not any('bake' in a for a in __import__('sys').argv); TINT = (0.05, 0.3, 1)  # the game colours the lamps itself: only pictures to look at are taken in colour
 
 # ---------------------------------------------------------------- numbers
 def S(a, b, x):
@@ -18,15 +19,9 @@ def plane(x, y):
     """the leaning front of the unit, its two folds rounded"""
     d = np.abs(np.asarray(x, float)) - FOLD
     return _a + _b * 0.5 * (d + np.sqrt(d * d + 90)) + _c * np.asarray(y, float)
-def Z(x, y):
-    """the hull: over the plane it stands more upright, so that the tray behind it has its room"""
-    return plane(x, y) + 13 * S(-301, -252, y) * S(66, 104, np.abs(x))
 _wall = np.array(D['tray']['wall']); _floor = np.array(D['tray']['floor'])
 def wall(x): return np.interp(x, _wall[:, 0], _wall[:, 1])
 def floor(x): return np.interp(x, _floor[:, 0], _floor[:, 1])
-def crest(x): a = np.abs(x); return -236.5 - 5.5 * S(62, 100, a) - 4 * S(92, 240, a)
-def belt(x): a = np.abs(x); return -331.5 + 8 * S(92, 160, a) + 3 * S(170, 250, a) - 15 * bell(x, 46)
-def half(x): return 5.6 + 1.6 * S(70, 170, np.abs(x))
 def rr(x, y, x0, x1, y0, y1, r):
     """distance from a rounded rectangle, negative inside"""
     qx = np.abs(x - (x0 + x1) / 2) - (x1 - x0) / 2 + r; qy = np.abs(y - (y0 + y1) / 2) - (y1 - y0) / 2 + r
@@ -124,7 +119,6 @@ class made:
     """collects what is made inside"""
     def __enter__(self): self.was = set(bpy.data.objects); return self
     def __exit__(self, *a): self.new = [o for o in bpy.data.objects if o not in self.was]
-
 # ---------------------------------------------------------------- materials
 def finish(m, peel=0.0, peel_scale=6, grain=0.0, grain_scale=14, flake=0.0, var=(0.0, 0.12), hair=0.0, dust=0.0, rub=None):
     """the skin of a used part: waves of the mould, grain, metal flakes, smears of hands, hairlines of cloths, dust on what looks up"""
@@ -150,13 +144,13 @@ def finish(m, peel=0.0, peel_scale=6, grain=0.0, grain_scale=14, flake=0.0, var=
         return q.outputs[0]
     base = b.inputs['Roughness'].default_value; r = math_('ADD', math_('MULTIPLY', clamp(band(noise(0.32, 2, rough=0.45), 0.25, 0.8)), var[1] - var[0]), base + var[0])
     nm = None
-    if peel: nm = lump(noise(peel_scale, 1.5), 0.01 * peel); nm = lump(noise(0.32, 1), 0.05 * peel, nm)
+    if peel: nm = lump(noise(peel_scale, 1.5), 0.003 * peel); nm = lump(noise(0.32, 1), 0.05 * peel, nm)
     if hair:
         lines = None
         for i, turn in enumerate(((0.3, 0.2, 0.15), (0.1, 0.5, 1.3), (0.7, 0.1, 2.3))):
             q = clamp(band(noise(3.0, 1, (14, 0.12, 14), turn), 0.72, 0.76)); lines = q if lines is None else math_('MAXIMUM', lines, q)
         lines = math_('MULTIPLY', lines, clamp(band(noise(0.6, 2), 0.42, 0.62)))
-        r = math_('ADD', r, math_('MULTIPLY', lines, 0.3 * hair)); nm = lump(lines, 0.0015 * hair, nm)
+        r = math_('ADD', r, math_('MULTIPLY', lines, 0.3 * hair)); nm = lump(lines, 0.0004 * hair, nm)
     clean_ = nm
     if grain:
         v = n.new('ShaderNodeTexVoronoi'); v.inputs['Scale'].default_value = grain_scale; l.new(co, v.inputs['Vector'])
@@ -182,88 +176,159 @@ def finish(m, peel=0.0, peel_scale=6, grain=0.0, grain_scale=14, flake=0.0, var=
 def materials():
     M.clear()
     p = lambda name, c, **k: mat('deck.' + name, Base_Color=(*c, 1), **k)
-    M['navy'] = finish(p('navy', (0.006, 0.018, 0.075), Metallic=0.55, Roughness=0.34, Coat_Weight=1.0, Coat_IOR=1.5), peel=0.5, flake=0.8, var=(0, 0.05), hair=0.3, dust=0.6)
-    M['silver'] = finish(p('silver', (0.5, 0.52, 0.55), Metallic=1.0, Roughness=0.25, Coat_Weight=0.8, Coat_IOR=1.5), peel=0.5, flake=0.12, var=(0, 0.1), hair=0.6, dust=0.7)
-    M['chrome'] = finish(p('chrome', (0.83, 0.84, 0.85), Metallic=1.0, Roughness=0.035), peel=0.7, peel_scale=2.2, var=(0, 0.09), hair=0.5, dust=0.5)
+    M['navy'] = finish(p('navy', (0.003, 0.014, 0.075), Metallic=0.3, Roughness=0.3, Specular_IOR_Level=0.05, Coat_Weight=1.0, Coat_IOR=1.5), peel=0.12, flake=0.8, var=(0, 0.04), hair=0.3, dust=0.3)
+    M['shade'] = finish(p('shade', (0.012, 0.034, 0.1), Metallic=0.35, Roughness=0.36, Specular_IOR_Level=0.1, Coat_Weight=0.6, Coat_IOR=1.5), peel=0.5, flake=0.5, var=(0, 0.1), hair=0.5, dust=0.5)
+    M['silver'] = finish(p('silver', (0.38, 0.402, 0.438), Metallic=0.97, Roughness=0.17, Coat_Weight=0.35, Coat_IOR=1.5), peel=0.25, var=(0, 0.06), hair=0.1, dust=0.3)
+    M['worn'] = finish(p('worn', (0.38, 0.402, 0.438), Metallic=0.97, Roughness=0.17, Coat_Weight=0.35, Coat_IOR=1.5), peel=0.25, var=(-0.05, 0.12), hair=1.0, dust=0.3)  # where balls and nails scrape
+    M['cast'] = finish(p('cast', (0.5, 0.52, 0.55), Metallic=1.0, Roughness=0.26), peel=0.4, grain=0.16, grain_scale=9, var=(0, 0.1), hair=0.5, dust=0.5)
+    M['chrome'] = finish(p('chrome', (0.84, 0.855, 0.875), Metallic=1.0, Roughness=0.03), peel=0.7, peel_scale=2.2, var=(0, 0.08), hair=0.5, dust=0.5)
+    M['horn'] = finish(p('horn', (0.8, 0.815, 0.835), Metallic=1.0, Roughness=0.11), peel=0.8, peel_scale=1.6, var=(0, 0.14), hair=1.0, dust=0.4)
     M['satin'] = finish(p('satin', (0.6, 0.62, 0.64), Metallic=1.0, Roughness=0.24), peel=0.5, var=(0, 0.1), hair=0.4, dust=0.5)
-    M['gloss'] = finish(p('gloss', (0.006, 0.0062, 0.007), Roughness=0.045, Specular_IOR_Level=0.55), peel=0.7, peel_scale=5, var=(0, 0.06), hair=0.35, dust=0.8)
-    M['grain'] = finish(p('grain', (0.024, 0.0245, 0.026), Roughness=0.42), grain=1.0, grain_scale=13, var=(0, 0.12), dust=0.7)
-    M['tray'] = finish(p('tray', (0.018, 0.0185, 0.02), Roughness=0.26), grain=0.5, grain_scale=12, var=(0, 0.1), dust=0.4, rub=((0.045, 0.046, 0.048), 0.14))
-    M['rubber'] = finish(p('rubber', (0.012, 0.012, 0.013), Roughness=0.62), var=(0, 0.1), dust=1.0)
+    M['gloss'] = finish(p('gloss', (0.010, 0.0105, 0.012), Roughness=0.05, Specular_IOR_Level=0.6), peel=0.7, peel_scale=5, var=(0, 0.07), hair=0.4, dust=0.7)
+    M['bed'] = finish(p('bed', (0.008, 0.012, 0.024), Roughness=0.12), var=(0, 0.06), hair=0.2)
+    M['grain'] = finish(p('grain', (0.032, 0.033, 0.035), Roughness=0.4), grain=1.0, grain_scale=13, var=(0, 0.12), dust=0.7)
+    M['foot'] = finish(p('foot', (0.022, 0.023, 0.025), Roughness=0.3, Coat_Weight=0.25, Coat_Roughness=0.2), grain=0.35, grain_scale=16, var=(0, 0.14), hair=0.6, dust=0.9)
+    M['tray'] = finish(p('tray', (0.034, 0.036, 0.042), Roughness=0.27), grain=0.5, grain_scale=12, var=(0, 0.1), dust=0.4, rub=((0.085, 0.087, 0.092), 0.14))
+    M['rubber'] = finish(p('rubber', (0.014, 0.014, 0.015), Roughness=0.62), var=(0, 0.1), dust=1.0)
     M['zinc'] = finish(p('zinc', (0.62, 0.63, 0.64), Metallic=1.0, Roughness=0.2), peel=0.4, var=(0, 0.16), hair=0.6)
-    M['milk'] = finish(p('milk', (0.62, 0.67, 0.74), Roughness=0.16, Subsurface_Weight=0.35, Coat_Weight=0.5), peel=0.5, var=(0, 0.12), hair=0.7)
+    M['milk'] = finish(p('milk', (0.6, 0.63, 0.67), Roughness=0.2, Subsurface_Weight=0.3, Coat_Weight=0.6, Coat_Roughness=0.05), peel=0.4, var=(0, 0.12), hair=0.7)
     M['hole'] = p('hole', (0.004, 0.004, 0.005), Roughness=0.6)
-    M['white'] = p('white', (0.8, 0.82, 0.82), Roughness=0.42)
-    M['ice'] = clear('deck.ice', (0.74, 0.88, 1, 1), 1.5, 0.1, 0); M['foil'] = finish(p('foil', (0.5, 0.54, 0.6), Metallic=1.0, Roughness=0.3), var=(0, 0.1))
+    M['white'] = p('white', (0.8, 0.82, 0.82), Roughness=0.42); M['cup'] = finish(p('cup', (0.78, 0.83, 0.88), Roughness=0.3), var=(0, 0.15))
+    M['foil'] = finish(p('foil', (0.5, 0.54, 0.6), Metallic=1.0, Roughness=0.3), var=(0, 0.1))
+    M['ice'] = clear('deck.ice', (0.9, 0.965, 1, 1), 1.5, 0.012, 0.05); M['icein'] = clear('deck.icein', (0.7, 0.88, 1, 1), 1.5, 0.03, 0)
+    M['milky'] = milky('deck.milky')
     M['iceblue'] = clear('deck.iceblue', (0.55, 0.8, 1, 1), 1.5, 0.03, 0)
-    M['clear'] = clear('deck.clear', wave=0.05); M['frost'] = clear('deck.frost', (0.93, 0.96, 1, 1), r=0.42, wave=0)
-    M['smoke'] = clear('deck.smoke', (0.8, 0.82, 0.85, 1), r=0.02, wave=0.03)
-    M['orange'] = clear('deck.orange', (1.0, 0.36, 0.03, 1), 1.5, 0.015, 0.03)
+    M['clear'] = clear('deck.clear', wave=0.05)
+    M['smoke'] = rough(clear('deck.smoke', (0.8, 0.82, 0.85, 1), r=0.02, wave=0.03), 0.012, 0.075, 0.9)  # fingers have been on it
+    M['orange'] = clear('deck.orange', (1.0, 0.27, 0.015, 1), 1.5, 0.015, 0.03)
     M['ball'] = finish(p('ball', (0.75, 0.75, 0.74), Metallic=1.0, Roughness=0.05), var=(0, 0.08))
+def milky(name):
+    """resin with a white filler: light from lamps behind it spreads, light from outside comes back pale"""
+    m = clear(name, (0.9, 0.95, 1, 1), 1.45, 0.35, 0); n = m.node_tree.nodes; l = m.node_tree.links; out = n['Material Output']; old = out.inputs[0].links[0].from_socket
+    t = n.new('ShaderNodeBsdfTranslucent'); t.inputs[0].default_value = (0.8, 0.88, 0.95, 1); d = n.new('ShaderNodeBsdfDiffuse'); d.inputs[0].default_value = (0.8, 0.86, 0.92, 1)
+    a = n.new('ShaderNodeMixShader'); a.inputs[0].default_value = 0.6; b = n.new('ShaderNodeMixShader'); b.inputs[0].default_value = 0.72
+    l.new(t.outputs[0], a.inputs[1]); l.new(d.outputs[0], a.inputs[2]); l.new(old, b.inputs[1]); l.new(a.outputs[0], b.inputs[2]); l.new(b.outputs[0], out.inputs[0]); return m
 
+def halo(name, mid_, rim, r):
+    """a milky sheet with lamps behind it: brightest in the middle"""
+    m = glow(name, (1, 1, 1), 1); n = m.node_tree.nodes; l = m.node_tree.links; b = n['Principled BSDF']; b.inputs['Base Color'].default_value = (0.7, 0.7, 0.68, 1); b.inputs['Roughness'].default_value = 0.5
+    co = n.new('ShaderNodeTexCoord'); ln = n.new('ShaderNodeVectorMath'); ln.operation = 'LENGTH'; mr = n.new('ShaderNodeMapRange'); mr.interpolation_type = 'SMOOTHSTEP'
+    for k, v in (('From Min', 0), ('From Max', r * K), ('To Min', mid_), ('To Max', rim)): mr.inputs[k].default_value = v
+    l.new(co.outputs['Object'], ln.inputs[0]); l.new(ln.outputs['Value'], mr.inputs['Value']); l.new(mr.outputs[0], b.inputs['Emission Strength']); return m
 def bolt(x, y, z, r=3.0, m='zinc', well=True):
     """a pan head sunk in a round well"""
     if well: lathe('well', [(r + 1.5, 0.05), (r + 1.3, 0.5), (r + 0.5, 0.55), (r + 0.4, -0.6), (0.001, -0.6)][::-1], M['grain'], (x, y, z), 32)
     screw(x, y, z - 0.5 + (0 if well else 0.5), r, M[m], M['hole'])
 
-# ---------------------------------------------------------------- the upper unit
-WIN = (-224, -84, -313, -276); PAN = (98, 228, -314, -270)
-def skin(x, y):
-    """what is moulded into the hull: a hollow between the rim and the chine, a sill, the seat of the wheel"""
-    a = np.abs(x); d = np.zeros_like(x)
-    chine = -262 - 7 * S(240, 90, a); top = crest(x) - 11
-    t = np.clip((y - chine) / np.maximum(top - chine, 1), 0, 1); d -= 4.5 * np.sin(np.pi * t) ** 0.8 * S(68, 100, a) * S(250, 225, a)
-    r = np.hypot(x - BX, (y - BY) * 1.02); d -= 3.5 * S(76, 63, r); d += 0.9 * S(1.5, 0.7, np.abs((r - 65.2) % 4.2 - 2.1)) * S(64.5, 66, r) * S(82, 80, r) * S(30, 24, np.abs(y - BY) * (1 + (r - 66) / 40))
-    d -= 5 * S(243, 252, a)
-    low = belt(x) + half(x); s1 = low + 5.4; wing = S(92, 96, a) * S(244, 240, a)
-    d -= 0.55 * S(0.75, 0.3, np.abs(y - s1)) * wing
-    q = (a - 97) % 9.2 - 4.6; h = y - (low + 2.9); r2 = np.hypot(q, h) / 1.05; d += 0.6 * np.sqrt(np.clip(1 - r2 * r2, 0, 1)) * wing
-    return d
-def shield(x, y): return np.hypot(x, y - BY) - 82 - 10 * S(-300, -262, y) + 8 * S(-306, -336, y)
-def upper():
-    xs = np.linspace(-250, 250, 720); vs = np.concatenate([np.linspace(0, 0.13, 26)[:-1], np.linspace(0.13, 1, 76)]); x = np.repeat(xs[:, None], len(vs), 1)
-    hi, lo = crest(xs) - 9.5, belt(xs) + half(xs) + 0.6; y = lo[:, None] + (hi - lo)[:, None] * vs[None]
-    win = rr(x, y, *WIN, 9); pan = rr(x, y, *PAN, 7)
-    z = Z(x, y) - 3 + skin(x, y)
-    mid = lambda q: (q[:-1, :-1] + q[1:, 1:]) / 2
-    # behind the lens there is a well
-    r = np.hypot(x - BX, y - BY); keep = (mid(win) > 1.2) & (mid(pan) > 0.6) & (mid(r) > 60.5)
-    # the shield round the wheel is a part of its own, let into the wings with a step and a gap
-    edge = shield(x, y); z = z - 1.7 * S(0.2, 0.9, edge) * S(2.0, 1.2, edge) * 1.6 + 1.3 * S(0.3, -0.7, edge); e_ = mid(edge)
-    for nm, m_, k_ in (('hull', 'navy', e_ > 0.75), ('shield', 'gloss', e_ <= 0.75)): grid(nm, np.stack([x, y, z], -1), M[m_], keep=keep & k_, solid=2.2)
-    # rim: a silver rail over a shadow gap, with a bright bead under it
-    X = np.linspace(-251, 251, 628); O = normal(X, crest(X) - 8)
-    end = np.sqrt(np.clip(1 - ((np.abs(X) - 238).clip(0) / 13.2) ** 2, 0.02, 1))
-    # it is widest beside the wheel and thins to the ends, with a hard ridge that catches the light
-    k = (0.62 + 0.38 * S(236, 70, np.abs(X)))[:, None, None]; tall = np.array([5.2, 5.6, 3.4, -1.5, -7.0, -8.4, -8.0])
-    sec = np.stack([np.array(rpoly([(-11, tall[0], 1.0), (0.5, tall[1], 1.6), (5.6, tall[2], 0.7), (7.4, tall[3], 1.0), (3.4, tall[4] - 6 * float(q), 0.9), (0.2, tall[5] - 6 * float(q), 0.6), (-10, tall[6] - 6 * float(q), 0.4)], 4)) for q in S(170, 64, np.abs(X)) * S(30, 64, np.abs(X))])
-    rail = np.stack([X, crest(X) - 5.0, Z(X, crest(X) - 5.0) - 5 - 8 * (1 - end)], -1)
-    for a, b in ((-252, -106.2), (-105.4, 105.4), (106.2, 252)):
-        q = (X >= a) & (X <= b); sweep('rail', rail[q], (sec * (0.86 + 0.14 * k))[q], M['silver'], O[q], size=(0.5 + 0.5 * end)[q])
-    bead = lambda name, off, r, m, back=0.0: sweep(name, np.stack([X, off, Z(X, off) - 2.6 + back - 9 * (1 - end)], -1), [(r * math.cos(t), 0.8 * r * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 17)[:-1]], m, normal(X, off))
-    bead('bead', belt(X) + half(X) + 1.0, 1.35, M['chrome'], 0.4); bead('bead', belt(X) - half(X) - 1.2, 1.1, M['chrome'], -2.4)
-    # along the lower edge a bar of clear resin, smooth outside and cut like ice inside, before a bright trough with lamps
-    L = np.linspace(-248, 248, 420); e2 = np.sqrt(np.clip(1 - ((np.abs(L) - 238).clip(0) / 11) ** 2, 0.02, 1)); T = np.linspace(-1, 1, 15); l_, t_ = np.meshgrid(L, T, indexing='ij'); hh = (half(L) * (0.4 + 0.6 * e2))[:, None]
-    skin_ = lambda l, t, e, h: np.stack([l, belt(l) + h * t, Z(l, belt(l)) + 1.0 - 10 * (1 - e) - 4.2 * np.abs(t) ** 2.6], -1)
-    grid('ice bar', skin_(l_, t_, e2[:, None], hh), M['clear'])
-    G = np.linspace(-247, 247, 58); T = np.array([-1, -0.35, 0.38, 1.0]); g_, t_ = np.meshgrid(G, T, indexing='ij'); rnd = np.random.default_rng(5); e3 = np.sqrt(np.clip(1 - ((np.abs(G) - 238).clip(0) / 11) ** 2, 0.02, 1))[:, None]
-    j = rnd.uniform(-1, 1, (3, *g_.shape)); j[1][:, [0, -1]] = 0; g_ = g_ + j[0] * 3.4; t2 = np.clip(t_ + j[1] * 0.22, -1, 1)
-    P = skin_(g_, t2, e3, half(g_) * (0.4 + 0.6 * e3)); P[..., 2] -= 3.6 + 2.4 * (j[2] * 0.5 + 0.5) - 2.6 * np.abs(t2) ** 3; facets('ice bar inside', P, M['ice'], rnd, True)
-    P = skin_(g_, t_, e3, half(g_) * (0.45 + 0.6 * e3)); P[..., 2] -= 9.5 - 3.8 * np.abs(t_) + 1.4 * j[0]; facets('trough', P, M['foil'], rnd, False)
-    led = glow('deck.led', (1, 1, 1), 70)
-    for x_ in np.arange(-232, 233, 14.5) + rnd.uniform(-1.6, 1.6, 33):
-        y_ = float(belt(x_)); lamp(box('led', x_ - 1.8, x_ + 1.8, y_ - 1.4, y_ + 1.4, float(Z(x_, y_)) - 8.4, float(Z(x_, y_)) - 7.4, led, 0.2), 'ice0' if x_ < 0 else 'ice7')
-    # under the unit: a closed floor with ribs, seen from the lower tray
-    U = np.linspace(-248, 248, 200); W = np.linspace(0, 1, 14); u = np.repeat(U[:, None], 14, 1); w = np.repeat(W[None], 200, 0)
-    yy = np.repeat((belt(U) - half(U) - 0.4)[:, None], 14, 1); front_ = Z(u, yy) - 9; grid('under', np.stack([u, yy + 1.5 * w, front_ + (FACE - front_) * w], -1), M['grain'], flip=False)
-    for x_ in range(-225, 226, 25):
-        y_ = float(belt(x_) - half(x_)); plate('rib', [(-(float(Z(x_, y_)) - 16), 0), (-(FACE + 1), 0), (-(FACE + 1), -5), (-(FACE + 30), -5), (-(float(Z(x_, y_)) - 18), -1.5)], -0.7, 0.7, M['grain'], 0.3).matrix_basis = Matrix.Translation((x_ * K, y_ * K, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
-    window(); tray(); lending()
+# ---------------------------------------------------------------- mouldings
+def way(P, step=3.0, close=False, n=4):
+    """a line in any number of dimensions whose last value is the radius of the corner, laid out in short steps"""
+    P = np.asarray(P, float); X, R = P[:, :-1], P[:, -1]; k = len(X); out = []
+    for i in range(k):
+        if R[i] <= 0 or (not close and i in (0, k - 1)): out.append(X[i]); continue
+        a, b = X[i - 1] - X[i], X[(i + 1) % k] - X[i]; la, lb = np.linalg.norm(a), np.linalg.norm(b); r = min(R[i], la * 0.45, lb * 0.45)
+        for t in np.linspace(0, 1, n + 1): out.append((X[i] + a / la * r) * (1 - t) ** 2 + X[i] * 2 * t * (1 - t) + (X[i] + b / lb * r) * t * t)
+    q = [out[0]]
+    for a, b in zip(out, out[1:] + (out[:1] if close else [])):
+        m = max(1, int(np.linalg.norm(b - a) / step)); q += [a + (b - a) * j / m for j in range(1, m + 1)]
+    return np.array(q[:-1] if close else q)
+def solid(name, rings, mats, crease=26, caps=True, pick=None, close=False):
+    """a body through closed rings of points; edges sharper than `crease` stay edges. `pick(j)`: which material lies after point j of a ring"""
+    import bmesh
+    R = np.asarray(rings, float); m, n = R.shape[:2]; I = np.arange(m * n).reshape(m, n); J = np.vstack([I, I[:1]]) if close else I; J2 = np.roll(J, -1, 1)
+    F = np.stack([J[:-1], J2[:-1], J2[1:], J[1:]], -1).reshape(-1, 4); mats = mats if isinstance(mats, list) else [mats]
+    me = bpy.data.meshes.new(name); me.from_pydata((R.reshape(-1, 3) * K).tolist(), [], F.tolist() + ([I[0][::-1].tolist(), I[-1].tolist()] if caps and not close else []))
+    for q in mats: me.materials.append(q)
+    if pick: me.polygons.foreach_set('material_index', [pick(j) for _ in range(len(J) - 1) for j in range(n)] + ([0, 0] if caps and not close else []))
+    b = bmesh.new(); b.from_mesh(me); bmesh.ops.remove_doubles(b, verts=b.verts, dist=0.002); bmesh.ops.recalc_face_normals(b, faces=b.faces); b.to_mesh(me); b.free()
+    me.shade_smooth(); me.set_sharp_from_angle(angle=math.radians(crease)); return obj(bpy.data.objects.new(name, me), None)
+def curl(pts, n=3):
+    """a closed section (x, y, radius of the corner)"""
+    return np.array(rpoly(pts, n))
+def pebble(rows, m, name, rnd, flip, r=0.0, jog=0.0):
+    o = facets(name, rows, m, rnd, flip)
+    if r: b = o.modifiers.new('r', 'BEVEL'); b.width = r * K; b.segments = 2; b.limit_method = 'ANGLE'; b.angle_limit = math.radians(12); b.harden_normals = True; o.data.shade_smooth()
+    return o
 
-def follow(name, line, sec, m, dz=0.0, base=Z):
-    """a trim that runs on the hull along a closed line"""
-    q = np.array(line, float); x, y = q[:, 0], q[:, 1]
-    return sweep(name, np.stack([x, y, base(x, y) - 3 + dz], -1), sec, m, normal(x, y), close=True)
+# ---------------------------------------------------------------- the upper unit
+WIN = (-218, -86, -310, -275); PAN = (100, 220, -309.5, -270.5); DRUM = 67.0
+# the frame round the sunk face: inner edge, outer edge, how sharp the corner is
+HOOP = [(65, -254, 53, -238, 0), (112, -253, 104, -237.5, 1), (124, -256.5, 118, -241.5, 1), (219, -259.5, 226, -244.5, 3), (235, -272, 250.4, -259, 3), (238.5, -289, 250.6, -302, 3), (224, -313, 237, -318.6, 3), (150, -313.6, 150, -319.2, 8), (100, -319, 100, -324.6, 8), (40, -331, 40, -336.6, 0)]
+CREST = [(0, -237.5), (104, -237.5), (118, -241.5), (226, -244.5), (250, -259)]
+def crest(x): return np.interp(np.abs(x), [p[0] for p in CREST], [p[1] for p in CREST])
+def lower_edge(x): return np.interp(np.abs(x), [40, 100, 150, 237, 250.6], [-336.6, -324.6, -319.2, -318.6, -316])
+def face(x, y):
+    """the sunk navy face: hollow under the frame, swelling towards the middle, so that it takes the light of the ceiling in one long streak"""
+    a = np.abs(x); t = np.clip((-253 - y) / 64, 0, 1); d = -7.6 + 5.6 * np.sin(math.pi * t) ** 0.9 * S(243, 222, a) + 1.2 * S(100, 70, a)
+    # a chine runs along it, and round either opening the face is dished
+    d = d + 1.1 * S(-263.5, -265.0, y - 0.02 * (a - 150)) * S(236, 224, a)
+    for q in (WIN, PAN): d = d - 1.6 * S(5.5, 2.5, rr(x, y, *q, 7))
+    return d
+def Z(x, y): return plane(x, y)
+def upper():
+    X = np.linspace(-243, 243, 290); Y = np.linspace(-338, -250, 64); x, y = np.meshgrid(X, Y, indexing='ij'); mid = lambda q: (q[:-1, :-1] + q[1:, 1:]) / 2
+    r = np.hypot(x - BX, (y - BY) / 0.947); grid('face', np.stack([x, y, plane(x, y) + face(x, y)], -1), M['navy'], keep=(mid(rr(x, y, *WIN, 7)) > 0.9) & (mid(rr(x, y, *PAN, 7)) > 0.6) & (mid(r) > 60) & (mid(y - lower_edge(x)) > 0.5))
+    for k in (-1, 1):
+        P = way(HOOP, 4); I, O = P[:, :2] * [k, 1], P[:, 2:4] * [k, 1]; cut_ = int(np.argmin(np.abs(P[:, 2] - 118) + np.abs(P[:, 3] + 241.5)))
+        rings = []
+        for i, o in zip(I, O):
+            w = float(np.linalg.norm(o - i)); u = (o - i) / w; s = min(1, w / 13); bk = float(plane(*o)) - 9 - (float(plane(*o)) - 56) * float(S(0.55, 0.85, abs(u[0]))); z = lambda t: float(plane(*(i + u * t)))
+            sec = [(0, z(0) - 10, 0), (0, z(0) + 2.6 * s, 0.7), (0.36 * w, z(0.36 * w) + 8.2 * s, 1.0), (0.66 * w, z(0.66 * w) + 5.0 * s, 0.4), (0.68 * w, z(0.68 * w) + 4.1 * s, 0.25), (0.98 * w, z(w) + 0.8 * s, 1.5), (w, z(w) - 8, 0.5), (w - 0.6, bk, 0), (w - 3, bk - 0.5, 0), (3, z(0) - 11, 0)]
+            rings.append([(i[0] + u[0] * a, i[1] + u[1] * a, b) for a, b in curl(sec)])
+        # two mouldings: the joint shows as a dark line, the inner one stands a hair higher
+        a_ = np.array(rings[:cut_ + 1]); a_[..., 2] += 0.5; e_ = a_[:1].mean(1, keepdims=True); a_ = np.concatenate([e_ + (a_[:1] - e_) * [1, 0.86, 0.9], a_[:1] + [0.9 * k, 0, 0], a_[1:]]); solid('frame', a_, M['silver']); b_ = np.array(rings[cut_:]); b_[0] += (b_[1] - b_[0]) * 0.22; solid('frame', b_, M['silver'])
+        solid('frame joint', [np.array(rings[cut_]) * [1, 1, 1] + [-0.8 * k, 0, -1.6], np.array(rings[cut_]) + [1.6 * k, 0, -1.6]], M['hole'])
+    sill(); ferrules(); under(); window(); tray(); lending()
+def sill_low(x):
+    a = np.abs(x); mid_ = np.interp(a, [0, 34, 62, 100, 150, 236, 250], [-361.5, -358, -351.5, -346, -342.5, -338.5, -331]); right = np.interp(a, [0, 34, 62, 98, 128, 150, 250], [-361.5, -358, -351.5, -345, -334, -330.6, -329.6])
+    return np.where(np.asarray(x) > 0, right, mid_)
+def sill_high(x): a = np.abs(x); return np.where(a < 56, np.minimum(-336.6, BY - 0.947 * np.sqrt(np.clip(68 ** 2 - a ** 2, 0, None))), lower_edge(x)) - 0.5
+def sill():
+    """a heavy bar of clear resin under the frame: its outside ground smooth, its inside broken like ice, before a white trough with lamps"""
+    X = np.linspace(-240, 240, 121); rings = []
+    size = lambda x: np.clip((sill_high(x) - sill_low(x)) / 20, 0.5, 1.05)
+    for x in X:
+        t, b_ = float(sill_high(x)), float(sill_low(x)); h = t - b_; k = float(size(x)); z = lambda y: float(plane(x, y))
+        rings.append([(x, y, q) for y, q in curl([(t, z(t) - 7, 0), (t, z(t) + 3.0, 0.8), (t - 0.30 * h, z(t - 0.3 * h) + 11.5 * k, 1.3), (b_ + 0.26 * h, z(b_ + 0.26 * h) + 11.0 * k, 1.3), (b_, z(b_) + 2.5, 1.0), (b_, z(b_) - 9, 0)])])
+    grid('sill', np.array(rings), M['ice'], flip=True)
+    rnd = np.random.default_rng(12); xs = [-241.0]
+    while xs[-1] < 238: xs.append(xs[-1] + rnd.uniform(7, 17))
+    xs = np.array(xs[:-1] + [241.0]); n = len(xs); hi, lo = sill_high(xs), sill_low(xs); h = hi - lo; fat = size(xs)
+    def net(v, d, jy, jd, jx):
+        P = np.zeros((n, len(v), 3)); j = rnd.uniform(-1, 1, (3, n, len(v))); inner = np.array([0] + [1] * (len(v) - 2) + [0]); ends = np.where((np.arange(n) == 0) | (np.arange(n) == n - 1), 0, 1)[:, None]
+        P[..., 0] = xs[:, None] + j[0] * jx * inner * ends; P[..., 1] = hi[:, None] - (np.array(v) + j[1] * jy * inner) * h[:, None]
+        P[..., 2] = plane(P[..., 0], P[..., 1]) + (np.array(d) + j[2] * jd * inner) * fat[:, None]; return P
+    pebble(net([0.03, 0.2, 0.45, 0.7, 0.88, 0.97], [-4, 5.0, 6.0, 5.5, 3, -6], 0.08, 3.4, 3.2), M['icein'], 'sill inside', rnd, False)
+    pebble(net([0.0, 0.0, 0.2, 0.5, 0.8, 0.99, 0.99], [2, -7, -13, -15, -13, -8, 0], 0.03, 2.4, 2), M['cup'], 'trough', rnd, False)
+    o = bpy.data.objects['trough']; o.data.materials.append(M['foil']); o.data.polygons.foreach_set('material_index', (rnd.random(len(o.data.polygons)) < 0.15).astype(int))
+    x = -234.0; side = 1
+    while x < 236:
+        q = float(sill_high(x) + sill_low(x)) / 2 + side * 0.13 * float(sill_high(x) - sill_low(x)); side = -side
+        led(x, q, float(plane(x, q)) - 9.8 * float(size(x)), 'ice0' if x < 0 else 'ice7'); x += rnd.uniform(15.5, 20)
+def ferrules():
+    """what holds the ends of the bar"""
+    for k in (-1, 1):
+        rings = []
+        for a, g in ((238.5, 0.3), (239.2, 0.9), (246, 0.9), (250.0, 0.4), (250.8, -0.8)):
+            x = k * a; t, b_ = float(sill_high(x)) + 0.4, float(sill_low(x)) - g; p = float(plane(x, (t + b_) / 2)); w = (t - b_) / 20 * 11 + 1
+            rings.append([(x, y, z) for y, z in curl([(t, p - 14, 0), (t, p + 3 + g, 0.6), (t - 0.36 * (t - b_), p + w + g, 1.0), (t - 0.72 * (t - b_), p + w + g - 0.6, 1.0), (b_, p + 1, 0.8), (b_, 50, 0), (b_ + 2, 48, 0)])])
+        solid('ferrule', rings, M['silver'])
+def led(x, y, z, group, r=1.6, power=2200):
+    q = f'led.{group}.{power}'; m = M.get(q) or M.setdefault(q, glow('deck.' + q, TINT if LOOK else (1, 1, 1), power))
+    box('led', x - 2.4, x + 2.4, y - 2.4, y + 2.4, z - 3.5, z - 0.2, M['white'], 0.2); lamp(lathe('led', [(r, -0.2), (r * 0.85, 0.4), (r * 0.4, 0.7), (0.001, 0.75)], m, (x, y, z), 14), group)
+def under():
+    """the floor under the unit with its ribs, and the light that falls from the bar into the lower tray"""
+    U = np.linspace(-249, 249, 200); W = np.linspace(0, 1, 14); u = np.repeat(U[:, None], 14, 1); w = np.repeat(W[None], 200, 0)
+    yy = np.repeat((sill_low(U) + 1.2)[:, None], 14, 1); front_ = plane(u, yy) - 9; grid('under', np.stack([u, yy + 2.5 * w, front_ + (FACE - front_) * w], -1), M['grain'])
+    for x_ in range(-225, 226, 25):
+        y_ = float(sill_low(x_)) + 1.4; f = float(plane(x_, y_)); plate('rib', [(-(f - 12), 0), (-(FACE + 1), 0), (-(FACE + 1), -5), (-(FACE + 26), -5), (-(f - 14), -1.2)], -0.7, 0.7, M['grain'], 0.3).matrix_basis = Matrix.Translation((x_ * K, y_ * K, 0)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+    for x_, g in ((-190, 'ice0'), (-115, 'ice0'), (-50, 'ice0'), (45, 'ice7'), (100, 'ice7')):
+        y_ = float(sill_low(x_)) + 0.4; f = float(plane(x_, y_)) - 40; box('strip', x_ - 24, x_ + 24, y_ - 0.9, y_ + 1.5, f - 3, f + 3, M['white'], 0.4); m = M.get('spill.' + g) or M.setdefault('spill.' + g, glow('deck.spill.' + g, TINT if LOOK else (1, 1, 1), 26)); lamp(box('strip', x_ - 22, x_ + 22, y_ - 1.2, y_ - 0.8, f - 1.7, f + 1.7, m, 0), g)
+
+def follow(name, line, sec, m, dz=0.0, base=None):
+    """a trim that runs on the face along a closed line"""
+    q = np.array(line, float); x, y = q[:, 0], q[:, 1]; base = base or (lambda a, b: plane(a, b) - 4.5)
+    return sweep(name, np.stack([x, y, base(x, y) + dz], -1), sec, m, normal(x, y), close=True)
 def dense(line, step=2.0):
     out = []
     for i, a in enumerate(line):
@@ -272,30 +337,31 @@ def dense(line, step=2.0):
     return out
 def window():
     """the window over the balls: a bright frame, a dark gasket, a pane set back in it"""
-    x0, x1, y0, y1 = WIN
-    follow('window frame', dense(ring(x0 - 1, x1 + 1, y0 - 1, y1 + 1, 10)), rpoly([(-3, 1.8, 0.3), (1.2, 2.0, 0.7), (1.8, 0.2, 0.8), (-0.6, -2.2, 0.6), (-6, -2.4, 0.3), (-6, 0, 0)], 4), M['chrome'])
-    follow('gasket', dense(ring(x0 + 1.6, x1 - 1.6, y0 + 1.6, y1 - 1.6, 8)), rpoly([(0, 1.4, 0.3), (0, -1.1, 0.5), (-2.4, -1.1, 0.3), (-2.4, 1.4, 0)], 3), M['rubber'], -2.4)
+    x0, x1, y0, y1 = WIN; z = lambda a, b: plane(a, b) - 6.5
+    follow('window frame', dense(ring(x0 - 1.5, x1 + 1.5, y0 - 1.5, y1 + 1.5, 9), 4), rpoly([(-3, 2.6, 0.3), (1.6, 2.8, 0.9), (2.9, 1.0, 0.8), (2.3, -0.6, 0.5), (0.4, -2.0, 0.5), (-4, -2.2, 0.3), (-4, 0, 0)], 4), M['chrome'], base=z)
+    follow('gasket', dense(ring(x0 + 1.0, x1 - 1.0, y0 + 1.0, y1 - 1.0, 7), 4), rpoly([(1.0, 1.4, 0.3), (0.8, -1.3, 0.6), (-2.4, -1.3, 0.3), (-2.4, 1.4, 0)], 3), M['rubber'], base=z)
     X = np.linspace(x0, x1, 40); Y = np.linspace(y0, y1, 14); x, y = np.meshgrid(X, Y, indexing='ij')
-    with layer('front'): grid('DECK.pane', np.stack([x, y, Z(x, y) - 7.4], -1), M['clear'], solid=1.6, keep=(rr(x, y, x0, x1, y0, y1, 9)[:-1, :-1] < 1) & (rr(x, y, x0, x1, y0, y1, 9)[1:, 1:] < 1))
+    with layer('front'): grid('DECK.pane', np.stack([x, y, plane(x, y) - 7.2], -1), M['clear'], solid=1.6, keep=(rr(x, y, x0, x1, y0, y1, 8)[:-1, :-1] < 1) & (rr(x, y, x0, x1, y0, y1, 8)[1:, 1:] < 1))
 
 def tray():
     """inside the upper tray"""
     G = np.array(D['tray']['groove']); t = D['tray']; x0, x1 = t['x0'], t['x1']
     grid('tray floor', G, M['tray'], flip=True)
     xs = _wall[:, 0]; V = np.linspace(0, 1, 9)
-    rise = np.minimum(t['top'], crest(xs) - 4)
+    rise = np.minimum(t['top'], crest(xs) - 5)
     x = np.repeat(xs[:, None], 9, 1); fl = floor(xs)[:, None]; y = fl + (rise[:, None] - fl) * V[None]
-    lim = Z(x, y) - 5.6; z = np.minimum(np.repeat(wall(xs)[:, None], 9, 1) + 0.8 * V[None] ** 2, lim)
+    lim = plane(x, y) + face(x, y) - 1.4; z = np.minimum(np.repeat(wall(xs)[:, None], 9, 1) + 0.8 * V[None] ** 2, lim)
     hole = (x > WIN[0] + 1) & (x < WIN[1] - 1) & (y > WIN[2] + 4) & (y < WIN[3] - 1); m_ = (hole[:-1, :-1] & hole[1:, 1:])
     grid('tray wall', np.stack([x, y, z], -1), M['tray'], keep=~m_)
     # the ledge between the wall and the rail
-    c = np.linspace(0, 1, 5)[None]; zi = z[:, -1:]; zo = np.maximum(Z(xs, crest(xs) - 5)[:, None] - 13, zi + 0.2); yl = rise[:, None] + (crest(xs)[:, None] - 1.2 - rise[:, None]) * S(0, 0.25, c)
+    c = np.linspace(0, 1, 5)[None]; zi = z[:, -1:]; zo = np.maximum(Z(xs, crest(xs))[:, None] - 8, zi + 0.2); yl = rise[:, None] + (crest(xs)[:, None] - 1.2 - rise[:, None]) * S(0, 0.25, c)
     grid('ledge', np.stack([np.repeat(xs[:, None], 5, 1), yl, zi + (zo - zi) * c], -1), M['gloss'])
     # a bright lip where the hand goes in, on the edge between the ledge and the wall
     e_ = np.stack([xs, rise + 0.5, zi[:, 0] + 1.0], -1)
     sweep('tray lip', e_, rpoly([(-1.7, -2.2, 0.3), (-1.7, 0.4, 0.8), (-0.6, 1.3, 0.8), (1.6, 1.0, 0.7), (2.4, -0.6, 0.4), (0, -1, 0.3)], 4), M['chrome'], (0, 0, 1))
+    label('warn-tray', 66.5, float(crest(66)) - 0.9, 90, 31, Matrix.Rotation(-math.pi / 2, 4, 'X'))
     # the top right of the tray: one moulding with a seat for the key and a field for the notice
-    X = np.linspace(x1 + 1, 248, 230); q = np.linspace(0, 1, 90); x = np.repeat(X[:, None], 90, 1); zo = Z(X, crest(X) - 5)[:, None] - 13; z = FACE + 1 + (zo - FACE - 1) * q[None]
+    X = np.linspace(x1 + 1, 248, 110); q = np.linspace(0, 1, 48); x = np.repeat(X[:, None], 48, 1); zo = Z(X, crest(X))[:, None] - 8; z = FACE + 1 + (zo - FACE - 1) * q[None]
     y = crest(x) - 1.6 - 1.2 * S(0.3, -0.5, rr(x, z, 98, 130, FACE + 24, FACE + 66, 4)) - 0.7 * S(0.3, -0.5, rr(x, z, 143, 229, FACE + 8, FACE + 32, 4)) - 0.8 * S(1.4, 0.6, np.abs(z - (zo - 6)))
     grid('shelf', np.stack([x, y, z], -1), M['gloss'], flip=True)
     for x_, z_ in ((92, FACE + 10), (238, FACE + 10)):
@@ -303,12 +369,12 @@ def tray():
     label('warn-button', 186, float(crest(147) + crest(225)) / 2 - 2.0, FACE + 20, 78, Matrix.Rotation(math.atan2(float(crest(225) - crest(147)), 78), 4, 'Z') @ Matrix.Rotation(-math.pi / 2, 4, 'X')); label('drain-label', 114, float(crest(114)) - 1.5, FACE + 17, 20, Matrix.Rotation(-math.pi / 2, 4, 'X'))
     box('stop', x1 - 1, x1 + 3, float(floor(x1)) - 2, t['top'] + 0.6, FACE, t['back'] + t['lane'] + 4, M['gloss'], 0.8)
     # the back wall with the mouth, its frame and what is moulded round it
-    mo = D['mouth']['upper']; X = np.linspace(-250, 250, 420); Y = np.linspace(-340, FR['ice'], 90); x, y = np.meshgrid(X, Y, indexing='ij')
+    mo = D['mouth']['upper']; X = np.linspace(-250, 250, 130); Y = np.linspace(-340, FR['ice'], 40); x, y = np.meshgrid(X, Y, indexing='ij')
     s = rr(x, y, mo['x'] - mo['w'] / 2, mo['x'] + mo['w'] / 2, mo['y'] - mo['h'] / 2, mo['y'] + mo['h'] / 2, 4)
     h = 1.0 * S(9, 7.5, s) - 0.5 * S(1.2, 0.4, np.abs(y - (-256))) * (x > -160) - 0.5 * S(1.2, 0.4, np.abs(y - (-250))) * (x > -160)
     m_ = lambda q: (q[:-1, :-1] + q[1:, 1:]) / 2
     grid('tray back', np.stack([x, y, np.full_like(x, t['back'] - 1.2) + h], -1), M['tray'], keep=(m_(s) > 0.5))
-    pocket(mo, t['back'])
+    pocket(mo, t['back']); label('warn-pinch', -118, -262.5, t['back'] - 0.1, 21)
     # the key that lets the balls down
     top = t['top']; box('purge seat', 102.6, 125.4, top - 6, top - 0.4, FACE + 28.6, FACE + 61.4, M['hole'], 0.2)
     with layer('move'), made() as k:
@@ -337,27 +403,27 @@ def lending():
     """a pocket whose face lies in the leaning plane, under smoked resin: figures, two keys with their lamps"""
     x0, x1, y0, y1 = PAN; b, c = D['planes'][2][1], D['planes'][2][2]; zero = D['planes'][2][0]
     P = lambda x, y: zero + b * np.asarray(x) + c * np.asarray(y)
-    q = np.array(dense(ring(x0, x1, y0, y1, 7.6), 1.5))
-    # walls from the hull down to the panel, a bright line round the edge
-    lip = Z(q[:, 0], q[:, 1]) - 3 + skin(q[:, 0], q[:, 1]); inn = np.array(dense(ring(x0, x1, y0, y1, 7.6), 1.5)); ctr = np.array([(x0 + x1) / 2, (y0 + y1) / 2]); inn = inn + (ctr - inn) / np.linalg.norm(ctr - inn, axis=1)[:, None] * 1.6
-    low = P(inn[:, 0], inn[:, 1]) - 3.2
-    V = np.stack([np.stack([q[:, 0] + (inn[:, 0] - q[:, 0]) * t, q[:, 1] + (inn[:, 1] - q[:, 1]) * t, np.maximum(lip, low + 1.2) * (1 - t) + low * t + d], -1) for t, d in ((-0.35, -0.4), (-0.1, 0.35), (0.25, 0.3), (0.45, -0.3), (1, 0), (1.6, 0))], 1)
-    grid('panel wall', V, M['gloss'], cu=True, flip=False)
+    follow('panel frame', dense(ring(x0 - 1.4, x1 + 1.4, y0 - 1.4, y1 + 1.4, 8.4), 3), rpoly([(-3, 2.4, 0.3), (1.0, 2.6, 0.8), (2.2, 1.0, 0.7), (1.8, -0.8, 0.5), (0.2, -1.6, 0.5), (-6, -1.7, 0.3), (-6, 0, 0)], 4), M['gloss'], base=lambda a, b_: plane(a, b_) - 6.6)
     with placed((0, 0, zero), shear=(b, c)):
-        box('panel', x0 + 1, x1 - 1, y0 + 1, y1 - 1, -14, -9, M['grain'], 0.4)
-        plate('cover', ring(x0 + 1.9, x1 - 1.9, y0 + 1.9, y1 - 1.9, 6), -5.4, -2.4, M['smoke'], 0.5, holes=[ring(x - 13, x + 13, -305.5 + 0.4, -285.9, 3)[::-1] for x in (170, 202)])
+        box('panel', x0 - 1, x1 + 1, y0 - 1, y1 + 1, -14, -9, M['grain'], 0.4)
+        plate('cover', ring(x0 - 0.6, x1 + 0.6, y0 - 0.6, y1 + 0.6, 7), -5.4, -3.2, M['smoke'], 0.5, holes=[ring(x - 13, x + 13, -305.5 + 0.4, -285.9, 3.4)[::-1] for x in (170, 202)])
         box('figures back', 107, 147, -303, -283, -9, -7.7, M['hole'], 0.1)
-        plate('print bed', ring(x0 + 2, x1 - 2, y0 + 2, y1 - 2, 5), -7.4, -5.8, M['gloss'], 0.1, holes=[ring(107.6, 146.4, -302.4, -283.6, 1)[::-1]] + [ring(x - 13, x + 13, -305.4, -285.6, 3)[::-1] for x in (170, 202)])
-        bright(label('balance-label', 127, -278.6, -5.7, 13))
+        plate('print bed', ring(x0, x1, y0, y1, 6), -7.4, -5.8, M['bed'], 0.1, holes=[ring(107.6, 146.4, -302.4, -283.6, 1)[::-1]] + [ring(x - 13, x + 13, -305.4, -285.6, 3)[::-1] for x in (170, 202)])
+        bright(label('balance-label', 115.5, -278.6, -5.7, 13))
         for x in (170, 202):
-            plate('key ring', ring(x - 13.6, x + 13.6, -306, -285, 3.6), -3.2, -1.2, M['chrome'], 0.5, holes=[ring(x - 12.5, x + 12.5, -304.4, -286.6, 2.8)[::-1]])
-            bright(label(['lend-label', 'return-label'][x > 180], x, -279.4, -5.7, 13))
-            box('key well', x - 13, x + 13, -305.3, -285.7, -7.5, -5.5, M['hole'], 0.2)
+            plate('key ring', ring(x - 13.9, x + 13.9, -306.2, -284.8, 4.2), -4.4, -1.7, M['chrome'], 0.7, holes=[ring(x - 12.5, x + 12.5, -304.4, -286.6, 3)[::-1]], res=4)
+            lamp(box('key lamp', x - 11, x + 11, -302.5, -288.5, -8.2, -8.0, glow('deck.key', (0.9, 0.95, 1), 0.9), 0), 'hall')
     with layer('move'):
         for i, x in enumerate((170, 202)):
             with made() as k, placed((0, 0, zero), shear=(b, c)):
-                plate('k', ring(x - 12, x + 12, -304, -287, 2.6), -4, 4.4, M['milk'], 1.1, res=5)
-                plate('k', ring(x - 9, x + 9, -296.6, -294.4, 1.05), 4.1, 4.62, M['chrome'], 0.15)
+                # a cap with a dished top, its legend printed under a clear skin
+                X = np.linspace(-1, 1, 29); u, v = np.meshgrid(X, X, indexing='ij'); q = np.maximum(np.abs(u), np.abs(v)); ang = np.arctan2(v, u); hx, hy = 12.0, 8.5
+                sx = np.sign(u) * np.abs(u) ** 0.9; sy = np.sign(v) * np.abs(v) ** 0.9
+                n_ = 7.0; k_ = (np.abs(np.cos(ang)) ** n_ + np.abs(np.sin(ang)) ** n_) ** (-1 / n_); px = q * k_ * np.cos(ang) * hx; py = q * k_ * np.sin(ang) * hy
+                h = 4.5 - 0.45 * (1 - q ** 2) + 0 * px - 1.5 * np.clip((q - 0.86) / 0.14, 0, 1) ** 2.4
+                grid('k', np.stack([x + px, -295.5 + py, h], -1), M['milk']); e = np.concatenate([np.arange(29) * 29, 28 * 29 + np.arange(1, 29), (np.arange(27, -1, -1)) * 29 + 28, np.arange(27, 0, -1)])
+                rim_ = np.stack([x + px, -295.5 + py, h], -1).reshape(-1, 3)[e]; grid('k', np.stack([rim_, rim_ * [1, 1, 0] + [0, 0, -4]], 1), M['milk'], cu=True, flip=True)
+                label(['key-lend', 'key-return'][i], x, -295.5, 4.22, 12.5)
             fuse(['DECK.lend', 'DECK.back'][i], k.new, (x, -295.5, float(P(x, -295.5)) + 4.5))
         with made() as k, placed((127, -293, float(P(127, -293)) - 7.3), shear=(b, c)):
             red = glow('deck.figure', (1, 0.05, 0.02), 5)
@@ -373,89 +439,93 @@ def digit(d, x, y, m):
 
 # ---------------------------------------------------------------- the wheel
 def wheel():
-    at = (BX, BY, float(plane(BX, BY)) - 1); R = Matrix.Rotation(-math.atan(LEAN), 4, 'X')
+    at = (BX, BY, float(plane(BX, BY)) + 1); R = Matrix.Rotation(-math.atan(LEAN), 4, 'X')
     with placed(at, R):
-        lathe('seat', [(63.4, -18), (63.4, -0.6), (62.8, 0.8), (61.4, 1.3), (60, 0.8), (59.4, -0.6), (59.2, -9)][::-1], M['chrome'], n=160)
-        A = np.linspace(0, 2 * math.pi, 41)[:-1]; R_ = np.array([50.5, 53.4, 56.4, 59.4]); rnd = np.random.default_rng(9); j = rnd.uniform(-1, 1, (3, 40, 4)); a_, r_ = np.meshgrid(A, R_, indexing='ij'); a2 = a_ + j[0] * 0.05; r2 = r_ + j[1] * 1.0 * np.array([0, 1, 1, 0])
-        ringed = lambda a, r, h: np.stack([r * np.cos(a), r * np.sin(a), h], -1)
-        for nm, m_, P in (('ice collar', 'ice', ringed(a2, r2, np.array([2.6, 3.4, 1.8, 0.2]) + 1.7 * j[2])), ('ice collar back', 'ice', ringed(a_, r2, -4.5 + 1.6 * j[1])), ('collar foil', 'foil', ringed(a_, r_, -9 + 1.5 * j[2]))):
-            P = np.concatenate([P, P[:1]]); facets(nm, P, M[m_], rnd, nm != 'ice collar back')
-        led = glow('deck.led2', (1, 1, 1), 60)
-        for i in range(20): a = (i + 0.5) * math.pi / 10; o = lamp(box('led', 53.6, 57, -1.5, 1.5, -8, -7, led, 0.2), 'ice0' if math.cos(a) < 0 else 'ice7'); o.matrix_basis = Matrix.Rotation(a, 4, 'Z') @ o.matrix_basis
-        # the rim: bright, grooved, with a satin band that carries the pins
-        lathe('rim', [(38.6, 1), (38.9, 9), (39.6, 11.2), (41, 12.6), (42.2, 13), (43.0, 12.8), (43.2, 12.2), (43.8, 12.1), (44.2, 12.8), (45.2, 13.9), (47, 14), (48.6, 13), (49.7, 11), (50.2, 8.5), (50.0, 5.5), (49.2, 3), (48.9, 2.2), (49.6, 1.6), (49.6, 0)][::-1], M['chrome'], n=160)
-        for i in range(72):  # a scale of fine notches on the inner slope, long every ninth
-            a = i * math.pi / 36; l_ = 1.5 if i % 9 else 2.6; o = box('notch', 40.0, 40.0 + l_, -0.16, 0.16, 12.2, 13.25, M['hole'], 0); o.matrix_basis = Matrix.Rotation(a, 4, 'Z') @ o.matrix_basis
+        # a drum carries it, with a ring of milky resin let into its shoulder
+        lathe('drum', [(66.5, -46), (66.5, -10), (68.5, -8.5), (69.6, -5.5), (69.4, -3.2), (68.2, -1.8), (66.4, -1.6), (65.6, -2.6), (65.4, -9)][::-1], M['gloss'], n=180)
+        lathe('ring light', [(57.0, -3), (57.2, 0.6), (58.4, 2.2), (60.6, 2.6), (63.4, 1.6), (65.0, -0.6), (65.3, -3.4)][::-1], M['clear'], n=180); lathe('ring milk', [(57.6, -3.6), (58.6, 0.4), (60.6, 0.9), (63.0, 0.0), (64.4, -1.8), (64.7, -4)][::-1], M['milky'], n=140)
+        lathe('ring trough', [(57, -4), (58, -11), (64, -11), (65, -4)][::-1], M['white'], n=100)
+        rnd = random.Random(4)
+        for i in range(24):
+            a = (i + 0.5) * math.pi / 12 + rnd.uniform(-0.02, 0.02); led(61 * math.cos(a), 61 * math.sin(a), -9.6, 'ice0' if math.cos(a) < 0 else 'ice7', 1.3, 110)
+        # the rim: bright lips, between them a cast band that carries the pins
+        lathe('rim', [(38.7, 0), (38.9, 9), (39.5, 11.4), (40.9, 12.9), (42.4, 13.3), (43.6, 12.9), (44.0, 12.0), (44.1, 10.8)][::-1], M['chrome'], n=180)
+        lathe('band', [(44.0, 10.6), (44.6, 11.3), (46, 11.9), (49, 12.2), (52, 11.4), (53.4, 10.2), (53.7, 9.6)][::-1], M['cast'], n=180)
+        lathe('rim', [(53.6, 9.4), (53.9, 10.4), (54.8, 10.7), (55.9, 10.0), (56.8, 7.8), (57.0, 4), (56.6, 0), (56.4, -8)][::-1], M['chrome'], n=180)
+        for i in range(96):  # the scale of a compass on the inner slope
+            a = i * math.pi / 48; l_ = 1.1 if i % 12 else 2.0; o = box('notch', 40.0, 40.0 + l_, -0.13, 0.13, 11.9, 12.95, M['hole'], 0); o.matrix_basis = Matrix.Rotation(a, 4, 'Z') @ o.matrix_basis
         for i in range(8):
-            a = i * math.pi / 4; pin(a)
-            b = a + math.pi / 8; lathe('stud', [(2.3, -0.4), (2.3, 0.3), (2.0, 0.6), (1.75, 0.55), (1.7, 0.2), (1.2, 0.75), (0.001, 1.0)][::1], M['satin'], (46.7 * math.cos(b), 46.7 * math.sin(b), 13.7), 24)
+            a = i * math.pi / 4; pin(a); b = a + math.pi / 8
+            for q in (-0.13, 0.13): lathe('stud', [(1.75, -0.6), (1.75, 0.35), (1.45, 0.7), (0.9, 0.9), (0.001, 1.0)], M['chrome'], (49 * math.cos(b + q), 49 * math.sin(b + q), 12.1), 20)
         lathe('gasket', [(39.6, -1), (39.6, 7.5), (39.2, 8.6), (38.7, 8.8), (38.7, -1)][::-1], M['rubber'], n=96)
-        # under the lens: a white cup, a board with lamps
-        lathe('cup', [(37.6, 5.5), (36.8, 5.5), (27, -10), (0.001, -10)], M['white'], n=72)
-        g = glow('deck.lens', (1, 1, 1), 48)
-        for k, r in ((5, 8), (13, 21)):
-            for i in range(k): a = 2 * math.pi * i / k + 0.2; lamp(box('led', r * math.cos(a) - 1.7, r * math.cos(a) + 1.7, r * math.sin(a) - 1.7, r * math.sin(a) + 1.7, -10, -9, g, 0.2), 'lens')
+        # under the lens: a white cup, a round board with its lamps behind a milky sheet
+        lathe('cup', [(37.6, 5.5), (36.8, 5.5), (31, -9), (0.001, -9)], M['white'], n=72)
+        for r, n in ((0, 1), (11, 6), (21, 12)):
+            for i in range(n):
+                a = 2 * math.pi * i / n + r; x, y = r * math.cos(a), r * math.sin(a); box('led', x - 2, x + 2, y - 2, y + 2, -9, -7.6, M['white'], 0.2); lamp(lathe('led', [(1.5, -7.6), (1.2, -7.0), (0.001, -6.7)], M.get('lens') or M.setdefault('lens', glow('deck.lens', (1, 1, 1), 260)), (x, y, 0), 16), 'lens')
+        lamp(lathe('diffuser', [(0.001, -8.6), (30.5, -8.8)][::-1], halo('deck.lens.sheet', 0.75, 0.25, 34), n=48), 'lens')
     with layer('move'), made() as k, placed(at, R): lens()
     n = Matrix.Translation([c * K for c in at]) @ R @ Matrix.Translation((0, 0, 5 * K))
     fuse('DECK.button', k.new, [c / K for c in n.translation], R.to_3x3())
 def pin(a):
-    """a belaying pin in its ferrule"""
-    q = [(5.2, -2.5), (5.2, 0.6), (4.7, 1.2), (3.4, 1.4), (3.0, 1.9), (3.0, 2.8), (3.7, 3.3), (3.7, 4.0), (2.9, 4.6), (2.5, 5.6), (2.8, 7.2), (3.6, 9.6), (4.2, 12), (4.35, 13.8), (4.0, 15.6), (3.0, 17), (1.5, 17.7), (0.001, 17.9)]
+    """a spoke's grip: a square foot cast on the band, a turned neck, the swelling the hand takes, a button at its end"""
+    q = [(4.1, -3), (4.1, 0.2), (3.5, 0.9), (2.7, 1.1), (2.4, 1.7), (2.4, 2.6), (3.6, 3.0), (3.9, 3.7), (3.6, 4.4), (2.7, 4.7), (2.45, 5.8), (2.9, 8.0), (3.7, 10.6), (4.25, 13.2), (4.3, 15.4), (3.8, 17.4), (2.9, 18.7), (2.5, 19.3), (2.7, 19.8), (3.0, 20.4), (2.8, 21.2), (1.7, 21.9), (0.001, 22.1)]
     fine = []
-    for (r0, h0), (r1, h1) in zip(q, q[1:]): fine += [(r0, h0), (r0 * 0.75 + r1 * 0.25, h0 * 0.75 + h1 * 0.25), (r0 * 0.25 + r1 * 0.75, h0 * 0.25 + h1 * 0.75)]
-    o = lathe('pin', q[:1] + [f for i, f in enumerate(fine) if i % 3] + q[-1:], M['chrome'], n=40); o.matrix_basis = Matrix.Rotation(a, 4, 'Z') @ Matrix.Translation((48.6 * K, 0, 7.6 * K)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+    for (r0, h0), (r1, h1) in zip(q, q[1:]): fine += [(r0 * 0.75 + r1 * 0.25, h0 * 0.75 + h1 * 0.25), (r0 * 0.25 + r1 * 0.75, h0 * 0.25 + h1 * 0.75)]
+    T = Matrix.Rotation(a, 4, 'Z'); o = lathe('pin', q[:1] + fine + q[-1:], M['chrome'], n=20); o.matrix_basis = T @ Matrix.Translation((50.6 * K, 0, 8.6 * K)) @ Matrix.Rotation(math.pi / 2, 4, 'Y')
+    o = plate('pin foot', [(44.8, -5.4), (53.2, -4.7), (53.2, 4.7), (44.8, 5.4)], 8, 13.6, M['cast'], 0.9, corner=1.6); o.matrix_basis = T @ o.matrix_basis
+    s = made()
+    with s: screw(47.6, 0, 13.6, 1.7, M['zinc'], M['hole'])
+    for o in s.new: o.matrix_basis = T @ o.matrix_basis
 def lens():
-    """a signal lamp's lens: smooth outside, stepped inside, over a grid of ribs"""
-    z0 = 5; N = 28; top = [(38.4 * math.sin(t), 2 + 20 * math.cos(t)) for t in np.linspace(math.pi / 2, 0, N)]; top[-1] = (0.001, 22)
-    inner = []
-    for i in range(11):
-        r0 = 36 - i * 3.2; r1 = max(r0 - 3.2, 0.3); h = lambda r: 17.0 * math.sqrt(max(0, 1 - (r / 38.4) ** 2)) - 0.4
-        inner += [(r0, h(r0) - 0.2), (r1 + 0.25, h(r0) + 0.9 + 0.12 * i)]
-    prof = [(38.4, -3)] + [(r, h) for r, h in top]
-    lathe('b', prof, M['orange'], (0, 0, z0), 96)
-    ins = [(36.6, -3), (36.6, -1)] + inner + [(0.001, inner[-1][1])]
-    A = np.linspace(0, 2 * math.pi, 145)[:-1]; rib = np.tile([0, 0.7], 72); fade = [0 if r < 9 or h < 0 else 1 for r, h in ins]
-    grid('b', [[(r * math.cos(a), r * math.sin(a), h - q * f) for (r, h), f in zip(ins, fade)] for a, q in zip(A, rib)], M['orange'], cu=True, flip=True, at=(0, 0, z0), smooth=False)
-    lathe('b', [(38.4, -3), (36.6, -3)], M['orange'], (0, 0, z0), 128)
+    """a signal lamp's lens: smooth outside; inside small pillows in the middle, stepped rings round them"""
+    z0 = 5; N = 30; top = [(38.4 * math.sin(t) ** 0.97, 3 + 19 * math.cos(t) ** 1.05) for t in np.linspace(math.pi / 2, 0, N)]; top[-1] = (0.001, 22)
+    lathe('b', [(38.4, -3)] + top, M['orange'], (0, 0, z0), 128)
+    under_ = lambda r: 19.2 * np.sqrt(np.clip(1 - (r / 38.6) ** 2, 0, 1)) + 0.2
+    # pillows on a honeycomb
+    G = np.linspace(-25.5, 25.5, 150); x, y = np.meshgrid(G, G, indexing='ij'); p = 4.7; best = np.full_like(x, 1e9)
+    for sx, sy in ((0, 0), (p / 2, p * math.sqrt(3) / 2)):
+        qx = (x - sx + p / 2) % p - p / 2; qy = (y - sy + p * math.sqrt(3) / 2) % (p * math.sqrt(3)) - p * math.sqrt(3) / 2; best = np.minimum(best, qx ** 2 + qy ** 2)
+    r = np.hypot(x, y); mid = (r[:-1, :-1] + r[1:, 1:]) / 2; grid('b', np.stack([x, y, under_(r) - 2.2 - 1.05 * (1 - best / 7.4)], -1), M['orange'], keep=mid < 24.6, flip=True, at=(0, 0, z0))
+    ins = [(36.6, -3), (36.6, 1.0)]; r0 = 35.6
+    while r0 > 25: r1 = r0 - 2.2; ins += [(r0, float(under_(r0)) - 3.0), (r1 + 0.12, float(under_(r0)) - 1.0)]; r0 = r1
+    ins += [(24.4, float(under_(24.4)) - 3.2)]
+    lathe('b', ins[::-1], M['orange'], (0, 0, z0), 144); lathe('b', [(36.6, -3), (38.4, -3)], M['orange'], (0, 0, z0), 128)
 
 # ---------------------------------------------------------------- the lower tray
-def bowl_line(step=2.0):
-    P = [tuple(p) for p in BOWL['path']]; r = [0, 14, 14, 26, 26, 14, 14, 0]; q = []
-    for i, p in enumerate(P): q.append((*p, r[i]))
-    line = rpoly(q, 10)[:]; out = []
-    for a, b in zip(line, line[1:]):
-        k = max(1, int(math.dist(a, b) / step)); out += [(a[0] + (b[0] - a[0]) * j / k, a[1] + (b[1] - a[1]) * j / k) for j in range(k)]
-    return np.array(out + [line[-1]])
+def bowl_line(step=3.0):
+    r = [0, 14, 14, 26, 26, 14, 14, 0]; return way([(*p, r[i]) for i, p in enumerate(BOWL['path'])], step, n=10)
+def brim(x, z):
+    """how high the edge of the lower tray stands: low in front, climbing at both corners up to the bar over it"""
+    left = -379.5 + 33.5 * np.clip((-198 - x) / 40, 0, 1); right = -379.5 + 32 * np.clip((x - 84) / 40, 0, 1); q = np.maximum(left, right); top = np.where(x < 0, -346.0, -347.5)
+    return np.minimum(q, top)
 def lower():
-    Y0 = BOWL['lip']; L = bowl_line(); T = np.gradient(L, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.stack([-T[:, 1], T[:, 0]], -1)  # outward
-    mid = np.array([0, 60]); N *= np.sign(((L - mid) * N).sum(1))[:, None]
-    ends = 33 * S(0, 1, np.clip((np.interp(np.arange(len(L)), np.arange(len(L)), np.where((L[:, 0] < -238) | (L[:, 0] > 126), 1, 0)) * (118 - L[:, 1]) / 60), 0, 1)); h = Y0 + ends
-    n = len(L); s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))])
-    def ring_(o, y): return np.stack([L[:, 0] + N[:, 0] * o, np.broadcast_to(y, n), L[:, 1] + N[:, 1] * o], -1)
-    # inner wall, silver lip, bead, hull going under
-    lo = float(FR['lower'][0])
-    grid('bowl wall', np.stack([ring_(-6 - 2.5 * (1 - t) ** 2, (lo + 9) * (1 - t) + (h - 2) * t) for t in np.linspace(0, 1, 7)], 1), M['tray'], flip=False)
-    out = np.stack([N[:, 0], np.zeros(n), N[:, 1]], -1)
-    cap_ = rpoly([(-5.2, -3, 0.4), (-5.2, 2.0, 1.4), (-2.6, 3.4, 1.6), (3.6, 3.0, 1.0), (6.0, 0.8, 0.7), (5.4, -0.6, 0.5), (1, -1.2, 0.4), (-1, -3, 0.4)], 5)
-    sweep('lip', ring_(-1.6, h - 3.4), cap_, M['silver'], out)
-    sweep('lip under', ring_(-1.6, h - 16.2), rpoly([(-1, 1.6, 0.3), (2.6, 1.4, 0.3), (5.6, 0.6, 0.6), (5.8, -0.8, 0.7), (3.0, -2.6, 0.7), (-1, -2.8, 0.3)], 4), M['silver'], out)
-    # the rim itself is a light pipe: a round front with cross ribs behind it, lamps in a white trough
-    a_ = np.linspace(-1, 1, 13); f_ = np.linspace(0, s[-1], int(s[-1] / 0.9)); at_ = lambda o, y: np.stack([np.interp(f_, s, L[:, 0] + N[:, 0] * o), np.interp(f_, s, h) + y, np.interp(f_, s, L[:, 1] + N[:, 1] * o)], -1)
-    grid('pipe', np.stack([at_(3.6 - 2.2 * abs(t) ** 2.4, -9.8 + 5.4 * t) for t in a_], 1), M['frost'], flip=True)
-    rib = 0.55 * np.abs(np.sin(np.arange(len(f_)) * math.pi / 4))
-    back_ = lambda t: at_(0, -9.8 + 5.4 * t) + np.stack([np.interp(f_, s, N[:, 0]), 0 * f_, np.interp(f_, s, N[:, 1])], -1) * (0.6 - rib)[:, None]
-    grid('pipe back', np.stack([back_(t) for t in np.linspace(-1, 1, 3)], 1), M['clear'], smooth=False)
-    grid('pipe trough', np.stack([at_(o_, -9.8 + 5.6 * t) for t, o_ in ((-1, 0.5), (-0.9, -5), (0.9, -5), (1, 0.5))], 1), M['white'], flip=True)
-    led = glow('deck.led3', (1, 1, 1), 20); mids = np.arange(9, s[-1] - 5, 10.6); p_ = at_(-4.2, -9.8)
-    for m_ in mids:
-        x_, y_, z_ = (np.interp(m_, f_, p_[:, i]) for i in range(3)); lamp(box('led', x_ - 1.5, x_ + 1.5, y_ - 1.4, y_ + 1.4, z_ - 0.8, z_ + 0.8, led, 0.2), 'ice0' if x_ < 0 else 'ice7')
-    V = np.linspace(0, 1, 26); depth = h - 18.6 - (lo - 1.5)
-    o = np.stack([0.6 + 0.8 * S(0.0, 0.2, v) - 13 * S(0.35, 1.0, v) ** 1.3 for v in V])
-    # seams of the plating
-    q = np.stack([ring_(o[i], h - 18.6 - depth * v) for i, v in enumerate(V)], 1)
-    grid('apron', q, M['navy'], flip=True, solid=2)
+    L = bowl_line(); T = np.gradient(L, axis=0); T /= np.linalg.norm(T, axis=1)[:, None]; N = np.stack([-T[:, 1], T[:, 0]], -1)
+    N *= np.sign(((L - np.array([0, 60])) * N).sum(1))[:, None]; n = len(L); lo = float(FR['lower'][0])
+    h = brim(L[:, 0], L[:, 1]); k_ = np.ones(5) / 5; h = np.convolve(np.pad(h, 2, mode='edge'), k_, 'valid')
+    s = np.concatenate([[0], np.cumsum(np.linalg.norm(np.diff(L, axis=0), axis=1))])
+    bow = bell(L[:, 0], 26) * (L[:, 1] > 100)  # the front comes to a stem in the middle
+    at_ = lambda i, o, y: (L[i, 0] + N[i, 0] * o, y, L[i, 1] + N[i, 1] * o)
+    body_ = lambda sec: [[at_(i, a, b) for a, b in curl(sec(i))] for i in range(n)]
+    grid('bowl wall', np.stack([np.stack([L[:, 0] + N[:, 0] * o, y, L[:, 1] + N[:, 1] * o], -1) for o, y in ((-9.0, np.full(n, lo + 9)), (-7.6, np.full(n, lo + 11)), (-6.8, np.full(n, lo + 15)), (-6.4, h - 3), (-6.4, h - 1))], 1), M['tray'])
+    # its edge: a bright strip inside, where balls and nails scrape, and a heavy bar of milky resin under a clear skin
+    solid('brim', body_(lambda i: [(-6.6, h[i] - 6, 0), (-6.6, h[i] + 0.6, 0.9), (-5.2, h[i] + 2.2, 0.8), (-2.6, h[i] + 2.0, 0.7), (-2.3, h[i] + 0.6, 0.3), (-2.3, h[i] - 6, 0)]), M['worn'])
+    bar = [(-2.2, 0.2, 0), (-1.4, 1.5, 0.8), (0.6, 1.0, 1.3), (6.6, -5.2, 1.4), (7.6, -11.5, 1.5), (5.4, -15.6, 1.0), (1.0, -16.0, 0)]
+    skin_ = lambda pts, d, m, name, k=1.0: grid(name, np.array([[at_(i, a - d + bow[i] * 2.5 * S(0, -10, b), h[i] + b - d * 0.4) for a, b in curl(pts, 4)] for i in range(n)]), m, flip=True)
+    skin_(bar, 0, M['clear'], 'bar'); skin_(bar, 1.3, M['milky'], 'bar milk')
+    grid('bar trough', np.array([[at_(i, a, h[i] + b) for a, b in ((-2.4, 0), (-3.0, -3), (-5.5, -7), (-3, -13), (1.0, -15.9))] for i in range(n)]), M['white'])
+    rnd = np.random.default_rng(3)
+    for m in np.arange(8, s[-1] - 4, 17.5):
+        i = int(np.argmin(np.abs(s - m - rnd.uniform(-1.5, 1.5)))); x, y, z = at_(i, -3.6, h[i] - 7.0); g = 'ice0' if x < 0 else 'ice7'
+        q = M.get('led3.' + g) or M.setdefault('led3.' + g, glow('deck.led3.' + g, TINT if LOOK else (1, 1, 1), 280)); lamp(box('led', x - 1.4, x + 1.4, y - 1.2, y + 1.2, z - 1.2, z + 1.2, q, 0), g)
+    # under it a silver step and the navy hull, drawn in to the foot
+    solid('step', body_(lambda i: [(-1, h[i] - 16.1, 0), (6.2 + bow[i] * 3, h[i] - 16.1, 0.5), (7.6 + bow[i] * 3, h[i] - 17.4, 0.8), (6.4 + bow[i] * 3, h[i] - 19.6, 0.6), (-1, h[i] - 19.8, 0)]), M['silver'])
+    V = np.linspace(0, 1, 24); rows = []
+    for v in V:
+        y = (h - 19.4) + (lo - 1.5 - h + 19.4) * v; o = 5.0 + bow * 3 + 2.4 * math.sin(math.pi * min(1, v * 1.25)) - 15 * float(S(0.45, 1.0, v)) ** 1.2; rows.append(np.stack([L[:, 0] + N[:, 0] * o, y, L[:, 1] + N[:, 1] * o], -1))
+    grid('apron', np.stack(rows, 1), M['navy'], flip=True)
     # bottom, floor falling to the drain
-    A = np.linspace(0, 2 * math.pi, 161)[:-1]; inn = ring_(-6, 0)[:, [0, 2]]
+    A = np.linspace(0, 2 * math.pi, 161)[:-1]; inn = L - N * 6.2
     def reach(a):
         d = np.array([math.cos(a), math.sin(a)]); best = (FACE - DR['z']) / d[1] if d[1] < -1e-6 else 1e3; p = inn - [DR['x'], DR['z']]
         for a_, b_ in zip(p, p[1:]):
@@ -472,55 +542,64 @@ def lower():
         o = lathe('l', [(0.001, 0), (4, 0), (4.4, 0.6), (5.4, 0.6), (5.8, 0), (13.4, 0), (14.4, -0.7), (14.4, -2.4)][::-1], M['gloss'], n=48); o.matrix_basis = Matrix.Translation((DR['x'] * K, (lo + 6) * K, DR['z'] * K)) @ Matrix.Rotation(-math.pi / 2, 4, 'X')
     fuse('DECK.lid', k.new, (DR['x'], lo + 5, DR['z']))
     box('under bowl', BOWL['x0'] + 8, BOWL['x1'] - 8, lo - 1, lo + 0.5, FACE, 90, M['grain'], 0.4)
-    # the back with the mouth and a deep relief
-    X = np.linspace(BOWL['x0'] - 2, BOWL['x1'] + 4, 380); Y = np.linspace(lo, -336, 84); x, y = np.meshgrid(X, Y, indexing='ij'); mo = D['mouth']['lower']
-    s_ = rr(x, y, mo['x'] - mo['w'] / 2, mo['x'] + mo['w'] / 2, mo['y'] - mo['h'] / 2, mo['y'] + mo['h'] / 2, 8); h_ = 1.6 * S(9, 7.8, s_)
-    for x0, x1, c in ((-238, -100, 0), (-12, 126, 1)):
-        f = rr(x, y, x0, x1, -396, -343, 6); g = 1e9
-        for ax, ay, az in ((0.10, 0.05, 2.2), (-0.12, 0.07, 1.6), (0.02, -0.16, 1.8), (0.16, -0.08, 3.4), (-0.05, 0.2, 3.0)): g = np.minimum(g, az + (x - (x0 + x1) / 2 + 24 * c) * ax * 0.6 + (y + 368) * ay * 1.4)
-        h_ = h_ + S(0, -2.0, f) * np.clip(g, -2.4, 6)
+    bowl_back(lo); slide(lo)
+def bowl_back(lo):
+    """the back of the lower tray: two sunk fields with slanting ribs either side of the mouth, screwed on at the corners"""
+    X = np.linspace(BOWL['x0'] - 2, BOWL['x1'] + 4, 190); Y = np.linspace(lo, -334, 40); x, y = np.meshgrid(X, Y, indexing='ij'); mo = D['mouth']['lower']
+    s_ = rr(x, y, mo['x'] - mo['w'] / 2, mo['x'] + mo['w'] / 2, mo['y'] - mo['h'] / 2, mo['y'] + mo['h'] / 2, 8); h_ = 7 * S(16, 7, s_) - 1.5 * S(5.5, 4.5, s_)
+    for x0, x1, side in ((-228, -104, -1), (-8, 122, 1)):
+        f = rr(x + side * 0.35 * (y + 368), y, x0, x1, -393, -350, 5); inside = S(0.4, -1.4, f); h_ = h_ + 5.0 * S(9, 0.5, f) * S(16, 24, s_) - 5.0 * inside
+        q = (x + side * 0.35 * (y + 368) - x0) % 15.5 - 7.75; h_ = h_ + inside * S(-3, -8, f) * 3.4 * np.exp(-(q / 2.6) ** 4)
     m_ = lambda q: (q[:-1, :-1] + q[1:, 1:]) / 2
-    grid('bowl back', np.stack([x, y, FACE + 1.4 + h_], -1), M['gloss'], keep=m_(s_) > 0.6); pocket(mo, FACE + 3)
-    label('warn-tray', -168, -350.6, FACE + 7.6, 54)
-    for x_ in (-236, -98, -14, 125): bolt(x_, -341.5, FACE + 1.9, 2.1)
-    keel()
-    # the slide that opens the drain, in its slot
-    zs = float(plane(0, FR['lower'][1])) + 5; sx, sy = DR['x'] - 14, lo + 18
-    plate('slot', ring(DR['x'] - 34, DR['x'] + 34, lo + 11, lo + 25, 5), zs - 6, zs + 2.8, M['gloss'], 0.9, holes=[ring(DR['x'] - 31, DR['x'] + 31, lo + 13, lo + 23, 3.6)[::-1]]); box('slot floor', DR['x'] - 32, DR['x'] + 32, lo + 12, lo + 24, zs - 5, zs - 0.5, M['hole'], 0.2)
+    grid('bowl back', np.stack([x, y, FACE + 1.4 + h_], -1), M['shade'], keep=m_(s_) > 0.6); pocket(mo, FACE + 7)
+    for x_ in (-236, -98, -14, 128): bolt(x_, -345, FACE + 1.6 + 5 * (x_ in (-98, -14)), 2.1)
+def slide(lo):
+    """the slide that opens the drain, in a block let into the front edge"""
+    x0, x1 = DR['x'] - 42, DR['x'] + 38; sx, sy = DR['x'] - 16, lo + 16.5; zs = float(plane(0, FR['lower'][1])) + 5
+    f = lambda x: 1.0 - S(0, 9, x0 + 9 - x) - S(0, 9, x - x1 + 9); X = np.concatenate([np.linspace(x0, x0 + 9, 6), np.linspace(x0 + 10, x1 - 10, 20), np.linspace(x1 - 9, x1, 6)])
+    fz = lambda x: zs + 9.4 - max(0.0, -FOLD - x) * 0.3667
+    solid('slide block', [[(x, b, fz(x) + a - 4.0 * (1 - f(x))) for a, b in curl([(-22, -376.6, 0), (-9, -376.6, 1.0), (-1.2, -382.6, 1.4), (0, -386, 0.6), (0, -399.4, 0.6), (-1.6, -402.6, 1.0), (-22, -403.4, 0)])] for x in X], M['worn'])
+    q = lambda x, dz: fz(x) + dz
+    y0, y1 = sy - 5.6, sy + 5.6; a, b = x0 + 7, x1 - 5
+    # the channel is a dark inlay with a raised lip; it follows the fold of the front
+    ln = np.array(dense(ring(a, b, y0, y1, 5.2), 1.5)); sweep('slot lip', np.stack([ln[:, 0], ln[:, 1], [q(v, 0) for v in ln[:, 0]]], -1), rpoly([(-1, 0.9, 0.2), (0.8, 0.9, 0.5), (0.9, 0, 0.4), (0.3, -0.7, 0.3), (-1, -0.7, 0.2)], 3), M['chrome'], (0, 0, 1), close=True)
+    U = np.linspace(a, b, 30); V = np.linspace(y0, y1, 9); x, y = np.meshgrid(U, V, indexing='ij'); m_ = rr(x, y, a, b, y0, y1, 5.2); grid('slot', np.stack([x, y, np.vectorize(fz)(x) + 0.15], -1), M['hole'], keep=(m_[:-1, :-1] < 0.8) & (m_[1:, 1:] < 0.8))
+    o = label('drain-label', DR['x'] + 13, sy, fz(DR['x']) + 0.3, 20)
     with layer('move'), made() as k:
-        plate('s', ring(sx - 16, sx + 16, sy - 4.5, sy + 4.5, 2.6), zs - 0.4, zs + 5.6, M['silver'], 1.0)
-        for i in range(6): plate('s', ring(sx - 8.6 + i * 3 - 0.55, sx - 8.6 + i * 3 + 0.55, sy - 3, sy + 3, 0.5), zs + 5.2, zs + 6.3, M['silver'], 0.35)
-    fuse('DECK.slide', k.new, (sx, sy, zs + 3))
-def keel():
-    """the bow that carries the wheel down to the lip of the lower tray"""
-    u = np.linspace(-1, 1, 61); v = np.linspace(0, 1, 60); lo_ = -400.0
-    v_, k = np.meshgrid(v, u, indexing='ij'); w = 8 + 24 * v_ ** 2.4; x = k * w; top = BY - np.sqrt(63.6 ** 2 - x ** 2); y = lo_ + (top - lo_) * v_
-    zc = plane(0, y) + 8.5 - 9 * S(-388, -402, y); f = np.abs(k)
-    z = zc - 15 * f ** 1.25 - 1.6 * S(0.5, 0.56, f) * S(0.95, 0.8, v_) * S(0.0, 0.1, v_) - 6 * S(0.86, 1, f) ** 2
-    P = np.stack([x, y, z], -1); q = (f[:-1, :-1] + f[1:, 1:]) / 2; inlay = (q < 0.53) & (v_[1:, 1:] < 0.93)
-    grid('keel', P, M['silver'], flip=True, solid=3, keep=~inlay); grid('keel', P, M['navy'], flip=True, solid=3, keep=inlay)
-    P = np.stack([np.zeros(60), y[:, 30], zc[:, 30] + 0.1], -1)[4:-2]; sweep('stem', P, [(2.0 * math.cos(t), 2.0 * math.sin(t)) for t in np.linspace(0, 2 * math.pi, 17)[:-1]], M['chrome'], (0, 0.3, 1), size=0.7 + 0.5 * np.linspace(0, 1, len(P)))
+        z = q(-70, 0); plate('s', ring(sx - 13, sx + 13, sy - 4.4, sy + 4.4, 3.4), z - 1.5, z + 5.0, M['gloss'], 1.1, res=5)
+        for i in range(6): plate('s', ring(sx - 8 + i * 3.2 - 0.6, sx - 8 + i * 3.2 + 0.6, sy - 3, sy + 3, 0.55), z + 4.6, z + 5.8, M['gloss'], 0.4)
+    fuse('DECK.slide', k.new, (sx, sy, z + 3))
 
 # ---------------------------------------------------------------- the handle
+def stadium(a, r, over=70.0):
+    """how far the housing of the handle reaches in a direction: a half circle below, straight sides above"""
+    c, s = abs(math.cos(a)), math.sin(a); return r if s <= 0 else min(r / max(c, 1e-6), over / max(s, 1e-6))
+def bay():
+    """the housing the handle stands in: a U of silver round a deep black dish"""
+    A = np.concatenate([np.linspace(-math.pi, 0, 73), np.linspace(0, math.pi, 61)[1:-1]]); rings = []
+    for a in A:
+        R_ = stadium(a, 60.3); up = float(S(-0.2, 0.7, math.sin(a))); i0 = 51.2 if math.sin(a) <= 0 else min(R_ - 9, 51.2 + 4 * up)
+        sec = [(i0, FACE + 6, 0), (i0 + 0.8, FACE + 26, 0.9), (i0 + 2.2, FACE + 27.4, 0.8), (R_ - 3.4, FACE + 25.0, 1.6), (R_ - 0.3, FACE + 20.6, 1.4), (R_, FACE + 5, 0.5), (R_ - 1, FACE - 2, 0), (i0 + 3, FACE - 2, 0)]
+        rings.append([(HX + d * math.cos(a), HY + d * math.sin(a), z) for d, z in curl(sec)])
+    solid('bay', rings, M['silver'], close=True)
+    lathe('dish', [(55.5, 23), (52.0, 21.6), (50.8, 19), (49.8, 9), (48.6, 6.6), (47.2, 6.0), (0.001, 6.0)], M['shade'], (HX, HY, FACE), 128)
+    # fins of the moulding run down the wall of the dish
+    for i in range(40):
+        a = -math.pi + (i + 0.5) * math.pi / 20; o = box('fin', 48.9, 51.2, -0.45, 0.45, 7, 19, M['shade'], 0.3); o.matrix_basis = Matrix.Translation((HX * K, HY * K, FACE * K)) @ Matrix.Rotation(a, 4, 'Z') @ o.matrix_basis
+    for i in range(4): a = (i + 0.5) * math.pi / 2; bolt(HX + 42.4 * math.cos(a), HY + 42.4 * math.sin(a), FACE + 6.1, 1.9)
+    label('handle-scale', HX, HY, FACE + 6.14, 95)
 def handle():
-    # the bay it stands in
-    X = np.linspace(BOWL['x1'] + 3, 257, 150); Y = np.linspace(FOOT, -330, 100); x, y = np.meshgrid(X, Y, indexing='ij'); r = np.hypot(x - HX, y - HY)
-    e = rr(x, y, BOWL['x1'] + 3, 257, FOOT + 1, -300, 6)
-    z = FACE + 23 - 22 * S(66, 52, r) ** 0.8 + 5 * S(222, 238, x) * S(-380, -345, y) - 1.0 * S(1.2, 0.4, np.abs(r - 68)) - 5 * S(-4, 0, e) ** 2
-    grid('bay', np.stack([x, y, z], -1), M['silver'], solid=2)
-    lathe('flange', [(50.5, -3), (50.5, 4), (50, 5), (48.9, 5.4), (47.4, 5.4), (46.9, 6), (46.7, 7.4), (46, 8), (0.001, 8)][::-1], M['gloss'], (HX, HY, FACE), 96)
-    for i in range(4): a = (i + 0.5) * math.pi / 2; bolt(HX + 42.2 * math.cos(a), HY + 42.2 * math.sin(a), FACE + 8, 1.9)
-    label('handle-scale', HX, HY, FACE + 8.12, 97)
+    bay()
     at = (HX - 4, HY, FACE + 4); R = Matrix.Rotation(0.18, 4, 'Y')
     with placed(at, R):
         # neck: a rounded square at the foot, a waist, a collar
-        A = np.linspace(0, 2 * math.pi, 129)[:-1]; prof = [(38, 0), (37.6, 4), (37.2, 5), (36.8, 7), (35.4, 14), (33.8, 22), (33.2, 29), (34.6, 36), (37, 42), (38.4, 45), (38.6, 46.4), (38.2, 47), (37.4, 47), (37.4, 48.4), (38, 48.6), (38, 50), (30, 50)]
+        A = np.linspace(0, 2 * math.pi, 97)[:-1]; prof = [(38, 0), (37.6, 4), (37.2, 5), (36.8, 7), (35.4, 14), (33.8, 22), (33.2, 29), (34.6, 36), (37, 42), (38.4, 45), (38.6, 46.4), (38.2, 47), (37.4, 47), (37.4, 48.4), (38, 48.6), (38, 50), (30, 50)]
         q = [prof[0]]
         for a, b in zip(prof, prof[1:]): q += [(a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t) for t in (0.33, 0.67, 1)]
         V = np.array([[(r_ * (1 + 0.05 * S(34, 6, h) * (np.abs(np.cos(2 * a)) ** 3) - 0.03 * S(6, 16, h) * S(44, 30, h) * abs(math.cos(4 * a)) ** 4) * math.cos(a), r_ * (1 + 0.05 * S(34, 6, h) * (np.abs(np.cos(2 * a)) ** 3) - 0.03 * S(6, 16, h) * S(44, 30, h) * abs(math.cos(4 * a)) ** 4) * math.sin(a), h) for r_, h in q] for a in A], float)
         grid('HANDLE.neck', V, M['gloss'], cu=True)
-        lathe('hood', [(37.2, 57), (37.2, 62), (36.4, 64.4), (35.6, 65), (35, 64.6), (34.4, 58), (20, 58)][::-1], M['gloss'], n=96)
-        dome()
+        lathe('hood', [(33.6, 57), (33.6, 60), (32.0, 60.4), (20, 58)][::-1], M['gloss'], n=96)
+        with placed((0, 0, 3.7), Matrix.Scale(0.94, 3)): dome()
     with layer('move'):
         with made() as k, placed(at, R):
             with placed((-37, -21, 38), Matrix.Rotation(0.5, 4, 'Z')):
@@ -530,27 +609,26 @@ def handle():
         with made() as k, placed(at, R), placed((0, 0, 51)): turning()
         fuse('HANDLE', k.new, p((0, 0, 51)), R.to_3x3())
 def turning():
-    """a thin plated shell round the cap; three hooked lugs, its back edge cut in waves"""
-    A = np.linspace(0, 2 * math.pi, 361)[:-1]
-    def lug(a):
-        s = 0
-        for c in (96, 214, 332):
-            d = (math.degrees(a) - c + 180) % 360 - 180; s = max(s, float(S(-9, 0, d) * S(44, 0, d) ** 1.15))
-        return s
-    def pet(a): return max(float(S(46, 0, abs((math.degrees(a) - c + 180) % 360 - 180 - 10))) for c in (96, 214, 332))
+    """a thin plated shell round the cap; three hooked horns for the fingers, its back edge cut in waves"""
+    A = np.linspace(0, 2 * math.pi, 289)[:-1]; at_ = (96, 214, 332)
+    turn_ = lambda a, c: (math.degrees(a) - c + 180) % 360 - 180
+    # steep and hollow on the side the finger pushes, long and soft on the other
+    lug = lambda a: max(float(S(-7, -0.5, turn_(a, c)) * (1 - np.clip(turn_(a, c) / 50, 0, 1)) ** 1.9) for c in at_)
+    pet = lambda a: max(float(S(50, 0, abs(turn_(a, c) - 12))) for c in at_)
     out = []
     for a in A:
-        g, p = lug(a), pet(a); b = -1 - 7.5 * p  # where its back edge is
-        o = [(36.6, b + 1.2), (37.8, b), (38.8, b + 0.6), (39.2, b + 2)] + [(39.2 + (9.4 * g) * math.sin(math.pi * t) ** 0.75 + 0.9 * t, b + 2 + (15.5 - b) * t) for t in np.linspace(0.06, 0.94, 14)] + [(40.0, 17.8), (39.8, 19.2), (38.9, 20.2), (37.8, 20.5), (36.8, 20.1), (36.4, 19), (36.2, 14), (36.2, b + 3)]
+        g, p = lug(a), pet(a); b = -1 - 8.5 * p; top = 36.4
+        side = [(top + 0.6 + 11.4 * g * math.sin(math.pi * min(1, 0.08 + t * 0.92)) ** 0.8 * (0.75 + 0.35 * t) + 0.5 * t, b + 2 + (15.0 - b) * t) for t in np.linspace(0.04, 0.96, 15)]
+        o = [(34.4, b + 1.2), (35.4, b), (36.4, b + 0.6), (36.8, b + 2)] + side + [(37.5 + 2.6 * g, 17.6), (37.1 + 1.4 * g, 19.0), (36.0, 20.0), (35.2, 20.3), (34.4, 19.8), (34.1, 18.8), (34.0, 14), (34.0, b + 3)]
         out.append([(r * math.cos(a), r * math.sin(a), h) for r, h in o])
-    grid('h', out, M['chrome'], cu=True, cv=True)
+    grid('h', out, M['horn'], cu=True, cv=True)
 def dome():
     """a deep clear cap, fluted inside; under it a compass rose over a dark dial"""
     z0 = 62; R0, H = 34.2, 25
     prof = [(R0, -3), (R0, 0)] + [(R0 * math.cos(t) ** 0.94, H * math.sin(t)) for t in np.linspace(0.05, math.pi / 2, 30)]; prof[-1] = (0.001, H)
     lathe('HANDLE.cap', prof, M['clear'], (0, 0, z0), 128)
     lathe('cap foot', [(R0 - 2.6, 0), (R0, -3)][::-1], M['clear'], (0, 0, z0), 128)
-    A = np.linspace(0, 2 * math.pi, 577)[:-1]; T = np.linspace(0, math.pi / 2 - 0.02, 26)
+    A = np.linspace(0, 2 * math.pi, 289)[:-1]; T = np.linspace(0, math.pi / 2 - 0.02, 22)
     fl = lambda a, t: 0.9 * abs(math.sin(24 * a)) ** 0.7 * S(1.2, 0.3, t)
     V = [[((R0 - 2.6 - fl(a, t)) * math.cos(t) ** 0.94 * math.cos(a), (R0 - 2.6 - fl(a, t)) * math.cos(t) ** 0.94 * math.sin(a), (H - 2.6) * math.sin(t)) for t in T] for a in A]
     grid('cap inside', V, M['clear'], cu=True, flip=True, at=(0, 0, z0))
@@ -573,24 +651,23 @@ def star(r1, r0, h, m, turn, k, z=0):
 
 # ---------------------------------------------------------------- the foot
 def foot():
-    X = np.linspace(-258, 258, 420); Y = np.linspace(BOT + 1, FOOT - 1, 96); x, y = np.meshgrid(X, Y, indexing='ij')
+    X = np.linspace(-258, 258, 160); Y = np.linspace(BOT + 1, FOOT - 1, 42); x, y = np.meshgrid(X, Y, indexing='ij')
     e = rr(x, y, -258, 258, BOT + 1, FOOT - 1, 5); z = FACE + 2 - 4 * S(-3, 0, e) ** 2
-    f = rr(x, y, -232, 232, BOT + 11, FOOT - 11, 12); z = z - 1.8 * S(0, -2.4, f)
-    # soundings of a chart: low terraces round an unseen shoal
-    d = 26 * np.sin(x / 61 + 0.6) + 17 * np.sin(y / 17 + x / 90) + 13 * np.sin(x / 27 - y / 23) + 0.35 * np.abs(x); lev = d / 9; st = np.floor(lev) + S(0.0, 0.22, lev % 1)
-    z = z + 0.55 * st * 0.4 * S(-6, -12, f)
-    grid('foot', np.stack([x, y, z], -1), M['grain'], solid=2)
+    f = rr(x, y, -234, 234, BOT + 10, FOOT - 9, 10); z = z - 2.4 * S(0, -1.6, f)
+    # broad blades fan out from the middle, as the frazil lies on new ice
+    q = (x / (30 + 0.5 * (y - BOT)) + 0.02 * y) % 1; z = z + 1.5 * S(-3, -9, f) * S(0, 0.12, q) * (1 - q) ** 0.8
+    grid('foot', np.stack([x, y, z], -1), M['foot'])
     for sx in (-1, 1):
-        for yy in (BOT + 13, FOOT - 14): bolt(sx * 245, yy, FACE + 2.0, 3.1)
-    label('sticker-serial', 196, BOT + 21, FACE + 1.2, 40); label('sticker-check', 163, BOT + 21, FACE + 1.2, 11)
+        for yy in (BOT + 13, FOOT - 14): bolt(sx * 246, yy, FACE + 2.0, 3.1)
+    box('sticker bed', 124, 222, BOT + 13, BOT + 31, FACE, FACE + 1.7, M['foot'], 0.4); label('sticker-serial', 196, BOT + 22, FACE + 1.78, 40); label('sticker-check', 160, BOT + 22, FACE + 1.78, 11); label('sticker-lot', 137, BOT + 22, FACE + 1.78, 19)
     box('foot shelf', -257, 257, FOOT - 2, FOOT + 1.5, -6, FACE + 1.5, M['grain'], 0.6)
 def cheeks():
-    """the sides of the door carried down beside the trays, with a hard edge down their middle"""
-    y = np.linspace(-237.5, FOOT + 1.5, 70); deep = 16 + 22 * S(-240, -290, y) - 14 * S(-345, -405, y)
-    for s in (-1, 1):
-        P = np.stack([np.full(70, s * 251.0), y, FACE + deep], -1)
-        q = np.stack([np.array(rpoly([(-d - 4, 7.6, 0.2), (-4, 7.6, 0.8), (-0.5, 5.4, 0.8), (1.6, 0.4, 0.7), (-3.5, -6.6, 0.8), (-9, -7.2, 0.6), (-d - 4, -7.2, 0.2)], 4)) for d in deep])
-        q[..., 1] *= s; sweep('cheek', P, q, M['silver'], (0, 0, 1), flip=s < 0)
+    """the side members of the door carried down beside the trays"""
+    for k in (-1, 1):
+        P = way([(-237, 65, 240, 0), (-290, 74, 243, 30), (-330, 68, 243, 20), (FOOT + 1.5 if k < 0 else -334, 52 if k < 0 else 68, 245, 0)], 4); rings = []
+        for y, t, a in P:
+            w = 259.8 - a; rings.append([(k * u, y, z) for u, z in curl([(259.8, FACE - 1, 0), (259.8, 45.6, 0.4), (259, 46.6, 0.2), (259, 47.6, 0.2), (259.8, 48.6, 0.4), (259.6, t - 1.2, 0.9), (259.8 - 0.22 * w, t + 0.6, 0.9), (a + 0.4 * w, t - 7, 0.5), (a + 0.38 * w, t - 8, 0.3), (a + 0.6, FACE + 12, 0.7), (a, FACE + 10.6, 0.5), (a, FACE - 1, 0)])])
+        solid('cheek', rings, M['silver'])
 def door():
     """the lower half of the door behind it all"""
     box('door', -259, 259, FOOT + 1, FR['ice'] + 1, FACE - 12, FACE - 2.5, M['grain'], 1.0)
@@ -618,9 +695,13 @@ def balls():
     for p in pts[1:]: o = bpy.data.objects.new('DECK.balls', s.data); bpy.context.collection.objects.link(o); o.location = [c * K for c in p]; o['layer'] = 'move'; o.rotation_euler = (random.random() * 6, random.random() * 6, 0)
 
 def count(was):
-    dg = bpy.context.evaluated_depsgraph_get(); print('AURORA deck triangles', sum(len(p.vertices) - 2 for o in bpy.data.objects if o not in was and o.type in ('MESH', 'CURVE') and not o.name.startswith('DECK.balls') for p in o.evaluated_get(dg).to_mesh().polygons))
+    dg = bpy.context.evaluated_depsgraph_get(); q = {}
+    for o in bpy.data.objects:
+        if o not in was and o.type in ('MESH', 'CURVE') and not o.name.startswith('DECK.balls'): k = o.name.split('.0')[0]; q[k] = q.get(k, 0) + sum(len(p.vertices) - 2 for p in o.evaluated_get(dg).to_mesh().polygons)
+    print('AURORA deck triangles', sum(q.values()), sorted(((v, k) for k, v in q.items()), reverse=True)[:14])
 def build():
     was = set(bpy.data.objects); materials(); door(); cheeks(); upper(); wheel(); lower(); handle(); foot()
     if os.environ.get('AURORA_BALLS', '1') != '0':
         with layer('move'): balls()
     if os.environ.get('AURORA_COUNT'): count(was)
+

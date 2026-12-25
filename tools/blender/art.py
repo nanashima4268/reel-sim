@@ -3,7 +3,7 @@ Lettering for everyone: the sign over the machine, and the prints as PNG with a 
 SIZES has every print's name with its width and height in millimetres. Place one with
   art.put('warn-tray', x, y, z)            its middle at x, y, flat at z; returns the object, turn it as needed
   art.put('plate-rating', x, y, z, 'metal')  kind of print: silk, paper, film (glossy), metal, foil, lit
-or with kit.decal(name, x0, x1, y0, y1, z).
+film, paper and metal with a ground of their own become a thin sheet with an edge, turn those a degree or so. Or lay it with kit.decal(name, x0, x1, y0, y1, z).
 """
 import json
 from kit import *
@@ -74,7 +74,7 @@ def sheet(name, w, h, r, kind):
     for p in me.polygons:
         p.use_smooth = len(p.vertices) == 3; p.material_index = int(len(p.vertices) == 4)
         for i in p.loop_indices: q = me.vertices[me.loops[i].vertex_index].co; uv.data[i].uv = (min(0.9995, max(0.0005, q.x / K / w + 0.5)), min(0.9995, max(0.0005, q.y / K / h + 0.5)))
-    return obj(bpy.data.objects.new('decal.' + name, me), None)
+    me.set_sharp_from_angle(angle=math.radians(35)); return obj(bpy.data.objects.new('decal.' + name, me), None)
 
 def core(kind):
     """what a cut edge shows"""
@@ -145,10 +145,6 @@ def hot(m, pitch, power):
     c = n.new('ShaderNodeValToRGB'); c.color_ramp.interpolation = 'EASE'; e = c.color_ramp.elements; e[0].position = 0.06; e[0].color = (1, 1, 1, 1); e[1].position = 0.75; e[1].color = (0.012, 0.012, 0.012, 1); q = e.new(0.13); q.color = (0.22, 0.22, 0.22, 1); q = e.new(0.35); q.color = (0.05, 0.05, 0.05, 1)
     k = n.new('ShaderNodeMath'); k.operation = 'MULTIPLY'; k.inputs[1].default_value = power; l.new(co.outputs['Object'], v.inputs['Vector']); l.new(v.outputs['Distance'], c.inputs[0]); l.new(c.outputs[0], k.inputs[0]); l.new(k.outputs[0], n['Principled BSDF'].inputs['Emission Strength']); return m
 
-def candy(name, color, r=0.16):
-    """tinted lacquer over a silvered face"""
-    m = mat(name, Base_Color=color, Metallic=1.0, Coat_Weight=1.0, Coat_Roughness=0.04, Coat_IOR=1.5); rough(m, r * 0.8, r * 1.5, 2); bump(m, 5, 0.05, 0.01, 3); return m
-
 def mesh(name, faces, m, at=(0, 0, 0)):
     """facets given as lists of points in millimetres; points that coincide are joined"""
     vs = []; ix = {}; fs = []
@@ -205,7 +201,7 @@ def title(x=0.0, y=None, z=TITLE_Z):
     T = _shape(); y = DATA['frame']['title']['y'] if y is None else y; at = (x, y, z); parts = T.letters(); rnd = random.Random('title')
     chrome = metallised('title.chrome', (0.90, 0.905, 0.915, 1), 0.035, 0.12); specks(chrome); paint = round_edges(rough(bump(mat('title.side', Base_Color=(0.01, 0.035, 0.13, 1), Metallic=0.6, Coat_Weight=1.0, Coat_Roughness=0.05), 60, 0.25, 0.002, 3), 0.24, 0.4, 4), 0.2); dusty(paint)
     # white light in amber resin, sunk between the cap and the wall
-    milk = mat('title.milk', Base_Color=(0.8, 0.36, 0.08, 1), Roughness=0.3, Emission_Color=(1, 0.33, 0.04, 1), Emission_Strength=1.8); spots(milk, 9.5, 0.9, 7.0, 0.55)
+    milk = mat('title.milk', Base_Color=(0.8, 0.36, 0.08, 1), Roughness=0.3, Emission_Color=(1, 0.36, 0.05, 1), Emission_Strength=1.8); spots(milk, 9.5, 1.6, 13.0, 0.5)
     blue = clear('title.ice', (0.055, 0.30, 1.0, 1), 1.49, 0.015, 0.05); specks(blue, 1.3, 0.12, 0.15); silver = rough(mat('title.silver', Base_Color=(0.86, 0.89, 0.94, 1), Metallic=0.8, Emission_Color=(1, 1, 1, 1)), 0.14, 0.34, 1.5); hot(silver, 12.4, LED)
     tray = dusty(round_edges(rough(bump(mat('title.tray', Base_Color=(0.012, 0.013, 0.016, 1)), 26, 0.3, 0.006, 5), 0.38, 0.55, 2), 0.4), 0.7); zinc = metallised('title.screw', (0.75, 0.76, 0.78, 1), 0.15, 0.35); hole = mat('title.hole', Base_Color=(0.004, 0.004, 0.005, 1), Roughness=0.6)
     P = T.PLATE if T.area(T.PLATE) > 0 else T.PLATE[::-1]; fine = []

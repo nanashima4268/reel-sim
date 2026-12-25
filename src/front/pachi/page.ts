@@ -41,7 +41,11 @@ export async function main(key: string) {
   await step(0.05, '台と店内を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
-  const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
+  // the path-traced machine (docs/plans/aurora-photo.md) while it is being made: ?photo=1, or where its files are
+  const photo = new URLSearchParams(location.search).get('photo');
+  const cab = photo
+    ? await (await import('./photo-cabinet.ts')).buildPhotoCabinet(canvas, board, lcd, photo === '1' ? './photo/p1/' : photo, (x) => tell(0.05 + 0.4 * x))
+    : await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
 
   // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
   applyThemeAttributes('p1', 'A');

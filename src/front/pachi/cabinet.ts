@@ -23,6 +23,40 @@ const VIEWS: Record<PachiView, [number, number, number]> = {
   full: [560, F.top - F.bottom + 60, (F.top + F.bottom) / 2],
 };
 
+/** the player's eye: how each view is framed, and how fine the picture is */
+export function bindCamera(canvas: HTMLCanvasElement, renderer: T.WebGLRenderer, camera: T.PerspectiveCamera) {
+  const control = new ViewControl();
+  let view: PachiView = 'focus';
+  const aim = () => {
+    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
+    camera.aspect = w / h;
+    const [fw, fh, cy] = VIEWS[view];
+    const half = Math.tan((camera.fov * Math.PI) / 360);
+    const wide = fw / 2 / (half * camera.aspect);
+    // on a tall screen the machine stands between the figures and the controls
+    const spare = Math.max(0, wide * half - fh / 2);
+    control.aim(camera, cy - spare * 0.35, Math.max(wide, fh / 2 / half) + 60, h, F.bottom);
+  };
+  const resize = () => {
+    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
+    aim();
+  };
+  /** upper limit of canvas pixels per CSS pixel */
+  const setDensity = (limit: number) => {
+    const ratio = Math.min(devicePixelRatio, limit);
+    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
+  };
+  const setView = (v: PachiView) => {
+    control.reset();
+    view = v;
+    resize();
+  };
+  resize();
+  return { control, aim, resize, setView, setDensity };
+}
+
+const blue = new T.Color(0.03, 0.2, 1.0), pale = new T.Color(0.12, 0.5, 1.0), green = new T.Color(0.02, 0.85, 0.36);
+
 /** Machine p1 in the round (docs/specs/pachinko.md). Knows the balls and the doors, nothing of draws. */
 export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, picture: CanvasImageSource | null, lcd: PachiLcd) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
@@ -63,36 +97,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   shaders.ask({ what: room.lender.group, camera, scene });
   lcd.ask(shaders);
 
-  const control = new ViewControl();
-  let view: PachiView = 'focus';
-  const aim = () => {
-    const [w, h] = [canvas.clientWidth, canvas.clientHeight];
-    camera.aspect = w / h;
-    const [fw, fh, cy] = VIEWS[view];
-    const half = Math.tan((camera.fov * Math.PI) / 360);
-    const wide = fw / 2 / (half * camera.aspect);
-    // on a tall screen the machine stands between the figures and the controls
-    const spare = Math.max(0, wide * half - fh / 2);
-    control.aim(camera, cy - spare * 0.35, Math.max(wide, fh / 2 / half) + 60, h, F.bottom);
-  };
-  const resize = () => {
-    renderer.setSize(canvas.clientWidth, canvas.clientHeight, false);
-    aim();
-  };
-  /** upper limit of canvas pixels per CSS pixel */
-  const setDensity = (limit: number) => {
-    const ratio = Math.min(devicePixelRatio, limit);
-    if (ratio !== renderer.getPixelRatio()) renderer.setPixelRatio(ratio);
-  };
-  const setView = (v: PachiView) => {
-    control.reset();
-    view = v;
-    resize();
-  };
-  resize();
+  const { control, aim, resize, setView, setDensity } = bindCamera(canvas, renderer, camera);
 
   const calm = matchMedia('(prefers-reduced-motion: reduce)');
-  const blue = new T.Color(0.03, 0.2, 1.0), pale = new T.Color(0.12, 0.5, 1.0), green = new T.Color(0.02, 0.85, 0.36);
   let lit = -1;
   /** the frame at rest: blue ice with the aurora's green wandering slowly through it */
   const tick = (t: number) => {

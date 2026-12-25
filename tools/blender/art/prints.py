@@ -1,7 +1,7 @@
 """
 Every print on the machine and in the hall. Each is one function; its size in millimetres stands at its head.
-  uv run --no-project --with fonttools --with brotli --with pillow python tools/blender/art/prints.py [names]
-writes tools/blender/art/<name>.png (kit.art, kit.decal) and sizes.json. The words, numbers and marks are our own:
+  uv run --no-project --with fonttools --with brotli --with pillow --with numpy python tools/blender/art/prints.py [names]
+writes tools/blender/art/<name>.png (kit.art, kit.decal), sizes.json and ground.json. The words, numbers and marks are our own:
 no maker, no mark of a real authority. The machine's figures are those of src/machines/p1.ts.
 """
 import json, math, os, sys

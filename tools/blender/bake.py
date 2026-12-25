@@ -23,23 +23,25 @@ a.add_argument('--out', default='out/bake/p1'); a.add_argument('--parts', defaul
 a.add_argument('--quality', default='quick', choices=['quick', 'draft', 'final'])
 a.add_argument('--cams', default=''); a.add_argument('--shots', default=''); a.add_argument('--skip', default=''); a.add_argument('--stages', default='shape,shots,rooms')
 a.add_argument('--scale', type=float, default=0); a.add_argument('--samples', type=int, default=0); a.add_argument('--threads', type=int, default=7)
-a.add_argument('--fresh', action='store_true'); a.add_argument('--triangles', type=int, default=150000); a.add_argument('--view'); a.add_argument('--balls', default=''); a.add_argument('--find', help='x/y/z: which objects have a corner there'); a.add_argument('--save')
+a.add_argument('--fresh', action='store_true'); a.add_argument('--triangles', type=int, default=260000); a.add_argument('--view'); a.add_argument('--balls', default=''); a.add_argument('--window', help='x0/x1/y0/y1: only this piece of the machine, mm, to judge the finish without a whole run'); a.add_argument('--find', help='x/y/z: which objects have a corner there'); a.add_argument('--save')
 o = a.parse_args(sys.argv[sys.argv.index('--') + 1:])
 
-# yaw and pitch (degrees) a camera looks at the machine from, as ViewControl counts them. The first is the player's own view and the sharpest
+# yaw and pitch (degrees) a camera looks at the machine from, as ViewControl counts them. The first is the player's own view and the
+# sharpest; six stand round it 15 degrees off, the others where the machine is seldom looked at from. No four are equally far from a view,
+# or the game would jump from one picture to another (test/photo.test.ts)
 LEVEL = math.degrees(math.atan(0.12))
 CAMS = {
     'front': (0, LEVEL),
-    'l1': (-17, LEVEL), 'r1': (17, LEVEL), 'l2': (-38, LEVEL), 'r2': (38, LEVEL), 'l3': (-60, LEVEL), 'r3': (60, LEVEL),
-    'u1': (0, 24), 'ul2': (-36, 32), 'ur2': (36, 32), 'u2': (0, 44), 'ul3': (-52, 58), 'u3': (0, 60), 'ur3': (52, 58),
-    'd1': (0, -13), 'dl2': (-46, -13), 'dr2': (46, -13),
+    'l1': (-15, LEVEL), 'r1': (15, LEVEL), 'ul1': (-7.8, 20), 'ur1': (7.8, 20), 'dl1': (-7.6, -6.5), 'dr1': (7.6, -6.5),
+    'l2': (-35, 3), 'r2': (35, 3), 'ul2': (-26, 31), 'ur2': (26, 31), 'u2': (0, 40), 'dl2': (-28, -13), 'dr2': (28, -13),
+    'l3': (-60, 4), 'r3': (60, 4), 'ul3': (-55, 34), 'ur3': (55, 34), 'ul4': (-36, 58), 'ur4': (36, 58),
 }
 AIM, REACH = Vector((0, -80, 0)), 2050
 # px per mm of the sharp camera, of the others, of the hall behind each of these; samples of the sharp camera, of the others; pictures of the surroundings (px wide)
 QUALITY = {
-    'quick': dict(sharp=1.6, wide=0.8, hall=(0.45, 0.25), samples=12, others=8, room=512, cams='front,l2,r2,u2,d1'),
-    'draft': dict(sharp=2.5, wide=1.2, hall=(0.6, 0.3), samples=32, others=24, room=512, cams='front,l1,r1,l2,r2,l3,r3,u1,u2,u3,d1'),
-    'final': dict(sharp=4.4, wide=1.7, hall=(1.0, 0.4), samples=96, others=64, room=1024, cams=''),
+    'quick': dict(sharp=1.6, wide=0.8, hall=(0.6, 0.35), samples=12, others=8, room=512, cams='front,l1,r1,ul1,ur1,dl1,dr1'),
+    'draft': dict(sharp=2.5, wide=1.2, hall=(0.8, 0.45), samples=32, others=24, room=512, cams='front,l1,r1,ul1,ur1,dl1,dr1,l2,r2,ul2,u2'),
+    'final': dict(sharp=4.2, wide=2.0, hall=(1.2, 0.7), samples=72, others=40, room=1024, cams=''),
 }
 Q = QUALITY[o.quality]
 if o.scale: Q = {**Q, 'sharp': Q['sharp'] * o.scale, 'wide': Q['wide'] * o.scale, 'hall': tuple(h * o.scale for h in Q['hall'])}
@@ -145,6 +147,16 @@ def lighten(v, t, most, large=40):
     w = np.empty(len(g.vertices) * 3, 'f4'); g.vertices.foreach_get('co', w); q = np.empty(len(g.loop_triangles) * 3, 'i4'); g.loop_triangles.foreach_get('vertices', q)
     e.to_mesh_clear(); bpy.data.objects.remove(ob); bpy.data.meshes.remove(me); return w.reshape(-1, 3), q.reshape(-1, 3)
 
+def plain_sheet(v):
+    """a round punched plate without its holes, domed as it is: each hole would hide its own edge from every camera but one"""
+    c = (v.min(0) + v.max(0))[:2] / 2; d = np.linalg.norm(v[:, :2] - c, axis=1); R = d.max(); n, m = 10, 48
+    z = [v[np.abs(d - R * i / n) <= R * 0.75 / n][:, 2].max(initial=v[:, 2].min()) for i in range(n + 1)]; a_ = np.arange(m) * 2 * math.pi / m
+    p = np.array([[c[0], c[1], z[0]]] + [[c[0] + R * i / n * math.cos(q), c[1] + R * i / n * math.sin(q), z[i]] for i in range(1, n + 1) for q in a_], 'f4')
+    t = [(0, 1 + j, 1 + (j + 1) % m) for j in range(m)]
+    for i in range(n - 1):
+        for j in range(m): a0, a1 = 1 + i * m + j, 1 + i * m + (j + 1) % m; t += [(a0, a0 + m, a1), (a1, a0 + m, a1 + m)]
+    return p, np.array(t, 'i4')
+
 def gather():
     """every solid in mm: {layer or part: [(object, material, corners, triangles, normals)]}"""
     out = {}; dg = bpy.context.evaluated_depsgraph_get(); rough = {}; many = []
@@ -162,8 +174,8 @@ def gather():
             close = lo[0] < 340 and hi[0] > -340 and lo[1] < 430 and hi[1] > -640 and hi[2] > -130 and lo[2] < 320 and hi[0] - lo[0] < 1500
             # how rough: against the machine, the next ones in the row, all else; what is too small for its distance is painted on what lies behind it
             away = 0 if close else 1 if lo[0] < 1050 and hi[0] > -1050 else 2; big = float(np.linalg.norm(hi - lo))
-            if big < (4, 16, 45)[away] or (lo[2] > 1300 and hi[1] < 1500): continue
-            same = (ob.type, ob.original.data.name, ob.original.name if ob.original.modifiers else '', away); many.append((owner.name, same, M))
+            if big < (4, 16, 45)[away] or (lo[2] > 850 and hi[1] < 1500): continue
+            same = (str(ob.original.data.rna_type.identifier), ob.original.data.name, ob.original.name if ob.original.modifiers else '', away); many.append((owner.name, same, M))
             if same not in rough:
                 me = ob.to_mesh(); me.calc_loop_triangles(); n, k = len(me.vertices), len(me.loop_triangles)
                 v = np.empty(n * 3, 'f4'); me.vertices.foreach_get('co', v); t = np.empty(k * 3, 'i4'); me.loop_triangles.foreach_get('vertices', t); v = v.reshape(-1, 3); ob.to_mesh_clear()
@@ -178,6 +190,7 @@ def gather():
             M = np.array(inst.matrix_world); v = v.reshape(-1, 3) @ M[:3, :3].T + M[:3, 3]; v /= K; t = t.reshape(-1, 3)
             if np.linalg.det(M[:3, :3]) < 0: t = t[:, ::-1]
             mats = [m for m in ob.data.materials] or [None]
+            if owner.name.startswith('FRAME.net'): v, t = plain_sheet(v); sl = np.zeros(len(t), 'i4')
             for i in np.unique(sl):
                 m = mats[min(i, len(mats) - 1)]
                 size = v.max(0) - v.min(0)
@@ -217,8 +230,12 @@ def seen(v, t, eyes, steps, box=None):
                 f = cast(origin, row + right * x)[2]
                 if f is not None: hit[f] = True
                 x += d
-    for _ in range(2):
-        near = np.zeros(len(v), bool); near[t[hit].ravel()] = True; hit |= near[t].any(1)
+    # small ones fall between the rays: left out they are holes, such as in the tip of every nail
+    p = v[t]; small = np.max([np.abs(p[:, i] - p[:, (i + 1) % 3]).max(1) for i in range(3)], axis=0) < 1.5 * steps[0]
+    for k in range(6):
+        near = np.zeros(len(v), bool); near[t[hit].ravel()] = True; more = near[t].any(1) & (small | (k < 2)) & ~hit
+        if not more.any(): break
+        hit |= more
     return hit
 
 def look_of(m):
@@ -246,10 +263,10 @@ tell('triangles', {k: sum(len(t) for *_, t in l) for k, l in solids.items()})
 
 if 'shape' in o.stages:
     t1 = time.time(); eyes = [cams[k] for k in CAMS]; shapes = {}; info = {'shapes': [], 'parts': {}}
-    for layer, share_ in (('base', 0.78), ('front', 0.2), ('pane', 0.02), ('beside', 0.35), ('hall', 0.8)):
+    for layer, share_ in (('base', 0.78), ('front', 0.26), ('pane', 0.02), ('beside', 0.22), ('hall', 0.6)):
         if layer not in solids: continue
         v, t = weld(solids[layer]); n0 = len(t)
-        t = t[seen(v, t, eyes, {'hall': (5, 10), 'beside': (2, 4)}.get(layer, (1.2, 2.2)), {'hall': HALL, 'beside': [-0.3, 0.3, -0.33, 0.25]}.get(layer))]; n1 = len(t)
+        t = t[seen(v, t, eyes, {'hall': (2.5, 5), 'beside': (1.5, 3)}.get(layer, (0.9, 2)), {'hall': HALL, 'beside': [-0.3, 0.3, -0.33, 0.25]}.get(layer))]; n1 = len(t)
         most = int(o.triangles * share_); v, t = lighten(v, t, most)
         shapes[layer + '.v'], shapes[layer + '.t'] = v.astype('f4'), t.astype('i4'); info['shapes'].append(layer)
         tell(f'{layer}: {n0} triangles, {n1} seen, {len(t)} kept ({time.time() - t1:.0f}s)')
@@ -258,11 +275,13 @@ if 'shape' in o.stages:
         root = next((ob for ob in own if ob.name == part), own[0])
         M = root.matrix_world.copy(); at = [c / K for c in M.translation]; R = np.array(M.to_3x3().normalized())
         by = {}
-        for n, m, v, t in solids[part]: by.setdefault(m.name if m else '', []).append((n, m, v, t))
+        # one mesh is enough for what is painted with its picture; the plating of what turns is the game's own (photo.ts)
+        own_paint = lambda m: part in ('HANDLE',) or part.startswith('WHEEL.') if look_of(m)['metal'] > 0.5 else False
+        for n, m, v, t in solids[part]: by.setdefault(m.name if own_paint(m) else '', []).append((n, m, v, t))
         total = sum(len(t) for *_, t in solids[part]); most = 24000 if part.startswith(('CRYSTAL', 'HANDLE')) else 14000; meshes = []
         for i, l in enumerate(by.values()):
             v, t = weld(l); v, t = lighten(v, t, max(200, int(most * len(t) / total))); key = f'{part}/{i}'
-            shapes[key + '.v'] = ((v - np.array(at)) @ R).astype('f4'); shapes[key + '.t'] = t.astype('i4'); meshes.append({'key': key, 'look': look_of(l[0][1])})
+            shapes[key + '.v'] = ((v - np.array(at)) @ R).astype('f4'); shapes[key + '.t'] = t.astype('i4'); meshes.append({'key': key, 'look': look_of(l[0][1]) if own_paint(l[0][1]) else dict(name='picture', color=[0.5, 0.5, 0.5], metal=0, rough=0.4, clear=0)})
         info['parts'][part] = {'at': at, 'turn': R.T.ravel().tolist(), 'shot': share(part), 'meshes': meshes}  # column by column, as three wants it
     # where the LED groups of the frame are: the game blends their colours by it
     groups = {}
@@ -279,7 +298,7 @@ c.caustics_reflective = c.caustics_refractive = False; r.threads_mode = 'FIXED';
 r.resolution_percentage = 100; s.view_layers[0].cycles.denoising_store_passes = True
 used = [g for g in GROUPS if g == 'hall' or any(ob.lightgroup == g for ob in bpy.data.objects)]
 s.use_nodes = True; tree = s.node_tree; tree.nodes.clear(); rl = tree.nodes.new('CompositorNodeRLayers'); film = tree.nodes.new('CompositorNodeOutputFile')
-film.format.file_format = 'OPEN_EXR_MULTILAYER'; film.format.color_depth = '16'; film.format.exr_codec = 'ZIP'; film.format.color_mode = 'RGBA'; film.file_slots.clear()
+film.format.file_format = 'OPEN_EXR_MULTILAYER'; film.format.color_depth = '16'; film.format.exr_codec = 'DWAA'; film.format.color_mode = 'RGBA'; film.file_slots.clear()  # an eighth of the size without loss, and the loss is a thirtieth of a step of the finished files
 for g in used:
     d = tree.nodes.new('CompositorNodeDenoise'); d.prefilter = 'ACCURATE' if g == 'hall' else 'FAST'; d.use_hdr = True; film.layer_slots.new(g)
     tree.links.new(rl.outputs[f'Combined_{g}'], d.inputs[0]); tree.links.new(rl.outputs['Denoising Normal'], d.inputs[1]); tree.links.new(rl.outputs['Denoising Albedo'], d.inputs[2]); tree.links.new(d.outputs[0], film.inputs[g])
@@ -295,6 +314,11 @@ def show(*layers, mirror=False):
         if ob.visible_camera != v: ob.visible_camera = v
     for ob in lamps: ob.visible_camera = 'hall' in layers and ob.name not in dark
 lamps = [ob for ob in bpy.data.objects if ob.type == 'LIGHT']; dark = {ob.name for ob in lamps if not ob.visible_camera}
+
+def cut_out(on):
+    """the display is a hole in the pictures of what stands round it: the game draws it, and their edges must take nothing of it"""
+    for ob in solid:
+        if part_of(ob) == 'LCD': ob.is_holdout = on
 
 def take(name, samples):
     c.samples = samples; c.adaptive_threshold = 0.05 if samples <= 32 else 0.02; film.base_path = f'{OUT}/{name}-'; t1 = time.time()
@@ -317,23 +341,29 @@ if 'shots' in o.stages:
     parts = {}
     for k in solids:
         if k in PARTS and k not in SCREENS: parts.setdefault(share(k), []).append(k)
+    cut_out(True)
     for cam_name in picked:
         e = cams[cam_name]; sharp = cam_name == 'front'; scale = Q['sharp' if sharp else 'wide']; samples = Q['samples' if sharp else 'others']
-        todo = [('base', ['base'], points.get('base'), scale, 1.5)]
+        todo = [('base', ['base', 'LCD'], points.get('base'), scale, 1.5)]
         for cover in ('front', 'pane'):
-            if cover in solids: todo += [(cover, ['base', cover], points[cover], scale, 1.5), (cover + '-pass', [cover], points[cover], scale / 2, 1.5)]
+            if cover in solids: todo += [(cover, ['base', cover, 'LCD'], points[cover], scale, 1.5), (cover + '-pass', [cover], points[cover], scale / 2, 1.5)]
         # what turns fast is taken in PHASES places between one vane and the next
         parts_ = {n + (f'_{k}' if k else ''): l for n, l in parts.items() for k in range(PHASES if n.startswith('wheel') else 1)}
-        todo += [(n, ['base', *[k for k in solids if k in PARTS and k not in SCREENS]], np.concatenate([points[k] for k in l]), scale, 2.5) for n, l in parts_.items()]
+        todo += [(n, ['base', 'LCD', *[k for k in solids if k in PARTS and k not in SCREENS]], np.concatenate([points[k] for k in l]), scale, 2.5) for n, l in parts_.items()]
         F = DATA['frame']; edge = [(F['opening'] * math.cos(a_ / 32 * math.pi), F['opening'] * math.sin(a_ / 32 * math.pi) + (F['high'] if a_ <= 32 else -F['high']), GLASS) for a_ in range(65)]
-        todo.append(('glass', ['hall'], np.array(edge), scale / 2, 2))
+        todo.append(('glass', ['hall'], np.array(edge), scale / (5 if sharp else 4), 2))
         if 'hall' in names: todo.append(('hall', ['hall'], None, Q['hall'][0 if sharp else 1], 0))
         for name, layers, pts, scale_, pad in todo:
             key = f'{cam_name}/{name}'
             if (wanted and name not in wanted) or name in o.skip.split(',') or (key in book and os.path.exists(f'{OUT}/{key}.exr')): continue
             if pts is None and name != 'hall': continue
+            if o.window and pts is not None and name != 'glass':
+                x0, x1, y0, y1 = map(float, o.window.split('/')); inner = pts[(pts[:, 0] > x0) & (pts[:, 0] < x1) & (pts[:, 1] > y0) & (pts[:, 1] < y1)]
+                if len(inner): pts = inner
             glass = name == 'glass'; eye_ = mirrored(e) if glass else e; box = HALL if name == 'hall' else frame(eye_, pts, pad)
-            os.makedirs(f'{OUT}/{cam_name}', exist_ok=True); box, size = aim(eye_, box, scale_); show(*layers, mirror=glass)
+            # from beside this camera other parts of the hall are mirrored
+            if glass: x, y, w, h = (box[0] + box[1]) / 2, (box[2] + box[3]) / 2, box[1] - box[0], box[3] - box[2]; box = [x - w, x + w, y - h, y + h]
+            os.makedirs(f'{OUT}/{cam_name}', exist_ok=True); box, size = aim(eye_, box, scale_); show(*layers)  # whoever stands before the glass is left out: seen between two cameras there would be two of him
             # only what lies before the glass is mirrored in it
             cam.clip_start = min((Vector(q) - eye_.at).dot(eye_.ahead) for q in edge) * K if glass else (REACH - 1000) * K
             passing = name.endswith('-pass'); r.film_transparent = name not in ('hall', 'glass'); c.film_transparent_glass = passing; c.film_transparent_roughness = 1
@@ -343,7 +373,7 @@ if 'shots' in o.stages:
             turned = re.match(r'wheel(\d+)_(\d+)$', name)
             if turned:
                 wheel = bpy.data.objects[f'WHEEL.{turned[1]}']; angle = 2 * math.pi / DATA['board']['wheels'][int(turned[1])]['vanes'] * int(turned[2]) / PHASES; was = wheel.matrix_world.copy(); wheel.matrix_world = was @ Matrix.Rotation(angle, 4, 'Z')
-            take(key, 48 if passing else samples)
+            take(key, 48 if passing else samples // 2 if name == 'hall' else samples)  # the hall is large, and never looked at from near
             if turned: wheel.matrix_world = was
             if passing:
                 for ob in bpy.data.objects: ob.hide_render = ob.name in hidden_from_all
@@ -351,9 +381,10 @@ if 'shots' in o.stages:
             json.dump(book, open(index, 'w'))
 
 if 'rooms' in o.stages:
+    cut_out(False)
     # what a chrome ball sees, all the way round; the middle of the picture is towards the player
     F = DATA['frame']; T = DATA['deck']['tray']
-    rooms = {'board': (-45, -168, 9.5), 'tray': (-150, F['upper'][0] + 58, F['face'] + 45), 'bowl': (-60, F['lower'][0] + 22, F['face'] + 50), 'handle': (F['handle'][0], F['handle'][1], F['face'] + 95)}
+    rooms = {'board': (-45, -168, 9.5), 'tray': (-70, F['upper'][0] + 40, F['face'] + 13), 'bowl': (-60, F['lower'][0] + 22, F['face'] + 50), 'handle': (F['handle'][0], F['handle'][1], F['face'] + 95)}
     os.makedirs(OUT + '/room', exist_ok=True); cam.type = 'PANO'; cam.clip_start = 0.01; cam.panorama_type = 'EQUIRECTANGULAR'; cam.shift_x = cam.shift_y = 0; r.film_transparent = False; c.film_transparent_glass = False
     for name, at in rooms.items():
         if (wanted and name not in wanted) or (os.path.exists(f'{OUT}/room/{name}.exr') and not o.fresh): continue
@@ -363,6 +394,7 @@ if 'rooms' in o.stages:
     json.dump(rooms, open(OUT + '/rooms.json', 'w'))
 
 if o.view:
+    cut_out(False)
     # the same scene as ordinary pictures, to compare the game with: x/y/z/tx/ty/tz/fov/w/h/samples,...; --balls x/y/z,... puts steel balls in
     show('base', 'front', 'pane', 'hall', 'glass', *PARTS); s.use_nodes = False; r.film_transparent = False; c.film_transparent_glass = False
     steel = mat('ball', Base_Color=(0.8, 0.8, 0.79, 1), Metallic=1.0, Roughness=0.06)

@@ -1,6 +1,6 @@
 """
 Makes the files the game loads (src/front/pachi/photo-files.ts reads them) from what bake.py took. Runs in Blender's own Python, without Blender:
-  zsh tools/blender/bake.sh --pack --out out/bake/p1 --to public/photo/p1 [--colour 62] [--lamps 55]
+  zsh tools/blender/bake.sh --pack --out out/bake/p1 --to public/photo/p1 [--colour 80] [--lamps 62]
 
 A camera's pictures lie on one sheet, in three files: <cam>.c.avif the hall's light in full colour; <cam>.l.avif the light of the
 lamp groups, eight grey pictures and the covers' clearness as tiles, half as large; <cam>.t.avif the colour the machine's own
@@ -14,7 +14,7 @@ from concurrent.futures import ThreadPoolExecutor
 import numpy as np, OpenImageIO as oiio
 ROOT = os.path.abspath(os.path.join(os.path.dirname(os.path.abspath(__file__)), '../..'))
 a = argparse.ArgumentParser(); a.add_argument('--pack', action='store_true'); a.add_argument('--out', default='out/bake/p1'); a.add_argument('--to', default='public/photo/p1')
-a.add_argument('--colour', type=int, default=62); a.add_argument('--lamps', type=int, default=55); a.add_argument('--speed', type=int, default=5)
+a.add_argument('--colour', type=int, default=80, help='of the sharp camera; the others get 10 less'); a.add_argument('--lamps', type=int, default=62); a.add_argument('--speed', type=int, default=5)
 o, _ = a.parse_known_args()
 IN, TO = os.path.join(ROOT, o.out), os.path.join(ROOT, o.to); os.makedirs(TO, exist_ok=True)
 DARK, MOST, SIDE, GUTTER = 0.01, 32.0, 40, 6
@@ -76,19 +76,19 @@ def tiles(x, across):
 book = json.load(open(IN + '/shots.json')); info = json.load(open(IN + '/bake.json')); shape = json.load(open(IN + '/shape.json')); cams = {}
 for key, b in book.items(): cams.setdefault(key.split('/')[0], {})[key.split('/')[1]] = b
 def pack(boxes, width):
-    """shelves: {name: (w, h)} → {name: (x, y)}, height"""
-    x = y = tall = 0; at = {}
+    """{name: (w, h)} → {name: (x, y)}, height: each where it lies highest on what is there already"""
+    top = [0] * (width // 4); at = {}
     for n, (w, h) in sorted(boxes.items(), key=lambda q: -q[1][1]):
-        w, h = w + 2 * GUTTER, h + 2 * GUTTER
-        if x + w > width: x, y, tall = 0, y + tall, 0
-        at[n] = (x + GUTTER, y + GUTTER); x += w; tall = max(tall, h)
-    return at, y + tall
+        w, h = w + 2 * GUTTER, h + 2 * GUTTER; k = -(-w // 4)
+        y, x = min((max(top[i:i + k]), i) for i in range(len(top) - k + 1)); top[x:x + k] = [y + h] * k; at[n] = (x * 4 + GUTTER, y + GUTTER)
+    return at, max(top)
 def best(boxes):
-    widest = max(w for w, _ in boxes.values()) + 2 * GUTTER; tries = [(pack(boxes, w), w) for w in range(widest, widest * 3, 32)]
-    (at, h), w = min(tries, key=lambda q: q[1] * q[0][1] + 0.02 * max(q[1], q[0][1]) ** 2); return at, w, h
+    """the smallest sheet, and none larger than 4096 where that can be: not every phone takes one"""
+    widest = up(max(w for w, _ in boxes.values()) + 2 * GUTTER); tries = [(pack(boxes, w), w) for w in range(widest, widest * 3, 32)]
+    (at, h), w = min(tries, key=lambda q: q[1] * q[0][1] * (3 if max(up(q[1]), up(q[0][1])) > 4096 else 1) + 0.02 * max(q[1], q[0][1]) ** 2); return at, w, h
+up = lambda n: -(-n // 16) * 16
 plans = {}
 for c, pics in cams.items(): plans[c] = best({n: b['size'] for n, b in pics.items() if n != 'hall' and not n.endswith('-pass')}) if set(pics) - {'hall'} else None
-up = lambda n: -(-n // 16) * 16
 wide = [p for c, p in plans.items() if c != 'front' and p]; common = (up(max(p[1] for p in wide)), up(max(p[2] for p in wide))) if wide else (16, 16)
 out = {'dark': DARK, 'most': MOST, 'side': SIDE, 'aim': info['aim'], 'reach': info['reach'], 'cams': [], 'parts': {}, 'shapes': []}
 def lay(sheet, x, at):
@@ -100,16 +100,16 @@ for c, pics in cams.items():
         at, W, H = plans[c]; W, H = (up(W), up(H)) if c == 'front' else common
         colour, grey, tint = np.zeros((H, W, 3), 'f4'), np.zeros((H, W, 9), 'f4'), np.full((H, W, 3), 0.5, 'f4'); grey[..., 8] = 1
         for n, xy in at.items():
-            p = read(f'{IN}/{c}/{n}.exr'); alpha = p.pop('alpha'); hall, lamps, t = split(p, alpha if n == 'base' else None)
+            p = read(f'{IN}/{c}/{n}.exr'); alpha = p.pop('alpha'); hall, lamps, t = split(p, alpha if n != 'glass' else None)
             lay(colour, write(hall), xy); lay(tint, t, xy); g = write(lamps); clear = np.ones((*g.shape[:2], 1), 'f4')
             if n + '-pass' in pics:
                 q = 1 - read(f'{IN}/{c}/{n}-pass.exr')['alpha']; q = np.median(np.stack([np.roll(q, (a, b), (0, 1)) for a in (-1, 0, 1) for b in (-1, 0, 1)]), 0); iy = np.minimum((np.arange(g.shape[0]) * q.shape[0] / g.shape[0]).astype(int), q.shape[0] - 1); ix = np.minimum((np.arange(g.shape[1]) * q.shape[1] / g.shape[1]).astype(int), q.shape[1] - 1); clear = q[iy][:, ix]
             lay(grey, np.concatenate([g, clear], 2), xy); s = pics[n]
             if n == 'glass': entry['mirror'] = {k: s[k] for k in ('eye', 'right', 'up', 'ahead')}
             entry['shots'][n] = {'box': s['box'], 'rect': [xy[0] / W, xy[1] / H, (xy[0] + s['size'][0]) / W, (xy[1] + s['size'][1]) / H]}
-        entry['size'] = [W, H]; save(f'{c}.c.avif', colour, o.colour); save(f'{c}.l.avif', tiles(half(grey), 3), o.lamps, '400'); save(f'{c}.t.avif', half(half(tint)), 50)
+        entry['size'] = [W, H]; fine = o.colour - (0 if c == 'front' else 10); save(f'{c}.c.avif', colour, fine); save(f'{c}.l.avif', tiles(half(grey), 3), o.lamps, '400'); save(f'{c}.t.avif', half(half(tint)), 50)
     if 'hall' in pics:
-        p = read(f'{IN}/{c}/hall.exr'); s = pics['hall']; entry['hall'] = {'box': s['box'], 'size': s['size']}; save(f'{c}.h.avif', write(p['hall']), o.colour - 6)
+        p = read(f'{IN}/{c}/hall.exr'); s = pics['hall']; entry['hall'] = {'box': s['box'], 'size': s['size']}; save(f'{c}.h.avif', write(p['hall']), o.colour - (8 if c == 'front' else 18))
 rooms = json.load(open(IN + '/rooms.json')) if os.path.exists(IN + '/rooms.json') else {}; out['rooms'] = {}
 for n, at in rooms.items():
     if not os.path.exists(f'{IN}/room/{n}.exr'): continue
