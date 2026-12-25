@@ -1,6 +1,6 @@
 import * as T from 'three';
 import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 import type { Baked } from './bake.ts';
 import { cardMaterial, cards } from './cards.ts';
 import { Captain } from './crew.ts';

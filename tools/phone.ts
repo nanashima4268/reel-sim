@@ -11,7 +11,7 @@
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
  * It does not start while another program on this Mac may be using a phone (tests of xcodebuild, devicectl). When a case ends without a result, it
  * says whether the page was loaded anew or only the answer was lost, and measures that case once more.
- * QUERY="&photo=1" is added to the address of each case.
+ * QUERY="&graphics=light" is added to the address of each case.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */

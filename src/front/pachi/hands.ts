@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import { strength, TURN, type Table } from '../../engine/pachi/table.ts';
-import type { PachiCabinet } from './cabinet.ts';
+import type { PachiCabinet } from './photo-cabinet.ts';
 import { BOWL, front } from './deck-shape.ts';
 import { FRAME as F } from './chassis.ts';
 import { handleDial } from './handle-dial.ts';

@@ -29,14 +29,6 @@ const STRETCH_MS = 4000;
 /** nothing moves but the ice and the sea: under one frame at 60 fps, over one at 120 */
 const IDLE_MS = 12;
 
-/** the machine as it was drawn before it was photographed */
-async function drawn(canvas: HTMLCanvasElement, board: ReturnType<(typeof PACHI_MACHINES)['p1']['board']>, lcd: PachiLcd) {
-  const cave = new Image();
-  cave.src = './panels/ice-cave.webp';
-  const { buildCabinet } = await import('./cabinet.ts');
-  return buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
-}
-
 export async function main(key: string) {
   const machine = PACHI_MACHINES[key as (typeof PACHI)[number]];
   const board = machine.board();
@@ -49,9 +41,8 @@ export async function main(key: string) {
   await step(0.05, '台と店内を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
-  // the machine as it was photographed (decision 0043). For tools: ?photo=<where other files are>, or 0 for the one drawn by three's lights
-  const photo = new URLSearchParams(location.search).get('photo');
-  const cab = photo === '0' ? await drawn(canvas, board, lcd) : await buildPhotoCabinet(canvas, board, lcd, photo ?? `./${PHOTO}`, (x) => tell(0.05 + 0.4 * x));
+  // the machine as it was photographed (decision 0043). ?photo=<where other photographs are> is for tools
+  const cab = await buildPhotoCabinet(canvas, board, lcd, new URLSearchParams(location.search).get('photo') ?? `./${PHOTO}`, (x) => tell(0.05 + 0.4 * x));
 
   // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
   applyThemeAttributes('p1', 'A');
@@ -132,7 +123,7 @@ export async function main(key: string) {
 
   if (!(await probed)) await pace.probe();
 
-  const { lender } = cab.room;
+  const { lender } = cab;
   // what the unit's panel tells: the card and the balls that were counted. It is worked from stage 5 on
   const panel = atRest(250);
   let [lending, shown] = [0, -1e6];

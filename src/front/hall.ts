@@ -570,7 +570,6 @@ export interface Hall {
 function ownLender(look: HallLook, site: Site) {
   const own = liveLender(look);
   own.group.position.set(site.lender.x, site.lender.y, site.lender.z);
-  if (look.balls) own.group.add(...(site.before?.(look) ?? []));
   return own;
 }
 

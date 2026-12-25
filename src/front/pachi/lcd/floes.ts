@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 
 type V3 = [number, number, number];
 const tri = (at: number[], a: V3, b: V3, c: V3) => at.push(...a, ...b, ...c);

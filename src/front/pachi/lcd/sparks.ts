@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 
 interface State { rest: number; beat: number; rush: number; hue: T.Color }
 /**

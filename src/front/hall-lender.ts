@@ -10,7 +10,7 @@ import { CARD, NOTE } from './lender-sound.ts';
 /**
  * The unit beside each machine that takes notes and lends medals. Three kinds, by what makers publish and
  * share (docs/research/hall.md): 100 × 810 mm with a jointed spout for machines with medals, and 44 × 809 mm
- * without one for medalless machines and for pachinko, whose own parts are in pachi/ball-unit.ts. Modules, places and proportions are common; faces and words are our own.
+ * without one for medalless machines and for pachinko, whose own parts stand in the photographs (tools/blender/hall.py). Modules, places and proportions are common; faces and words are our own.
  * Its own millimetres: x from the side at the machine it serves, y down from its top, z out of its front.
  */
 export const LENDER = {

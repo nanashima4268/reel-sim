@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 
 /** when the curtain covers everything, ms after it began to close: the scene behind it may change */
 export const COVERED = 430;

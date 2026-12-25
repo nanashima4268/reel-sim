@@ -32,3 +32,5 @@ export const FRAME = {
   /** the LCD's picture, and how deep it lies: as large as the balls' ways leave room for (docs/research/pachinko-cabinet.md) */
   lcd: { x0: -134, x1: 138, y0: -50, y1: 150, z: -48 },
 };
+/** the upper corner of the ball lending unit, at the machine's left */
+export const UNIT = { x: -FRAME.half - 45, y: FRAME.top - 1.5, z: 14 };

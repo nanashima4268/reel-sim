@@ -4,11 +4,10 @@ import { breathe } from '../boot.ts';
 import { segWindow } from '../counter-face.ts';
 import { HALL_LOOKS } from '../hall.ts';
 import { liveLender } from '../hall-lender.ts';
-import type { PachiCabinet } from './cabinet.ts';
-import { FRAME as F } from './chassis.ts';
+import { Shaders } from '../shaders.ts';
+import { FRAME as F, UNIT } from './chassis.ts';
 import { slopes } from './deck-shape.ts';
 import { bindCamera } from './eye.ts';
-import { pachiSite } from './island.ts';
 import type { PachiLcd } from './lcd/picture.ts';
 import { BEHIND, Photo } from './photo.ts';
 import { MOST_TRAY, type TrayBalls } from './tray-balls.ts';
@@ -20,15 +19,18 @@ const DISPLAY = { z: F.lcd.z + 6, power: 1.25 };
 const CARD = { x: 127, y: -293, w: 40, h: 20 };
 
 /**
- * Machine p1 as it was photographed (photo.ts), with the same handles for the page and the hands as buildCabinet(). What moves
+ * Machine p1 as it was photographed (photo.ts), with the handles the page and the hands take it by. What moves
  * is drawn here: balls in polished steel, the parts painted with their own pictures, the display.
  */
-export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board, lcd: PachiLcd, base: string, tell: (share: number) => void): Promise<PachiCabinet> {
+export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board, lcd: PachiLcd, base: string, tell: (share: number) => void) {
   const renderer = new T.WebGLRenderer({ canvas, antialias: true, alpha: true });
   renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
   renderer.debug.checkShaderErrors = !import.meta.env.PROD;
   renderer.toneMapping = T.NoToneMapping;
   const scene = new T.Scene();
+  // the display's programs are built while the photographs arrive
+  const shaders = new Shaders(renderer);
+  lcd.ask(shaders);
   const camera = new T.PerspectiveCamera(28, 1, 400, 9000);
   // the player's eye is among the stools and the island across the aisle: like the cameras of the pictures it sees nothing nearer
   // to it than a metre before the machine (cam.clip_start in tools/blender/bake.py)
@@ -180,16 +182,18 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
   const prepare = async (say: (share: number, drawing: boolean) => void) => {
     const sets = [balls, shades, lying];
     for (const o of sets) (o.setMatrixAt(0, new T.Matrix4().makeScale(0, 0, 0)), (o.count = 1));
-    await renderer.compileAsync(scene, camera);
-    say(0.6, true);
+    shaders.ask({ what: scene, camera, scene });
+    await shaders.built((x) => say(0.7 * x, false));
+    lcd.draw(renderer, performance.now(), 0);
+    await shaders.draw({ what: scene, camera }, (x) => say(0.7 + 0.3 * x, true));
     renderer.render(scene, camera);
     for (const o of sets) o.count = 0;
     photo.ahead = true;
     say(1, true);
   };
-  const frame = { strip: null };
-  return { room: { lender: panelOf(scene, photo), view: null, furnish() {} }, renderer, scene, camera, control, aim, resize, setView, setDensity, tick, prepare, field, deck, frame, photo } as unknown as PachiCabinet;
+  return { lender: panelOf(scene, photo), renderer, scene, camera, control, aim, resize, setView, setDensity, tick, prepare, field, deck, photo };
 }
+export type PachiCabinet = Awaited<ReturnType<typeof buildPhotoCabinet>>;
 
 function blank() {
   const t = new T.DataTexture(new Uint8Array([255, 255, 255, 255]), 1, 1);
@@ -202,8 +206,7 @@ function blank() {
 function panelOf(scene: T.Scene, photo: Photo) {
   const look = HALL_LOOKS.p1;
   const live = liveLender(look);
-  const { x, y, z } = pachiSite('').lender;
-  live.group.position.set(x, y, z);
+  live.group.position.set(UNIT.x, UNIT.y, UNIT.z);
   for (const o of [...live.group.children]) {
     const map = o instanceof T.Mesh && (o.material as T.MeshBasicMaterial).map;
     // the picture and the line of text that runs over it; the rest is in the photograph

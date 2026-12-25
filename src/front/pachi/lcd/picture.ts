@@ -7,7 +7,7 @@ import { COVERED } from './change.ts';
 import { Figures } from './figures.ts';
 import { Finish } from './finish.ts';
 import { Sea } from './sea.ts';
-import { STAGES, Voyage } from './stages.ts';
+import { Voyage } from './stages.ts';
 
 export const LCD_W = 1040;
 export const LCD_H = 764;
@@ -89,16 +89,6 @@ export class PachiLcd {
     const [w, h] = [Math.round(LCD_W * s), Math.round(LCD_H * s)];
     for (const t of [this.target, this.rough]) t.setSize(w, h);
     this.finish.size(w, h);
-  }
-
-  /** the picture with other figures standing in it, for the neighbours' photographs: each at another place */
-  still(renderer: T.WebGLRenderer, figures: [number, number, number], now: number) {
-    const own = this.spin;
-    this.spin = { ...own, figures };
-    this.setStage((this.voyage.at + 1 + (Math.floor(now / 60000) % 2)) % STAGES.length);
-    this.draw(renderer, now, 0);
-    this.spin = own;
-    this.setStage(this.voyage.at);
   }
 
   draw(renderer: T.WebGLRenderer, now: number, held: number) {

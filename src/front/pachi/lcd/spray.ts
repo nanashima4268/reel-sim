@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 import { Air } from './stages.ts';
 
 /** four splashes, a puff of smoke, a drop and a flake, drawn once: how much light each point takes in red, how thick it is in alpha */

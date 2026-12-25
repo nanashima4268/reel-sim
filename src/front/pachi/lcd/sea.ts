@@ -1,5 +1,5 @@
 import * as T from 'three';
-import { dice } from '../ice.ts';
+import { dice } from './dice.ts';
 import type { Shaders } from '../../shaders.ts';
 import type { Baked } from './bake.ts';
 import { berg, floe, skirt, splinter } from './floes.ts';

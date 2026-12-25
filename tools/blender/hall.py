@@ -2,7 +2,7 @@
 The hall round the machine (decision 0042): the island it stands in with the unit that lends and counts balls, the same
 machine again and again at both sides, stools, the island across the aisle, the ceiling and the floor, and all light
 that does not come from the machine. Name it last among --parts, so that the neighbours can be copies of the machine.
-Sizes and how such things are built: docs/research/hall.md, src/front/pachi/island.ts, ball-unit.ts, hall-lender.ts.
+Sizes and how such things are built: docs/research/hall.md, src/front/hall-lender.ts.
 """
 import bmesh, glob, time, unicodedata
 from mathutils import Matrix
