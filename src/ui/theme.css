@@ -74,6 +74,7 @@
 :root[data-skin="m2"] { --primary: #a00e24; --highlight: #f2c14e; }
 :root[data-skin="m2"][data-theme="B"] { --primary: #a8240e; --highlight: #ffe7a8; }
 :root[data-skin="m2"][data-theme="C"] { --primary: #8a0f36; --highlight: #dfe6ee; }
+:root[data-skin="p1"] { --primary: #1c5a86; --highlight: #ff9a3c; }
 :root[data-skin="m3"] { --primary: #6a2f9c; --highlight: #ff8a4a; }
 
 @layer base {
