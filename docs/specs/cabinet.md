@@ -119,7 +119,7 @@
 
 ## 台の周り（`hall.ts`・`hall-props.ts`・`hall-lender.ts`・`neighbours.ts`）
 
-[決定0028](../decisions/0028-hall-around-the-machine.md)、根拠は [research/hall](../research/hall.md)。台は遊技場の島に据え、棚・貸機・隣の台・幕板・床・天井を、台と同じ密度で作る。
+[決定0028](../decisions/0028-hall-around-the-machine.md)、根拠は [research/hall](../research/hall.md)。店は `Site`（台の寸法、台の間隔、貸機の位置、島の作り）を受け取って組み立てる。ここはスロットの島（`slotSite`）で、パチンコの島は [pachinko](pachinko.md) の「台の周り」。台は遊技場の島に据え、棚・貸機・隣の台・幕板・床・天井を、台と同じ密度で作る。
 
 - 店は台ごとに違う（`HALL_LOOKS`）。1号機は明るい店（淡い板、石の床、丸い灯り）、2号機は暗い店（黒い板、曲線柄のじゅうたん、線の灯り）、3号機は2010年ごろを思わせる暖かい店（木目の板、赤系のじゅうたん、電球色）。
 - **隣の台は、待機中の自機。** 読み込みの最後に、出目とカウンターの数字を変えて2枚撮り（`photograph`）、同じ形に投影して並べる。撮る前に、液晶・ランプ・カウンターを待機中の姿に置き換えるので、保存した遊技の状態も写らない。数字は決め打ち（`madeUpDays`）。遊技中は何が起きても変わらない。`hall.ts` は遊技の状態を受け取らない（`test/hall.test.ts`）。

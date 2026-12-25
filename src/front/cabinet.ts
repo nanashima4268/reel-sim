@@ -12,7 +12,7 @@ import { CONTROL_LOOKS, doorLock, leverArm, leverSeat, medalEntry, PIVOT, pushBu
 import { mergeGeometries } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/examples/jsm/geometries/RoundedBoxGeometry.js';
 import { SURROUNDINGS } from './graphics.ts';
-import { type Hall, HALL_LOOKS, installHall, noHall } from './hall.ts';
+import { type Hall, HALL_LOOKS, installHall, noHall, slotSite } from './hall.ts';
 import { hall, glazing, laminate, stopBank, palmRest, grilleFinish, switchPlate } from './finishes.ts';
 import { board, cover, flakePaint, gilt, glossBlack, grainBlack, plating } from './materials.ts';
 import { type PayTable, plate, swallowPath } from './art.ts';
@@ -765,7 +765,8 @@ export async function buildCabinet(canvas: HTMLCanvasElement, tapes: HTMLCanvasE
     shaders.ask({ what: part, camera, scene });
   };
   ask();
-  const room = SURROUNDINGS ? installHall(renderer, shaders, scene, HALL_LOOKS[skin.id], ch) : noHall(scene, HALL_LOOKS[skin.id], ch);
+  const site = slotSite(HALL_LOOKS[skin.id], ch);
+  const room = SURROUNDINGS ? installHall(renderer, shaders, scene, HALL_LOOKS[skin.id], site) : noHall(scene, HALL_LOOKS[skin.id], site);
   ask(room.lender.group);
   const lights = new CabinetLights(crown);
   const calm = matchMedia('(prefers-reduced-motion: reduce)');

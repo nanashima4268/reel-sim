@@ -2,7 +2,9 @@ import * as T from 'three';
 import type { Board } from '../../engine/pachi/physics.ts';
 import { breathe } from '../boot.ts';
 import { hall } from '../finishes.ts';
-import { HALL_LOOKS } from '../hall.ts';
+import { SURROUNDINGS } from '../graphics.ts';
+import { HALL_LOOKS, installHall, noHall } from '../hall.ts';
+import { photograph } from '../neighbours.ts';
 import { Occlusion } from '../occlusion.ts';
 import { Shaders } from '../shaders.ts';
 import { ViewControl } from '../view-control.ts';
@@ -11,6 +13,7 @@ import { FRAME as F } from './chassis.ts';
 import type { PachiLcd } from './lcd/picture.ts';
 import { buildDeck } from './deck.ts';
 import { buildFrame, stuff } from './frame.ts';
+import { pachiSite } from './island.ts';
 
 export type PachiView = 'focus' | 'aim' | 'full';
 /** width, height and middle of what a view shows, mm */
@@ -27,14 +30,15 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   renderer.debug.checkShaderErrors = !import.meta.env.PROD;
   renderer.toneMapping = T.ACESFilmicToneMapping;
   const scene = new T.Scene();
-  scene.environment = hall(renderer, HALL_LOOKS.p1);
+  const look = HALL_LOOKS.p1;
+  scene.environment = hall(renderer, look);
   await breathe();
   scene.add(new T.AmbientLight(0xffffff, 0.3), new T.HemisphereLight('#f2f6ff', '#1d2632', 1.2));
   // as strong as the slot machines' lights, which the materials are made for; whiter, as the pachinko hall's
   const key = new T.DirectionalLight(0xffffff, 1.4);
   key.position.set(-520, 380, 420);
   scene.add(key);
-  const camera = new T.PerspectiveCamera(28, 1, 10, 8000);
+  const camera = new T.PerspectiveCamera(28, 1, 10, 16000);
 
   const s = stuff();
   const field = buildBoard(scene, s, board, picture, lcd.target.texture);
@@ -54,6 +58,9 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
   });
   const shaders = new Shaders(renderer);
   shaders.ask({ what: scene, camera, scene });
+  const site = pachiSite('極光航路');
+  const room = SURROUNDINGS ? installHall(renderer, shaders, scene, look, site) : noHall(scene, look, site);
+  shaders.ask({ what: room.lender.group, camera, scene });
   lcd.ask(shaders);
 
   const control = new ViewControl();
@@ -96,10 +103,23 @@ export async function buildCabinet(canvas: HTMLCanvasElement, board: Board, pict
     });
   };
   tick(0);
-  const prepare = async (tell: (share: number) => void) => {
-    await shaders.built(tell);
-    await shaders.draw({ what: scene, camera }, tell);
+  /** `tell`: how much of it is done, and whether it is being drawn already */
+  const prepare = async (tell: (share: number, drawing: boolean) => void) => {
+    await shaders.built((x) => tell(0.6 * x, false));
+    await shaders.draw({ what: scene, camera }, (x) => tell(0.6 + 0.2 * x, true));
+    if (room.view) await shaders.draw(room.view, (x) => tell(0.8 + 0.2 * x, true));
+    // the neighbours are this machine at rest, without a ball, photographed before anything is played
+    const { balls } = field;
+    const trays = deck.balls;
+    const [shown, lying] = [balls.visible, trays.visible];
+    balls.visible = trays.visible = false;
+    const neighbour = photograph(renderer, scene, SURROUNDINGS ? 2 : 1, (i) => {
+      tick(4000 + 9000 * i);
+      lcd.still(renderer, i ? [2, 6, 4] : [8, 1, 5], 5000 + 60000 * i);
+    }, F.half + 16);
+    room.furnish({ ...neighbour, flanks: { door: '#6d7785', body: '#23262c', from: -13 } });
+    [balls.visible, trays.visible] = [shown, lying];
   };
-  return { renderer, scene, camera, control, aim, resize, setView, tick, prepare, field, deck, frame };
+  return { room, renderer, scene, camera, control, aim, resize, setView, tick, prepare, field, deck, frame };
 }
 export type PachiCabinet = Awaited<ReturnType<typeof buildCabinet>>;

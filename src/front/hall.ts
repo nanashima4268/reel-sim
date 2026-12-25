@@ -42,6 +42,8 @@ export interface HallLook {
   /** the lending unit's lamp, and whether it hands out medals */
   lamp: string;
   medals: boolean;
+  /** a unit that lends balls: it stands at the left of its machine */
+  balls?: boolean;
   /** covers of the stools and banners, medal boxes, and whether there are ashtrays on the ledge */
   seat: string;
   box: string;
@@ -76,23 +78,47 @@ export const HALL_LOOKS: Record<string, HallLook> = {
     seat: '#8f2f1c', box: '#d06a1a', ashtrays: true,
     mirror: { front: { frame: '#3a2468', sign: '#c08a34', screen: '#b0486c', lower: '#8a3c78', side: '#c23020' }, base: 0.3, gain: 1.599 },
   },
-  // the pachinko hall is not built yet: only what the plating shows is in use (src/front/pachi/cabinet.ts)
+  // the first pachinko machine's: a bright hall of today (decision 0042)
   p1: {
-    fascia: '#3a4048', filler: '#2a2f36', plinth: '#1f2329', trim: '#8b939c',
-    floor: { a: '#4a525c', b: '#2b3138', tile: 700, rough: 0.85 },
-    ceiling: '#5a6068', wall: '#2f353d', light: '#eef4ff', ambient: 0.9, spot: 1, fitting: 'line',
-    cove: { color: '#bcd8ff', power: 1.3 }, glow: 0.66, spill: '#6ab0ff', grain: 'plain', lamp: '#4aa8ff', medals: false,
-    seat: '#27425e', box: '#27425e', ashtrays: false,
-    mirror: { front: { frame: '#8b939c', sign: '#3a78d0', screen: '#24508c', lower: '#1a2c54', side: '#2f9ad0' }, base: 0.4, gain: 1.479 },
+    fascia: '#a7acb2', filler: '#959ba2', plinth: '#565d66', trim: '#b9bec4',
+    floor: { a: '#a39f97', b: '#8f8b84', tile: 600, rough: 0.28 },
+    ceiling: '#d6dadd', wall: '#c4c6c6', light: '#f6f8ff', ambient: 1.3, spot: 1.05, fitting: 'line',
+    cove: { color: '#cfe6ff', power: 1.5 }, glow: 0.66, spill: '#6ab0ff', grain: 'speckle', lamp: '#35d8a0', medals: false, balls: true,
+    seat: '#1f4f8f', box: '#1f4f8f', ashtrays: false,
+    mirror: { front: { frame: '#8b939c', sign: '#3a78d0', screen: '#24508c', lower: '#1a2c54', side: '#2f9ad0' }, base: 0.3, gain: 0.761 },
   },
 };
 
-const PITCH = 620;
-/** the machine's own width, between the boards */
-const WIDTH = 475;
-/** the lending unit: its distance from the machine it serves, and its front against the machine's */
-const LENDER_GAP = LENDER_AT.x - WIDTH / 2;
-const LENDER_Z = LENDER_AT.z;
+/** What a machine needs of the island it stands in. Millimetres on the cabinet's axes. */
+export interface Site {
+  top: number;
+  bottom: number;
+  /** the machine's own width, between the boards, and from one machine to the next */
+  width: number;
+  pitch: number;
+  /** the upper corner of the lending unit that serves the machine */
+  lender: { x: number; y: number; z: number };
+  /** how far out the island is drawn sharply, and how much farther out than at a slot machine the stools stand */
+  reach: number;
+  stool: number;
+  /** builds what belongs to one machine, over and under it and up to the next */
+  bay(kit: Kit): void;
+  /** the parts of the lending unit that stand before the machine: the player's own are drawn with the machine */
+  before?(look: HallLook): T.Mesh[];
+  /** where cups stand, and what the banners say */
+  cup: { x: number; z: number };
+  banner: string;
+}
+/** what the parts of an island are made with; everything goes into the bay that is repeated */
+export type Kit = ReturnType<typeof buildHall>['kit'];
+
+/** the slot machines' place */
+export function slotSite(look: HallLook, ch: Chassis): Site {
+  return {
+    top: ch.top, bottom: ch.bottom, width: 475, pitch: 620, lender: { x: LENDER_AT.x, y: ch.top - LENDER_AT.down, z: LENDER_AT.z },
+    reach: 100, stool: 0, bay: slotBay, ...(look.medals && { before: () => [chute()] }), cup: { x: 110.5, z: 14 }, banner: 'SLOT',
+  };
+}
 const BELOW = 640;
 const HEADROOM = 2900;
 /** bays to each side */
@@ -139,7 +165,8 @@ function board(color: string, grain: HallLook['grain']) {
   return t;
 }
 
-function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
+function buildHall(look: HallLook, site: Site, environment: T.Texture) {
+  const { pitch: PITCH, width: WIDTH } = site;
   const room = new T.Scene();
   /** where new parts go: the room, or the bay that is made once and repeated */
   let into: T.Object3D = room;
@@ -155,7 +182,7 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     parent.add(m);
     return m;
   };
-  const [top, bottom] = [ch.top, ch.bottom];
+  const { top, bottom } = site;
   const floorY = bottom - BELOW;
   const ceilingY = floorY + HEADROOM;
   const end = (LAST + 0.5) * PITCH;
@@ -315,8 +342,11 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
   };
   box(black, -end, end, floorY, floorY + 90, -520, -90); // toe space
   box(steel, -end, end, floorY + 4, floorY + 84, -92, -89);
-  soft(trim, -end, end, bottom - 26, bottom, -560, 58, 8); // the ledge the machines stand on
-  soft(black, -end, end, bottom - 40, bottom - 26, -560, 44, 3);
+  // the ledge the machines stand on
+  if (site.bay === slotBay) {
+    soft(trim, -end, end, bottom - 26, bottom, -560, 58, 8);
+    soft(black, -end, end, bottom - 40, bottom - 26, -560, 44, 3);
+  }
   soft(trim, -end, end, top + 300, top + 318, -570, -118, 6);
   box(lit(look.cove.color, look.cove.power), -end, end, top + 288, top + 297, -147, -140);
   box(filler, -end, end, bottom, top - 1, -560, -300);
@@ -354,51 +384,21 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     g.fillRect(0, 0, 64, 64);
   });
   show(fade, 2 * end, 700, 0, floorY + 1, 256).rotation.x = -Math.PI / 2; // under the overhang of the island
+  const kit = { look, site, floorY, end, box, soft, show, stud, matte, lit, wood, canvas, add: (o: T.Object3D) => void into.add(o), fascia, filler, plinth, trim, steel, black, joint, pool, sides, fade };
   const bay = new T.Group();
   into = bay;
-  {
-    const x = 0;
-    const gap = PITCH - WIDTH;
-    const x0 = x + WIDTH / 2;
-    const mid = x0 + gap / 2;
-    // boards of one bay, with their joints
-    soft(plinth, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, floorY + 92, bottom - 40, -60, -40, 2);
-    box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, floorY + 90, bottom - 34, -70, -46);
-    soft(fascia, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, top + 2, top + 284, -170, -150, 2);
-    box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, top, top + 286, -170, -156);
-    for (const [sx, y] of [[-1, 26], [1, 26], [-1, 262], [1, 262]]) stud(x + sx * (PITCH / 2 - 24), top + y, -149);
-    show(fade, PITCH, 130, x, bottom - 105, -39.4); // under the ledge
-    show(pool, 560, 330, x, top + 112, -149); // behind the counter
-    show(fade, PITCH, 60, x, top + 254, -149.2); // under the cove rail
-    // a small steel pocket let into the plinth, as island makers fit them
-    soft(steel, mid - 46, mid + 46, bottom - 176, bottom - 128, -44, -37, 6);
-    box(joint, mid - 34, mid + 34, bottom - 166, bottom - 138, -40, -36);
-    soft(trim, x0 + 1, x0 + gap - 1, top - 12, top, -300, 8, 5); // the shelf goes on between the machines, which carry it
-    // between this machine and the next: a board and the unit that lends medals
-    soft(filler, x0 + 2, x0 + gap - 2, bottom + 1, top - 13, -300, -44, 3);
-    show(sides, gap - 4, top - bottom - 16, mid, (top + bottom) / 2, -43.4);
-    const service = lender(look);
-    service.position.set(x0 + LENDER_GAP, top - LENDER_AT.down, LENDER_Z);
-    into.add(service);
-    const wide = look.medals ? LENDER.medal.w : LENDER.card.w;
-    // the narrow board beside the unit: two studs and a printed card in a frame
-    const n = x0 + LENDER_GAP + wide + (gap - LENDER_GAP - wide) / 2;
-    for (const y of [bottom + 30, top - 40]) stud(n, y, -43);
-    // under the machine and its counter
-    show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
-    show(pool, 330, 130, x, top + 0.8, -50).rotation.x = -Math.PI / 2;
-  }
+  site.bay(kit);
   into = room;
   merge(bay);
-  repeat(bay, room);
-  if (look.medals) {
+  repeat(bay, room, PITCH);
+  if (site.before) {
     const spouts = new T.Group();
-    const one = chute();
-    one.geometry.translate(WIDTH / 2 + LENDER_GAP, top - LENDER_AT.down, LENDER_Z);
-    spouts.add(one);
-    repeat(spouts, room, true);
-    // this machine's own is drawn before the hall, with medals in it (liveLender); here it only throws its shadow
-    into.add(new T.Mesh(one.geometry, new T.MeshPhysicalMaterial({ colorWrite: false, depthWrite: false })));
+    const parts = site.before(look);
+    for (const one of parts) one.geometry.translate(site.lender.x, site.lender.y, site.lender.z);
+    spouts.add(...parts);
+    repeat(spouts, room, PITCH, true);
+    // this machine's own is drawn before the hall, with what runs in it; here it only throws its shadow
+    for (const one of parts) into.add(new T.Mesh(one.geometry, new T.MeshPhysicalMaterial({ colorWrite: false, depthWrite: false })));
   }
   // what each front throws on the ledge, the boards beside it and the floor
   for (let k = -2; k <= 2; k++) {
@@ -406,14 +406,14 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     l.position.set(k * PITCH, -230, 250);
     room.add(l);
   }
-  props(room, look, { pitch: PITCH, width: WIDTH, last: LAST, top, bottom, floorY, ceilingY });
+  props(room, look, { pitch: PITCH, width: WIDTH, last: LAST, top, bottom, floorY, ceilingY, cup: site.cup, banner: site.banner });
   merge(room);
   const seats = new T.Group();
   const one = stool(look);
   merge(one);
   for (let k = -LAST; k <= LAST; k++) {
     const c = one.clone();
-    c.position.set(k * PITCH, floorY, 0);
+    c.position.set(k * PITCH, floorY, site.stool);
     // turned a little, as people leave them
     c.rotation.y = 0;
     c.name = 'HALL.stool';
@@ -427,7 +427,43 @@ function buildHall(look: HallLook, ch: Chassis, environment: T.Texture) {
     o.receiveShadow = true;
     o.castShadow = !m.transparent && !(m instanceof T.MeshBasicMaterial);
   });
-  return { room, seats: seats.children, floorY, mirror };
+  return { room, seats: seats.children, floorY, mirror, kit };
+}
+
+/** one slot machine's part of the island */
+function slotBay({ look, site, floorY, soft, box, show, stud, add, fascia, filler, plinth, trim, steel, joint, pool, sides, fade }: Kit) {
+  const { top, bottom, pitch: PITCH, width: WIDTH, lender: at } = site;
+  const x = 0;
+  const gap = PITCH - WIDTH;
+  const x0 = x + WIDTH / 2;
+  const mid = x0 + gap / 2;
+  const gapLeft = at.x - x0;
+  // boards of one bay, with their joints
+  soft(plinth, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, floorY + 92, bottom - 40, -60, -40, 2);
+  box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, floorY + 90, bottom - 34, -70, -46);
+  soft(fascia, x - PITCH / 2 + 1.5, x + PITCH / 2 - 1.5, top + 2, top + 284, -170, -150, 2);
+  box(joint, x + PITCH / 2 - 2, x + PITCH / 2 + 2, top, top + 286, -170, -156);
+  for (const [sx, y] of [[-1, 26], [1, 26], [-1, 262], [1, 262]]) stud(x + sx * (PITCH / 2 - 24), top + y, -149);
+  show(fade, PITCH, 130, x, bottom - 105, -39.4); // under the ledge
+  show(pool, 560, 330, x, top + 112, -149); // behind the counter
+  show(fade, PITCH, 60, x, top + 254, -149.2); // under the cove rail
+  // a small steel pocket let into the plinth, as island makers fit them
+  soft(steel, mid - 46, mid + 46, bottom - 176, bottom - 128, -44, -37, 6);
+  box(joint, mid - 34, mid + 34, bottom - 166, bottom - 138, -40, -36);
+  soft(trim, x0 + 1, x0 + gap - 1, top - 12, top, -300, 8, 5); // the shelf goes on between the machines, which carry it
+  // between this machine and the next: a board and the unit that lends medals
+  soft(filler, x0 + 2, x0 + gap - 2, bottom + 1, top - 13, -300, -44, 3);
+  show(sides, gap - 4, top - bottom - 16, mid, (top + bottom) / 2, -43.4);
+  const service = lender(look);
+  service.position.set(at.x, at.y, at.z);
+  add(service);
+  const wide = look.medals ? LENDER.medal.w : LENDER.card.w;
+  // the narrow board beside the unit: two studs and a printed card in a frame
+  const n = x0 + gapLeft + wide + (gap - gapLeft - wide) / 2;
+  for (const y of [bottom + 30, top - 40]) stud(n, y, -43);
+  // under the machine and its counter
+  show(pool, 560, 250, x, bottom + 0.8, -40).rotation.x = -Math.PI / 2;
+  show(pool, 330, 130, x, top + 0.8, -50).rotation.x = -Math.PI / 2;
 }
 
 const white = (colorSpace: T.ColorSpace) => {
@@ -441,7 +477,7 @@ const white = (colorSpace: T.ColorSpace) => {
  * Lets the lit parts share their programs (materials.ts): what a material or a part does without, it gets in white, and
  * every mesh is an instanced one. The hall is drawn only when the camera moves, so what this costs does not matter.
  */
-function share(room: T.Object3D) {
+export function share(room: T.Object3D) {
   const [colour, plain] = [white(T.SRGBColorSpace), white(T.NoColorSpace)];
   const alone: T.Mesh[] = [];
   room.traverse((o) => {
@@ -471,13 +507,13 @@ function share(room: T.Object3D) {
 }
 
 /** one instance of each merged mesh of `bay` for every machine of the island, or for all but this one */
-function repeat(bay: T.Object3D, room: T.Object3D, others = false) {
+function repeat(bay: T.Object3D, room: T.Object3D, pitch: number, others = false) {
   const at = new T.Matrix4();
   for (const m of bay.children) {
     if (!(m instanceof T.Mesh)) continue; // emptied groups
     const bays = Array.from({ length: 2 * LAST + 1 }, (_, i) => i - LAST).filter((k) => k || !others);
     const all = new T.InstancedMesh(m.geometry, m.material, bays.length);
-    bays.forEach((k, i) => all.setMatrixAt(i, at.makeTranslation(k * PITCH, 0, 0)));
+    bays.forEach((k, i) => all.setMatrixAt(i, at.makeTranslation(k * pitch, 0, 0)));
     all.computeBoundingSphere();
     room.add(all);
   }
@@ -507,11 +543,12 @@ const FOCUS = /* glsl */ `
   uniform sampler2D depth;
   uniform mat4 unproject;
   uniform vec2 heights;
+  uniform float reach;
   varying vec2 vUv;
   void main() {
     vec4 p = unproject * vec4(vec3(vUv, texture2D(depth, vUv).r) * 2.0 - 1.0, 1.0);
     p.xyz /= p.w;
-    vec3 off = vec3(max(abs(p.x) - 300.0, 0.0), max(max(p.y - heights.x, heights.y - p.y), 0.0), max(max(-160.0 - p.z, p.z - 100.0), 0.0));
+    vec3 off = vec3(max(abs(p.x) - 300.0, 0.0), max(max(p.y - heights.x, heights.y - p.y), 0.0), max(max(-160.0 - p.z, p.z - reach), 0.0));
     float d = length(off);
     float a = smoothstep(0.0, 160.0, d);
     float b = smoothstep(180.0, 1500.0, d);
@@ -530,15 +567,16 @@ export interface Hall {
   view: (View & { what: T.Scene }) | null;
 }
 
-function ownLender(look: HallLook, ch: Chassis) {
+function ownLender(look: HallLook, site: Site) {
   const own = liveLender(look);
-  own.group.position.set(WIDTH / 2 + LENDER_GAP, ch.top - LENDER_AT.down, LENDER_Z);
+  own.group.position.set(site.lender.x, site.lender.y, site.lender.z);
+  if (look.balls) own.group.add(...(site.before?.(look) ?? []));
   return own;
 }
 
 /** The machine and its lending unit alone, before the page's own ground. */
-export function noHall(scene: T.Scene, look: HallLook, ch: Chassis): Hall {
-  const own = ownLender(look, ch);
+export function noHall(scene: T.Scene, look: HallLook, site: Site): Hall {
+  const own = ownLender(look, site);
   // the unit's body is a part of the hall otherwise
   const body = new T.Group();
   body.add(lender(look));
@@ -549,8 +587,8 @@ export function noHall(scene: T.Scene, look: HallLook, ch: Chassis): Hall {
 }
 
 /** Puts the hall behind `scene` as its background; redraws it when the camera or the size has changed. */
-export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: T.Scene, look: HallLook, ch: Chassis): Hall {
-  const { room, seats, floorY, mirror } = buildHall(look, ch, scene.environment!);
+export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: T.Scene, look: HallLook, site: Site): Hall {
+  const { room, seats, floorY, mirror } = buildHall(look, site, scene.environment!);
   const target = (more: T.RenderTargetOptions = {}) => new T.WebGLRenderTarget(1, 1, { type: T.HalfFloatType, depthBuffer: false, ...more });
   const sharp = target({ samples: 4, depthBuffer: true, depthTexture: new T.DepthTexture(1, 1) });
   const blurs = SOFT.map(() => [target(), target()]);
@@ -562,7 +600,7 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
   const unproject = new T.Matrix4();
   const focus = quad(FOCUS, {
     sharp: { value: sharp.texture }, near: { value: blurs[0][1].texture }, far: { value: blurs[1][1].texture }, depth: { value: sharp.depthTexture },
-    unproject: { value: unproject }, heights: { value: new T.Vector2(ch.top + 330, ch.bottom - 60) },
+    unproject: { value: unproject }, heights: { value: new T.Vector2(site.top + 330, site.bottom - 60) }, reach: { value: site.reach },
   });
   // The cabinet is drawn over the hall, but the boards, units and neighbours before its sides must still hide
   // them, or it would seem to stand in front of the island: the hall's own depths go in first.
@@ -585,10 +623,10 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
   const hit = new T.Vector3();
   /** a stool is left out while it stands between the camera and this machine, or in the camera's face */
   const clear = (eye: T.Vector3, x: number) => {
-    box.min.set(x - 225, floorY, 390);
-    box.max.set(x + 225, floorY + 990, 880);
+    box.min.set(x - 225, floorY, 390 + site.stool);
+    box.max.set(x + 225, floorY + 990, 880 + site.stool);
     if (box.distanceToPoint(eye) < 420) return false;
-    for (const [tx, ty] of [[-225, ch.bottom], [225, ch.bottom], [-225, ch.bottom + 330], [225, ch.bottom + 330], [0, ch.bottom]]) {
+    for (const [tx, ty] of [[-225, site.bottom], [225, site.bottom], [-225, site.bottom + 330], [225, site.bottom + 330], [0, site.bottom]]) {
       ray.origin.copy(eye);
       ray.direction.set(tx, ty, 90).sub(eye).normalize();
       if (ray.intersectBox(box, hit)) return false;
@@ -695,13 +733,14 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
     renderer.setRenderTarget(before);
     renderer.toneMapping = tone;
   };
-  const own = ownLender(look, ch);
+  const own = ownLender(look, site);
   return {
     lender: own,
     view,
-    furnish({ shape, photos, view }) {
+    furnish({ shape, photos, view, flanks }) {
       const skins = photos.map((map) => new T.ShaderMaterial({
-        uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow } },
+        uniforms: { map: { value: map }, view: { value: view }, glow: { value: look.glow }, ...(flanks && { door: { value: new T.Color(flanks.door) }, body: { value: new T.Color(flanks.body) }, from: { value: flanks.from } }) },
+        defines: flanks ? { FLANKS: 1 } : {},
         vertexShader: /* glsl */ `
           varying vec3 vAt;
           varying vec3 vEye;
@@ -714,6 +753,9 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
           uniform sampler2D map;
           uniform float glow;
           uniform mat4 view;
+          uniform vec3 door;
+          uniform vec3 body;
+          uniform float from;
           varying vec3 vAt;
           varying vec3 vEye;
           // three's ACESFilmicToneMapping (exposure 1) and sRGB, backwards
@@ -732,7 +774,12 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
             // slopes away from the photo's camera are not in it: the colour a little inside their edge, darker
             float seen = smoothstep(0.02, 0.35, max(abs(n.z), n.y));
             vec2 vPhoto = (view * vec4(vAt - n * 18.0 * (1.0 - seen), 1.0)).xy * 0.5 + 0.5;
+            #ifdef FLANKS
+              vec3 flank = mix(body * (0.7 + 0.3 * step(3.0, mod(vAt.z, 6.0))), door, step(from, vAt.z)) * (0.55 + 0.45 * n.y);
+              gl_FragColor = vec4(mix(flank, scene(texture2D(map, vPhoto).rgb), seen) * glow, 1.0);
+            #else
             gl_FragColor = vec4(scene(texture2D(map, vPhoto).rgb) * glow * mix(0.35, 1.0, seen), 1.0);
+            #endif
           }`,
         side: T.DoubleSide,
       }));
@@ -740,7 +787,7 @@ export function installHall(renderer: T.WebGLRenderer, shaders: Shaders, scene: 
       for (let k = -LAST; k <= LAST; k++) {
         if (!k) continue;
         const m = new T.Mesh(shape, skins[Math.abs(k > 0 ? k : k + 1) % skins.length]);
-        m.position.x = k * PITCH;
+        m.position.x = k * site.pitch;
         m.castShadow = Math.abs(k) <= 3;
         room.add(m);
       }

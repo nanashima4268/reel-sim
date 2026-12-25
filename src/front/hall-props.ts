@@ -16,6 +16,9 @@ export interface Bay {
   bottom: number;
   floorY: number;
   ceilingY: number;
+  /** where cups and bottles stand on the ledge, from the machine's side and out of its front */
+  cup: { x: number; z: number };
+  banner: string;
 }
 
 /** nothing in the hall moves: one mesh for each material */
@@ -126,7 +129,7 @@ export function stool(look: HallLook): T.Group {
 
 /** everything that never moves and never gets in the way of the camera */
 export function props(room: T.Scene, look: HallLook, b: Bay) {
-  const { pitch, width, last, top, bottom, floorY, ceilingY } = b;
+  const { pitch, width, last, top, bottom, floorY, ceilingY, cup: at } = b;
   const put = (g: T.BufferGeometry, m: T.Material, x: number, y: number, z: number) => {
     const mesh = new T.Mesh(g, m);
     mesh.position.set(x, y, z);
@@ -192,7 +195,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   paper.color.setScalar(0.62);
   const lid = new T.MeshPhysicalMaterial({ color: '#a9a8a2', roughness: 0.3, clearcoat: 0.3 });
   const cup = (x: number) => {
-    const [y, z] = [bottom, 14];
+    const [y, z] = [bottom, at.z];
     // the wall stands on its rolled foot, the bottom sits a little higher
     const wall = turned([[25, 0], [26.4, 0.6], [26.8, 3], [35.4, 84]], paper, x, y, z, 64).geometry;
     // a lathe spreads the print by points, not by height
@@ -207,7 +210,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   const film = new T.MeshPhysicalMaterial({ color: '#0c1214', roughness: 0.05, transparent: true, opacity: 0.16, clearcoat: 1, clearcoatRoughness: 0.04 });
   const tea = new T.MeshPhysicalMaterial({ color: '#6a3305', roughness: 0.1, clearcoat: 1, clearcoatRoughness: 0.05 });
   const bottle = (x: number) => {
-    const [y, z] = [bottom, 14];
+    const [y, z] = [bottom, at.z];
     const wall: number[][] = [[0, 5], [16, 3], [24, 0], [28, 1], [31.4, 6]];
     // ribs below the label, a waist, and the shoulder
     for (let h = 10; h <= 74; h += 2) wall.push([31.6 - 1.7 * Math.pow(Math.sin(((h - 10) * Math.PI) / 16), 2), h]);
@@ -312,12 +315,11 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
   for (let k = -last; k <= last; k++) {
     const x0 = k * pitch + width / 2;
     const gap = pitch - width;
-    const spot = x0 + gap / 2 + 24;
     // the same everywhere would look like a pattern
     const kind = (((k * 5 + 2) % 4) + 4) % 4;
     if (look.ashtrays) ash(x0 + gap - 44);
-    else if (kind === 1) cup(spot + 14);
-    else if (kind === 3) bottle(spot + 14);
+    else if (kind === 1) cup(x0 + at.x);
+    else if (kind === 3) bottle(x0 + at.x);
     sheet(card, 92, 126, x0 + gap / 2, top + 72, -118, -0.14);
     const cover = put(new RoundedBoxGeometry(98, 132, 3, 1, 1), acrylic, x0 + gap / 2, top + 71, -114);
     cover.rotation.x = -0.14;
@@ -349,7 +351,7 @@ export function props(room: T.Scene, look: HallLook, b: Bay) {
       g.lineTo(150 + r * Math.sin((i * Math.PI) / 5), 176 - r * Math.cos((i * Math.PI) / 5));
     }
     g.fill();
-    text(g, 'SLOT', 150, 336, 54, '#fff6e0');
+    text(g, b.banner, 150, 336, b.banner.length > 5 ? 38 : 54, '#fff6e0');
   }) });
   put(new T.CylinderGeometry(7, 7, 2 * last * pitch, 12), steel, 0, ceilingY - 110, -360).rotation.z = Math.PI / 2;
   for (let k = -last; k <= last; k += 2) {

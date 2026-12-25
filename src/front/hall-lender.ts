@@ -8,9 +8,9 @@ import { atRest, drawScreen, drawTicker, type LenderKey, type LenderView, panelK
 import { CARD, NOTE } from './lender-sound.ts';
 
 /**
- * The unit beside each machine that takes notes and lends medals. Two kinds, by what makers publish and
+ * The unit beside each machine that takes notes and lends medals. Three kinds, by what makers publish and
  * share (docs/research/hall.md): 100 × 810 mm with a jointed spout for machines with medals, and 44 × 809 mm
- * without one for medalless machines. Modules, places and proportions are common; faces and words are our own.
+ * without one for medalless machines and for pachinko, whose own parts are in pachi/ball-unit.ts. Modules, places and proportions are common; faces and words are our own.
  * Its own millimetres: x from the side at the machine it serves, y down from its top, z out of its front.
  */
 export const LENDER = {
@@ -51,16 +51,25 @@ function crystal(map: T.Texture, front = false) {
 /** the three steps of its backlight */
 const LIGHTS = [0.42, 0.85, 1.25];
 
+/** the unit with a hopper for medals, the narrow one of medalless machines, and the narrow one that lends balls */
+type Kind = 'medal' | 'card' | 'ball';
+const kindOf = (look: HallLook): Kind => (look.medals ? 'medal' : look.balls ? 'ball' : 'card');
 /** where the touch panel sits: the middle of its left edge, its height and how far it turns to the player */
-const panel = (medal: boolean) => (medal ? { x: 4, z: 20, y: 141, turn: 0.46, body: 60 } : { x: 3, z: 8, y: 222, turn: 0.86, body: 38 });
+const PANELS = { medal: { x: 4, z: 20, y: 141, turn: 0.46, body: 60 }, card: { x: 3, z: 8, y: 222, turn: 0.86, body: 38 } };
+const panel = (kind: Kind) => PANELS[kind === 'medal' ? kind : 'card'];
+/** the ball unit stands at the left of its machine and turns its panel the other way: the wedge is the card unit's mirrored */
+const flip = (kind: Kind, x: number, wide = 0) => (kind === 'ball' ? LENDER.card.w - x - wide : x);
+/** which way the panel is turned, about the upright */
+const turned = (kind: Kind) => (kind === 'ball' ? -1 : 1) * panel(kind).turn;
 
 /** the panel's plane, for the picture that never changes and for the live one of the player's own unit */
-function place(o: T.Object3D, medal: boolean, forward: number) {
-  const { screen } = medal ? LENDER.medal : LENDER.card;
-  const { x, y, z, turn } = panel(medal);
+function place(o: T.Object3D, kind: Kind, forward: number) {
+  const { screen } = kind === 'medal' ? LENDER.medal : LENDER.card;
+  const { x, y, z } = panel(kind);
+  const turn = turned(kind);
   const across = new T.Vector3(Math.cos(turn), 0, Math.sin(turn));
   const out = new T.Vector3(-Math.sin(turn), 0, Math.cos(turn));
-  o.position.set(x, -(y + screen.h / 2), z).addScaledVector(across, screen.w / 2 + 3).addScaledVector(out, forward);
+  o.position.set(flip(kind, x), -(y + screen.h / 2), z).addScaledVector(across, (screen.w / 2 + 3) * Math.sign(turn)).addScaledVector(out, forward);
   o.rotation.y = -turn;
 }
 
@@ -151,22 +160,23 @@ function wearMap() {
   handled.anisotropy = 4;
   return handled;
 }
-const tipOf = (medal: boolean): [number, number] => {
-  const { x, z, turn } = panel(medal);
-  const long = (medal ? LENDER.medal : LENDER.card).screen.w + 6;
+const tipOf = (kind: Kind): [number, number] => {
+  const { x, z, turn } = panel(kind);
+  const long = (kind === 'medal' ? LENDER.medal : LENDER.card).screen.w + 6;
   return [x + long * Math.cos(turn), z + long * Math.sin(turn)];
 };
 /** a slice of the wedge that carries the panel, between two heights */
-function wedgeShape(medal: boolean, from: number, to: number, grow = 0) {
-  const { x, z, body } = panel(medal);
-  const [tipX, tipZ] = tipOf(medal);
+function wedgeShape(kind: Kind, from: number, to: number, grow = 0) {
+  const { x, z, body } = panel(kind);
+  const [tipX, tipZ] = tipOf(kind);
+  const X = (at: number) => flip(kind, at);
   const o = new T.Shape();
   // seen from above: x across, y out of the front
-  o.moveTo(x - grow, -2);
-  o.lineTo(x - grow, z + grow);
-  o.lineTo(tipX, tipZ + grow);
-  o.quadraticCurveTo(tipX + 5 + grow, tipZ + 1 + grow, tipX + 5 + grow, tipZ - 5);
-  o.lineTo(Math.max(tipX + 5 + grow, x + body), -2);
+  o.moveTo(X(x - grow), -2);
+  o.lineTo(X(x - grow), z + grow);
+  o.lineTo(X(tipX), tipZ + grow);
+  o.quadraticCurveTo(X(tipX + 5 + grow), tipZ + 1 + grow, X(tipX + 5 + grow), tipZ - 5);
+  o.lineTo(X(Math.max(tipX + 5 + grow, x + body)), -2);
   o.closePath();
   const e = new T.ExtrudeGeometry(o, { depth: to - from - 2, bevelSize: 1, bevelThickness: 1, bevelSegments: 3, curveSegments: 10 });
   e.rotateX(Math.PI / 2); // drawn from above, pulled down
@@ -193,7 +203,8 @@ export function chute(): T.Mesh {
 
 /** One unit, without its chute. The group's origin is its upper corner next to the machine; parts share few materials, for merging. */
 export function lender(look: HallLook): T.Group {
-  const medal = look.medals;
+  const kind = kindOf(look);
+  const medal = kind === 'medal';
   const { w, screen } = medal ? LENDER.medal : LENDER.card;
   const unit = new T.Group();
   const wear = wearMap();
@@ -360,7 +371,7 @@ export function lender(look: HallLook): T.Group {
     going(22, 64, 0.8);
     word(g, '1000 2000', 22, 181.4, 3.5, '#9aa0ad');
     word(g, '5000 10000', 22, 185.6, 3.5, '#9aa0ad');
-    word(g, '呼出', 22, 477, 5, ink);
+    word(g, kind === 'ball' ? '再プレイ' : '呼出', 22, 477, 5, ink);
     word(g, 'カード挿入口', 22, 613, 5, ink);
     cardIcon(22, 624, 0.8);
     scuffs(6, 78, 32, 100, 60, 3);
@@ -377,28 +388,29 @@ export function lender(look: HallLook): T.Group {
   add(new T.PlaneGeometry(w, HEIGHT), new T.MeshPhysicalMaterial({ map: print, transparent: true, roughness: 0.6, depthWrite: false, emissive: '#ffffff', emissiveMap: print, emissiveIntensity: 0.12 }), w / 2, HEIGHT / 2, 3.25);
 
   // --- touch panel: a wedge that turns its face to the player, with the status lamp as its shoulder
-  const { x: sx, y: sy, turn, body } = panel(medal);
-  const [tipX, tipZ] = tipOf(medal);
-  const wedge = (m: T.Material, from: number, to: number) => add(wedgeShape(medal, from, to), m, 0, 0, 0);
+  const { x: sx, y: sy, body } = panel(kind);
+  const turn = turned(kind);
+  const [tipX, tipZ] = tipOf(kind);
+  const wedge = (m: T.Material, from: number, to: number) => add(wedgeShape(kind, from, to), m, 0, 0, 0);
   const [top, low] = [sy - 26, sy + screen.h + (medal ? 62 : 34)];
   wedge(lampOn, top, sy - 7);
   wedge(gloss, sy - 6.4, low);
   // the way the wedge grows out of the plate above and below
-  block(satin, sx, top - 8, 0, body - 4, 9, 10, 3);
-  block(satin, sx, low - 1, 0, body - 4, 9, 10, 3);
+  block(satin, flip(kind, sx, body - 4), top - 8, 0, body - 4, 9, 10, 3);
+  block(satin, flip(kind, sx, body - 4), low - 1, 0, body - 4, 9, 10, 3);
   const still = Object.assign(document.createElement('canvas'), { width: SCREEN.w * SCREEN.px, height: SCREEN.h * SCREEN.px });
   const sg = still.getContext('2d')!;
   sg.scale(SCREEN.px, SCREEN.px);
-  drawScreen(sg, look, atRest(46));
+  drawScreen(sg, look, atRest(kind === 'ball' ? 250 : 46));
   drawTicker(sg, 1, SCREEN.tickerY + SCREEN.tickerH / 2);
   const pic = new T.CanvasTexture(still);
   pic.colorSpace = T.SRGBColorSpace;
   const glass = add(new T.PlaneGeometry(screen.w, screen.h), crystal(pic), 0, 0, 0);
-  place(glass, medal, 1.4);
+  place(glass, kind, 1.4);
   /** something on the wedge's face, by its distance from the panel's middle */
   const onFace = (geometry: T.BufferGeometry, m: T.Material, dx: number, dy: number, out: number, round = false) => {
     const o = add(geometry, m, 0, 0, 0);
-    place(o, medal, out);
+    place(o, kind, out);
     o.position.x += dx * Math.cos(turn);
     o.position.z += dx * Math.sin(turn);
     o.position.y -= dy;
@@ -415,8 +427,8 @@ export function lender(look: HallLook): T.Group {
     for (let i = 0; i < 9; i++) for (let j = 0; j < 4; j++) onFace(new T.CircleGeometry(0.95, 10), pit, -16 + i * 4, screen.h / 2 + 27 + j * 4, 1.72);
   }
   // light along the panel's outer edge, seen from the aisle
-  const strip = add(new RoundedBoxGeometry(2.6, screen.h * 0.86, 2.6, 3, 1.2), lampOn, tipX + 5.6, sy + screen.h / 2, tipZ - 4);
-  strip.rotation.y = 0.3;
+  const strip = add(new RoundedBoxGeometry(2.6, screen.h * 0.86, 2.6, 3, 1.2), lampOn, flip(kind, tipX + 5.6), sy + screen.h / 2, tipZ - 4);
+  strip.rotation.y = 0.3 * Math.sign(turn);
 
   /** a mouth: two lips that lead in, the dark slit between, a line of light along it */
   const mouth = ({ x, y, len, upright }: Slot, light: T.Material, rollers: boolean) => {
@@ -468,7 +480,7 @@ export function lender(look: HallLook): T.Group {
     block(lampOn, 1.2, 2, -20, w - 2.4, 35, 25, 4);
     disc(steel, 22, 462, 3, 7.6, 7, 2.4);
     disc(gloss, 22, 462, 4, 5.8, 4.9, 4.4);
-    for (let i = 0; i < 7; i++) for (let j = 0; j < 22; j++) add(new T.CircleGeometry(0.9, 8), pit, 10 + i * 4, 492 + j * 4.6, 3.15);
+    if (kind === 'card') for (let i = 0; i < 7; i++) for (let j = 0; j < 22; j++) add(new T.CircleGeometry(0.9, 8), pit, 10 + i * 4, 492 + j * 4.6, 3.15);
   }
   const [keyX, keyY] = medal ? [50, 384] : [22, 768];
   {
@@ -570,7 +582,8 @@ export interface LiveLender {
 }
 
 export function liveLender(look: HallLook): LiveLender {
-  const medal = look.medals;
+  const kind = kindOf(look);
+  const medal = kind === 'medal';
   const { screen } = medal ? LENDER.medal : LENDER.card;
   const group = new T.Group();
   group.name = 'LENDER';
@@ -588,7 +601,7 @@ export function liveLender(look: HallLook): LiveLender {
   tex.anisotropy = 4;
   const face = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), crystal(tex, true));
   face.name = 'LENDER.screen';
-  place(face, medal, 2.6);
+  place(face, kind, 2.6);
   const slot = new T.Mesh(medal ? new T.BoxGeometry(96, 60, 24) : new T.BoxGeometry(42, 130, 24), new T.MeshBasicMaterial({ visible: false }));
   slot.name = 'LENDER.slot';
   slot.position.set(medal ? 50 : 22, medal ? -40 : -124, 10);
@@ -608,7 +621,7 @@ export function liveLender(look: HallLook): LiveLender {
         group.add(o);
         keys.push({ obj: o, key: k.key });
       }
-      place(o, medal, 3.4);
+      place(o, kind, 3.4);
       o.translateX(((k.x + k.w / 2) / SCREEN.w - 0.5) * screen.w).translateY((0.5 - (k.y + k.h / 2) / SCREEN.h) * screen.h);
       o.scale.set(((k.w + 1) / SCREEN.w) * screen.w, ((k.h + 1) / SCREEN.h) * screen.h, 1);
       o.updateMatrixWorld();
@@ -618,7 +631,7 @@ export function liveLender(look: HallLook): LiveLender {
   if (medal) for (const [i, key] of (['lend', 'back', 'call'] as const).entries()) {
     const k = new T.Mesh(new T.PlaneGeometry(15, 9), slotMaterial);
     k.name = `LENDER.key${i}`;
-    place(k, medal, 3.4);
+    place(k, kind, 3.4);
     k.translateX((i - 1) * 18).translateY(-(screen.h / 2 + 12));
     group.add(k);
     keys.push({ obj: k, key });
@@ -641,12 +654,12 @@ export function liveLender(look: HallLook): LiveLender {
   line.repeat.x = SCREEN.w / long;
   line.anisotropy = 4;
   const ticker = new T.Mesh(new T.PlaneGeometry(screen.w, (SCREEN.tickerH / SCREEN.h) * screen.h), new T.MeshBasicMaterial({ map: line, color: new T.Color().setScalar(LIGHTS[1]), polygonOffset: true, polygonOffsetFactor: -5, polygonOffsetUnits: -5 }));
-  place(ticker, medal, 2.7);
+  place(ticker, kind, 2.7);
   ticker.translateY((0.5 - (SCREEN.tickerY + SCREEN.tickerH / 2) / SCREEN.h) * screen.h);
   group.add(ticker);
   // the pane in front of the live picture
   const glass = new T.Mesh(new T.PlaneGeometry(screen.w, screen.h), new T.MeshPhysicalMaterial({ color: '#05060a', transparent: true, opacity: 0.08, roughness: 0.15, clearcoat: 1, clearcoatRoughness: 0.08, depthWrite: false, polygonOffset: true, polygonOffsetFactor: -6, polygonOffsetUnits: -6 }));
-  place(glass, medal, 2.9);
+  place(glass, kind, 2.9);
   group.add(face, glass, slot);
   if (medal) group.add(chute());
 
@@ -687,9 +700,9 @@ export function liveLender(look: HallLook): LiveLender {
     (upright ? new T.BoxGeometry(1.5, len - 6, 10.6).translate(x + 10.1, -(y + len / 2), 6.2) : new T.BoxGeometry(len - 6, 1.5, 10.6).translate(x + len / 2, -(y + 10.1), 6.2));
   const noteLight = light(bar(noteSlot), '#3be08a');
   const cardLight = light(bar(cardSlot), '#49a6ff');
-  const { y: sy } = panel(medal);
+  const { y: sy } = panel(kind);
   // the milky lamps keep their own light: these only add to it
-  const shoulder = light(wedgeShape(medal, sy - 26, sy - 7, 0.3), look.lamp);
+  const shoulder = light(wedgeShape(kind, sy - 26, sy - 7, 0.3), look.lamp);
   const head = medal ? null : light(new RoundedBoxGeometry(LENDER.card.w - 2, 35.4, 25.4, 3, 4).translate(LENDER.card.w / 2, -19.5, -7.3), look.lamp);
   for (const o of [shoulder, head]) if (o) Object.assign(o.material as T.Material, { blending: T.AdditiveBlending, transparent: true, depthWrite: false });
   const moving = [note.group, card, noteLight, cardLight, shoulder, ...(head ? [head] : [])];

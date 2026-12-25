@@ -13,6 +13,8 @@ export interface Neighbour {
   photos: T.Texture[];
   /** cabinet millimetres → clip space of the pictures */
   view: T.Matrix4;
+  /** what its sides look like when they are not to be drawn out from the edge of the picture: the door's, and the body's behind this depth */
+  flanks?: { door: string; body: string; from: number };
 }
 
 /** how far down the camera looks when it takes the picture: about as the player's does, so that tops are in it too */
@@ -63,8 +65,8 @@ function solid(scene: T.Scene): T.BufferGeometry {
 }
 
 /** `pose(i)` puts the cabinet into the state of picture `i`; the caller puts everything back afterwards */
-export function photograph(renderer: T.WebGLRenderer, scene: T.Scene, count: number, pose: (i: number) => void): Neighbour {
-  const box = { x: 252, y0: Infinity, y1: -Infinity };
+export function photograph(renderer: T.WebGLRenderer, scene: T.Scene, count: number, pose: (i: number) => void, reach = 252): Neighbour {
+  const box = { x: reach, y0: Infinity, y1: -Infinity };
   pose(0);
   const shape = solid(scene);
   shape.computeBoundingBox();
