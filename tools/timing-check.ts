@@ -15,7 +15,8 @@ const check = (name: string, ok: boolean, got: unknown = '') => {
   if (!ok) failed++;
   console.log(`${ok ? 'ok  ' : 'FAIL'} ${name}${ok ? '' : `: ${String(got)}`}`);
 };
-const press = (p: Page) => p.getByRole('button', { name: 'タイミングを合わせて押す' });
+const pad = (p: Page) => p.getByRole('button', { name: 'ここを押すと始まります' });
+const figure = (text: string | null) => /(-?\d+) msばらつき ±(\d+)/.exec(text ?? '')!.map(Number);
 const later = async (p: Page, name: string) => {
   await p.waitForFunction(() => document.querySelector('#loading img')?.classList.contains('there'), undefined, { timeout: 20_000 });
   await p.waitForTimeout(500); // the picture fades in
@@ -43,42 +44,54 @@ async function visit(size: [number, number], path: string, before: Record<string
 /** presses Space `lateMs` after each beat, by the clock the page and this process share */
 async function play(p: Page, lateMs: number, beats = 20) {
   const first = await p.evaluate(() => performance.timeOrigin + Number(document.querySelector('.strip span')!.getAnimations()[0].startTime) + 750 / 2);
-  const start = first + 750 * Math.ceil((performance.timeOrigin + performance.now() + 200 - first) / 750);
+  const start = first + 2 * 750; // the first beat
   for (let k = 0; k < beats; k++) {
     await new Promise((r) => setTimeout(r, start + k * 750 + lateMs - performance.timeOrigin - performance.now()));
     void p.keyboard.press('Space');
   }
 }
 
-const measured = async (lateMs: number, size: [number, number], name: string) =>
-  visit(size, '?m=m1&seed=31&set=6&wait=0', {}, async (p) => {
-    await later(p, `${name}-notice`);
-    await p.click('#notice-ok');
-    await press(p).waitFor();
-    await p.screenshot({ path: `${out}/${name}-measure.png` });
-    const seen = loaded(p).then(() => p.screenshot({ path: `${out}/${name}-waiting.png` }));
-    await play(p, lateMs);
-    await p.getByRole('heading', { name: '合わせました' }).waitFor({ timeout: 10_000 });
-    const text = (await p.locator('#timing .value').textContent()) ?? '';
-    const [, ms, spread] = /(-?\d+) msばらつき ±(\d+)/.exec(text)!.map(Number);
-    console.log(`     ${name}: pressed ${lateMs} ms late, measured ${ms} ±${spread}`);
-    // and one frame, 17 ms at 60 Hz, for the way the line is drawn
-    check(`${name}: the delay is found while the machine is built`, Math.abs(ms - lateMs - 17) <= 8, text);
-    await seen;
-    check(`${name}: the machine waits for the choice`, (await p.locator('#loading').count()) === 1);
-    await p.screenshot({ path: `${out}/${name}-done.png` });
-    await p.getByRole('button', { name: '打ち始める' }).click();
-    await gone(p);
-    check(`${name}: the value is kept`, (await kept(p)) === String(ms), await kept(p));
-    await p.getByRole('button', { name: '設定' }).click();
-    check(`${name}: … and in use`, (await p.locator('#set-offset').inputValue()) === String(ms));
-    await p.reload();
-    await gone(p);
-    check(`${name}: … also after a reload`, (await kept(p)) === String(ms));
-  });
+/** starts the measuring, presses, and tells what was found */
+async function measure(p: Page, lateMs: number, name: string) {
+  await pad(p).click();
+  await p.locator('.strip span').waitFor({ timeout: 15_000 });
+  const steps = () => p.evaluate(() => performance.getEntriesByType('measure').length + document.querySelector('#loading i')!.getAttribute('style')!);
+  const before = await steps();
+  await play(p, lateMs);
+  check(`${name}: loading rests meanwhile`, (await steps()) === before);
+  await p.getByRole('heading', { name: '合わせました' }).waitFor({ timeout: 10_000 });
+  const [, ms, spread] = figure(await p.locator('#timing .value').textContent());
+  console.log(`     ${name}: pressed ${lateMs} ms late, measured ${ms} ±${spread}`);
+  // and one frame, 17 ms at 60 Hz, for the way the line is drawn
+  check(`${name}: the delay is found`, Math.abs(ms - lateMs - 17) <= 8, ms);
+  await p.screenshot({ path: `${out}/${name}-done.png` });
+  return ms;
+}
 
 const results = await Promise.allSettled([
-  measured(40, [390, 780], 'phone'),
+  visit([390, 780], '?m=m1&seed=31&set=6&wait=0', {}, async (p) => {
+    await later(p, 'phone-notice');
+    await p.click('#notice-ok');
+    await p.screenshot({ path: `${out}/phone-measure.png` });
+    const ms = await measure(p, 40, 'phone');
+    await gone(p);
+    check('phone: then loading goes on and the machine starts by itself', true);
+    check('phone: the value is kept', (await kept(p)) === String(ms), await kept(p));
+    await p.getByRole('button', { name: '設定' }).click();
+    check('phone: … and in use', (await p.locator('#set-offset').inputValue()) === String(ms));
+    await p.reload();
+    await gone(p);
+    check('phone: … also after a reload', (await kept(p)) === String(ms));
+  }),
+  visit([1366, 850], '?m=m3&seed=31&set=6', {}, async (p) => {
+    await p.click('#notice-ok');
+    await later(p, 'desk-measure');
+    await loaded(p);
+    await measure(p, 0, 'desk');
+    check('desk: a machine that is ready waits', (await p.locator('#loading').count()) === 1);
+    await p.getByRole('button', { name: '打ち始める' }).click();
+    await gone(p);
+  }),
   (async () => {
     await visit([844, 390], '?m=m2&seed=31&set=6', {}, async (p) => {
       await later(p, 'side-notice');
@@ -86,6 +99,10 @@ const results = await Promise.allSettled([
       check('the notice closes by its key', (await p.locator('#notice').count()) === 0);
       await p.screenshot({ path: `${out}/side-measure.png` });
       await p.keyboard.press('Space');
+      await p.locator('.strip span').waitFor();
+      await p.screenshot({ path: `${out}/side-running.png` });
+      await p.getByRole('button', { name: '測らない' }).click();
+      await p.getByRole('button', { name: '待つ間に' }).click();
       await loaded(p);
       await p.getByRole('button', { name: '測らずに始める' }).click();
       await gone(p);
@@ -100,10 +117,6 @@ const results = await Promise.allSettled([
       await gone(p);
       check('nothing waits while the notice is read', (await p.locator('#notice').count()) === 1);
       await p.screenshot({ path: `${out}/desk-notice-after.png` });
-    });
-    await visit([1366, 850], '?m=m3&seed=31&set=6', {}, async (p) => {
-      await p.click('#notice-ok');
-      await later(p, 'desk-measure');
     });
     for (const [m, size] of [['m1', [1366, 850]], ['m2', [390, 780]], ['m3', [844, 390]], ['p1', [390, 780]]] as const)
       await visit([...size], `?m=${m}&seed=31`, { 'rs.notice': '1' }, (p) => later(p, `plain-${m}`));

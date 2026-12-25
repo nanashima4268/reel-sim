@@ -1,7 +1,8 @@
 /**
- * Measuring how late the player's presses arrive while the first loading is waited for (docs/specs/loading.md). The page
- * stands still again and again meanwhile, so the line is moved by the browser's compositor, and the taps are taken at the time the browser gives them, however late the page hears of them.
+ * Measuring how late the player's presses arrive while the first loading is waited for (docs/specs/loading.md). Building
+ * and drawing shaders stops even the browser's own animations, so loading rests while the line moves.
  */
+import { rest } from './boot.ts';
 import { BEATS, judge, LENGTH, listen, PERIOD } from '../ui/beat.ts';
 
 const KEY = 'rs.offset';
@@ -71,74 +72,87 @@ function show(atOnce: boolean) {
     stop();
     open = false;
     box.className = '';
-    box.replaceChildren(button('待つ間に、押すタイミングを合わせる', measure, 'plain'));
+    box.replaceChildren(button('待つ間に、押すタイミングを合わせる', () => measure(), 'plain'));
     closed();
   };
-  const measure = () => {
+  const measure = (told = `白い線が中央の線に重なる瞬間に、下の枠かスペースキーを${BEATS}回押します。狙った図柄で止まるようにするためのもので、測る約20秒の間は読み込みを止めます。`) => {
+    stop();
     open = true;
     box.className = 'open';
-    const say = make('div', 'say', '白い線が中央の線に重なる瞬間に、下の枠かスペースキーを押します。押してから届くまでの遅れを測り、狙った図柄で止まるようにします。');
+    const say = make('div', 'say', told);
     say.setAttribute('role', 'status');
     const strip = make('div', 'strip');
     strip.setAttribute('aria-hidden', 'true');
-    const line = strip.appendChild(make('span'));
-    const count = make('b', '', String(BEATS));
-    const pad = button('', () => undefined, 'pad');
-    pad.append(count, '残りの回数');
-    pad.setAttribute('aria-label', 'タイミングを合わせて押す');
+    const pad = button('ここを押すと始まります', () => void run(), 'pad');
     const acts = make('div', 'acts');
     acts.append((skip = button('', offer, 'plain')));
     label();
     box.replaceChildren(make('h2', '', '押すタイミングを合わせる'), say, strip, pad, acts);
 
-    const sweep = line.animate([{ transform: 'translateX(-50%)' }, { transform: 'translateX(50%)' }], { duration: PERIOD, iterations: Infinity });
-    const beat = performance.now();
-    sweep.startTime = beat - PERIOD / 2; // in the middle at `beat`
+    if (!document.getElementById('notice')) pad.focus();
 
-    // The compositor shows the line a frame before the page could have drawn it there, as it draws the reels and the settings
-    // page's line (docs/research/loading.md). The lower quartile: many frames are late while the machine is built.
-    const gaps: number[] = [];
-    let before = 0;
-    const frame = (now: number) => {
+    let running = false;
+    // without the focus on the frame, as after the first notice
+    const key = (e: KeyboardEvent) => {
+      if (running || e.key !== ' ' || e.repeat || document.getElementById('notice') || e.target instanceof HTMLButtonElement) return;
+      e.preventDefault();
+      void run();
+    };
+    window.addEventListener('keydown', key);
+    stop = () => window.removeEventListener('keydown', key);
+
+    const run = async () => {
+      if (running) return;
+      running = true;
+      pad.textContent = '準備中（数秒かかります）';
+      const { quiet, go } = rest();
+      const timers: ReturnType<typeof setTimeout>[] = [];
+      let deaf = () => undefined as void;
+      const off = () => {
+        window.removeEventListener('keydown', key);
+        timers.forEach(clearTimeout);
+        deaf();
+        go();
+      };
+      stop = off;
+      await quiet;
       if (!strip.isConnected) return;
-      if (before && taps.length) gaps.push(now - before);
-      before = now;
+      const line = strip.appendChild(make('span'));
+      const sweep = line.animate([{ transform: 'translateX(-50%)' }, { transform: 'translateX(50%)' }], { duration: PERIOD, iterations: Infinity });
+      const t0 = performance.now() + 1000;
+      sweep.startTime = t0 - 2.5 * PERIOD; // in the middle at t0
+      const count = make('b', '', String(BEATS));
+      pad.replaceChildren(count, '残りの回数');
+
+      // The compositor shows the line a frame before the page could have drawn it there, as it draws the reels and the settings
+      // page's line (docs/research/loading.md)
+      const gaps: number[] = [];
+      let before = 0;
+      const frame = (now: number) => {
+        if (!line.isConnected) return;
+        if (before) gaps.push(now - before);
+        before = now;
+        requestAnimationFrame(frame);
+      };
       requestAnimationFrame(frame);
-    };
-    requestAnimationFrame(frame);
 
-    const taps: number[] = [];
-    let timer: ReturnType<typeof setTimeout> | undefined;
-    const again = (why: string) => {
-      say.textContent = why;
-      taps.length = gaps.length = 0;
-      count.textContent = String(BEATS);
-    };
-    const end = () => {
-      clearTimeout(timer);
-      timer = undefined;
-      if (!strip.isConnected) return;
-      const m = judge(taps);
-      if (m === 'few') return again('押した回数が足りません。線が重なるたびに、続けて押してください。');
-      if (m.spread > UNEVEN_MS) return again('押す間隔がばらつきました。もう一度、線が重なるたびに押してください。');
-      quiet();
-      settle(Math.round(m.ms + (gaps.sort((a, b) => a - b)[gaps.length >> 2] ?? 0)), m.spread);
-    };
-    const quiet = listen(
-      pad,
-      beat,
-      taps,
-      () => {
+      const taps: number[] = [];
+      const end = () => {
+        off();
+        if (!strip.isConnected) return;
+        const m = judge(taps);
+        if (m === 'few') return measure('押した回数が足りません。線が重なるたびに、続けて押してください。');
+        if (m.spread > UNEVEN_MS) return measure('押す間隔がばらつきました。もう一度、線が重なるたびに押してください。');
+        settle(Math.round(m.ms + (gaps.sort((a, b) => a - b)[gaps.length >> 1] ?? 0)), m.spread);
+      };
+      deaf = listen(pad, t0, taps, () => {
         count.textContent = String(Math.max(0, BEATS - taps.length));
         pad.classList.add('down');
-        setTimeout(() => pad.classList.remove('down'), 90);
-        // the first press starts the count; a page that stood still gets its taps after its timers: leave them a moment
-        timer ??= setTimeout(() => setTimeout(end, 100), LENGTH);
+        timers.push(setTimeout(() => pad.classList.remove('down'), 90));
         if (taps.length === BEATS) end();
-      },
-      Infinity,
-    );
-    stop = quiet;
+      });
+      timers.push(setTimeout(end, t0 + LENGTH - performance.now()));
+    };
   };
   const settle = (value: number, spread: number) => {
     late = value;
@@ -153,7 +167,7 @@ function show(atOnce: boolean) {
     const say = make('div', 'say', 'この遅れを差し引いて、狙った図柄で止まるようにしました。設定でいつでも変えられます。');
     say.setAttribute('role', 'status');
     const acts = make('div', 'acts');
-    acts.append(button('もう一度測る', measure, 'plain'));
+    acts.append(button('もう一度測る', () => measure(), 'plain'));
     // still loading: it starts by itself
     if (ready) {
       const go = button('打ち始める', () => closed());

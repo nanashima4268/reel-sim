@@ -1,4 +1,4 @@
-import { LIGHT_TEXT, SLOW_MS, step, tell, timed } from './boot.ts';
+import { breathe, LIGHT_TEXT, SLOW_MS, step, tell, timed } from './boot.ts';
 import { crafted } from './craft.ts';
 import { capHeight, leverAngle } from './actuators.ts';
 import { bindView, type CameraCommand } from './view-control.ts';
@@ -1826,6 +1826,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await step(0.75, '台と店内を描画中');
   await cab.warm((share) => tell(0.75 + 0.2 * share));
   timed('pictures');
+  await breathe();
   lcd?.prepare(cab.renderer);
   foxLcd?.picture.prepare(cab.renderer);
   {
@@ -1865,8 +1866,11 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   }
   hud();
   timed('prepare');
+  await breathe();
   await tray?.prepare(cab.prepare);
+  await breathe();
   await cab.room.lender.prepare(cab.prepare);
+  await breathe();
   await cab.prepare();
   timed('probe');
   if (!(await probed)) await pace.probe();
