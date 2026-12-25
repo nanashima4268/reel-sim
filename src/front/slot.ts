@@ -1,4 +1,4 @@
-import { step, tell, timed } from './boot.ts';
+import { LIGHT_TEXT, SLOW_MS, step, tell, timed } from './boot.ts';
 import { crafted } from './craft.ts';
 import { capHeight, leverAngle } from './actuators.ts';
 import { bindView, type CameraCommand } from './view-control.ts';
@@ -221,7 +221,7 @@ window.addEventListener('pageshow', (e) => e.persisted && frozen && location.rel
 
 /** a slot machine's page, from an empty canvas to play (called by main.ts) */
 export async function main() {
-  if (await switchAtStart(() => tell(0, '新しい版に替えています'))) return new Promise<void>(() => undefined); // loading again, in the new version
+  if (await switchAtStart(() => tell(0, '新しいバージョンに更新しています'))) return new Promise<void>(() => undefined); // loading again, in the new version
   timed('files');
   const params = new URLSearchParams(location.search);
   const spec = MACHINES[machineKey].spec();
@@ -302,7 +302,7 @@ export async function main() {
   const tapes = await Promise.all(spec.reels.map((s) => drawTape(s, skin.symbols, ...(skin.cell ?? []))));
   const canvas = $<HTMLCanvasElement>('view');
   await typeReady;
-  await step(0.05, '台を組み立てています');
+  await step(0.05, '台と店内を3Dで組み立てています');
   const THEME_KEY = skin.id === 'm1' ? 'rs.theme' : `rs.theme.${skin.id}`;
   let themeIndex = Number(store.get(THEME_KEY) ?? 0) % skin.themes.length;
   applyThemeAttributes(skin.id, skin.themes[themeIndex].id);
@@ -1728,7 +1728,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   };
   // --- restore a saved session by replaying its presses through the engine
   if (saved?.log) {
-    await step(0.3, '前回の続きを用意しています');
+    await step(0.3, '前回の遊技の続きを復元しています');
     restoring = true;
     const L = saved.log;
     let last: number[] | undefined;
@@ -1793,13 +1793,15 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
     refit,
   } satisfies typeof actions);
   if (viewMode === 'aim') cab.setView('aim');
-  await step(0.4, '絵を仕上げています');
+  await step(0.4, LIGHT_TEXT);
   // the display's rate, while nothing is drawn yet; again at the end if the shaders have disturbed it
   const probed = pace.probe();
   timed('shaders');
-  await cab.shaders.built((share) => tell(0.4 + 0.35 * share));
+  const since = performance.now();
+  await cab.shaders.built((share) => tell(0.4 + 0.35 * share, performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
   await crafted();
   timed('draw');
+  await step(0.75, '台と店内を描画しています');
   await cab.warm((share) => tell(0.75 + 0.2 * share));
   timed('pictures');
   lcd?.prepare(cab.renderer);

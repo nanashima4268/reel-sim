@@ -18,6 +18,16 @@ const check = (name: string, ok: boolean, got: unknown = '') => {
 const visit = async (path: string, missing?: RegExp) => {
   const context = await browser.newContext({ viewport: { width: 1366, height: 850 } });
   await context.addInitScript(() => localStorage.setItem('rs.notice', '1'));
+  // whether the cabinet could be seen in any frame before it was ready
+  await context.addInitScript(() => {
+    const look = () => {
+      const view = document.getElementById('view');
+      if (view && !document.getElementById('loading')) return;
+      if (view && getComputedStyle(view).visibility !== 'hidden') document.documentElement.dataset.early = '1';
+      requestAnimationFrame(look);
+    };
+    requestAnimationFrame(look);
+  });
   const page = await context.newPage();
   const seen = { loads: 0, errors: [] as string[], files: new Set<string>(), unused: [] as string[] };
   page.on('framenavigated', () => seen.loads++);
@@ -36,6 +46,7 @@ try {
     const v = await visit(`?m=${m}&seed=31&set=6&wait=0`);
     await ready(v.page);
     check(`${m} starts, in one load and without errors`, v.seen.loads === 1 && !v.seen.errors.length, [v.seen.loads, ...v.seen.errors]);
+    check(`${m}: the cabinet stays hidden until it is ready`, !(await v.page.evaluate(() => document.documentElement.dataset.early)));
     // src/pwa/loading.ts names what this machine needs: nothing may be missing there, or be fetched for nothing
     const said = await v.page.evaluate(() => eval('loading.needs[loading.machine].files') as [string][]);
     const early = new Set(said.map(([url]) => `/${url}`));

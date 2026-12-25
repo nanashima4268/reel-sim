@@ -8,7 +8,7 @@ import { proof } from '../../machines/p1-proof.ts';
 import type { PACHI } from '../../machines/names.ts';
 import { PACHI_MACHINES } from '../../machines/registry.ts';
 import { actions } from '../../ui/bridge.ts';
-import { step, tell } from '../boot.ts';
+import { LIGHT_TEXT, step, tell } from '../boot.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
 import { buildCabinet, type PachiView } from './cabinet.ts';
@@ -23,7 +23,7 @@ export async function main(key: string) {
   cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却')]);
-  await step(0.05, '台を組み立てています');
+  await step(0.05, '台を3Dで組み立てています');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
   const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
@@ -41,7 +41,6 @@ export async function main(key: string) {
   const button = Object.assign(document.createElement('button'), { type: 'button', textContent: 'この端末の計算を照合' });
   button.style.cssText = 'min-height:44px;justify-self:center;padding:0 16px';
   box.append(figures, label, button, proved);
-  document.body.append(box);
   handle.addEventListener('input', () => (table.power = Number(handle.value) > 2600 ? Number(handle.value) : 0));
   const check = () => {
     const t0 = performance.now();
@@ -57,7 +56,7 @@ export async function main(key: string) {
   bindView(canvas, cab.control, cab.aim, () => undefined, () => false, () => false);
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
   Object.assign(window, { __cab: cab, __table: table, __lcd: lcd });
-  await step(0.5, '絵を仕上げています');
+  await step(0.5, LIGHT_TEXT);
   await cab.prepare((share) => tell(0.5 + 0.5 * share));
 
   let last = performance.now();
@@ -85,5 +84,6 @@ export async function main(key: string) {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  document.body.append(box); // not earlier: it would lie on the loading screen
   document.getElementById('loading')?.remove();
 }

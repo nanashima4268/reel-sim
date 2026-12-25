@@ -25,7 +25,7 @@
 <script>
 // The machine of this visit (as firstMachine in src/ui/install.ts) and what it needs (src/pwa/loading.ts): all of it is
 // asked for at once, and the bar shows how much is there. main.ts then calls loadStep for its own work.
-const loading = { needs: __NEEDS__, machine: 'm1', fetched: 1, work: 0, text: '読み込み中' };
+const loading = { needs: __NEEDS__, machine: 'm1', fetched: 1, work: 0, text: '台のデータを読み込んでいます' };
 function loadStep(work, text) {
   loading.work = Math.max(loading.work, work);
   if (text) loading.text = text;
@@ -111,7 +111,8 @@ addEventListener('error', ({ target: t }) => {
 #loading b{display:block;min-height:1.6em;font-size:20px}
 #loading [role=progressbar]{display:block;height:4px;margin:12px 0 10px;border-radius:2px;background:#ffffff26;overflow:hidden}
 #loading i{display:block;height:100%;border-radius:2px;background:#e8ecef;transform:scaleX(0);transform-origin:left;transition:transform .3s ease-out}
-#loading p>:last-child{color:#b9c2c9}
+#loading p>:last-child{display:block;min-height:3.2em;line-height:1.6;white-space:pre-line;color:#b9c2c9} /* room for a second line, so that the bar stays where it is */
+#view:has(~ #loading:not(.over)){visibility:hidden} /* the cabinet is drawn piece by piece meanwhile; also behind the first notice, which lets the page show through */
 #loading:has(~ #notice):not([role]){z-index:1000;place-items:end center;padding-bottom:calc(env(safe-area-inset-bottom) + 24px);pointer-events:none} /* below the first notice, while it is read */
 @media (max-height:640px){#loading:has(~ #notice):not([role]){padding-bottom:0} #loading:has(~ #notice):not([role]) p>:not([role]){display:none}} /* no room but for the bar */
 #loading.over{z-index:1000;background:inherit} /* the way to another machine: over the one being left */
@@ -126,7 +127,7 @@ addEventListener('error', ({ target: t }) => {
 <div id="nav" hidden aria-label="押し順ナビ"><b></b><b></b><b></b></div>
 <div id="toast" hidden></div>
 <div id="ui-root"></div>
-<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>読み込み中</span></p></div>
+<div id="loading"><p><b></b><span role="progressbar" aria-label="読み込み" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i></i></span><span>台のデータを読み込んでいます</span></p></div>
 <script>loadStep(0)</script>
 <div id="notice" role="dialog" aria-modal="true" aria-labelledby="notice-title"><div>
   <h2 id="notice-title">回胴模擬遊技台</h2>

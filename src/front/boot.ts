@@ -13,6 +13,10 @@ export async function breathe() {
   paintedAt = performance.now();
 }
 
+/** while the shaders are built: by far the longest step on a device that has not built them before, which is then said */
+export const LIGHT_TEXT = '光と質感の表示を準備しています';
+export const SLOW_MS = 2000;
+
 export const tell = (work: number, text?: string) => loadStep(work, text);
 export async function step(work: number, text?: string) {
   tell(work, text);
