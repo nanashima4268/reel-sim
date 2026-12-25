@@ -1,6 +1,6 @@
 # パチンコ機（玉・盤面・抽選）
 
-範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`、`src/front/pachi/`。枠と盤面は立体で、液晶は通常時と回転まで。操作と皿の玉は動く。音・店・玉貸機はまだない（[計画](../plans/pachinko.md)の段階4の途中）。
+範囲：`src/engine/pachi/`、`src/machines/p1.ts`・`p1-board.ts`、`src/front/pachi/`。枠と盤面は立体で、液晶は通常時と回転まで。操作と皿の玉は動き、玉の音・曲・効果音が鳴る。店・玉貸機はまだない（[計画](../plans/pachinko.md)の段階4の途中）。
 根拠は [pachinko-machine](../research/pachinko-machine.md)（規則）と [pachinko-board](../research/pachinko-board.md)（計測）。機種の性格は決定 [0035](../decisions/0035-aurora-route.md)。
 
 ## 守ること
@@ -30,6 +30,7 @@
 |`src/front/pachi/tray-balls.ts`（`TrayBalls`）|皿の玉の動き。three に依存しない|
 |`src/front/pachi/hands.ts`|指とキーでの操作。ハンドル、押しボタン、玉貸・返却、玉抜き|
 |`src/front/pachi/handle-dial.ts`|ハンドルの周りに出る目盛り|
+|`src/front/pachi/sound.ts`・`ball-sound.ts`|音。仕様は [sound](sound.md) の「パチンコの音」|
 |`src/front/pachi/board.ts`|盤面、釘、レール、扉、中央の構造物、玉|
 |`src/front/pachi/works.ts`|入賞口と扉の飾り、右側の通路の覆い、風車、中央の氷の結晶|
 |`src/front/pachi/loft.ts`|点の並びから面を張る道具|
@@ -87,7 +88,7 @@
   - マウスでは目盛りを直接押すか、ホイールで1°ずつ。矢印キーを使った時は0.7秒だけ出る。
   - 短く触れると停止・再開で、目盛りは出ない。0.45秒より長く押さえてそのまま離した時は、見ただけとみなして何も変えない。
   - 1°は打つ速さの約12 mm/s で、1発のばらつき（0.6%、約18 mm/s）より細かい。左打ちに使えるのは約42〜68°、右打ちは約92°以上（各1,500発の計算）。
-- 台の外側の部品は、色・書体・形を [ui](ui.md) の「見た目」に合わせる（`src/ui/theme.css` の `p1`）。数字は差玉・持ち玉・計数・回転。下のボタン2つは仮で、画面UIは段階6で作る。
+- 台の外側の部品は、色・書体・形を [ui](ui.md) の「見た目」に合わせる（`src/ui/theme.css` の `p1`）。数字は差玉・持ち玉・計数・回転。下のボタン3つ（お金、計算の照合、消音）は仮で、画面UIは段階6で作る。
 - 台を押さえている間に、文字の選択や長押しのメニューが出ないよう、このページ全体で止めている。
 - 賞球と貸し玉は上皿へ出し、上皿が220個になると下皿へ回る。ファールの玉は下皿へ戻る。
 - **下皿が400個になると、払い出しと発射を止める**（[調査](../research/pachinko-cabinet.md)の特許と同じ）。380個まで減ると再開し、残りの払い出しを続ける。

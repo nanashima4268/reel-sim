@@ -39,6 +39,7 @@
 |[pachinko-machine](research/pachinko-machine.md)|パチンコ機の規則・解釈基準・内規・寸法、玉の計算の速さの試し|
 |[pachinko-board](research/pachinko-board.md)|パチンコ機の釘の形と間隔、玉の跳ね方、釘と回転数の関係、盤面の配置の計測|
 |[pachinko-cabinet](research/pachinko-cabinet.md)|パチンコ機の枠の寸法、玉貸機、灯り、1回転の長さ、釘の音、1/199機の作りの計測|
+|[pachinko-ball-sound](research/pachinko-ball-sound.md)|パチンコ機の発射・釘・皿の音、通常時の曲の速さと効果音との音量の差の計測、極光航路との比較|
 |[machines](research/machines.md)|実機の数値の幅、当時の構成|
 |[reels](research/reels.md)|実機の配列・役・出目の計測、1・2号機との差、似すぎの確かめ方|
 |[reels-art](research/reels-art.md)|2009〜2010年のボーナス＋ART機の数値・配列・RT の計測、3号機との差|

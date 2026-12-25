@@ -42,11 +42,12 @@ export class PachiLcd {
     shaders.ask({ what: this.front, camera: this.flat, target: this.target });
   }
 
-  start(draw: Draw, now: number) {
+  start(draw: Draw, now: number): Spin {
     this.from = this.spin.figures;
     this.spin = this.show.start(draw);
     this.at = now;
     this.running = true;
+    return this.spin;
   }
   stop() {
     this.running = false;

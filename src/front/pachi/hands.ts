@@ -4,6 +4,7 @@ import type { PachiCabinet } from './cabinet.ts';
 import { BOWL, front } from './deck-shape.ts';
 import { FRAME as F } from './chassis.ts';
 import { handleDial } from './handle-dial.ts';
+import type { PachiSound } from './sound.ts';
 import type { TrayBalls } from './tray-balls.ts';
 
 /** ms: the handle's spring back to its rest and the hand's turn from there; a button under the finger and back up (all provisional) */
@@ -20,7 +21,7 @@ type Key = 'handle' | 'stop' | 'button' | 'lend' | 'back' | 'purge' | 'slide';
  * What the player's hands do at the deck. The handle stays where it was turned to and shoots; a tap lets it go, another
  * tap turns it to the same place again (docs/decisions/0035-aurora-route.md). Balls and money are the engine's (purse.ts).
  */
-export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: Table, trays: TrayBalls) {
+export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: Table, trays: TrayBalls, sound: PachiSound) {
   const { deck, camera } = cab;
   const purse = table.purse!;
   const s = {
@@ -63,8 +64,9 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
   // --- what they do
   const press = (key: Key, by: number | string) => {
     s.held.set(by, key);
-    if (key === 'lend') purse.lend();
-    else if (key === 'back') purse.eject();
+    if (key !== 'handle') sound.key(key === 'button' ? 'push' : key === 'slide' ? 'latch' : 'key');
+    if (key === 'lend') sound.answer(purse.lend());
+    else if (key === 'back') sound.answer(purse.eject() !== null);
     else if (key === 'purge') purse.s.purge = true;
     else if (key === 'slide') {
       purse.s.drain = !purse.s.drain;
@@ -74,6 +76,7 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
   const letGo = (by: number | string) => {
     const key = s.held.get(by);
     s.held.delete(by);
+    if (key && key !== 'slide' && key !== 'handle') sound.key(key === 'button' ? 'push' : 'key', false);
     if (key === 'purge') purse.s.purge = is('purge');
   };
   const turnTo = (angle: number) => {
@@ -83,7 +86,9 @@ export function bindHands(canvas: HTMLCanvasElement, cab: PachiCabinet, table: T
   const toggle = () => (s.on = !s.on && s.set > 0);
   const scoop = () => {
     const n = purse.scoop();
-    if (n) trays.scoop(n);
+    if (!n) return;
+    trays.scoop(n);
+    sound.scoop(n);
   };
 
   const grip = () => screen(deck.grip.getWorldPosition(turn));

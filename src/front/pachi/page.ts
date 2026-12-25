@@ -1,8 +1,9 @@
 /**
  * A pachinko machine's page: the machine in the round with the real balls and draws. Reached only by its address
- * (?m=p1) until the machine is finished (docs/plans/pachinko.md): the LCD, the sounds and the hall are still to come.
+ * (?m=p1) until the machine is finished (docs/plans/pachinko.md): the big wins and the hall are still to come.
  */
 import { TICKS } from '../../engine/pachi/game.ts';
+import { TUNING } from '../../engine/pachi/physics.ts';
 import { Purse } from '../../engine/pachi/purse.ts';
 import { Table } from '../../engine/pachi/table.ts';
 import { proof } from '../../machines/p1-proof.ts';
@@ -15,6 +16,7 @@ import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
 import { buildCabinet, type PachiView } from './cabinet.ts';
 import { bindHands } from './hands.ts';
+import { PachiSound } from './sound.ts';
 import { TrayBalls } from './tray-balls.ts';
 
 export async function main(key: string) {
@@ -45,13 +47,13 @@ export async function main(key: string) {
     <div class="pointer-events-none fixed bottom-[calc(env(safe-area-inset-bottom)+12px)] left-[calc(env(safe-area-inset-left)+12px)] z-[5] grid justify-items-start gap-2 phone:right-3 phone:justify-items-center">
       <p role="status" class="float rounded-lg px-3 py-2 text-sm" hidden></p>
       <div class="pointer-events-auto flex gap-2">
-        ${['10,000円入れる（仮）', '計算を確認'].map((name) => `<button type="button" class="float h-11 touch-manipulation rounded-lg px-4 text-xs whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground active:bg-card">${name}</button>`).join('')}
+        ${['10,000円入れる（仮）', '計算を確認', '音'].map((name) => `<button type="button" class="float h-11 touch-manipulation rounded-lg px-4 text-xs whitespace-nowrap text-muted-foreground hover:bg-accent hover:text-foreground active:bg-card">${name}</button>`).join('')}
       </div>
     </div>`;
   const figures = [...root.querySelectorAll('dd')];
   const status = root.querySelector('p')!;
   // the first stands in for the lending unit until there is one (docs/plans/pachinko.md)
-  const [note, button] = root.querySelectorAll('button');
+  const [note, button, voice] = root.querySelectorAll('button');
   let proved = '';
   const check = () => {
     const t0 = performance.now();
@@ -63,13 +65,33 @@ export async function main(key: string) {
   button.addEventListener('click', check);
   (window as unknown as { __proof?: unknown }).__proof = check;
   const trays = new TrayBalls();
-  const hands = bindHands(canvas, cab, table, trays);
+  const sound = new PachiSound({ get: (k) => localStorage.getItem(k), set: (k, v) => localStorage.setItem(k, v) });
+  // browsers let a page sound only after a touch
+  for (const type of ['pointerdown', 'keydown'] as const) window.addEventListener(type, () => sound.unlock(), true);
+  const nameVoice = () => (voice.textContent = sound.muted ? '音を出す' : '音を消す');
+  nameVoice();
+  voice.addEventListener('click', () => {
+    sound.muted = !sound.muted;
+    nameVoice();
+    if (!sound.muted) sound.play('confirm');
+  });
+  if (new URLSearchParams(location.search).get('soundlog')) {
+    const soundLog: { t: number; cue: string }[] = [];
+    (window as unknown as { __soundLog?: unknown }).__soundLog = soundLog;
+    sound.trace = (cue, t) => soundLog.push({ t, cue });
+  }
+  /** when what is being computed happens, by performance.now() */
+  let moment = 0;
+  const { gap } = TUNING;
+  table.world.listener = { touch: (ball, what, speed) => sound.touch(ball, what, speed, moment, gap) };
+  trays.onHit = (hit) => sound.tray(hit, moment);
+  const hands = bindHands(canvas, cab, table, trays, sound);
   note.addEventListener('click', () => (purse.s.card = (purse.s.card ?? 0) + 10000));
 
   addEventListener('resize', cab.resize);
   bindView(canvas, cab.control, cab.aim, hands.pick, () => false, () => false);
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
-  Object.assign(window, { __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands });
+  Object.assign(window, { __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands, __sound: sound });
   await step(0.5, LIGHT_TEXT);
   await cab.prepare((share) => tell(0.5 + 0.5 * share));
 
@@ -82,20 +104,29 @@ export async function main(key: string) {
     hands.tick(ms);
     owed += ms * (TICKS / 1000);
     last = now;
-    for (; owed >= 1; owed--) for (const e of table.step()) {
-      if (e.t === 'stop') lcd.stop();
-      if (e.t === 'shot') trays.take();
-      if (e.t === 'drained') trays.drain();
-      if (e.t === 'drop') {
-        if (e.way === 'purge') trays.take();
-        trays.drop(e.to === 'upper' ? 0 : 1);
+    for (; owed >= 1; owed--) {
+      moment = now - (owed * 1000) / TICKS;
+      for (const e of table.step()) {
+        sound.event(e, moment, table.power);
+        if (e.t === 'stop') {
+          lcd.stop();
+          sound.spun(now);
+        }
+        if (e.t === 'shot') trays.take();
+        if (e.t === 'drained') trays.drain();
+        if (e.t === 'drop') {
+          if (e.way === 'purge') trays.take();
+          trays.drop(e.to === 'upper' ? 0 : 1);
+        }
+        if (e.t !== 'start') continue;
+        spins++;
+        sound.spin(lcd.start(e.draw, now), now);
       }
-      if (e.t !== 'start') continue;
-      spins++;
-      lcd.start(e.draw, now);
     }
     cab.field.place(table.world, table.world.open, ms);
+    moment = now;
     trays.advance(ms);
+    sound.tick(now, purse.s.full);
     cab.deck.place(trays);
     cab.tick(now);
     const { held: waiting } = table.game.s;
