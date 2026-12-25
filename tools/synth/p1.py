@@ -1,123 +1,32 @@
-"""Pachinko machine #1 (the ship in the ice): its electronic sounds and the music of normal play, computed only.
+"""Pachinko machine #1 (the ship in the ice): its electronic sounds and the music of normal play.
 
-    python3 tools/synth/p1.py                 out/p1/*.wav, public/sounds/p1-*.mp3 and music/p1-normal.mp3
-    python3 tools/synth/p1.py sounds          the effects only
-    python3 tools/synth/p1.py voyage|aurora|shanty   one draft of the music: out/p1/normal-<name>.wav
+    python3 tools/synth/orch.py fetch    once: the recorded notes the music is played with
+    python3 tools/synth/p1.py            out/p1/*.wav, public/sounds/p1-*.mp3 and music/p1-normal.mp3
+    python3 tools/synth/p1.py sounds     the effects only (computed, no recordings)
+    python3 tools/synth/p1.py normal     the music only
 
 The frame follows machines measured from their line output (docs/research/pachinko-ball-sound.md): the music of normal play
 runs on through the draws at 120 a minute, most of it between 400 and 3500 Hz; the figures come to rest with a bright chime
-of about 0.4 s and air after it, 6 dB over the music. Notes and timbres are our own. Everything keeps to D E G A B, so that
-an effect agrees with whatever chord it falls on. Notes are MIDI numbers, times seconds.
+of about 0.4 s and air after it, 6 dB over the music. The tune, its setting and the effects are our own; the orchestra is
+played by orch.py from VSCO 2 Community Edition (CC0). Tunes and effects keep to D E G A B, so that an effect agrees with
+whatever chord it falls on. Notes are MIDI numbers, times seconds; in the music, places are beats.
 """
 import os
 import sys
 
 import numpy as np
 
-import engine
-import m2_music as band
-from engine import ROOT, SR, T, TAU, filt, hz, saw
-from m2_music import Mix, bassline, brass, cymbal, kick, pad, reverb, save, seq, snare, strings
-from m3 import memo, tune
-from ops import Clip, bell, crystal, ease, fade, level, mp3, pluck, rnd, taiko, thump, trim
+from engine import ROOT, SR, T, TAU, filt, hz
+from m2_music import save
+from m3 import tune
+from orch import Hall, Tempo
+from ops import Clip, bell, crystal, ease, level, mp3, rnd, thump, trim
 import ops
 
 OUT = ROOT + '/out/p1/'
 ops.OUT = OUT
 
 
-# ---------------------------------------------------------------- voices
-@memo
-def glock(n, d=0.9):
-    """steel bar: a clear high strike"""
-    t = T(d)
-    x = sum(a * np.sin(TAU * hz(n) * r * t + i) * np.exp(-t * 6.9 / (d * k)) for i, (r, a, k) in enumerate(((1, 1, 1), (2.756, 0.45, 0.45), (5.404, 0.22, 0.2))))
-    return ease(x, 0.0008, 0.05) * 0.5
-
-
-@memo
-def accordion(n, d):
-    """two reeds a little apart, and the bellows behind them"""
-    t = T(d + 0.05)
-    x = 0
-    for c, g in ((-8, 1), (7, 1), (1200, 0.4)):
-        a = saw(np.full(len(t), float(hz(n)) * 2 ** (c / 1200)))
-        x = x + g * (a - np.roll(a, int(0.22 * SR / hz(n))))
-    swell = 0.8 + 0.2 * np.clip(t / 0.12, 0, 1) - 0.15 * t / max(d, 0.3)
-    return ease(filt(filt(x, 180, 5200, 2) + 0.5 * filt(x, 900, 2200, 1), 0, 7000, 1) * swell, 0.018, 0.045) * 0.24
-
-
-@memo
-def fiddle(n, d):
-    """one bow: the slide into the note, the rosin, a late vibrato, the body of the box"""
-    t = T(d + 0.06)
-    v = n - 0.5 * np.exp(-t / 0.02) + 0.16 * np.sin(TAU * 5.9 * t) * np.clip((t - 0.16) / 0.2, 0, 1)
-    x = saw(hz(v))
-    x = filt(x, 190, 6500, 1) + 0.9 * filt(x, 420, 560, 1) + 0.6 * filt(x, 2300, 3400, 1)
-    x = x + 0.05 * filt(rnd(int(n), len(t)), 2500, 8000, 2)
-    return ease(x * np.clip(t / 0.035, 0, 1), 0.004, 0.05) * 0.3
-
-
-@memo
-def bouzouki(n, d):
-    a, b = pluck(n, d, 0.95), pluck(n + 0.06, d, 0.9)
-    k = min(len(a), len(b))
-    y = a[:k].copy()
-    y[int(0.006 * SR):] += 0.8 * b[:k - int(0.006 * SR)]
-    return y * 0.55
-
-
-@memo
-def whistle(n, d):
-    t = T(d + 0.03)
-    v = n + 0.14 * np.sin(TAU * 5.4 * t) * np.clip((t - 0.14) / 0.2, 0, 1) - 0.7 * np.exp(-t / 0.014)
-    p = TAU * np.cumsum(hz(v)) / SR
-    x = np.sin(p) + 0.2 * np.sin(2 * p) + 0.09 * np.sin(3 * p) + 0.1 * filt(rnd(int(n), len(t)), 2000, 6500, 2)
-    return ease(x, 0.014, 0.045) * 0.5
-
-
-@memo
-def arp(n, d=0.24, open_=0.5):
-    """a plucked synth: the filter shuts as it dies"""
-    t = T(d)
-    x = saw(np.full(len(t), float(hz(n)) * 1.003)) + saw(np.full(len(t), float(hz(n)) * 0.997))
-    a = np.exp(-t / (0.03 + 0.07 * open_))
-    return ease(filt(x, 200, 6000, 2) * a + filt(x, 150, 1100, 2) * (1 - a) * np.exp(-t / 0.12), 0.0015, 0.03) * 0.34
-
-
-@memo
-def choir(n, d):
-    """far voices on an open vowel"""
-    t = T(d)
-    x = sum(saw(hz(n + c / 100 + 0.07 * np.sin(TAU * (4.6 + 0.3 * i) * t + i))) for i, c in enumerate((-9, -2, 5, 11)))
-    x = filt(x, 480, 760, 2) + 0.7 * filt(x, 1000, 1250, 2) + 0.25 * filt(x, 2500, 2900, 2)
-    return x * np.minimum(np.clip(t / min(0.5, d * 0.3), 0, 1), np.clip((d - t) / min(0.6, d * 0.35), 0, 1)) * 0.3
-
-
-@memo
-def timpani(n, g=1.0):
-    return taiko(float(hz(n)), 0.75, 0.25, int(n)) * g
-
-
-@memo
-def march(seed=0, d=0.13):
-    """a field drum: wires over a tight skin"""
-    t = T(d * 2)
-    return ease(filt(rnd(seed + 300, len(t)), 1400, 9000, 1) * np.exp(-t / (d * 0.42)) + 0.45 * np.sin(TAU * 235 * t) * np.exp(-t / 0.035), 0.0006) * 0.7
-
-
-@memo
-def stomp(seed=0):
-    return ease(taiko(66, 0.2, 0.5, seed) + 0.35 * filt(rnd(seed + 60, int(0.2 * 1.7 * SR) + 1)[:len(taiko(66, 0.2, 0.5, seed))], 200, 1500, 1) * np.exp(-T(0.34)[:len(taiko(66, 0.2, 0.5, seed))] / 0.03))
-
-
-@memo
-def shaker(d=0.05, seed=0):
-    t = T(d * 3)
-    return ease(filt(rnd(seed + 500, len(t)), 5200, 13000, 2) * np.clip(t / 0.012, 0, 1) * np.exp(-t / d), 0.001) * 0.8
-
-
-band.VOICES = band.VOICES + (glock, accordion, fiddle, bouzouki, whistle, arp, choir, timpani, march, stomp, shaker)
 CH = dict(G=(43, 55, 59, 62, 67), D=(38, 57, 62, 66, 69), Em=(40, 55, 59, 64, 67), C=(36, 55, 60, 64, 67), Bm=(35, 54, 59, 62, 66), Am=(45, 57, 60, 64, 69))
 
 
@@ -126,7 +35,7 @@ EDGES = (30, 150, 400, 1200, 3500, 6000, 14000)
 SHARE = (0.12, 0.12, 0.37, 0.31, 0.05, 0.03)
 
 
-def balance(y, dbfs=-17.0):
+def balance(y, dbfs, most):
     """broad tone balance toward SHARE, then the loudness of the other tracks"""
     f = np.fft.rfftfreq(y.shape[1], 1 / SR) + 0.1
     X = np.fft.rfft(y)
@@ -135,139 +44,178 @@ def balance(y, dbfs=-17.0):
     G = np.zeros(6)
     for _ in range(6):
         q = np.array([(P * 10 ** (np.interp(np.log(f), mid, G) / 10))[(f >= a) & (f < b)].sum() for a, b in zip(EDGES, EDGES[1:])])
-        G = np.clip(G + 10 * np.log10(np.array(SHARE) / (q / q.sum())), -9, 9)
+        G = np.clip(G + 10 * np.log10(np.array(SHARE) / (q / q.sum())), -most, most)
     y = np.fft.irfft(X * 10 ** (np.interp(np.log(f), mid, G) / 20), y.shape[1])
     y *= 10 ** (dbfs / 20) / np.sqrt((y ** 2).mean())
     c = 10 ** (-1 / 20)
     return np.tanh(y / c) * c
 
 
-# ---------------------------------------------------------------- music: three drafts for normal play, 32 bars at 120 (64 s)
+# ---------------------------------------------------------------- music: normal play, 40 bars at 120 (80 s)
+# the tune of the voyage, 40 bars: a quiet start, the horns, the whole band, the strings alone, the height of it
+VOYAGE = ('Em C G D Em C Am D  G D Em C G C Am D  G D Em C G C D G  Em C G D Em C Am D  C D Bm Em C D G D').split()
+CALL = tune('-:4 | -:4 | -:2 74:1 71:1 | 69:4 | -:4 | -:2 67:1 71:1 | 76:3 74:1 | 69:4', 32)
+HORNS = tune('67:1.5 71:.5 74:2 | 74:.75 71:.25 69:2 62:1 | 71:1.5 69:.5 67:1 64:1 | 67:3 62:1 | 67:1.5 71:.5 74:1.5 76:.5 | 79:2 76:1 74:1 | 76:1.5 74:.5 71:1 69:1 | 69:2.5 -:.5 62:.5 64:.5', 32)
+FULL = tune('67:1.5 71:.5 74:2 | 74:.75 71:.25 69:2 62:1 | 71:1.5 69:.5 67:1 64:1 | 67:3 62:1 | 67:1.5 71:.5 74:1.5 76:.5 | 79:2 76:1 74:1 | 81:1.5 79:.5 76:1 74:1 | 79:3 -:1', 32)
+SONG = tune('71:2 76:2 | 79:1.5 76:.5 74:1 76:1 | 74:3 71:1 | 69:3 71:1 | 71:2 76:2 | 79:1.5 81:.5 83:2 | 81:1.5 79:.5 76:1 79:1 | 81:4', 32)
+HEIGHT = tune('83:1.5 81:.5 79:2 | 81:1.5 79:.5 74:2 | 83:1.5 81:.5 79:1 74:1 | 76:3 74:1 | 76:1 79:1 83:1 86:1 | 86:2 81:1 83:1 | 79:3 74:1 | 74:2 -:2', 32)
+# moving lines under it, a third or a sixth away
+UNDER = tune('59:2 62:2 | 62:2 57:2 | 59:2 64:2 | 60:2 64:2 | 62:2 59:2 | 60:2 64:2 | 60:2 57:2 | 57:2 54:2', 32)
+LOWSONG = tune('55:2 59:2 | 60:3 59:1 | 59:2 55:2 | 54:3 57:1 | 55:2 59:2 | 60:2 64:2 | 60:3 64:1 | 62:4', 32)
+
+
+# how loud the band plays, by beat (0 a whisper, 1 all it has): it grows into every new section instead of stepping
+FORCE = ((0, .38), (12, .42), (20, .45), (27, .50), (31.9, .62), (32, .54), (44, .56), (52, .62), (56, .56), (63.9, .80), (64, .74), (80, .78), (88, .84), (92, .70),
+         (96, .48), (108, .54), (116, .60), (122, .62), (127.9, .92), (128, .88), (144, .93), (150, 1.0), (153, .84), (156, .62), (160, .38))
+
+
+def orchestra(h):
+    """strings that row, horns that call. Who plays, and how, changes from section to section; the strength follows FORCE."""
+    force = lambda b: float(np.interp(b % 160, *zip(*FORCE)))
+
+    def line(name, notes, at, lift, gain, pan, far=0.45, up=0, tune_=0.0, late=0.006, bright=1.0, bite=None):
+        """a melody by one player or section: phrases, not notes. lift: over the band's strength; bite: short attack laid on accents"""
+        # phrases end at rests
+        groups, last = [], None
+        for b, n, d in notes:
+            if last is None or b > last + 1e-6:
+                groups.append([])
+            groups[-1].append((b, n, d))
+            last = b + d
+        for g in groups:
+            begin, end = g[0][0], g[-1][0] + g[-1][2]
+            top = max(n for _, n, _ in g)
+            mean = np.mean([n for _, n, _ in g])
+            for k, (b, n, d) in enumerate(g):
+                u = (b - begin) / max(1e-6, end - begin)
+                v = force(at + b) + lift
+                v += 0.07 * np.sin(np.pi * min(1, u * 1.15)) - 0.03      # the arch of the phrase
+                v += 0.011 * (n - mean)                                    # higher is harder
+                v += 0.05 if b % 4 == 0 else 0.02 if b % 2 == 0 else -0.03 if b % 1 else 0
+                v += 0.05 if n == top and d >= 1 else 0                    # its goal
+                prev, nxt = g[k - 1] if k else None, g[k + 1] if k + 1 < len(g) else None
+                short = d <= 0.5
+                # slurred out of the note before, unless it repeats, leaps far, or stands on a strong beat after a long one
+                joined = bool(prev) and prev[1] != n and abs(n - prev[1]) <= 7 and not (b % 4 == 0 and prev[2] >= 2)
+                slide = 0.0
+                if joined and name in ('violins', 'cellos') and abs(n - prev[1]) >= 3:
+                    slide = 0.30 * (prev[1] - n)
+                if nxt is None:
+                    length, rel, shape = d * 0.86, 0.30, (0.92, 1.06, 0.96, 0.62)
+                elif short:
+                    length, rel, shape = d * (0.96 if joined else 0.84), 0.09, None
+                else:
+                    grow = 0.10 if nxt[1] > n else -0.08
+                    length, rel, shape = d + 0.03, 0.10, (0.86, 1.03, 1.07, 0.95 + grow)
+                if d >= 3:
+                    shape = (0.80, 0.98, 1.12, 1.0, 0.72 if nxt is None else 0.9)
+                h.note(name, at + b, n + up, length, v, gain, pan, far, rel, late, shape, tune_, joined, slide, bright=bright)
+                if bite and not joined and v > 0.55:
+                    h.note(bite, at + b, n + up, 0.3, v, gain * 0.5, pan, far, 0.12, late)
+
+    def violins(notes, at, lift, gain, up=0, wide=True):
+        """the whole section: two desks that never move quite together"""
+        line('violins', notes, at, lift, gain, -0.55, 0.38, up)
+        wide and line('violins', notes, at, lift - 0.05, gain * 0.7, -0.15, 0.6, up, 0.06, 0.014, 0.9)
+
+    rows = (0, 2, 1, 2, 3, 2, 1, 2)
+    lean = (0.14, -0.10, -0.03, 0.09, -0.10, -0.03, 0.08, -0.06)   # 3 + 3 + 2
+    for bar, c in enumerate(VOYAGE):
+        o, part = bar * 4, bar // 8
+        low, *tri = CH[c]
+        root = low if low > 27 else low + 12
+        # short bows, each stroke with its own weight; they thin out under the strings' song
+        for k in range(8):
+            b = o + k / 2
+            v = force(b) - 0.04 + lean[k]
+            h.note('violas.spic', b, tri[rows[k]], 0.6, v, 0.30, 0.22, 0.35, 0.12, 0.004)
+            if part != 3 or k % 2 == 0:
+                h.note('cellos.spic', b, root + (12 if root < 41 else 0) + (12 if k in (3, 6) and root < 40 else 0), 0.6, v, 0.30, 0.45, 0.35, 0.12, 0.004)
+            if part in (2, 4):
+                for j in (0, 0.25):
+                    h.note('violins.spic', b + j, tri[rows[(k + (j > 0)) % 8]] + 12, 0.3, v - (0.02 if j == 0 else 0.13), 0.20, -0.45, 0.35, 0.09, 0.004)
+        # the floor: held under everything, marked in the full sections
+        f = force(o)
+        ends = force(o + 3.9) / max(0.1, f)
+        h.note('bass', o, root, 3.96, f, 0.62, 0.5, 0.42, 0.22, 0.006, (0.9, 1.0, 1.0, float(np.clip(ends, 0.8, 1.25))))
+        if part in (1, 2, 4):
+            for b in (0, 1.5, 3):
+                # low cellos mark it: a contrabass speaks too slowly to keep time
+                h.note('cellos.spic', o + b, root, 0.7, force(o + b) + (0.07 if b == 0 else -0.02), 0.52, 0.55, 0.35, 0.16, 0.003)
+        # chords that swell through the bar
+        for j, n in enumerate(tri[:3]):
+            if part in (0, 3):
+                h.note('violins' if n >= 57 else 'cellos', o, n + (12 if part == 0 and j else 0), 3.98, f - 0.08, 0.26, -0.4 + 0.35 * j, 0.7, 0.35, 0.015, (0.6, 0.9, 1.1, 0.75))
+            if part in (2, 4):
+                m = n - (12 if n > 60 else 0)
+                h.note('trombone', o, m, 3.4 if part == 4 or bar % 2 else 1.6, f - 0.06, 0.34, 0.45 - 0.12 * j, 0.6, 0.18, 0.009, (1.05, 0.72, 0.80, 1.12 if part == 4 else 0.7), bright=0.85)
+            if part == 4 and bar < 38:
+                for b in (2.5, 3):
+                    h.note('horn.stac', o + b, n, 0.3, f - 0.1 + 0.05 * (b == 3), 0.22, -0.3, 0.6)
+        # field drum: only on the beats and halfway between them, leaning with the bows (3 + 3 + 2). Nothing before a beat:
+        # single light strokes there are heard as a player out of time
+        if bar >= 4:
+            for b, dv in ((0, .02), (2, -.08), (3, -.16)) if part in (0, 3) else ((0, .10), (1, -.16), (1.5, .02), (2, -.16), (3, .04), (3.5, -.10)):
+                v = force(o + b) + dv
+                h.hit('snare', o + b, max(0.45, v), 0.42 * 10 ** ((v - max(0.45, v)) * 1.1), 0.12, 0.5, 0.6, 0.2, 0.002)
+        for b in ((0,) if part in (0, 3) else (0, 3) if part == 1 else (0, 1.5, 3)):
+            h.drum(o + b, root + (12 if root < 40 else 0), force(o + b) + (0.02 if b == 0 else -0.14), 0.5)
+        if part in (1, 2, 4):
+            h.hit('bdrum', o, force(o), 0.6, 0, 0.5, 2.5)
+        if bar in (8, 16, 32, 36):
+            h.hit('crash', o, (0.45, 0.75, 0.97, 0.7)[(8, 16, 32, 36).index(bar)], 0.32, -0.2, 0.55, 3.5, 1.5)
+        if bar in (7, 15, 31):
+            # into the next section: a cymbal and the drums swell
+            long = 2 if bar == 7 else 4
+            h.upto('cresc', o + 4, 0.26 if bar == 7 else 0.38, -0.3, 1.2 if bar == 7 else 2.2)
+            h.roll(o + 4 - long, o + 4, 50, 0.2, force(o + 3.9), 0.55)
+        if bar == 39:
+            h.hit('triangle', o + 2, 0.4, 0.14, 0.4, 0.6)
+
+    # --- the tune and what answers it
+    line('flute', CALL, 0, 0.26, 0.80, 0.1, 0.6)
+    line('horn', CALL, 0, 0.0, 0.42, -0.3, 0.75, -12, bright=0.8)
+    line('horn', HORNS, 32, 0.08, 0.84, -0.25, 0.5, bite='horn.stac')
+    line('horn', HORNS, 32, 0.02, 0.42, -0.42, 0.62, 0, -0.05, 0.013, 0.9)
+    line('cellos', UNDER, 32, -0.02, 0.66, 0.4, 0.45)
+    violins(FULL, 64, 0.03, 0.72, 12)
+    line('horn', FULL, 64, 0.02, 0.78, -0.25, 0.5, bite='horn.stac')
+    line('trumpet', FULL, 64, -0.10, 0.56, 0.25, 0.6, bright=0.8)
+    line('cellos', UNDER, 64, 0.0, 0.62, 0.4, 0.45)
+    violins(SONG, 96, 0.14, 0.86)
+    line('flute', [n for n in SONG if n[0] >= 16], 96, 0.05, 0.46, 0.15, 0.6, 12)
+    line('cellos', LOWSONG, 96, 0.06, 0.76, 0.4, 0.45)
+    line('horn', [n for n in SONG if n[0] >= 16], 96, -0.05, 0.42, -0.3, 0.7, -12, bright=0.8)
+    violins(HEIGHT, 128, 0.02, 0.80)
+    line('trumpet', HEIGHT, 128, -0.04, 0.70, 0.25, 0.5, bite='trumpet.stac')
+    line('horn', HEIGHT, 128, 0.0, 0.74, -0.25, 0.5, -12, bite='horn.stac')
+    line('cellos', [(b, n + (0 if n > 57 else 12), d) for b, n, d in LOWSONG], 128, 0.0, 0.5, 0.4, 0.45)
+    # bells on the first beat of the full parts
+    for bar in (*range(16, 24), *range(32, 39)):
+        tri = CH[VOYAGE[bar]][1:]
+        for k, b in enumerate((0, 1.5, 3)):
+            h.note('glock', bar * 4 + b, tri[(k + bar) % 4] + 24, 2.4, force(bar * 4) - 0.2 - 0.08 * k, 0.26, 0.5, 0.6, 0.3)
+
+
 def voyage():
-    """the voyage: strings that row on in eighths, a field drum, horns and then the whole section on the tune"""
-    q = 0.5
-    roots = 'Em C G D Em C D D  G D Em C G D C D  Em Bm C G Am Em C D  G D Em C G D C D'.split()
-    t0 = tune('-:4 | -:2 64:1 67:1 | 71:3 69:1 | 69:4 | -:2 64:1 67:1 | 71:2 74:2 | 69:4 | -:2 62:1 64:1', 32)
-    t1 = tune('67:1.5 69:.5 71:1 74:1 | 69:3 67:.5 69:.5 | 71:1.5 69:.5 67:1 64:1 | 67:3 62:.5 64:.5 | 67:1.5 69:.5 71:1 74:1 | 76:2 74:1 69:1 | 71:1.5 69:.5 67:1 71:1 | 69:3 -:1', 32)
-    t2 = tune('76:3 74:1 | 71:3 69:1 | 67:1.5 69:.5 71:1 74:1 | 71:3 -:1 | 76:2 74:1 76:1 | 79:2 76:1 74:1 | 71:1 74:1 76:1 79:1 | 74:3 -:1', 32)
-    t3 = tune('79:1.5 81:.5 83:1 86:1 | 81:3 79:.5 81:.5 | 83:1.5 81:.5 79:1 76:1 | 79:3 74:.5 76:.5 | 79:1.5 81:.5 83:1 86:1 | 88:2 86:1 81:1 | 83:1 81:.5 79:.5 76:1 79:1 | 81:3 -:1', 32)
-
-    def body(m):
-        for bar, r in enumerate(roots):
-            o, part = bar * 4, bar // 8
-            low, *tri = CH[r]
-            row = (0, 2, 1, 2, 3, 2, 1, 2)
-            for k in range(8):
-                m.add((o + k / 2) * q, strings(tri[row[k]], 0.2, 3400, 0.012), 0.5 if k % 4 == 0 else 0.36, -0.4, 0.25)
-                part and m.add((o + k / 2) * q, strings(low + 12 if low < 43 else low, 0.2, 1500, 0.012), 0.42 if k % 2 == 0 else 0.26, 0.35, 0.15)
-            m.add(o * q, strings(low if low > 37 else low + 12, 1.95, 900, 0.08), 0.6, 0.2, 0.15)
-            for j, n in enumerate(tri[:3]):
-                m.add(o * q, pad(n, 2.3, 1400), 0.42, -0.5 + 0.5 * j, 0.35)
-            roll = ((0, 1), (1, 0.5), (1.5, 0.5), (2, 0.9), (2.5, 0.35), (3, 0.6), (3.25, 0.35), (3.5, 0.6), (3.75, 0.35)) if part else ((0, 0.6), (2, 0.5), (3, 0.3), (3.5, 0.35))
-            for k, (b, g) in enumerate(roll):
-                m.add((o + b) * q, march(k), 0.34 * g, 0.15, 0.2)
-            if bar % 2 == 0 or part == 3:
-                m.add(o * q, timpani(low if low > 37 else low + 12), 0.5, -0.1, 0.25)
-            if bar % 8 == 7:
-                for k in range(4):
-                    m.add((o + 2 + k / 2) * q, timpani(38 if k % 2 else 43), 0.3 + 0.08 * k, -0.1, 0.25)
-            if bar % 8 == 0 and part:
-                m.add(o * q, cymbal(0.6, bar % 3, 2800), 0.34, 0.3, 0.2)
-            if part in (1, 3):
-                for k in (0, 3, 6):
-                    m.add((o + k / 2) * q, glock(tri[(k // 3 + bar) % 4] + 24, 0.7), 0.10, 0.5, 0.5)
-        seq(m, brass, t0, 0.55, q, 0, 0, 0.1, 0.4)
-        seq(m, brass, t1, 0.62, q, 32, 0, 0.1, 0.35)
-        seq(m, brass, t1, 0.28, q, 32, -12, -0.1, 0.35)
-        seq(m, strings, t2, 0.78, q, 64, 0, -0.1, 0.4)
-        seq(m, strings, t2, 0.4, q, 64, -12, 0.2, 0.4)
-        seq(m, strings, t3, 0.66, q, 96, 0, -0.15, 0.4)
-        seq(m, brass, t3, 0.5, q, 96, -12, 0.15, 0.35)
-    return balance(band.render(body, 128, q, 1.8, 0.6, 0.7))
+    """the voyage, by the orchestra"""
+    h = Hall(Tempo(160, 0.5), 88)
+    orchestra(h)
+    h.report()
+    return finish(h.mix(0.55, 2.0))
 
 
-def aurora():
-    """the aurora: a soft beat, plucked synth running in sixteenths, wide chords that breathe with it, far voices"""
-    q = 0.5
-    roots = 'Em C G D Em C G D  C D Em G C D Em D  Am Em C D Am Em C D  C D Em G C D G D'.split()
-    t1 = tune('76:1.5 74:.5 71:2 | -:1 69:1 71:1 74:1 | 71:1.5 69:.5 67:2 | -:1 69:1 71:1 69:1 | 76:1.5 79:.5 76:2 | -:1 74:1 71:1 69:1 | 67:1 69:1 71:2 | 69:3 -:1', 32)
-    t3 = tune('79:1.5 76:.5 74:1 76:1 | 81:3 79:1 | 83:1.5 81:.5 79:1 76:1 | 74:3 -:1 | 79:1.5 76:.5 74:1 76:1 | 81:2 83:1 86:1 | 83:3 81:1 | 79:2 81:2', 32)
-
-    def body(m):
-        for bar, r in enumerate(roots):
-            o, part = bar * 4, bar // 8
-            low, *tri = CH[r]
-            run = (0, 2, 3, 1, 2, 3, 0, 2, 3, 2, 1, 3, 2, 0, 3, 2)
-            for k in range(16):
-                n = tri[run[(k + 5 * (bar % 2)) % 16]] + 12
-                op = 0.35 + 0.45 * (0.5 - 0.5 * np.cos(TAU * (bar + k / 16) / 8))
-                m.add((o + k / 4) * q, arp(n, 0.24, round(op, 1)), (0.42 if k % 4 == 0 else 0.30), 0.45 * np.sin(k * 0.9), 0.35)
-            for b in range(4):
-                # the chord ducks under each beat
-                for j, n in enumerate(tri):
-                    m.add((o + b + 0.18) * q, pad(n, 0.62, 2200), 0.30 if part != 2 else 0.2, -0.6 + 0.4 * j, 0.4)
-                if part or bar >= 4:
-                    m.add((o + b) * q, kick(), 0.52 if part != 2 else 0.32, 0, 0.02)
-                m.add((o + b + 0.5) * q, shaker(0.035, b), 0.26, 0.3, 0.05)
-                part in (1, 3) and m.add((o + b + 0.5) * q, cymbal(0.05, b), 0.12, -0.3)
-                if part in (1, 3) and b % 2:
-                    m.add((o + b) * q, snare(b), 0.26, 0, 0.35)
-                for h in (0.5, 0.75) if b % 2 else (0, 0.5):
-                    m.add((o + b + h) * q, bassline(low if low > 37 else low + 12, 0.2), 0.36, 0, 0.02)
-            for j, n in enumerate(tri[1:3]):
-                m.add(o * q, choir(n + 12, 2.2), 0.34 if part in (0, 2) else 0.2, 0.5 - j, 0.6)
-            for k in (2, 7, 11):
-                m.add((o + k / 4) * q, glock(tri[(k + bar) % 4] + 24, 0.8), 0.075, 0.7 - 0.2 * k / 3, 0.7)
-        seq(m, glock, [(b, n, 1.6) for b, n, _ in t1], 0.34, q, 0, 12, 0.1, 0.6)
-        seq(m, band.epiano, [(b, n, max(d, 1.5)) for b, n, d in t1], 0.44, q, 0, 0, 0, 0.4)
-        seq(m, band.lead, t1, 0.34, q, 32, 0, 0, 0.45)
-        seq(m, choir, [(b, n, max(d, 1)) for b, n, d in t1], 0.55, q, 64, 0, 0, 0.6)
-        seq(m, band.lead, t3, 0.36, q, 96, 0, 0, 0.45)
-        seq(m, strings, t3, 0.36, q, 96, 0, 0.25, 0.45)
-    return balance(band.render(body, 128, q, 2.2, 0.6, 0.6))
+def finish(y, dbfs=-17.0):
+    """the balance of small speakers, gently, and a slow hand on the level: loud parts stay louder, but none disappears"""
+    y = filt(y, 45, 16000, 2)
+    k = SR // 100
+    e = (y[:, :y.shape[1] // k * k] ** 2).mean(0).reshape(-1, k).mean(1)
+    e = np.convolve(np.concatenate((e[-100:], e, e[:100])), np.hanning(201) / 100, 'same')[100:-100]
+    p = np.sqrt(np.interp(np.arange(y.shape[1]) / k, np.arange(len(e)), e))
+    y = y * (p / np.quantile(p, 0.8) + 0.05) ** -0.40
+    return balance(y, dbfs, 5)
 
 
-def shanty():
-    """the crew's song: squeeze-box and fiddle over stamping feet, a plucked long-necked lute keeping the time"""
-    q = 0.5
-    roots = 'G G C D G Em C D  G D Em C G D C G  Em Em C G Em Bm C D  G D Em C G D C G'.split()
-    t0 = tune('67:.75 69:.25 71:1 74:.75 71:.25 69:1 | 67:.75 69:.25 71:1 74:2 | 76:.75 74:.25 71:1 67:.75 69:.25 71:1 | 69:3 -:1 |'
-              '67:.75 69:.25 71:1 74:.75 71:.25 69:1 | 67:.75 71:.25 76:1 74:2 | 76:.75 79:.25 76:1 74:.75 71:.25 67:1 | 69:3 -:1', 32)
-    t1 = tune('74:1 79:1 79:.75 81:.25 79:1 | 81:1 78:1 74:2 | 76:1 79:1 83:.75 81:.25 79:1 | 76:3 -:1 | 74:1 79:1 79:.75 81:.25 83:1 | 81:1 86:1 81:2 | 79:.75 81:.25 79:1 76:.75 74:.25 76:1 | 79:3 -:1'.replace('78', '79'), 32)
-    t2 = tune('76:1.5 74:.5 71:2 | 76:.75 79:.25 76:1 74:2 | 76:1.5 79:.5 76:1 74:1 | 71:3 -:1 | 76:1.5 74:.5 71:1 67:1 | 66:1 71:1 74:2 | 76:.75 74:.25 71:1 67:1 71:1 | 69:3 -:1'.replace('66', '67'), 32)
-
-    def body(m):
-        for bar, r in enumerate(roots):
-            o, part = bar * 4, bar // 8
-            low, *tri = CH[r]
-            for b in range(4):
-                if part != 2 or b % 2 == 0:
-                    m.add((o + b) * q, stomp(b), 0.5 if b % 2 == 0 else 0.3, 0, 0.12)
-                if b % 2 and part:
-                    for s in range(3):
-                        m.add((o + b) * q + 0.007 * s, march(20 + s + b, 0.05), 0.2, -0.5 + 0.5 * s, 0.3)
-                m.add((o + b + 0.75) * q, shaker(0.03, b), 0.24, 0.4, 0.05)
-                m.add((o + b) * q, shaker(0.045, b + 4), 0.18, 0.4, 0.05)
-                # the lute: root on the beat, chord on its last quarter
-                m.add((o + b) * q, bouzouki((low if low > 37 else low + 12) + (12 if b % 2 else 0), 0.5), 0.46, -0.35, 0.12)
-                for j, n in enumerate(tri[1:]):
-                    m.add((o + b + 0.5 + 0.02 * j) * q, bouzouki(n, 0.4), 0.18, -0.35, 0.12)
-                    b % 2 and m.add((o + b + 0.75) * q, bouzouki(n, 0.3), 0.13, -0.35, 0.12)
-                m.add((o + b) * q, bassline((low if low > 37 else low + 12) + (7 if b == 2 and r != 'C' else 0), 0.32), 0.30, 0, 0.03)
-            for n in tri[:3]:
-                m.add(o * q, accordion(n, 1.9), 0.17 if part != 2 else 0.24, 0.35, 0.25)
-        seq(m, accordion, t0, 0.62, q, 0, 0, 0.15, 0.25, 0.92)
-        seq(m, fiddle, t1, 0.62, q, 32, 0, -0.15, 0.35, 0.95)
-        seq(m, accordion, t1, 0.36, q, 32, -12, 0.3, 0.25, 0.92)
-        seq(m, whistle, t2, 0.66, q, 64, 12, 0, 0.45, 0.95)
-        seq(m, fiddle, t2, 0.4, q, 64, 0, -0.3, 0.4)
-        seq(m, fiddle, t1, 0.55, q, 96, 0, -0.25, 0.35, 0.95)
-        seq(m, accordion, t1, 0.5, q, 96, 0, 0.25, 0.25, 0.92)
-        seq(m, whistle, t1, 0.34, q, 96, 12, 0, 0.45, 0.95)
-    return balance(band.render(body, 128, q, 1.1, 0.5, 0.6))
-
-
-MUSIC = dict(voyage=voyage, aurora=aurora, shanty=shanty)
 
 
 # ---------------------------------------------------------------- the machine's sounds
@@ -328,16 +276,14 @@ def sounds():
 if __name__ == '__main__':
     os.makedirs(OUT, exist_ok=True)
     names = sys.argv[1:] or ['sounds', 'normal']
-    PICK = 'voyage'
     for k in names:
         if k == 'sounds':
             for n, y in sounds().items():
                 ops.write(n, y)
                 mp3(n, f'{ROOT}/public/sounds/p1-{n}.mp3', '-b:a', '96k')
                 print(n, f'{len(y) / SR:.2f}s')
-            continue
-        y = MUSIC[PICK if k == 'normal' else k]()
-        save(f'{OUT}normal-{PICK if k == "normal" else k}.wav', y)
-        if k == 'normal':
+        else:
+            y = voyage()
+            save(f'{OUT}normal.wav', y)
             save(f'{ROOT}/public/sounds/music/p1-normal.mp3', y, '-ar', '44100', '-b:a', '160k')
-        print(k, f'{y.shape[1] / SR:.1f}s peak {np.abs(y).max():.2f}')
+            print(k, f'{y.shape[1] / SR:.1f}s peak {np.abs(y).max():.2f}')

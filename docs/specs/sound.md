@@ -61,6 +61,11 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 
 `src/front/pachi/`。決定 [0041](../decisions/0041-aurora-sound.md)、比べた録音と数値は [research/pachinko-ball-sound](../research/pachinko-ball-sound.md)。曲と効果音は `tools/synth/p1.py`。
 
+- **通常時の曲「航海」**：自作の曲を、`tools/synth/orch.py` が CC0 の楽器の録音（[VSCO 2 Community Edition](https://github.com/sgossner/VSCO-2-CE)、2026-12-25 に許可を得て約555 MB を取得。リポジトリには入れない）で演奏する。静かな始まり、ホルン、全員、弦、一番の盛り上がりの5つを8小節ずつ、合わせて80秒。
+  - 録音ごとに、鳴り始めから打点までの時間が違う（コントラバスの短い音で中央値 約140ミリ秒）。打点は録音ごとに求めて拍に合わせる。立ち上がりの遅い楽器に拍を刻ませない。
+  - 強さで録音の層・音量・明るさを一緒に変える。続く音は弾き直さずにつなぎ、フレーズの終わりで力を抜く。テンポは1〜3%だけ揺らし、全員が同じ揺れに従う。
+  - 小さなスピーカーで隠れないよう、強弱の幅を縮めて仕上げる。
+
 - **当落を渡さない。** `PachiSound` が受け取るのは、玉の当たり・入った口・払い出し・図柄の表示（`Spin`）だけ。`Draw` は渡さない。同じ図柄と時刻なら、当たりでも外れでも同じ音になる。
 - **盤面**：`World.listener.touch` の1回ごとに1音。釘は、しんちゅうの棒と周りの木の短い響きで、**同じ釘はいつも同じ高さ**。樹脂の壁、風車、ガラス、板、玉どうしは別の音。レールを滑る当たりは鳴らさない（発射の音に含む）。9 cm/s より遅い当たりは鳴らさない。
 - **発射**：低い打撃と「カチッ」→ 22ミリ秒後に戻る打撃 → 32ミリ秒後からレールを上る音（約0.25秒、だんだん大きく）。順と間隔は測定。レールの音の長さは、打つ強さで少し変わる。
@@ -200,7 +205,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert|note|card]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
 - 長時間：`node tools/day-run.ts <m1|m2|m3>` が、オートで1日分（既定 8,000G）を実時間の数十倍の速さで通し、コンソールのエラー、止まらない音、二重の曲、音割れ（リミッターの後の出力）、進まなくなることを探す。時計と乱数を差し替えるだけで、画面と音は本物の経路を通る。1日分は `--rate 8000 --step 2`（10〜16分、メモリ約1.3GB）、音割れは 44100（既定）で `--games 1000`。3000 まで下げると、出力が上限をわずかに超える誤報が出る。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
-- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）、パチンコの曲と効果音は `python3 tools/synth/p1.py`（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
+- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）、パチンコの効果音は `python3 tools/synth/p1.py sounds`、曲は `python3 tools/synth/orch.py fetch`（素材の取得、1回だけ）の後に `python3 tools/synth/p1.py normal`（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
 ## 未検証
 

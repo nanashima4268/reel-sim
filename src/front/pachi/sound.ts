@@ -24,6 +24,7 @@ const IDLE_MS = 30000;
 const FULL_MS = 5000;
 
 const one = (bus: CueDef['bus'], file: string, db: number, label: string, voices = 1): CueDef => ({ bus, label, takes: [[{ file: `p1-${file}`, db }]], voices });
+// the tune is mostly quieter than its loudest part: 12 dB brings its middle to where the machines measured have theirs
 export const P1_BANK = {
   start: one('notice', 'start', CALL, '始動口に入った', 2),
   side: one('notice', 'side', CALL, '賞球のある、ほかの口に入った', 2),
@@ -35,7 +36,7 @@ export const P1_BANK = {
   deny: one('op', 'deny', CALL, '玉貸・返却を受け付けない'),
   full: one('notice', 'full', CALL, '下皿が満杯'),
   confirm: one('op', 'confirm', CALL, '音を出した'),
-  'bgm.normal': { bus: 'music', label: '通常時の曲', takes: [[{ file: 'music/p1-normal', db: 9 }]], voices: 1, loop: true },
+  'bgm.normal': { bus: 'music', label: '通常時の曲', takes: [[{ file: 'music/p1-normal', db: 12 }]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 type P1Cue = keyof typeof P1_BANK;
 export const P1_FILES = Object.values(P1_BANK as Record<P1Cue, CueDef>).flatMap((d) => d.takes.flat().map((t) => t.file));
