@@ -319,7 +319,7 @@ export abstract class Mixer<C extends string = string, S extends string = string
     src.loop = true;
     const gain = ctx.createGain();
     gain.gain.setValueAtTime(0, t);
-    gain.gain.linearRampToValueAtTime(db(file.db ?? 0), t + 0.5);
+    gain.gain.linearRampToValueAtTime(db(file.db ?? 0), t + (file.rise ?? 0.5));
     src.connect(gain).connect(this.bus.music);
     src.start(t);
     this.log(cue, t - ctx.currentTime);

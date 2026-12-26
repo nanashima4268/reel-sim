@@ -50,7 +50,9 @@ describe('sound bank', () => {
     expect(files.map((f) => f.slice(0, -4)).sort()).toEqual([...shipped].sort());
   });
   it('the pachinko machine names no outcome in its cues: the figures sound the same for every draw', () => {
-    expect(Object.keys(P1_BANK).sort()).toEqual(['bgm.normal', 'confirm', 'deny', 'full', 'go', 'lend', 'reach', 'side', 'start', 'stop', 'stop1']);
+    // the look-ahead sounds by looks and steps (test/pachi-omens.test.ts), which a loss can get as well as a win
+    const omens = ['call', 'ice.1', 'ice.2', 'ice.3', 'in.1', 'in.2', 'in.3', 'order', 'order.0', 'order.1', 'order.2', 'order.3', 'through', 'turn.1', 'turn.2', 'turn.3', 'turn.4'];
+    expect(Object.keys(P1_BANK).sort()).toEqual(['bgm.ahead', 'bgm.normal', 'confirm', 'deny', 'full', 'go', 'lend', 'reach', 'side', 'start', 'stop', 'stop1', ...omens].sort());
     for (const def of Object.values(P1_BANK)) expect(def.takes).toHaveLength(1);
   });
   it('gives each machine its own operation and win sounds', () => {

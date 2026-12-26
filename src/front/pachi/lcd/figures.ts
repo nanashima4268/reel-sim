@@ -2,12 +2,13 @@ import * as T from 'three';
 import { FIGURES, type Spin } from '../../../engine/pachi/show.ts';
 import { dice } from './dice.ts';
 import type { Baked } from './bake.ts';
-import { cardMaterial, cards } from './cards.ts';
+import { cardMaterial } from './cards.ts';
 import { Captain } from './crew.ts';
 import { Change } from './change.ts';
 import { Hud } from './hud.ts';
+import { Shelf } from './lamps.ts';
+import { Warnings } from './omens.ts';
 import { before, behind, digit, HUES } from './ornament.ts';
-import { PARTS } from './sheet.ts';
 import { Sparks } from './sparks.ts';
 import type { Air } from './stages.ts';
 
@@ -202,8 +203,6 @@ const past = (x: number) => { const t = clamp(x) - 1; return 1 + 2.4 * t ** 3 + 
 /** places of the figures, left middle right; the screen is 3.25 x 2.39. The middle one stands back, so that the ship is seen over it */
 const AT: [number, number, number][] = [[-1.03, -0.36, 0], [0, -0.30, -0.3], [1.03, -0.36, 0]];
 const BIG = [0.71, 0.58, 0.71];
-/** where the shelf with the held balls is */
-const SHELF = -1.035;
 /** how long the old figures take to run out and the new ones to come down, ms (measured, docs/research/pachinko-cabinet.md) */
 const OUT = 270;
 const IN = 330;
@@ -217,12 +216,9 @@ export class Figures {
   private readonly shared: Uniforms;
   private readonly reels: { now: Slot; old: Slot; trail: Slot[] }[];
   private readonly sparks: Sparks;
-  private readonly globes: T.Mesh[];
   private readonly calm: boolean;
-  /** how many balls were held in the last picture, when each came, and when one last left */
-  private seen = 0;
-  private born: number[] = [];
-  private shiftAt = -1e9;
+  readonly shelf: Shelf;
+  readonly warnings: Warnings;
 
   constructor(calm: boolean, air: Air, baked: Baked) {
     this.calm = calm;
@@ -240,45 +236,27 @@ export class Figures {
       };
       return { trail: [make(2, 0.02), make(6, 0.01)], old: make(10), now: make(i === 1 ? 14 : 18) };
     });
-    // --- the shelf: a slab of ice for the held balls, and a smaller one for the ball that is being drawn
-    const u: Uniforms = { ...this.shared, fade: { value: 1 }, sweep: { value: -9 }, spread: { value: 1 }, spin: { value: 0 }, deep1: { value: new T.Color('#0467a8') }, bright: { value: new T.Color('#6fdcff') } };
-    const cut = cardMaterial(u);
-    const slab = cardMaterial({ ...u, deep1: { value: new T.Color('#07407e') }, bright: { value: new T.Color('#48a4e6') } });
-    const shelf = new T.Mesh(cards([
-      { cell: PARTS.shelf, at: [(cup(0) + cup(3)) / 2, SHELF - 0.008, 0], high: 0.205, tint: 0.92, dim: 0.25 },
-      { cell: PARTS.stand, at: [STAND, SHELF - 0.012, 0], high: 0.205, tint: 0.92, dim: 0.25 },
-      { cell: PARTS.cradle, at: [STAND, SHELF + 0.052, 0], high: 0.105 },
-    ]), slab);
-    shelf.renderOrder = 40;
-    this.scene.add(shelf);
-    const ball = cards([{ cell: PARTS.ball, at: [0, 0, 0], high: 0.185, tint: 0.92 }]);
-    this.globes = Array.from({ length: 5 }, () => {
-      const m = new T.Mesh(ball, cut);
-      m.renderOrder = 44;
-      this.scene.add(m);
-      return m;
-    });
+    this.shelf = new Shelf(this.shared, calm);
+    this.warnings = new Warnings(this.shared, calm);
     this.sparks = new Sparks(this.shared, AT, BIG);
     this.hud = new Hud(this.shared);
     this.change = new Change(this.shared.facet, baked.room);
     this.captain = new Captain(this.shared, { key: air.u.key, rim: air.u.rim });
-    this.scene.add(this.captain.mesh, this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG), this.change.mesh);
+    this.scene.add(this.shelf.group, this.warnings.group, this.captain.mesh, this.sparks.back, this.sparks.front, this.hud.mesh, this.hud.shade(AT, BIG), this.change.mesh);
     this.camera.position.set(0, 0.1, 4.75);
     this.camera.lookAt(0, 0, 0);
   }
 
   /** the path-traced pieces round the figures */
   async load(base: string) {
-    const map = await new T.TextureLoader().loadAsync(`${base}aurora-parts.webp`);
+    const [map] = await Promise.all([new T.TextureLoader().loadAsync(`${base}aurora-parts.webp`), this.shelf.load(base)]);
     map.colorSpace = T.SRGBColorSpace;
     map.anisotropy = 4;
     this.shared.map.value = map;
-    // nobody waits for these: she comes first when the ship has gone on
-    void this.captain.load(base);
   }
 
   /** `t`: ms since `spin` started; `from`: the figures that stood before; `glow` gets the light they throw */
-  update(now: number, spin: Spin, t: number, from: [number, number, number], held: number, running: boolean, glow: T.Color[]) {
+  update(now: number, spin: Spin, t: number, from: [number, number, number], order: number, full: boolean, running: boolean, glow: T.Color[]) {
     this.shared.time.value = (now / 1000) % 3600;
     const live = this.calm ? 0 : 1;
     this.camera.position.x = 0.05 * live * Math.sin(now / 2600);
@@ -330,26 +308,17 @@ export class Figures {
     this.change.update(now);
     this.captain.update(now, this.calm);
     this.sparks.tick(live);
-    this.hud.update(now, spin, t, from, running, this.calm);
-    // --- held balls, first in at the right end; one of them goes over to the stand when its draw starts
-    if (held > this.seen) for (let i = this.seen; i < held; i++) this.born[i] = now;
-    if (held < this.seen) this.shiftAt = now;
-    this.seen = held;
-    const slide = 1 - ease((now - this.shiftAt) / 260);
-    for (let i = 0; i < 4; i++) {
-      const age = clamp((now - (this.born[i] ?? 0)) / 300);
-      const s = i < held ? 0.35 + 0.65 * past(age) : 0;
-      this.place(i, cup(i) - 0.235 * slide, SHELF + 0.120 + 0.22 * (1 - ease(age)) + 0.004 * live * Math.sin(now / 700 + i), s, now / 1600 + i * 1.3);
-    }
-    this.place(4, STAND - 0.36 * slide, SHELF + 0.165 + 0.16 * Math.sin(slide * Math.PI), running ? 1.22 : 0, now / 500);
-  }
-  private place(i: number, x: number, y: number, s: number, turn: number) {
-    const m = this.globes[i];
-    m.visible = s > 0;
-    m.position.set(x, y, 0);
-    m.scale.setScalar(s);
-    m.rotation.z = this.calm ? 0 : 0.16 * Math.sin(turn);
+    this.shelf.update(now);
+    // where a lantern stands, for the light that is thrown on it
+    const on = (place: number): [number, number] => {
+      const p = new T.Vector3(...this.shelf.spot(place), 0).project(this.camera);
+      return [p.x * this.camera.aspect, p.y];
+    };
+    this.warnings.update(running ? t : 1e6, spin.omen, order, on, full);
+    // the name of the place makes room for a warning's picture
+    this.hud.update(now, spin, t, from, running, this.calm, this.warnings.cover);
+    const { shake } = this.warnings;
+    this.camera.position.x += 0.03 * live * shake * Math.sin(now * 0.12);
+    this.camera.position.y += 0.03 * live * shake * Math.sin(now * 0.157);
   }
 }
-const cup = (i: number) => -0.36 - i * 0.235;
-const STAND = 0.02;

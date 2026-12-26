@@ -1,5 +1,6 @@
 import { Rng } from '../rng.ts';
-import { type Draw, TICKS } from './game.ts';
+import { type Draw, type Foresight, TICKS } from './game.ts';
+import { type Look, type Omen, Omens, type OmenTable } from './omen.ts';
 
 /**
  * What the LCD shows of a draw: which figures stop, and when. It has a stream of its own and never tells the draw's
@@ -16,21 +17,43 @@ export interface Spin {
   ms: number;
   /** left and right are equal, and the middle one is awaited */
   reach: boolean;
+  /** the warning before a held ball, and the balls that change their look in this draw */
+  omen: Omen;
 }
+export const QUIET: Omen = { step: 0, fails: false, at: 0, changes: [] };
 
 const wrap = (n: number) => ((n - 1 + FIGURES) % FIGURES) + 1;
 
 export class PachiShow {
   private readonly rng: Rng;
-  constructor(seed: number, state?: number[]) {
-    this.rng = state ? Rng.from(state) : new Rng(seed ^ 0x3c6ef372);
+  private readonly omens: Omens;
+  constructor(table: OmenTable, seed: number, state?: ReturnType<PachiShow['save']>) {
+    this.rng = state ? Rng.from(state.rng) : new Rng(seed ^ 0x3c6ef372);
+    this.omens = new Omens(table, seed, state?.omens);
   }
 
-  save(): number[] {
-    return this.rng.words();
+  save() {
+    return { rng: this.rng.words(), omens: this.omens.save() };
+  }
+
+  /** a ball is held for special draw 1: the look it comes in with */
+  hold(f: Foresight | null): Look {
+    return this.omens.hold(f);
+  }
+  /** a warning goes on into the next draws */
+  get warned(): boolean {
+    return this.omens.waiting.some((w) => w.steps.some((s) => s !== 0));
+  }
+  /** a win: nothing is foretold of the balls that wait */
+  won(): void {
+    this.omens.clear();
   }
 
   start(draw: Draw): Spin {
+    return { ...this.figures(draw), omen: draw.special === 1 ? this.omens.start((draw.ticks / TICKS) * 1000) : QUIET };
+  }
+
+  private figures(draw: Draw): Omit<Spin, 'omen'> {
     // the same count of numbers for every draw
     const [a, b, c] = [this.rng.next(), this.rng.next(), this.rng.next()];
     const ms = (draw.ticks / TICKS) * 1000;

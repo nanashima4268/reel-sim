@@ -378,5 +378,13 @@
 "hall-stop": [
 210,
 80
+],
+"lcd-telegraph": [
+100,
+100
+],
+"lcd-gauge": [
+40,
+40
 ]
 }

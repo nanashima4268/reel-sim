@@ -24,5 +24,5 @@ while [[ -z $slot ]]; do
 done
 echo $$ > $slot/pid
 trap "rm -rf $slot" EXIT INT TERM
-nice -n 19 $APP -b --factory-startup -P tools/blender/aurora.py -- --threads ${THREADS:-6} "$@" 2>&1 | grep -E "Error|error|Warning: |Traceback|File \"|^AURORA|line [0-9]+" 
+nice -n 19 $APP -noaudio -b --factory-startup -P tools/blender/aurora.py -- --threads ${THREADS:-6} "$@" 2>&1 | grep -E "Error|error|Warning: |Traceback|File \"|^AURORA|line [0-9]+" 
 exit 0

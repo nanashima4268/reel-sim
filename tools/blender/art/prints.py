@@ -509,10 +509,28 @@ def _(p):
     p.text('のめり込みに注意しましょう', 67, 21, 10.6, INK, align='l', kana=0.95, track=-0.02, room=136); p.path('M 67 34 H 203', 'none', '#2a6db5', 1)
     p.lines(['時間と金額を決めて、', '生活に無理のない範囲で楽しみましょう。'], 67, 47, 7.4, 15, fill=INK, font='R', align='l', kana=0.96, room=136)
 
+# ------------------------------------------------------------------ the engine telegraph and the gauge on the LCD (lcd_telegraph.py)
+@sheet('lcd-telegraph', 100, 100, 14)
+def _(p):
+    for t, a, c in (('停止', 150, '#1b2233'), ('微速', 110, '#0b3a78'), ('半速', 70, '#eef6ff'), ('全速', 30, '#fff4d8')):
+        q = math.radians(a); p.text(t, 50 + 30.4 * math.cos(q), 50 - 30.4 * math.sin(q), 10.6, c, rot=(90 - a) * 0.72, fat=0.022, track=-0.03, cond=0.94)
+    for i in range(61):
+        a = math.radians(170 - i * 160 / 60); r0, r1 = (43.2, 45.4) if i % 5 else (42.2, 45.4)
+        p.path(f'M {50 + r0 * math.cos(a):.3f} {50 - r0 * math.sin(a):.3f} L {50 + r1 * math.cos(a):.3f} {50 - r1 * math.sin(a):.3f}', 'none', '#e9d9a8', 0.42 if i % 5 else 0.9, 'butt')
+    p.text('ENGINE ORDER', 50, 76.0, 5.4, '#d8c080', 'L', track=0.16)
+@sheet('lcd-gauge', 40, 40, 14)
+def _(p):
+    p.circle(20, 20, 19, '#efe7d2')
+    for i in range(41):
+        a = math.radians(225 - i * 270 / 40); r0 = 13.2 if i % 5 else 11.8; c = '#c81a10' if i >= 30 else '#1c1a18'
+        p.path(f'M {20 + r0 * math.cos(a):.3f} {20 - r0 * math.sin(a):.3f} L {20 + 15.6 * math.cos(a):.3f} {20 - 15.6 * math.sin(a):.3f}', 'none', c, 0.35 if i % 5 else 0.8, 'butt')
+    b = [math.radians(v) for v in (22, -45)]; p.path(f'M {20 + 16.6 * math.cos(b[0]):.3f} {20 - 16.6 * math.sin(b[0]):.3f} A 16.6 16.6 0 0 1 {20 + 16.6 * math.cos(b[1]):.3f} {20 - 16.6 * math.sin(b[1]):.3f}', 'none', '#d8200f', 1.8, 'butt')
+    for i in range(0, 9): a = math.radians(225 - i * 270 / 8); p.text(str(i * 2), 20 + 9.4 * math.cos(a), 20 - 9.4 * math.sin(a), 3.6, '#1c1a18' if i < 6 else '#c81a10', 'L')
+
 LABELS = 'warn-pinch warn-hot warn-shock warn-sensor sticker-serial sticker-check sticker-seal sticker-lot sticker-spec sticker-notice lender-new-note lender-minor call-plate kiosk-guide seat-taken hall-belongings hall-stop charge-plate rate-strip'.split()
 def press_of(n):
     if n in LABELS: return 'label'
-    if n.startswith(('lender-screen', 'counter-', 'rival-', 'number-', 'island', 'lender-panel')) or n in ('plate-rating', 'sticker-maker', 'lender-plate', 'hall-exit'): return None
+    if n.startswith(('lender-screen', 'counter-', 'rival-', 'number-', 'island', 'lender-panel', 'lcd-')) or n in ('plate-rating', 'sticker-maker', 'lender-plate', 'hall-exit'): return None
     return 'offset' if n.startswith(('hall-', 'pop-', 'poster')) else 'silk'
 
 if __name__ == '__main__':

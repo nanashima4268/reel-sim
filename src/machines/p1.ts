@@ -1,4 +1,5 @@
 import type { PachiSpec } from '../engine/pachi/game.ts';
+import type { OmenTable } from '../engine/pachi/omen.ts';
 
 /**
  * Pachinko machine #1, 極光航路 (docs/decisions/0035-aurora-route.md). Times of draws are placeholders
@@ -32,4 +33,20 @@ export const P1: PachiSpec = {
   savingWin: [{ id: 'quickReach', seconds: 6, weight: 100 }],
   rest: 0.5,
   complete: 95000,
+};
+
+/**
+ * How often a held ball gets which look, by what it is worth (src/engine/pachi/omen.ts). Set so that a look keeps what
+ * magazines give for machines of today: green about 8 in 100, red about 60, gold about 90 (docs/research/pachinko-omens.md).
+ */
+export const P1_OMENS: OmenTable = {
+  //      plain blink blue green red gold rainbow
+  looks: {
+    win: [8, 5, 10, 18, 42, 13, 4],
+    super: [29.3, 8, 18, 30, 14, 0.7, 0],
+    reach: [49, 14, 20, 17, 0, 0, 0],
+    none: [95.45, 3.3, 1.25, 0, 0, 0, 0],
+  },
+  warned: { win: 0.45, super: 0.3, reach: 0.08, none: 0.007 },
+  whole: { win: 0.95, super: 0.9, reach: 0.75, none: 0.15 },
 };

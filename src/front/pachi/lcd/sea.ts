@@ -7,7 +7,7 @@ import { at } from './parts.ts';
 import { Ship } from './ship.ts';
 import { Sky } from './sky.ts';
 import { flying } from './spray.ts';
-import { Air, PLACES } from './stages.ts';
+import { AHEAD, Air, PLACES } from './stages.ts';
 import { flip, iceMaterial } from './toon.ts';
 import { skirtMaterial, waterMaterial } from './water.ts';
 
@@ -133,7 +133,7 @@ export class Sea {
     const t = now / 1000, k = this.calm ? 0 : 1;
     const { camera } = this, place = PLACES[this.place];
     this.air.u.time.value = t % 3600;
-    this.run.value = (k * t * SPEED) % 1000;
+    this.run.value = (k * t * SPEED * (this.place === AHEAD ? 3.4 : 1)) % 1000;
     const [w, h] = [Math.round(height * 1.36 * GLASS), Math.round(height * GLASS)];
     if (this.glass.height !== h) this.glass.setSize(w, h);
     camera.position.set(place.eye[0] + 1.7 * k * Math.sin(t * 0.47), place.eye[1] + 0.50 * k * Math.sin(t * 0.80), place.eye[2] + 1.7 * k * Math.sin(t * 0.33));

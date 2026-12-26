@@ -4,6 +4,7 @@
  * ball or a draw is worth (docs/specs/sound.md).
  */
 import type { Ball, Touch } from '../../engine/pachi/physics.ts';
+import { BEATS, CALL as CAPTAIN, RED } from '../../engine/pachi/omen.ts';
 import type { Spin } from '../../engine/pachi/show.ts';
 import type { TableEvent } from '../../engine/pachi/table.ts';
 import { audible, type Voice } from '../medal-sound.ts';
@@ -36,23 +37,46 @@ export const P1_BANK = {
   deny: one('op', 'deny', CALL, '玉貸・返却を受け付けない'),
   full: one('notice', 'full', CALL, '下皿が満杯'),
   confirm: one('op', 'confirm', CALL, '音を出した'),
+  // held balls and the warnings before them (docs/specs/pachinko.md)
+  'in.1': one('notice', 'in-1', CALL, '点滅する保留が入った', 2),
+  'in.2': one('notice', 'in-2', CALL, '青い保留が入った', 2),
+  'in.3': one('notice', 'in-3', CALL, '緑より上の保留が入った', 2),
+  'turn.1': one('notice', 'turn-1', CALL, '保留が青・緑に変わる', 2),
+  'turn.2': one('notice', 'turn-2', CALL, '保留が赤に変わる'),
+  'turn.3': one('notice', 'turn-3', CALL, '保留が金に変わる'),
+  'turn.4': one('notice', 'turn-4', CALL, '保留が虹に変わる'),
+  order: one('notice', 'order', CALL, 'テレグラフの画面が出る'),
+  'order.0': one('notice', 'order-0', CALL, '針が停止へ落ちる'),
+  'order.1': one('notice', 'order-1', CALL, '微速前進'),
+  'order.2': one('notice', 'order-2', CALL, '半速前進'),
+  'order.3': one('notice', 'order-3', CALL, '全速前進'),
+  'ice.1': one('notice', 'ice-1', CALL, '船首が氷に当たる 1'),
+  'ice.2': one('notice', 'ice-2', CALL, '船首が氷に当たる 2'),
+  'ice.3': one('notice', 'ice-3', CALL, '船首が氷に当たる 3'),
+  through: one('notice', 'through', CALL, '氷を突破する'),
+  call: one('notice', 'call', CALL, '船長が探照灯をともさせる'),
   'bgm.normal': { bus: 'music', label: '通常時の曲', takes: [[{ file: 'music/p1-normal', db: 12 }]], voices: 1, loop: true },
+  'bgm.ahead': { bus: 'music', label: '全速の曲', takes: [[{ file: 'music/p1-ahead', db: 12, rise: 0.02 }]], voices: 1, loop: true },
 } satisfies Record<string, CueDef>;
 type P1Cue = keyof typeof P1_BANK;
 export const P1_FILES = Object.values(P1_BANK as Record<P1Cue, CueDef>).flatMap((d) => d.takes.flat().map((t) => t.file));
 
-const BOOK: SoundBook<P1Cue, 'normal'> = {
+type Scene = 'normal' | 'ahead';
+const BOOK: SoundBook<P1Cue, Scene> = {
   bank: P1_BANK,
-  selected: { 'bgm.normal': 0 },
-  scenes: { normal: 'bgm.normal' },
+  selected: { 'bgm.normal': 0, 'bgm.ahead': 0 },
+  scenes: { normal: 'bgm.normal', ahead: 'bgm.ahead' },
   computedDb: BALL_DB,
   effects: () => P1_FILES.filter((f) => !f.startsWith('music/')),
 };
 
-export class PachiSound extends Mixer<P1Cue, 'normal'> {
+/** how long the flame swells in the files of a changing lantern, ms (CHARGE in tools/synth/p1.py) */
+const SWELL = 420;
+
+export class PachiSound extends Mixer<P1Cue, Scene> {
   private heard = audible();
   /** what the figures still have to do, by performance.now() */
-  private due: { at: number; cue: P1Cue }[] = [];
+  private due: { at: number; cue: P1Cue; scene?: Scene }[] = [];
   private lastDraw = -Infinity;
   private drawing = false;
   private called = -Infinity;
@@ -90,6 +114,11 @@ export class PachiSound extends Mixer<P1Cue, 'normal'> {
     else if (e.t === 'pay') this.play(e.from === 'heso' ? 'start' : 'side');
   }
 
+  /** a ball is held and comes in with this look (engine/pachi/omen.ts) */
+  held(look: number) {
+    if (look > 0) this.play(`in.${Math.min(3, look)}` as P1Cue);
+  }
+
   /** the figures begin to turn, at performance.now() `at` */
   spin(s: Spin, at: number) {
     this.drawing = true;
@@ -99,11 +128,24 @@ export class PachiSound extends Mixer<P1Cue, 'normal'> {
     const last = Math.max(left, middle, right);
     this.due = last === Math.min(left, middle, right) ? [] : [{ at: at + left, cue: 'stop1' }, { at: at + right, cue: s.reach ? 'reach' : 'stop1' }];
     this.due.push({ at: at + last, cue: 'stop' });
+    // the look-ahead: what the screen shows, at the same moments
+    const { omen } = s, from = at + omen.at;
+    if (omen.step) {
+      this.due.push({ at: from, cue: 'order' }, { at: from + BEATS.struck - 15, cue: (omen.fails ? 'order.0' : `order.${omen.step}`) as P1Cue });
+      if (omen.step === 3 && !omen.fails) this.due.push(...BEATS.blows.map((b, i) => ({ at: from + b, cue: `ice.${i + 1}` as P1Cue })), { at: from + BEATS.through, cue: 'through', scene: 'ahead' });
+    }
+    for (const c of omen.changes) {
+      if (c.how === 'act') this.due.push({ at: at + c.at - CAPTAIN, cue: 'call' });
+      this.due.push({ at: at + c.at - SWELL, cue: `turn.${Math.max(1, c.to - RED + 2)}` as P1Cue });
+    }
+    this.due.sort((a, b) => a.at - b.at);
   }
   /** the draw is over */
   spun(at: number) {
     this.drawing = false;
     this.lastDraw = at;
+    // full ahead ends with its draw, on the screen as well
+    this.scene('normal');
   }
 
   key(key: Key, down = true) {
@@ -121,7 +163,8 @@ export class PachiSound extends Mixer<P1Cue, 'normal'> {
   tick(now: number, full: boolean) {
     // told one frame early, to the moment the figure rests
     while (this.due.length && this.due[0].at < now + 17) {
-      const { at, cue } = this.due.shift()!;
+      const { at, cue, scene } = this.due.shift()!;
+      if (scene) this.scene(scene);
       this.play(cue, { when: Math.max(0, at - now) / 1000 });
     }
     if (!this.drawing && now - this.lastDraw > IDLE_MS) this.scene(null);

@@ -32,7 +32,7 @@ function snapshot(jobs: Job[]) {
   const dir = mkdtempSync(join(tmpdir(), 'aurora-')), env = { ...process.env, GIT_INDEX_FILE: join(dir, 'index') };
   try {
     const git = (...args: string[]) => run('git', args, { env });
-    git('add', '--', 'tools/blender', 'design/aurora', '.github/workflows/render.yml');
+    git('add', '--', 'tools/blender', 'design/aurora', 'src/front/pachi/lcd/places.json', '.github/workflows/render.yml');
     git('add', '-f', '--', 'out/blend/data.json', ...['out/blend/lcd.png'].filter((f) => existsSync(join(ROOT, f))));
     const list = run('git', ['hash-object', '-w', '--stdin'], { input: JSON.stringify({ jobs }) });
     git('update-index', '--add', '--cacheinfo', `100644,${list},render-request.json`);

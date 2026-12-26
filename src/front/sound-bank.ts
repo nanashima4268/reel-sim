@@ -11,6 +11,8 @@ export interface Take {
   file: string;
   /** level in dB relative to the cue's bus */
   db?: number;
+  /** music: how long it takes to come up, s (0.5 when absent) */
+  rise?: number;
   /** playback rate (pitch) */
   rate?: number;
 }

@@ -82,7 +82,17 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 |`stop`|3つ同時、または最後の1つが止まった時。曲より約6 dB 大きい（測定）|
 |`lend`・`deny`|玉貸・返却を受けた／受けない|
 |`full`|下皿が満杯。5秒ごと（仮）|
+|`in.1`〜`in.3`|点滅・青・緑以上の保留が入った|
+|`turn.1`〜`turn.4`|保留が青か緑・赤・金・虹に変わる。変わる0.42秒前から鳴り、前半はどれも同じ音|
+|`order`・`order.0`〜`order.3`|テレグラフの絵が出る／針が停止へ戻る・微速・半速・全速を打つ|
+|`ice.1`〜`ice.3`・`through`|船首が氷に当たる3回／氷を突破する|
+|`call`|船長が探照灯をともさせる|
 |曲|最初の回転から鳴り、回転をまたいで続く。回転のない時間が30秒続くと消える（仮）|
+|全速の曲（`bgm.ahead`）|突破の音が終わると頭から鳴り、その回転が終わると通常時の曲に戻る|
+
+- 先読みの音は、画面と同じ `BEATS`・`CALL`（`src/engine/pachi/omen.ts`）の時刻に鳴る。受け取るのは見た目と段だけ。
+- 大きさは**仮**（通しの録音で、突破 −14、全速 −15、曲 −20 前後。150 Hz 以上、0.1秒ごとの dBFS）。突破をいちばん大きくする。
+- 変わる音の形（駆け上がる短い音、最後の高い長い音）は、実機の場面集の測定に合わせた（[pachinko-omens](../research/pachinko-omens.md)）。
 
 リーチ・大当り・右打ち中の音と曲、長いリーチの後の無音は段階5で作る。
 
@@ -205,7 +215,7 @@ S1〜S14 は [research/sound](../research/sound.md) の資料の ID。演出の�
 - メダルの音：`node tools/medal-sound.ts <出力.wav> <枚数> <間隔ms> <先にある枚数> [lend|insert|note|card]` が、ブラウザなしで物理と音を混ぜて書き出す。`python3 tools/synth/payout.py <ファイル> [開始秒] [長さ]` が、録音と同じものさし（帯域、当たりの回数、鋭さ、響きの長さ）で測る。
 - 長時間：`node tools/day-run.ts <m1|m2|m3>` が、オートで1日分（既定 8,000G）を実時間の数十倍の速さで通し、コンソールのエラー、止まらない音、二重の曲、音割れ（リミッターの後の出力）、進まなくなることを探す。時計と乱数を差し替えるだけで、画面と音は本物の経路を通る。1日分は `--rate 8000 --step 2`（10〜16分、メモリ約1.3GB）、音割れは 44100（既定）で `--games 1000`。3000 まで下げると、出力が上限をわずかに超える誤報が出る。
 - 試聴：`sound-lab.html?m=1`（開発用、本番のビルドに入らない）。候補の選択は `rs.soundlab` に残り、開発時だけ本体に効く。
-- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）、パチンコの効果音は `python3 tools/synth/p1.py sounds`、曲は `python3 tools/synth/orch.py fetch`（素材の取得、1回だけ）の後に `python3 tools/synth/p1.py normal`（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
+- 作り直し：操作音・入賞音・効果音は `python3 tools/synth/ops.py`（試聴の流れだけなら `demo`）、2号機の告知は `python3 tools/synth/m2.py`、2号機の曲は `python3 tools/synth/m2_music.py`（`heard` で台の初期設定の音量の試聴）、3号機の演出の音と曲は `python3 tools/synth/m3.py`（`demo` で試聴の流れだけ、`big reg` のように名前を付けるとその曲だけ）、パチンコの効果音は `python3 tools/synth/p1.py sounds`、保留と先読みの音は `p1.py omens`、曲は `python3 tools/synth/orch.py fetch`（素材の取得、1回だけ）の後に `python3 tools/synth/p1.py normal`・`ahead`（どれも numpy と ffmpeg。同じ環境なら同じ音になる）。測るのは `python3 tools/synth/measure.py <ファイル>`。機械の音は `node tools/sound-assets.ts <ダウンロード先>`。
 
 ## 未検証
 

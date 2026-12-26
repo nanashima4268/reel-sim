@@ -16,9 +16,11 @@ const KANJI: Record<string, Stroke[]> = {
   吹: [...box(4, 28, 34, 74), ['s', 59, 4, 53, 26, 42, 42], ['h', 54, 24, 96, 24], ['s', 96, 24, 92, 36, 84, 46], ['s', 70, 36, 65, 68, 40, 97], ['d', 68, 60, 80, 80, 99, 97]],
   雪: [['h', 12, 6, 89, 6], ['s', 9, 20, 8, 32, 3, 43], ['h', 9, 21, 95, 21], ['s', 95, 21, 92, 31, 85, 40], ['v', 50, 6, 50, 52], ['d', 21, 30, 39, 34], ['d', 21, 42, 39, 46], ['d', 61, 30, 79, 34], ['d', 61, 42, 79, 46], ['h', 15, 60, 87, 60], ['v', 86, 60, 86, 97], ['h', 21, 76, 86, 76], ['h', 11, 93, 86, 93]],
   月: [['s', 27, 6, 27, 60, 9, 97], ['h', 27, 6, 83, 6], ['v', 83, 6, 83, 95, 68, 88], ['h', 27, 34, 83, 34], ['h', 27, 60, 83, 60]],
+  全: [['s', 50, 2, 36, 26, 3, 45], ['d', 50, 4, 68, 24, 98, 42], ['h', 22, 47, 79, 47], ['h', 25, 68, 76, 68], ['v', 50, 47, 50, 92], ['h', 7, 92, 94, 92]],
+  速: [['d', 8, 8, 22, 22], ['h', 3, 42, 23, 42], ['v', 21, 42, 21, 76], ['s', 21, 74, 14, 86, 3, 95], ['d', 20, 80, 48, 92, 98, 95], ['h', 33, 16, 96, 16], ['v', 65, 2, 65, 84], ...box(42, 30, 88, 52), ['s', 60, 54, 50, 68, 32, 79], ['d', 69, 54, 80, 66, 97, 77]],
   光: [['v', 50, 2, 50, 44], ['d', 19, 10, 33, 34], ['s', 83, 8, 77, 22, 66, 35], ['h', 4, 45, 96, 45], ['s', 37, 46, 34, 72, 6, 97], ['v', 62, 46, 62, 88, 72, 94, 94, 94, 96, 74]],
 };
-const NAMES: [string, string, string, string][] = [['極夜', 'POLAR NIGHT', '#38c8ff', '#0b2f86'], ['薄明', 'NOON TWILIGHT', '#ff9a4a', '#6a2a8c'], ['吹雪', 'WHITE GALE', '#7fe8e0', '#0d5a70'], ['月光', 'MOONLIT SEA', '#c8dcff', '#28409c']];
+const NAMES: [string, string, string, string][] = [['極夜', 'POLAR NIGHT', '#38c8ff', '#0b2f86'], ['薄明', 'NOON TWILIGHT', '#ff9a4a', '#6a2a8c'], ['吹雪', 'WHITE GALE', '#7fe8e0', '#0d5a70'], ['月光', 'MOONLIT SEA', '#c8dcff', '#28409c'], ['全速', 'FULL AHEAD', '#ffb04a', '#a81c08']];
 
 function trace(g: CanvasRenderingContext2D, name: string, x0: number, y0: number, size: number, fat: number) {
   const k = size / 100;
@@ -30,7 +32,7 @@ function trace(g: CanvasRenderingContext2D, name: string, x0: number, y0: number
     if (kind === 's' && p.length === 3) for (let t = 0; t <= 8; t++) { const u = t / 8, v = 1 - u; line.push([v * v * p[0][0] + 2 * u * v * p[1][0] + u * u * p[2][0], v * v * p[0][1] + 2 * u * v * p[1][1] + u * u * p[2][1]]); }
     else line.push(...p);
     const n = line.length;
-    const thin = { 極: 0.66, 薄: 0.66, 雪: 0.76, 夜: 0.84 }[ch] ?? 1;
+    const thin = { 極: 0.66, 薄: 0.66, 速: 0.76, 雪: 0.76, 夜: 0.84 }[ch] ?? 1;
     const width = (j: number) => {
       const u = j / (n - 1);
       return (kind === 'h' ? 7 + 3 * u : kind === 'v' ? 13.5 : kind === 's' ? 13 - 11 * u : 4 + 10 * Math.min(1, u * 1.4)) * k * 0.5 * thin + fat;
@@ -53,13 +55,13 @@ function trace(g: CanvasRenderingContext2D, name: string, x0: number, y0: number
   }
 }
 
-const W = 1024, H = 1024, PLATE = [512, 208], CELL = [104, 128];
+const W = 1024, H = 1248, PLATE = [512, 208], CELL = [104, 128];
 function sheet() {
   const c = Object.assign(document.createElement('canvas'), { width: W, height: H });
   const g = c.getContext('2d')!;
   NAMES.forEach(([name, latin, light, dark], i) => {
     g.save();
-    g.translate((i % 2) * PLATE[0], Math.floor(i / 2) * PLATE[1]);
+    g.translate((i % 2) * PLATE[0], i < 4 ? Math.floor(i / 2) * PLATE[1] : 1034);
     // the plate: a slanted blade of dark glass in a steel edge, brighter to its left
     const blade = (o: number) => { g.beginPath(); g.moveTo(34 - o, 150 + o), g.lineTo(62 - o * 0.6, 62 - o), g.lineTo(492 + o * 2.2, 62 - o), g.lineTo(440 + o, 150 + o), g.closePath(); };
     g.shadowColor = 'rgba(0,8,30,.8)', g.shadowBlur = 14;
@@ -232,8 +234,8 @@ export class Hud {
     for (let j = 0; j < 4; j++) this.tone.set([k, k, k, a], i * 16 + j * 4);
   }
 
-  update(now: number, spin: Spin, t: number, from: [number, number, number], running: boolean, calm: boolean) {
-    const plate = (s: number): [number, number, number, number] => [(s % 2) * PLATE[0], Math.floor(s / 2) * PLATE[1], PLATE[0], PLATE[1]];
+  update(now: number, spin: Spin, t: number, from: [number, number, number], running: boolean, calm: boolean, cover = 0) {
+    const plate = (s: number): [number, number, number, number] => [(s % 2) * PLATE[0], s < 4 ? Math.floor(s / 2) * PLATE[1] : 1034, PLATE[0], PLATE[1]];
     // the name of a new place lands large beside the captain, shrinking to its size, and goes up to its corner when she leaves
     const age = calm ? 1e9 : now - this.since, gone = clamp(age / 260);
     const land = clamp((age - 200) / 190), home = clamp((age - VISIT.leave + 60) / 420), move = home * home * (3 - 2 * home);
@@ -241,8 +243,8 @@ export class Hud {
     const big = 1.95 * (1 + 0.75 * (1 - land) ** 3) * (1 - 0.03 * clamp((age - 390) / 1400)), size = big + (1 - big) * move;
     const [x, y] = [0, 1].map((k) => stage[k] + (corner[k] - stage[k]) * move);
     const w = 0.80, h = (w * PLATE[1]) / PLATE[0];
-    this.quad(0, x, y + 0.10 * Math.sin(move * Math.PI), w * size, h * size, plate(this.stage), clamp(land * 1.6), 1 + 1.3 * (1 - land) + 0.5 * Math.exp(-Math.max(0, age - 390) / 140));
-    this.quad(1, corner[0] - 0.7 * gone * gone, corner[1], w, h, plate(this.last), 1 - gone);
+    this.quad(0, x, y + 0.10 * Math.sin(move * Math.PI), w * size, h * size, plate(this.stage), clamp(land * 1.6) * (1 - cover), 1 + 1.3 * (1 - land) + 0.5 * Math.exp(-Math.max(0, age - 390) / 140));
+    this.quad(1, corner[0] - 0.7 * gone * gone, corner[1], w, h, plate(this.last), (1 - gone) * (1 - cover));
     // the small figures run and stop with the large ones, never before them
     const tx = 1.13, ty = 0.70, k = 0.00118;
     this.quad(2, tx, ty, 440 * k, 140 * k, [0, 560, 440, 140], 1);

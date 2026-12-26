@@ -1,6 +1,6 @@
 import * as T from 'three';
 import type { Baked } from './bake.ts';
-import { Air, PLACES } from './stages.ts';
+import { AHEAD, Air, PLACES, SAILED } from './stages.ts';
 import { ADD, flip } from './toon.ts';
 
 /**
@@ -107,10 +107,14 @@ export class Ship {
     this.group.add(this.light);
   }
 
-  /** the pictures of all places */
+  /** the pictures of the places of normal play */
   async load(get: (name: string) => Promise<T.Texture>) {
-    await Promise.all(PLACES.map(async (_, i) => (this.maps[i] = await get(`aurora-ship-${i}`))));
+    await Promise.all(PLACES.slice(0, SAILED).map(async (_, i) => (this.maps[i] = await get(`aurora-ship-${i}`))));
     this.picture.material.uniforms.map.value = this.maps[this.place];
+  }
+  /** the one for full ahead, which can wait */
+  ahead(map: T.Texture) {
+    this.maps[AHEAD] = map;
   }
 
   set(i: number) {

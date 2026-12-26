@@ -37,5 +37,11 @@ def glow(x, mm):
 def develop(exr, png, mm, exposure=0.0):
     """the light Blender has written → a picture; the light is thrown away"""
     import os, OpenImageIO as oiio
-    x = np.nan_to_num(oiio.ImageBuf(exr).get_pixels(oiio.FLOAT)[..., :3]); os.remove(exr)
-    q = np.ascontiguousarray(np.rint(shown(glow(x, mm) * 2 ** exposure) * 255).astype('u1')); f = oiio.ImageOutput.create(png); f.open(png, oiio.ImageSpec(q.shape[1], q.shape[0], 3, 'uint8')); f.write_image(q); f.close()
+    a = np.nan_to_num(oiio.ImageBuf(exr).get_pixels(oiio.FLOAT)); os.remove(exr); x = a[..., :3]
+    if a.shape[2] > 3 and a[..., 3].min() < 0.999:
+        # something cut out: its own colour under its edge, and no glow, which would end where it ends
+        k = np.clip(a[..., 3:4], 0, 1); x = np.concatenate([shown(x / np.maximum(k, 1e-3) * 2 ** exposure), k], -1)
+    else: x = shown(glow(x, mm) * 2 ** exposure)
+    q = np.ascontiguousarray(np.rint(x * 255).astype('u1')); f = oiio.ImageOutput.create(png); d = oiio.ImageSpec(q.shape[1], q.shape[0], q.shape[2], 'uint8')
+    if q.shape[2] == 4: d.attribute('oiio:UnassociatedAlpha', 1)
+    f.open(png, d); f.write_image(q); f.close()

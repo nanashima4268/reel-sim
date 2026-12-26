@@ -75,7 +75,7 @@ export class Photo {
   private readonly meanPaint: T.RawShaderMaterial;
   private readonly look = new T.PerspectiveCamera();
   private readonly renderer: T.WebGLRenderer;
-  private readonly files: Files;
+  readonly files: Files;
   private within = false;
   private roomsAt = -Infinity;
   private keep = KEEP;

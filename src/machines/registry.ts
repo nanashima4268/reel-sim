@@ -19,7 +19,8 @@ import { M3 } from './m3-final.ts';
 import { M3_SHOW } from './m3-show.ts';
 import { makeM3Form } from './m3.ts';
 import type { PACHI } from './names.ts';
-import { P1 } from './p1.ts';
+import type { OmenTable } from '../engine/pachi/omen.ts';
+import { P1, P1_OMENS } from './p1.ts';
 import { p1Board } from './p1-board.ts';
 
 export interface MachineEntry {
@@ -50,12 +51,14 @@ export interface PachiEntry {
   name: string;
   kind: string;
   spec: PachiSpec;
+  /** its look-ahead: how often which sign comes (src/engine/pachi/omen.ts) */
+  omens: OmenTable;
   board: () => Board;
   /** not offered anywhere yet: reached only by its address */
   trial?: boolean;
 }
 export const PACHI_MACHINES: Record<(typeof PACHI)[number], PachiEntry> = {
-  p1: { name: 'パチンコ1号機 極光航路', kind: '1種2種・約1/199', spec: P1, board: p1Board, trial: true },
+  p1: { name: 'パチンコ1号機 極光航路', kind: '1種2種・約1/199', spec: P1, omens: P1_OMENS, board: p1Board, trial: true },
 };
 
 /** the machines in the hall, in order: what tools check by default */
