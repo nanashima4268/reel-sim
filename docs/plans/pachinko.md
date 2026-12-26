@@ -12,7 +12,7 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)　状態：
 - 規則と作りは [pachinko-machine](../research/pachinko-machine.md)、演出画面は [pachinko-visual](../research/pachinko-visual.md)、音は [pachinko-sound](../research/pachinko-sound.md)。演出の激しさと白い閃光の決まりは pachinko-visual の「試作での確かめ」に従う。
 - 測って共通する作りを取り出し、自作し、同じ方法で測り直す。動画は分析だけに使い、必要な区間だけ取り、終わったら消す（測定用の動画は許可を省いてよいとユーザーが決めた。2026-12-24。製品に入れる素材は1件ずつ許可を取る）。
 - 玉の動きを本当に計算し、入賞もその結果で決める。抽選・演出の乱数列は、玉の乱数列と分ける。
-- 設定、当落、保留の中身、先読みの真偽を、画面・灯り・音・データ表示・通信のどれでも先に漏らさない。
+- 設定、当落、保留の中身、先読みの真偽を、画面・灯り・音・データ表示・通信のどれでも先に漏らさない。例外は、約6,000回転に1回の「虹」の保留だけ（決定 [0045](../decisions/0045-aurora-omens.md)）。
 - 見た目と音は、2〜3案を絵・動画・音で並べてユーザーに選んでもらう。絵の生成は gpt-6.3-astra に依頼する。
 
 ## 完成の範囲（スロットで後から足したもの）
@@ -90,3 +90,4 @@ Issue：[#107](https://github.com/nanashima4268/reel-sim/issues/107)　状態：
 - 済み：段階4の (7) 店（2026-12-25、決定 [0042](../decisions/0042-aurora-hall.md)）。玉貸機と計数皿の寸法・作りを製品と映像から取り、パチンコ専用の島を作った。店はユーザーが3案から選んだ。台の全体を1200×1600に描く時間は、Mac で中央値 6.6ミリ秒（店のない直前の版 5.6、同じ時のスロット3号機 6.3）。初めて開いた時に遊べるまでは、同じ条件の Mac で約9.3秒から14.5〜14.9秒に延び、スロット1号機（16.5秒）より短い。iPhone は未測定。玉貸機の操作と表示機の数字は段階5。
 - 段階4の (8)（2026-12-25。ユーザーは絵を基準として認めず、作り方から見直す。[aurora-photo](aurora-photo.md)）：通常時の一場面を段階1の値と突き合わせ、外れていた液晶の大きさ・明るさ・動きの量と枠の灯りの揺れを直した（[pachinko-cabinet](../research/pachinko-cabinet.md)）。iPhone 17 での遅れは 4.2〜4.6% で、同じ時のスロット1号機 6.9% より少ない（[rendering](../research/rendering.md)）。目標から外れたまま残るのは、道釘の上の玉の速さ（[#124](https://github.com/nanashima4268/reel-sim/issues/124)）。
 - 済み：段階4（2026-12-26、[PR #125](https://github.com/nanashima4268/reel-sim/pull/125)）。台と店を光の計算で撮った絵にし、ユーザーが段階5以降の基準として認めた（決定 [0043](../decisions/0043-path-traced-photos.md)・[0044](../decisions/0044-aurora-crew.md)）。iPhone 17 の遅れは、打つ視点 3.6%、台の全体 3.7%、回し続けて 11.0%。玉は、始動口の手前で実機よりまだ少し速い（[#124](https://github.com/nanashima4268/reel-sim/issues/124)）。次は段階5。
+- 作業中：段階5の1つ目「保留と先読み」（2026-12-26、決定 [0045](../decisions/0045-aurora-omens.md)）。3機種と場面集から動きの時刻・多さを測り（[pachinko-omens](../research/pachinko-omens.md)）、信号灯の保留、テレグラフ・氷の突破・探照灯、効果音と全速の曲を作った。次は「リーチ」。

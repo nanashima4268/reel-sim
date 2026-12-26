@@ -13,6 +13,10 @@
 - `public/lcd/aurora-far.webp`（1536×222。生成した遠景から山だけを切り抜き、空を透明にした）・`aurora-ice.webp`（512×512、上下左右がつながる）は、パチンコ1号機の液晶の遠景と流氷の表面。2026-12-25 に gpt-6.3-astra へ依頼し、内蔵の画像生成で作成。色と雰囲気の参照は、同じく生成した本作の `design/aurora/lcd-normal.webp` だけ。WebP 品質88・84。空・極光・海・船・流氷の形・図柄・場所の題字は描画コードで作る。
 - `public/lcd/aurora-captain-0`〜`-3.webp`（高さ596）は、パチンコ1号機の液晶に出る船長の4つの姿。生成した本作の `design/aurora/lcd-cutin.webp` を見本に、gpt-6.3-astra の内蔵の画像生成で描いた透過の絵の、上から約7割を使う。渡したのは本作の絵だけ。2026-12-26。WebP 品質82。
 - `public/lcd/aurora-ship-0.webp`〜`aurora-ship-3.webp`・`aurora-parts.webp`（2048×1024）は、パチンコ1号機の液晶の船と、図柄の飾り。`tools/blender/lcd_ship.py`・`lcd_parts.py` の自作の形と材質を Blender（Cycles）で撮ったもので、外部の素材は使っていない。2026-12-25。
+- 先読みの絵（2026-12-26、決定 [0045](../decisions/0045-aurora-omens.md)）。渡したのは本作の絵だけで、外部の素材は使っていない。
+  - `public/lcd/aurora-engineer-0`〜`-2.webp`・`aurora-captain-call.webp`：gpt-6.3-astra の内蔵の画像生成で描いた透過の絵（原画は `tools/blender/art/source/omen-*.webp`）。
+  - `aurora-words.webp`：gpt-6.3-astra の内蔵の画像生成で描いた白黒の字から輪郭を起こし（`omen-letters.json`）、立体にして Blender で撮った。
+  - `aurora-lamps`・`-telegraph`・`-engine`・`-bow`・`-light`・`-ship-4.webp`：`tools/blender/` の自作の形・材質・印刷を Blender で撮った。
 - `public/photo/p1-*/` は、パチンコ1号機の台と店を `tools/blender/` の自作の形・材質・印刷で組み、Blender（Cycles）で撮った絵。外部の素材・実機の写真は使っていない。使った絵は次の3つで、どれも gpt-6.3-astra の内蔵の画像生成で作り、渡したのは本作の絵だけ。
   - 題字の形：`tools/blender/art/source/title-a.png`（2026-12-25、3案からユーザーが選んだ）から輪郭を起こした。
   - 盤面の氷と極光：`board-cg.webp`（2026-12-26。前日に描かせた同じ構図の絵を、細かいCGに描き直し、6区画に分けて2倍にした）。文字・羅針盤・枠は `board_print.py` で描く。
