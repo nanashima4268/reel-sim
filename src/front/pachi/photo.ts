@@ -302,6 +302,10 @@ export class Photo {
 
   /** what waits for the next frame's end */
   private readonly pauses: (() => void)[] = [];
+  private calledAt = 0;
+  private rested = 0;
+  /** the last frame did some of this work beside its own: how long it took says nothing about the device */
+  worked = false;
   /** the view waits for pictures */
   private hurry = false;
   /** brings a camera's pictures onto the GPU, one camera at a time; with `at`, in one go */
@@ -442,8 +446,14 @@ export class Photo {
   prepare(scene: T.Scene, camera: T.PerspectiveCamera) {
     if (this.within) return;
     this.within = true;
-    // a frame has room for one small thing beside itself: smooth edges first, then the pictures of the other cameras
-    if (this.hurry || this.still.moving || this.still.ready) this.pauses.shift()?.();
+    // a frame has room for one small thing beside itself: smooth edges first, then the pictures of the other cameras; and none
+    // after a late one, unless three were late in a row
+    const now = performance.now(), late = now - this.calledAt > this.still.interval * 1.4;
+    this.calledAt = now;
+    this.rested = late && this.rested < 3 ? this.rested + 1 : 0;
+    const step = !this.rested && (this.hurry || this.still.moving || this.still.ready) ? this.pauses.shift() : undefined;
+    step?.();
+    this.worked = !!step;
     const { renderer, shared } = this;
     const before = renderer.getRenderTarget(), { autoClear } = renderer;
     const colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();

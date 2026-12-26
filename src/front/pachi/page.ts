@@ -172,8 +172,8 @@ export async function main(key: string) {
       }
     }
     const playing = table.world.balls.length > 0 || trays.awake > 0 || table.game.s.phase !== 'idle';
-    // a view that moves sees to its own fineness (photo-still.ts)
-    pace.frame(now, playing && !cab.photo.still.moving);
+    // a view that moves sees to its own fineness (photo-still.ts), and pictures that arrive slow a frame down on any device
+    pace.frame(now, playing && !cab.photo.worked && !cab.photo.still.moving);
     if (playing) playedAt = now;
     if (now - playedAt > 2000) setQuality(0); // a still machine is looked at closely: show it in full again
     else if (now - judgedAt > STRETCH_MS) {
