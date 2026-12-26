@@ -148,8 +148,8 @@ export async function main(key: string) {
   let [playedAt, judgedAt] = [0, 0];
   // Safari keeps the pages one has left, each with all its pictures: a phone closes the third. They are let go of on leaving
   let left = false;
-  addEventListener('pagehide', () => ((left = true), cab.renderer.forceContextLoss()));
-  addEventListener('pageshow', (e) => e.persisted && location.reload());
+  window.addEventListener('pagehide', () => ((left = true), cab.renderer.forceContextLoss()));
+  window.addEventListener('pageshow', (e) => e.persisted && location.reload());
   const frame = (now: number) => {
     if (left) return;
     // after a pause play goes on from where it was, instead of catching up
