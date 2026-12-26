@@ -359,6 +359,11 @@ LIGHT = [
     dict(key=('#ffc8a8', 2.6), rim=('#ff7a3c', 5.0), low='#ff8a5c', mid='#5a4ac0', high='#181a6c', sky=1.0, below='#3a2060', warm=0.9),
     dict(key=('#d8f2ff', 3.6), rim=('#a8ecff', 3.0), low='#7fd0dc', mid='#3f9ab4', high='#0c4a6a', sky=1.15, below='#2a7890', warm=1.2),
     dict(key=('#dce8ff', 4.6), rim=('#e8f0ff', 8.0), low='#5a9cf0', mid='#1c48b0', high='#081450', sky=1.0, below='#122c70', warm=0.9),
+    # full ahead under a burning sky, then the ship head on as she breaks through (lcd/omens.ts)
+    dict(key=('#ffd0b0', 2.6), rim=('#ff5410', 13.0), low='#ff7a34', mid='#3c3a86', high='#0a0c30', sky=0.95, below='#1c2050', warm=1.5),
+    dict(key=('#cfe8ff', 4.4), rim=('#ff5a18', 15.0), rim2=('#ff7a28', 11.0), low='#8fc4ff', mid='#2c5cb0', high='#0a1644', sky=0.85, below='#14305c', warm=1.6),
+    # the searchlight alone, near
+    dict(key=('#cfe0ff', 3.4), rim=('#ff6a20', 9.0), low='#6a90d0', mid='#1c3c84', high='#060e2c', sky=0.8, below='#0c1a3c', warm=1.2),
 ]
 def lighting(o, place, lamp, way):
     s = bpy.context.scene
@@ -374,6 +379,7 @@ def lighting(o, place, lamp, way):
     eye, to = Vector(place['eye']), Vector(place['to']); back = eye - to; back.y = 0; back.normalize(); right = Vector((0, 1, 0)).cross(back)
     k = place['sun']; key = right * k[0] + Vector((0, k[1], 0)) + back * k[2]
     sun(key, o['key'][0], o['key'][1], 4); sun(right * -k[0] * 0.8 + Vector((0, 0.35, 0)) - back * 0.8, o['rim'][0], o['rim'][1], 8)
+    if 'rim2' in o: sun(right * k[0] * 1.6 + Vector((0, 0.25, 0)) - back * 0.7, o['rim2'][0], o['rim2'][1], 8)
     # the lamps of the ship on herself
     def point(p, power, r=0.3, c=(1, 0.45, 0.10)):
         L = bpy.data.lights.new('p', 'POINT'); L.energy = power * o['warm']; L.color = c; L.shadow_soft_size = r; q = bpy.data.objects.new('p', L); bpy.context.collection.objects.link(q); q.location = p; q.visible_glossy = False
