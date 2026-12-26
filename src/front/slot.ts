@@ -1873,7 +1873,7 @@ history: { head: ['', '種別', 'ボーナス間', ''], rows: st.hist.slice(0, 3
   await breathe();
   await cab.prepare();
   timed('probe');
-  if (!(await probed)) await pace.probe();
+  if (!(await probed)) await pace.probe(true);
   const late = await timingDone(() => tell(1, '準備ができました'));
   if (late !== null) prefs.update({ offset: (offset = late) });
   timed('play');

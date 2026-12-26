@@ -41,27 +41,29 @@ export class Pace {
 
   /**
    * Time the empty display before anything is drawn. A phone that starts out hot may never reach its
-   * own rate in play, and would pass for a 60 Hz one. False when the frames came too unevenly to tell.
+   * own rate in play, and would pass for a 60 Hz one. False when the frames came too unevenly to tell, as while shaders are
+   * built: then they are not used, unless there will be no other chance (`last`).
    */
-  async probe(frames = 12): Promise<boolean> {
+  async probe(last = false, frames = 12): Promise<boolean> {
     const gaps: number[] = [];
-    let last = 0;
+    let before = 0;
     for (let i = 0; i <= frames && !document.hidden; i++) {
       const t = await new Promise<number>(requestAnimationFrame);
-      if (last) gaps.push(t - last);
-      last = t;
+      if (before) gaps.push(t - before);
+      before = t;
     }
-    this.display(gaps);
-    const sorted = gaps.sort((a, b) => a - b);
-    return gaps.length >= 8 && sorted[Math.floor((2 * gaps.length) / 3)] - sorted[Math.floor(gaps.length / 6)] < 2;
+    const sorted = [...gaps].sort((a, b) => a - b);
+    const even = gaps.length >= 8 && sorted[Math.floor((2 * gaps.length) / 3)] - sorted[Math.floor(gaps.length / 6)] < 2;
+    if (even || last) this.display(gaps);
+    return even;
   }
   display(gaps: number[]) {
-    if (gaps.length < 8) return;
-    const sorted = [...gaps].sort((a, b) => a - b), usual = sorted[Math.floor(sorted.length / 3)];
-    // Safari tells the time in whole ms: the mean of those that belong to one frame
-    const one = gaps.filter((g) => Math.abs(g - usual) < usual * 0.35);
     // under one frame at 200 Hz is catching up, not a display
-    this.period = Math.min(this.period, Math.max(5, one.reduce((s, g) => s + g, 0) / one.length));
+    const sorted = gaps.filter((g) => g >= 5).sort((a, b) => a - b), usual = sorted[Math.floor(sorted.length / 3)];
+    if (gaps.length < 8 || !sorted.length) return;
+    // Safari tells the time in whole ms: the mean of those that belong to one frame
+    const one = sorted.filter((g) => Math.abs(g - usual) < usual * 0.35);
+    this.period = Math.min(this.period, one.reduce((s, g) => s + g, 0) / one.length);
   }
 
   /** ms between two frames of the display, as far as known */

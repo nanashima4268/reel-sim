@@ -121,7 +121,7 @@ export async function main(key: string) {
   const since = performance.now();
   await cab.prepare((share, drawing) => tell(0.5 + 0.5 * share, drawing ? '台と店内を描画中' : performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
 
-  if (!(await probed)) await pace.probe();
+  if (!(await probed)) await pace.probe(true);
   cab.photo.still.interval = pace.interval;
 
   const { lender } = cab;

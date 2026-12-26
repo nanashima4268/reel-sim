@@ -60,6 +60,9 @@ test('gaps an iPhone tells unevenly are not late frames', () => {
   p.pace.display([8, 9, 7, 8, 9, 8, 8, 9, 7, 9, 8, 8]);
   expect(p.pace.interval).toBeCloseTo(8.2, 0);
   expect(p.spin((i) => gaps[i % gaps.length], 30)).toBe(0);
+  // while shaders are built
+  p.pace.display([2, 9, 8, 8, 148, 1, 1, 15, 2, 52, 2, 4]);
+  expect(p.pace.interval).toBeCloseTo(8.2, 0);
   // and its real trouble still is
   p.spin(mixed, 2);
   expect(p.pace.step).toBe(1);
