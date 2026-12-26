@@ -45,6 +45,10 @@ async function measure(view: string, secs: number, cash: boolean) {
   for (let i = 0; i < 300 && !page.__games; i++) await wait(100);
   document.getElementById('notice')?.remove();
   await wait(2500);
+  // a first visit may open with a panel of its own
+  const names = () => [...document.querySelectorAll('button')].map((b) => b.getAttribute('aria-label') || b.textContent || '');
+  for (let i = 0; i < 50 && !names().some((n) => n.startsWith('視点')); i++) await wait(100);
+  if (view && !names().some((n) => n.startsWith('視点'))) throw Error(`no key for the view among: ${names().join(' / ')}`);
   const button = (name: string) => [...document.querySelectorAll('button')].find((b) => (b.getAttribute('aria-label') || b.textContent || '').startsWith(name))!;
   // the aiming view is remembered from the run before
   button('目押しの視点から戻る')?.click();

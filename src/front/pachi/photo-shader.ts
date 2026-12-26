@@ -267,10 +267,9 @@ uniform sampler2D moving;
 uniform sampler2D print; // of the board, by itself
 uniform vec4 printed; // where it is seen (z), its pixels per mm, those of the sharp and the wide pictures
 /** The print shines by the lamps behind it, and their pictures are coarse: half as fine as the others, their colour a quarter. What they leave out is put back */
-vec3 fine(vec2 at) {
-  vec2 q = vec2(0.5 + at.x / 434.0, 0.5 - at.y / 462.0);
+vec3 fine(vec2 q, vec2 dx, vec2 dy) {
   float px = mix(printed.w, printed.z, sharpWeight), level = log2(printed.y / px * 2.0);
-  vec3 whole = pow(texture(print, q).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
+  vec3 whole = pow(textureGrad(print, q, dx, dy).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
   const vec3 L = vec3(0.25, 0.6, 0.15);
   float a = dot(whole, L), b = dot(grey, L), c = dot(hue, L);
   vec3 tone = clamp((whole + 0.02 * a + 0.002) / (a + 0.002) * (c + 0.002) / (hue + 0.02 * c + 0.002), 0.3, 3.0);
@@ -284,9 +283,11 @@ void main() {
   vec4 place = back * vec4(gl_FragCoord.xy / frame.xy * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
   vec3 at = place.xyz / place.w, ray = at - cameraPosition;
   vec4 a = texture(kept[0], q), b = lit(texture(kept[1], q)), c = texture(kept[2], q), d = texture(kept[3], q);
-  // of the print itself, wherever it is seen
+  // where the eye meets the print. How finely it is read is worked out for every place: within the branch an iPhone gets it wrong at the edges
   vec2 on = cameraPosition.xy + ray.xy * (printed.x - cameraPosition.z) / ray.z;
-  vec3 ink = printed.y > 0.0 && c.a > 0.004 ? mix(vec3(1.0), fine(on), c.a) : vec3(1.0);
+  on = vec2(0.5 + on.x / 434.0, 0.5 - on.y / 462.0);
+  vec2 dx = dFdx(on), dy = dFdy(on);
+  vec3 ink = printed.y > 0.0 && c.a > 0.004 ? mix(vec3(1.0), fine(on, dx, dy), c.a) : vec3(1.0);
   vec3 l = lit(c.rgb), own = l.x * (at.y < -236.0 ? lensLight : crystalLight) + l.y * mouthLight + lit(d.aaa) * boardLight * ink;
   own += l.z * textureLod(display, clamp((at.xy - screen.xy) / screen.zw, 0.1, 0.9), 1.5).rgb;
   // two LED groups of the frame share a picture: which of them this place is lit by

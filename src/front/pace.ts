@@ -57,9 +57,11 @@ export class Pace {
   }
   display(gaps: number[]) {
     if (gaps.length < 8) return;
-    const sorted = [...gaps].sort((a, b) => a - b);
+    const sorted = [...gaps].sort((a, b) => a - b), usual = sorted[Math.floor(sorted.length / 3)];
+    // Safari tells the time in whole ms: the mean of those that belong to one frame
+    const one = gaps.filter((g) => Math.abs(g - usual) < usual * 0.35);
     // under one frame at 200 Hz is catching up, not a display
-    this.period = Math.min(this.period, Math.max(5, sorted[Math.floor(sorted.length / 3)]));
+    this.period = Math.min(this.period, Math.max(5, one.reduce((s, g) => s + g, 0) / one.length));
   }
 
   /** ms between two frames of the display, as far as known */
@@ -74,8 +76,9 @@ export class Pace {
     if (gap <= 0 || gap > 250) return;
     this.recent.push(gap);
     if (this.recent.length === 60) {
-      this.recent.sort((a, b) => a - b);
-      this.period = Math.min(this.period, this.recent[6]);
+      // a frame that comes late is followed by a short gap, so two are taken together; only a display of another rate counts
+      const two = this.recent.slice(1).map((g, i) => (g + this.recent[i]) / 2).sort((a, b) => a - b)[6];
+      if (two < this.period * 0.75) this.period = two;
       this.recent = [];
     }
     if (spinning) this.spin.push(gap);

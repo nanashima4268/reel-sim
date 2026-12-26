@@ -53,3 +53,14 @@ test('a phone that is hot from the start is not taken for a 60 Hz screen', () =>
   slow.pace.display(Array(12).fill(16.7));
   expect(slow.spin(() => 16.7, 10)).toBe(0);
 });
+test('gaps an iPhone tells unevenly are not late frames', () => {
+  // recorded on an iPhone 17 that kept up with its 120 Hz: whole ms, a long one followed by a short one
+  const gaps = [8, 9, 8, 7, 10, 6, 8, 9, 11, 5, 9, 8, 8, 9, 7, 10, 7, 8, 9, 8, 12, 4, 8, 9];
+  const p = player();
+  p.pace.display([8, 9, 7, 8, 9, 8, 8, 9, 7, 9, 8, 8]);
+  expect(p.pace.interval).toBeCloseTo(8.2, 0);
+  expect(p.spin((i) => gaps[i % gaps.length], 30)).toBe(0);
+  // and its real trouble still is
+  p.spin(mixed, 2);
+  expect(p.pace.step).toBe(1);
+});
