@@ -12,7 +12,7 @@
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
  * It does not start while another program on this Mac may be using a phone (tests of xcodebuild, devicectl). When a case ends without a result, it
  * says whether the page was loaded anew or only the answer was lost, and measures that case once more.
- * A picture of the phone's screen after each case of p1 is kept as out/phone/<label>-<case>.png.
+ * What the canvas shows after each case of p1 is kept as out/phone/<label>-<case>.png.
  * QUERY="&graphics=light" is added to the address of each case.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
@@ -170,7 +170,7 @@ try {
       const line = JSON.stringify({ label, case: one, pace, result: [await run('return window.__proof()'), await run('return window.__proof()')] });
       console.log(line);
       appendFileSync('out/phone.jsonl', line + '\n');
-      writeFileSync(`out/phone/${label}-${one.replaceAll(':', '-')}.png`, Buffer.from(await call('GET', `${at}/screenshot`), 'base64'));
+      writeFileSync(`out/phone/${label}-${one.replaceAll(':', '-')}.png`, Buffer.from((await run('const { renderer: r, scene, camera } = window.__cab; r.render(scene, camera); return r.domElement.toDataURL()')).split(',')[1], 'base64'));
       continue;
     }
     if (process.env.AT) {

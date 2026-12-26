@@ -295,13 +295,16 @@ export class Photo {
 
   /** what waits for the next frame's end */
   private readonly pauses: (() => void)[] = [];
+  /** the view waits for pictures */
+  private hurry = false;
   /** brings a camera's pictures onto the GPU, in the place of the one that was not looked through for the longest time; with `at`, in one go */
   private async fetch(cam: Cam, at?: number) {
     const t = performance.now();
     // one that did not come is asked for again a little later: the view goes on with the others
     if (this.coming.size > 1 || this.coming.has(cam) || !this.wide || t < (this.later.get(cam) ?? 0)) return;
     this.coming.add(cam);
-    const pause = () => (at === undefined ? new Promise<void>((done) => this.pauses.push(done)) : null);
+    let steps = 0;
+    const pause = () => (at !== undefined || (this.hurry && ++steps % 2) ? null : new Promise<void>((done) => this.pauses.push(done)));
     try {
       const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.strips(`${cam.name}.${k}`)));
       let layer = this.layers.findIndex((l, i) => !l && !this.taken.has(i));
@@ -363,6 +366,7 @@ export class Photo {
     const there = cams.map((_, i) => i && this.layers.findIndex((l) => l?.cam === cams[i]));
     const hold = this.hold;
     const missing = shares(off, hold).filter(([i, w]) => w > 0.01 && there[i] < 0);
+    this.hurry = missing.length > 0;
     for (const [i] of missing) void this.fetch(cams[i]);
     // the others come one by one while there is room, those nearest to the player's view first
     if (this.ahead && !this.coming.size && this.layers.includes(null)) {
@@ -422,7 +426,8 @@ export class Photo {
   prepare(scene: T.Scene, camera: T.PerspectiveCamera) {
     if (this.within) return;
     this.within = true;
-    this.pauses.shift()?.();
+    // a frame has room for one small thing beside itself: smooth edges first, then the pictures of the other cameras
+    if (this.hurry || this.still.moving || this.still.ready) this.pauses.shift()?.();
     const { renderer, shared } = this;
     const before = renderer.getRenderTarget(), { autoClear } = renderer;
     const colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
@@ -499,9 +504,9 @@ export class Photo {
   }
 }
 
-/** three steps at a time: while nothing is played yet they need not be so small */
+/** six steps at a time: while nothing is played yet they need not be so small */
 function* few(steps: Generator<void>) {
-  for (let i = 1; !steps.next().done; i++) if (i % 3 === 0) yield;
+  for (let i = 1; !steps.next().done; i++) if (i % 6 === 0) yield;
 }
 
 function plain(p: ImageBitmap) {

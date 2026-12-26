@@ -142,8 +142,8 @@ export class Tightener {
     this.program = link(gl, FRAGMENT);
   }
 
-  /** what to pack of a picture and its smaller copies, in steps an iPhone 17 takes 3 ms for: rows of blocks of a level */
-  static steps([w, h]: [number, number], levels: number, most = 28_000): Rows[][] {
+  /** what to pack of a picture and its smaller copies, in steps an iPhone 17 takes 1.5 ms for: rows of blocks of a level */
+  static steps([w, h]: [number, number], levels: number, most = 14_000): Rows[][] {
     const out: Rows[][] = [[]];
     let room = most;
     for (let level = 0; level < levels; level++) {
