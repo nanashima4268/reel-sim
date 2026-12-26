@@ -146,7 +146,7 @@ export async function main(key: string) {
   for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) window.addEventListener(type, () => (touchedAt = performance.now()), { passive: true });
   /** the last frame with a ball or a figure on the move, and the start of the stretch being judged */
   let [playedAt, judgedAt] = [0, 0];
-  // Safari keeps the pages one has left, each with all its pictures: a phone closes the third. They are let go of on leaving
+  // Safari keeps the pages one has left, this one with 300 MB of pictures: they are let go of on leaving, and it starts anew when gone back to
   let left = false;
   window.addEventListener('pagehide', () => ((left = true), cab.renderer.forceContextLoss()));
   window.addEventListener('pageshow', (e) => e.persisted && location.reload());
