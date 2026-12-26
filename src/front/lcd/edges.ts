@@ -5,7 +5,8 @@
  */
 import * as THREE from 'three';
 
-export function edgeMaterial(map: THREE.Texture): THREE.ShaderMaterial {
+/** `lift`: how many times brighter its darkest parts come out; full light and the hues stay */
+export function edgeMaterial(map: THREE.Texture, lift = 1): THREE.ShaderMaterial {
   return new THREE.ShaderMaterial({
     uniforms: { map: { value: map } },
     depthTest: false,
@@ -32,7 +33,7 @@ export function edgeMaterial(map: THREE.Texture): THREE.ShaderMaterial {
           float s=seen(b);
           c=s<lo||s>hi?a:b;
         }
-        gl_FragColor=vec4(c,1.);
+        ${lift === 1 ? '' : `c*=${lift.toFixed(3)}/(1.+${(lift - 1).toFixed(3)}*max(c.r,max(c.g,c.b)));\n        `}gl_FragColor=vec4(c,1.);
         #include <colorspace_fragment>
       }`,
   });

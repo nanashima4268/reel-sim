@@ -12,13 +12,22 @@ import { PACHI_MACHINES } from '../../machines/registry.ts';
 import { actions, applyThemeAttributes } from '../../ui/bridge.ts';
 import '../../ui/theme.css';
 import { LIGHT_TEXT, SLOW_MS, step, tell } from '../boot.ts';
+import { SURROUNDINGS } from '../graphics.ts';
 import { atRest, lenderType } from '../lender-screen.ts';
+import { Pace, STEPS } from '../pace.ts';
 import { bindView } from '../view-control.ts';
 import { PachiLcd } from './lcd/picture.ts';
-import { buildCabinet, type PachiView } from './cabinet.ts';
+import type { PachiView } from './eye.ts';
 import { bindHands } from './hands.ts';
+import { buildPhotoCabinet } from './photo-cabinet.ts';
+import { PHOTO } from './photo-place.ts';
 import { PachiSound } from './sound.ts';
 import { TrayBalls } from './tray-balls.ts';
+
+/** play is judged in stretches as long as a slot machine's game, and the quality settled after each */
+const STRETCH_MS = 4000;
+/** nothing moves but the ice and the sea: under one frame at 60 fps, over one at 120 */
+const IDLE_MS = 12;
 
 export async function main(key: string) {
   const machine = PACHI_MACHINES[key as (typeof PACHI)[number]];
@@ -27,14 +36,13 @@ export async function main(key: string) {
   const table = new Table(board, machine.spec, seed, 0.006);
   const purse = (table.purse = new Purse());
   const canvas = document.getElementById('view') as HTMLCanvasElement;
-  const cave = new Image();
-  cave.src = './panels/ice-cave.webp';
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却'), document.fonts.load('700 16px Gauge', '0'), lenderType()]);
   await step(0.05, '台と店内を組み立て中');
   const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
-  const cab = await buildCabinet(canvas, board, await cave.decode().then(() => cave, () => null), lcd);
+  // the machine as it was photographed (decision 0043). ?photo=<where other photographs are> is for tools
+  const cab = await buildPhotoCabinet(canvas, board, lcd, new URLSearchParams(location.search).get('photo') ?? `./${PHOTO}`, (x) => tell(0.05 + 0.4 * x));
 
   // the page round the machine, in the look of the slot machines' (docs/specs/ui.md); its panels come at stage 6
   applyThemeAttributes('p1', 'A');
@@ -92,12 +100,31 @@ export async function main(key: string) {
   addEventListener('resize', cab.resize);
   bindView(canvas, cab.control, cab.aim, hands.pick, () => false, () => false);
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
-  Object.assign(window, { __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands, __sound: sound });
+  // the lightest picture is the last step from the start
+  const steps = SURROUNDINGS ? STEPS : STEPS.slice(-1);
+  const pace = new Pace(steps.length, true);
+  let quality = STEPS[0];
+  /** when the scene and the LCD were last drawn; -Infinity = draw on the next frame */
+  let [drawnAt, lcdAt] = [-Infinity, -Infinity];
+  const setQuality = (n: number) => {
+    if (quality === steps[n]) return;
+    quality = steps[n];
+    cab.setDensity(quality.density);
+    lcd.setScale(quality.lcdScale);
+    drawnAt = lcdAt = -Infinity;
+  };
+  setQuality(0);
+  Object.assign(window, { __pace: pace, __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands, __sound: sound });
   await step(0.5, LIGHT_TEXT);
+  // the display's rate, while nothing is drawn yet; again at the end if the shaders have disturbed it
+  const probed = pace.probe();
   const since = performance.now();
   await cab.prepare((share, drawing) => tell(0.5 + 0.5 * share, drawing ? '台と店内を描画中' : performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
 
-  const { lender } = cab.room;
+  if (!(await probed)) await pace.probe(true);
+  cab.photo.still.interval = pace.interval;
+
+  const { lender } = cab;
   // what the unit's panel tells: the card and the balls that were counted. It is worked from stage 5 on
   const panel = atRest(250);
   let [lending, shown] = [0, -1e6];
@@ -115,7 +142,16 @@ export async function main(key: string) {
   let last = performance.now();
   let owed = 0;
   let spins = 0;
+  let touchedAt = 0;
+  for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) window.addEventListener(type, () => (touchedAt = performance.now()), { passive: true });
+  /** the last frame with a ball or a figure on the move, and the start of the stretch being judged */
+  let [playedAt, judgedAt] = [0, 0];
+  // Safari keeps the pages one has left, this one with 300 MB of pictures: they are let go of on leaving, and it starts anew when gone back to
+  let left = false;
+  window.addEventListener('pagehide', () => ((left = true), cab.renderer.forceContextLoss()));
+  window.addEventListener('pageshow', (e) => e.persisted && location.reload());
   const frame = (now: number) => {
+    if (left) return;
     // after a pause play goes on from where it was, instead of catching up
     const ms = Math.min(100, Math.max(0, now - last));
     hands.tick(ms);
@@ -140,6 +176,16 @@ export async function main(key: string) {
         sound.spin(lcd.start(e.draw, now), now);
       }
     }
+    const playing = table.world.balls.length > 0 || trays.awake > 0 || table.game.s.phase !== 'idle';
+    // a view that moves sees to its own fineness (photo-still.ts), and pictures that arrive slow a frame down on any device
+    pace.frame(now, playing && !cab.photo.worked && !cab.photo.still.moving);
+    if (playing) playedAt = now;
+    if (now - playedAt > 2000) setQuality(0); // a still machine is looked at closely: show it in full again
+    else if (now - judgedAt > STRETCH_MS) {
+      judgedAt = now;
+      setQuality(pace.lever());
+      cab.photo.still.interval = pace.interval;
+    }
     cab.field.place(table.world, table.world.open, ms);
     moment = now;
     trays.advance(ms);
@@ -148,8 +194,14 @@ export async function main(key: string) {
     cab.tick(now);
     showPanel(now);
     const { held: waiting } = table.game.s;
-    lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
-    cab.renderer.render(cab.scene, cab.camera);
+    if (now - lcdAt >= quality.lcdMs - 4) {
+      lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
+      lcdAt = now;
+    }
+    if (playing || now - touchedAt < 400 || now - drawnAt >= IDLE_MS) {
+      cab.renderer.render(cab.scene, cab.camera);
+      drawnAt = now;
+    }
     const { shot, paid } = table.game.s;
     const { upper, lower, counted, full } = purse.s;
     [paid - shot, upper + lower, counted, spins].forEach((n, i) => {

@@ -11,6 +11,8 @@ export class ViewControl {
   y = 0;
   tray = false;
   mmPerPixel = 1;
+  /** how much there is to see round the machine, if that ends somewhere: to either side, below and above the origin, mm */
+  room: [side: number, low: number, high: number] | null = null;
 
   reset() {
     this.zoom = 1;
@@ -49,7 +51,14 @@ export class ViewControl {
   }
 
   aim(camera: PerspectiveCamera, cy: number, d: number, height: number, floor: number) {
-    const y = clamp(cy + this.y, floor, 650);
+    let y = clamp(cy + this.y, floor, 650);
+    if (this.room && !this.tray) {
+      // the player steps back only until the edge comes into view
+      const [side, low, high] = this.room, tall = d * Math.tan((camera.fov * Math.PI) / 360);
+      const least = Math.max((tall * camera.aspect) / (side - Math.abs(this.x)), tall / (high - y), tall / (y - low));
+      this.zoom = Math.max(this.zoom, Math.min(1, least));
+      y = Math.min(Math.max(y, low + tall / this.zoom), high - tall / this.zoom);
+    }
     this.y = y - cy;
     const z = this.tray ? 76 : 0;
     const radius = d * Math.hypot(1, 0.12);

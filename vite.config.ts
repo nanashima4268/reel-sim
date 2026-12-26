@@ -107,7 +107,7 @@ export default defineConfig({
       selfDestroying: !SERVICE_WORKER,
       injectManifest: {
         // everything play needs: the site's whole output but the 404 page, icons and install pictures
-        globPatterns: ['index.html', 'favicon.svg', 'assets/*', 'fonts/*.woff2', 'type/*.woff2', 'lcd/*', 'panels/*', 'sounds/**/*.mp3'],
+        globPatterns: ['index.html', 'favicon.svg', 'assets/*', 'fonts/*.woff2', 'type/*.woff2', 'lcd/*', 'panels/*', 'photo/**/*', 'sounds/**/*.mp3'],
         maximumFileSizeToCacheInBytes: 20_000_000, // the default would drop large files with only a warning
       },
     }),

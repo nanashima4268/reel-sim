@@ -3,6 +3,7 @@
  *   node tools/shot.ts <name> [options]                  → out/shot/<name>/<machine>-<label>.png
  *   --machines m1,m2,m3   default: all
  *   --view focus          comma-separated: focus, aim, full, counter, side, tray, or a camera x/y/z/tx/ty/tz (mm)
+ *                         eye:<yaw>/<pitch>/<zoom>/<x>/<y>  the focus view as a player turns (degrees), nears and moves it (mm)
  *   --play "Space +1500 1 2 3 +3000"
  *                         steps in order, before the last pictures: a key, +<ms> to let time pass, `auto` to
  *                         switch auto play, shot:<label> for pictures on the way, down:<key> and up:<key> to hold a key
@@ -14,6 +15,8 @@
  *   --at "<js>"           starts just before the first game for which this is true; `g` is a SceneGame (tools/scene.ts), e.g.
  *                         "g.outcomes.some((o) => o.kind === 'preFail')". `seed` and `set` in --query choose the session,
  *                         --lead <n> starts n games earlier
+ *   --against <png>       compares the first picture with this file of the same size, such as a path-traced one
+ *                         (tools/blender/bake.sh --view): <machine>-<label>.against.png shows the file, the game, and the difference
  *   --film <fps>          films the steps of --play from the first view → out/film/<name>-<machine>.mp4 (ffmpeg),
  *                         and writes when each step was made to <machine>.txt
  *   --page                the whole page with its controls instead of the cabinet alone
@@ -55,10 +58,11 @@ const { values: opt, positionals } = parseArgs({
     at: { type: 'string' },
     lead: { type: 'string', default: '0' },
     film: { type: 'string' },
+    against: { type: 'string' },
   },
 });
 const views = opt.view.split(',');
-for (const v of views) if (!['focus', 'aim', 'full', 'counter', 'side', 'tray'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
+for (const v of views) if (!v.startsWith('eye:') && !['focus', 'aim', 'full', 'counter', 'side', 'tray'].includes(v) && v.split('/').map(Number).filter(Number.isFinite).length !== 6) throw Error(`unknown view: ${v}`);
 const [width, height] = (opt.size ?? (opt.page ? '1366x850' : '800x1000')).split('x').map(Number);
 const dir = `out/shot/${positionals[0] ?? 'current'}`;
 
@@ -255,9 +259,20 @@ async function shoot(browser: Browser, origin: string, machine: string, who: str
     const pictures: Pictures = new Map();
     const take = async (label: string) => {
       for (const view of views) {
-        const name = [machine, label, view.replaceAll('/', '_')].filter(Boolean).join('-');
-        const fixed = view === 'side' ? [950, 60, 1400, 0, -35, -80] : view.includes('/') ? view.split('/').map(Number) : null;
-        if (view === 'tray') {
+        const name = [machine, label, view.replaceAll(/[/:]/g, '_')].filter(Boolean).join('-');
+        const fixed = view === 'side' ? [950, 60, 1400, 0, -35, -80] : view.includes('/') && !view.startsWith('eye:') ? view.split('/').map(Number) : null;
+        if (view.startsWith('eye:')) {
+          await page.evaluate(async (at) => {
+            document.body.dataset.shotView = '';
+            const bridge = '/src/ui/bridge.ts';
+            (await import(/* @vite-ignore */ bridge)).actions.setView('focus');
+            const cab = (window as unknown as Held).__cab;
+            const [yaw, pitch, zoom, x, y] = at;
+            Object.assign(cab.control, { yaw: (yaw * Math.PI) / 180, pitch: (pitch * Math.PI) / 180, zoom: zoom || 1, x: x || 0, y: y || 0 });
+            cab.aim();
+          }, view.slice(4).split('/').map(Number));
+          await pass(page, 50);
+        } else if (view === 'tray') {
           // the player's look down into the tray (1・3号機), as from the tray button
           await page.evaluate(() => window.dispatchEvent(new CustomEvent('rs-camera', { detail: 'tray' })));
           await pass(page, 1200);
@@ -401,6 +416,28 @@ async function compare(page: Page, before: Buffer, after: Buffer) {
   }, [before, after].map((x) => x.toString('base64')));
 }
 
+/** how far two pictures lie apart on the whole: by pixel, without their fine detail, and in the mean of each colour */
+async function apart(page: Page, one: Buffer, other: Buffer) {
+  return page.evaluate(async (files) => {
+    const read = async (scale: number) => Promise.all(files.map(async (f) => {
+      const p = await createImageBitmap(await (await fetch(`data:image/png;base64,${f}`)).blob());
+      const c = new OffscreenCanvas(Math.round(p.width / scale), Math.round(p.height / scale));
+      const g = c.getContext('2d')!;
+      g.imageSmoothingQuality = 'high';
+      g.drawImage(p, 0, 0, c.width, c.height);
+      return g.getImageData(0, 0, c.width, c.height).data;
+    }));
+    const far = ([a, b]: Uint8ClampedArray[]) => {
+      let [sum, n] = [0, 0];
+      const shift = [0, 0, 0];
+      for (let i = 0; i < Math.min(a.length, b.length); i += 4) for (let k = 0; k < 3; k++) (sum += Math.abs(a[i + k] - b[i + k]), (shift[k] += b[i + k] - a[i + k]), n++);
+      return { mean: sum / n, shift: shift.map((x) => (x * 3) / n) };
+    };
+    const [full, small] = [far(await read(1)), far(await read(8))];
+    return { all: full.mean, soft: small.mean, shift: full.shift };
+  }, [one, other].map((x) => x.toString('base64')));
+}
+
 /**
  * The pictures of another commit, from a copy of its files with this checkout's node_modules. They are
  * the same every time, so they are kept until this tool or the options change.
@@ -450,6 +487,13 @@ try {
   for (const [name, png] of now) {
     await writeFile(`${dir}/${name}.png`, png);
     const before = base?.get(name);
+    if (opt.against && name === [...now.keys()][0]) {
+      const other = await browser.newPage();
+      const d = await compare(other, await readFile(opt.against), png);
+      const mean = await apart(other, await readFile(opt.against), png);
+      await writeFile(`${dir}/${name}.against.png`, Buffer.from(d.png, 'base64'));
+      console.log(`${dir}/${name}.against.png  mean difference ${mean.all.toFixed(1)}/255, ${mean.soft.toFixed(1)} after blurring by 8 px, colours off by ${mean.shift.map((x) => x.toFixed(1)).join(' ')}`);
+    }
     if (!before) console.log(`${dir}/${name}.png${base ? '  has nothing to compare with' : ''}`);
     else {
       const d = await compare(page!, before, png);

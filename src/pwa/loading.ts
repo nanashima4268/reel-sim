@@ -3,6 +3,7 @@
  * the scripts, instead of each script asking for it when it gets that far, and shows how much has arrived
  * (docs/specs/loading.md). tools/load-check.ts tells when a file is missing here or is not needed any more.
  */
+import { FIRST, PHOTO } from '../front/pachi/photo-place.ts';
 import { MACHINES, PACHI_MACHINES, shortName } from '../machines/registry.ts';
 
 /** [address, how it is used, whether it is fetched as the scripts fetch it (CORS), bytes] */
@@ -29,7 +30,7 @@ const FILES: Record<string, readonly (readonly [string, Need[1], 0 | 1])[]> = {
   '2a': [...ALL, ...M2],
   '2b': [...ALL, ...M2],
 };
-const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700'), ...pictures(0, 'panels/ice-cave'), ...pictures(1, 'lcd/aurora-far', 'lcd/aurora-ice')] };
+const PACHI_FILES: Record<string, (typeof FILES)[string]> = { p1: [...fonts('type/bizudpgothic', 'type/barlowcondensed', 'fonts/lend-400', 'fonts/lend-700'), ...pictures(0, 'panels/aurora-ice'), ...pictures(1, ...['far', 'ice', 'parts', 'ship-0', 'ship-1', 'ship-2', 'ship-3'].map((n) => `lcd/aurora-${n}`)), ...FIRST.map((n) => [`${PHOTO}${n}`, 'fetch', 1] as const)] };
 /** the loading screen in the machine's own look: its lower panel (among the files above), the part of it to keep in view, the colour the picture ends in below, the machine's bright colour (--highlight in src/ui/theme.css) and the face of its name */
 const M2_LOOK = { art: 'panels/ruby-lower.webp', at: '86% 40%', ground: '#2a0708', bright: '#f2c14e', face: 'Shaft' };
 const LOOKS: Record<string, typeof M2_LOOK> = {
@@ -38,7 +39,7 @@ const LOOKS: Record<string, typeof M2_LOOK> = {
   m3: { art: 'panels/fox-lower.webp', at: '84% 30%', ground: '#1c0a26', bright: '#ff8a4a', face: 'Matsuri' },
   '2a': M2_LOOK,
   '2b': M2_LOOK,
-  p1: { art: 'panels/ice-cave.webp', at: '50% 60%', ground: '#0d2a40', bright: '#ff9a3c', face: 'PanelUI' },
+  p1: { art: 'panels/aurora-ice.webp', at: '50% 100%', ground: '#0a1a33', bright: '#ff9a3c', face: 'PanelUI' },
 };
 /** the tray of the machines that pay medals out: a script of its own, with the physics */
 export const TRAY_SCRIPTS = /^assets\/(medals|rapier)-.*\.(js|wasm)$/;
