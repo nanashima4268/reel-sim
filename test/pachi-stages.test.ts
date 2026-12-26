@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { STAGES, Voyage } from '../src/front/pachi/lcd/stages.ts';
+import { SAILED, Voyage } from '../src/front/pachi/lcd/stages.ts';
 
 describe('the places the ship sails through', () => {
   test('follow from the seed and the count of draws alone', () => {
@@ -27,6 +27,6 @@ describe('the places the ship sails through', () => {
       seen.add(v.at);
       stay = 0;
     }
-    expect(seen.size).toBe(STAGES.length);
+    expect(seen.size).toBe(SAILED);
   });
 });

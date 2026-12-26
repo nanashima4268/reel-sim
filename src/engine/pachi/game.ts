@@ -64,6 +64,11 @@ export interface Held {
   kind: number;
   pattern: number;
 }
+/** what is settled about a held ball before its draw: its outcome, and whether a loss will reach however many balls are held then */
+export interface Foresight {
+  outcome: Outcome;
+  sure: 'super' | 'reach' | 'none';
+}
 export interface Draw {
   special: 1 | 2;
   outcome: Outcome;
@@ -120,6 +125,8 @@ export class PachiGame {
   s: GameState;
   private rng: Rng;
   private out: GameEvent[] = [];
+  /** Told what each ball held on special draw 1 is worth: for the look-ahead alone (omen.ts), so it is no event that others hear */
+  foretell: ((f: Foresight | null) => void) | null = null;
 
   constructor(spec: PachiSpec, seed: number, state?: GameState) {
     this.spec = spec;
@@ -169,6 +176,7 @@ export class PachiGame {
       if (s.held[i].length < 4) {
         s.held[i].push(held);
         this.out.push({ t: 'hold', special: i ? 2 : 1, held: s.held[i].length });
+        if (i === 0) this.foretell?.(this.foresee(held));
       }
     }
     if (at === 'gate') {
@@ -275,6 +283,16 @@ export class PachiGame {
   judge(special: 1 | 2, h: Held): Outcome {
     if (h.win < this.spec.jackpot) return 'jackpot';
     return special === 2 && h.win < this.spec.jackpot + this.spec.small ? 'small' : 'miss';
+  }
+
+  /** what a ball held on special draw 1 is worth; null while nothing may be foretold */
+  private foresee(h: Held): Foresight | null {
+    const { spec } = this;
+    if (this.right) return null;
+    const outcome = this.judge(1, h);
+    // how a loss is drawn hangs on the balls held when it starts, so only what comes in every case is known
+    const all = spec.miss.map((list) => pick(list, h.pattern).id);
+    return { outcome, sure: all.every((id) => id === 'super') ? 'super' : all.every((id) => id === 'super' || id === 'reach') ? 'reach' : 'none' };
   }
 
   private start(): void {

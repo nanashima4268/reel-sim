@@ -15,6 +15,9 @@ type V3 = [number, number, number];
  */
 export interface Place { eye: V3; to: V3; fov: number; beam: [number, number]; sun: V3; crop: [number, number, number, number]; plane: V3 }
 export const PLACES = places as unknown as Place[];
+/** the places she sails through in normal play come first; then full ahead (omens.ts). The cameras after that belong to pictures of omens.ts */
+export const SAILED = 4;
+export const AHEAD = 4;
 
 export interface Stage {
   key: string;
@@ -80,6 +83,13 @@ export const STAGES: Stage[] = [
     cloud: '#86b0ff', cloudDark: '#102a80', clouds: 0.7, stars: 0.6, curtain: 0.35, curtainLow: '#6affd8', curtainHigh: '#8a7bff',
     deep: '#0a1f52', shallow: '#2f6fb8', ice: 0.4, snow: 0.2, wind: 0.35, land: 3,
   },
+  {
+    // full ahead: the last light burns under a dark sky, the wind stands against her
+    key: '#ffd8bc', shade: '#1a1a52', sky: '#8a5aa8', rim: '#ff6a28', fog: '#7c3044', clear: 105,
+    zenith: '#080a2c', middle: '#3a2874', low: '#ff6424', glow: '#ffb84a', glowAt: 0.28, moon: [0.7, 0.0, 0, 0],
+    cloud: '#ff7440', cloudDark: '#261246', clouds: 0.85, stars: 0.15, curtain: 0, curtainLow: '#35ffb0', curtainHigh: '#3a6bff',
+    deep: '#0a0a30', shallow: '#7a3c62', ice: 0.66, snow: 0.55, wind: 3.2, land: 1,
+  },
 ];
 
 /** Tells after how many draws the place changes, and where to. */
@@ -89,14 +99,14 @@ export class Voyage {
   private left: number;
   constructor(seed: number) {
     this.rng = new Rng(seed ^ 0x51ed270b);
-    this.at = this.rng.next() % STAGES.length;
+    this.at = this.rng.next() % SAILED;
     this.left = this.length();
   }
   private length = () => 6 + (this.rng.next() % 6);
   /** another draw starts; true if the ship has come to another place */
   next(): boolean {
     if (--this.left > 0) return false;
-    this.at = (this.at + 1 + (this.rng.next() % (STAGES.length - 1))) % STAGES.length;
+    this.at = (this.at + 1 + (this.rng.next() % (SAILED - 1))) % SAILED;
     this.left = this.length();
     return true;
   }

@@ -39,7 +39,7 @@ export async function main(key: string) {
   // the legends are painted once: their face has to be there
   await Promise.allSettled([document.fonts.load('16px PanelUI', '玉貸返却'), document.fonts.load('700 16px Gauge', '0'), lenderType()]);
   await step(0.05, '台と店内を組み立て中');
-  const lcd = new PachiLcd(seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const lcd = new PachiLcd(machine.omens, seed, matchMedia('(prefers-reduced-motion: reduce)').matches);
   await lcd.load();
   // the machine as it was photographed (decision 0043). ?photo=<where other photographs are> is for tools
   const cab = await buildPhotoCabinet(canvas, board, lcd, new URLSearchParams(location.search).get('photo') ?? `./${PHOTO}`, (x) => tell(0.05 + 0.4 * x));
@@ -114,6 +114,12 @@ export async function main(key: string) {
     drawnAt = lcdAt = -Infinity;
   };
   setQuality(0);
+  /** the look a ball comes in with, told before the event itself: the sound for it */
+  let [clock, look] = [0, 0];
+  table.game.foretell = (f) => (look = lcd.hold(f, clock));
+  // the display's pictures that can wait: a little of them at a time, when nothing else is in the way
+  const waiting: (() => void)[] = [];
+  let laidAt = 0;
   Object.assign(window, { __pace: pace, __cab: cab, __table: table, __lcd: lcd, __trays: trays, __hands: hands, __sound: sound });
   await step(0.5, LIGHT_TEXT);
   // the display's rate, while nothing is drawn yet; again at the end if the shaders have disturbed it
@@ -156,13 +162,15 @@ export async function main(key: string) {
     const ms = Math.min(100, Math.max(0, now - last));
     hands.tick(ms);
     owed += ms * (TICKS / 1000);
-    last = now;
+    last = clock = now;
     for (; owed >= 1; owed--) {
       moment = now - (owed * 1000) / TICKS;
       for (const e of table.step()) {
         sound.event(e, moment, table.power);
+        if (e.t === 'win') lcd.won();
+        if (e.t === 'hold' && e.special === 1) sound.held(look);
         if (e.t === 'stop') {
-          lcd.stop();
+          lcd.stop(now);
           sound.spun(now);
         }
         if (e.t === 'shot') trays.take();
@@ -178,7 +186,9 @@ export async function main(key: string) {
     }
     const playing = table.world.balls.length > 0 || trays.awake > 0 || table.game.s.phase !== 'idle';
     // a view that moves sees to its own fineness (photo-still.ts), and pictures that arrive slow a frame down on any device
-    pace.frame(now, playing && !cab.photo.worked && !cab.photo.still.moving);
+    const laid = waiting.length > 0 && !cab.photo.worked && ms < 34 && now - laidAt > 60;
+    if (laid) (laidAt = now), waiting.shift()!();
+    pace.frame(now, playing && !cab.photo.worked && !laid && !cab.photo.still.moving);
     if (playing) playedAt = now;
     if (now - playedAt > 2000) setQuality(0); // a still machine is looked at closely: show it in full again
     else if (now - judgedAt > STRETCH_MS) {
@@ -191,11 +201,11 @@ export async function main(key: string) {
     trays.advance(ms);
     sound.tick(now, purse.s.full);
     cab.deck.place(trays);
-    cab.tick(now);
+    cab.tick(now, lcd.light);
     showPanel(now);
-    const { held: waiting } = table.game.s;
+    const { held } = table.game.s;
     if (now - lcdAt >= quality.lcdMs - 4) {
-      lcd.draw(cab.renderer, now, waiting[1].length || waiting[0].length);
+      lcd.draw(cab.renderer, now, held[1].length || held[0].length);
       lcdAt = now;
     }
     if (playing || now - touchedAt < 400 || now - drawnAt >= IDLE_MS) {
@@ -213,6 +223,7 @@ export async function main(key: string) {
     requestAnimationFrame(frame);
   };
   requestAnimationFrame(frame);
+  void lcd.later({ renderer: cab.renderer, cut: (file) => cab.photo.files.strips(file), pause: () => new Promise((done) => waiting.push(done)) }).catch(() => undefined);
   document.getElementById('ui-root')!.append(root); // not earlier: it would lie on the loading screen
   document.getElementById('loading')?.remove();
 }

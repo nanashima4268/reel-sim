@@ -15,6 +15,8 @@ import { MOST_TRAY, type TrayBalls } from './tray-balls.ts';
 const MOST = 120;
 /** where the display's picture lies (mm), and how bright it is against white paper in the hall (tools/blender/works.py) */
 const DISPLAY = { z: F.lcd.z + 6, power: 1.25 };
+/** the display asks nothing of the lamps */
+const REST = { hue: new T.Color(), much: 0, dark: 0 };
 /** the figures left on the card stand just before their smoked cover */
 const CARD = { x: 127, y: -293, w: 40, h: 20 };
 
@@ -160,18 +162,26 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
   // the LEDs in the frame: as bright as the white they were photographed with, so how bright each lamp is stays with who builds it
   const c0 = new T.Color(0.22, 0.92, 2.5), green = new T.Color(0.06, 1.35, 0.5), warm = new T.Color(1, 1, 1);
   let lit = -1;
-  const tick = (t: number) => {
-    const step = calm.matches ? 0 : Math.floor(t / 50);
+  const dim = new T.Color();
+  /** `on`: what the display's warnings do to the lamps: a colour they take on, how far, and how dark they are held */
+  const tick = (t: number, on = REST) => {
+    const busy = on.much > 0.01 || on.dark > 0.01;
+    const step = busy ? Math.floor(t / 16) : calm.matches ? 0 : Math.floor(t / 50);
     if (step !== lit) {
       lit = step;
-      const at = step * 0.05;
+      const at = busy ? t / 1000 : step * 0.05;
       const breath = 0.94 + 0.13 * Math.sin(at * 2.4);
       photo.ice((i, c) => {
         if (white) return c.setRGB(1, 1, 1);
         const u = (i + 0.5) / 8;
         const wave = 0.5 + 0.5 * Math.sin(u * 11 - at * 0.5);
-        return c.copy(c0).lerp(green, 0.85 * wave ** 5).multiplyScalar(breath * (0.8 + 0.25 * Math.sin(u * 37 - at * 2.6)));
+        c.copy(c0).lerp(green, 0.85 * wave ** 5).multiplyScalar(breath * (0.8 + 0.25 * Math.sin(u * 37 - at * 2.6)));
+        // a warning runs up both sides to the title
+        const side = Math.abs(u - 0.5) * 2, run = 0.65 + 0.35 * Math.sin(side * 5 + at * 21);
+        // an LED shows one colour or the other: halfway between them would be grey
+        return c.multiplyScalar(1 - 0.94 * on.dark).lerp(dim.copy(on.hue).multiplyScalar(3.1 * run * on.much ** 0.6), Math.min(1, on.much * 4));
       });
+      for (const name of ['crystal', 'board'] as const) photo.light(name, dim.setScalar((1 - 0.8 * on.dark) * (1 - 0.6 * on.much)).add(new T.Color().copy(on.hue).multiplyScalar(1.1 * on.much)));
       photo.light('lens', warm.setScalar(deck.glow.value));
     }
     photo.reflect(t);
@@ -186,7 +196,8 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
     shaders.ask({ what: scene, camera, scene });
     await shaders.built((x) => say(0.7 * x, false));
     lcd.draw(renderer, performance.now(), 0);
-    await shaders.draw(still, (x) => say(0.7 + 0.1 * x, true));
+    await lcd.first(shaders, (x) => say(0.7 + 0.05 * x, true));
+    await shaders.draw(still, (x) => say(0.75 + 0.05 * x, true));
     await shaders.draw({ what: scene, camera }, (x) => say(0.8 + 0.2 * x, true));
     renderer.render(scene, camera);
     for (const o of sets) o.count = 0;
