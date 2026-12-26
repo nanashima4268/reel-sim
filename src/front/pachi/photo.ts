@@ -15,8 +15,8 @@ import { Still } from './photo-still.ts';
 
 /** only what is drawn into the picture of moving things, for the covers; and that together with the screen */
 export const BEHIND = 1;
-/** how many of the wide cameras stay on the GPU at once, by the quality chosen: six stand round the player's own view */
-const KEEP = graphics === 'full' ? 6 : graphics === 'light' ? 4 : 3;
+/** how many of the wide cameras stay on the GPU at once, by the quality chosen: six stand round the player's own view, two more to either side */
+const KEEP = graphics === 'full' ? 8 : graphics === 'light' ? 4 : 3;
 /** pixels of the depth of a sheet for each of its own */
 const DEEP = 0.7;
 /** ms a camera that has just arrived takes to come in */
@@ -64,9 +64,8 @@ export class Photo {
   private readonly wides: Cam[];
   /** which camera is on which layer, since when, and when it was last looked through */
   private readonly layers: ({ cam: Cam; at: number; used: number } | null)[];
-  private readonly coming = new Set<Cam>();
-  /** layers being filled */
-  private readonly taken = new Set<number>();
+  private coming: Promise<void> | null = null;
+  private askedAt = -Infinity;
   private readonly later = new Map<Cam, number>();
   private readonly moving = new T.WebGLRenderTarget(4, 4, { depthBuffer: true, generateMipmaps: false });
   private readonly mean = new T.WebGLRenderTarget(16, 12, { depthBuffer: false, generateMipmaps: true, minFilter: T.LinearMipmapLinearFilter, type: T.HalfFloatType });
@@ -102,7 +101,8 @@ export class Photo {
     tell(0.6);
     const photo = new Photo(renderer, files, front, display);
     for (const _ of photo.deepen(photo.sharp, 0, front)) await breathe();
-    for (const _ of few(photo.loader.lay(photo.sharp, 0, [whole(pictures[0])], [whole(pictures[1]!)], [whole(pictures[2]!)]))) await breathe();
+    for (const _ of few(photo.loader.lay(photo.sharp, 0, [whole(pictures[0])]))) await breathe();
+    for (const _ of few(photo.loader.lamps(photo.sharp, 0, [whole(pictures[1]!)], [whole(pictures[2]!)]))) await breathe();
     if (pictures[3] && photo.hall) for (const _ of few(photo.layHall(photo.hall, 0, front, [whole(pictures[3])]))) await breathe();
     // the other cameras' pictures pass through others, which are made now and kept
     photo.loader.empty();
@@ -304,37 +304,40 @@ export class Photo {
   private readonly pauses: (() => void)[] = [];
   /** the view waits for pictures */
   private hurry = false;
-  /** brings a camera's pictures onto the GPU, in the place of the one that was not looked through for the longest time; with `at`, in one go */
-  private async fetch(cam: Cam, at?: number) {
+  /** brings a camera's pictures onto the GPU, one camera at a time; with `at`, in one go */
+  private fetch(cam: Cam, at?: number) {
     const t = performance.now();
     // one that did not come is asked for again a little later: the view goes on with the others
-    if (this.coming.size > 1 || this.coming.has(cam) || !this.wide || t < (this.later.get(cam) ?? 0)) return;
-    this.coming.add(cam);
+    if (this.coming || !this.wide || t < (this.later.get(cam) ?? 0)) return;
+    // while the player turns the machine, the cameras passed by would all be asked for
+    if (this.still.moving && t - this.askedAt < 600) return;
+    this.askedAt = t;
+    this.coming = this.bring(cam, this.wide, at).catch(() => void this.later.set(cam, t + 10_000)).finally(() => (this.coming = null));
+  }
+  private async bring(cam: Cam, wide: Sheets, at?: number) {
+    const { files, loader, hallWide } = this;
     let steps = 0;
-    const pause = () => (at !== undefined || (this.hurry && ++steps % 2) ? null : new Promise<void>((done) => this.pauses.push(done)));
-    try {
-      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.strips(`${cam.name}.${k}`, k === 'l')));
-      let layer = this.layers.findIndex((l, i) => !l && !this.taken.has(i));
-      if (layer < 0) layer = this.layers.reduce((least, l, i) => (!this.taken.has(i) && (this.taken.has(least) || l!.used < this.layers[least]!.used) ? i : least), 0);
-      this.layers[layer] = null;
-      this.taken.add(layer);
-      try {
-        this.changed = true;
-        await pause();
-        for (const _ of this.deepen(this.wide, layer, cam)) await pause();
-        for (const _ of this.loader.lay(this.wide, layer, p[0], p[1], p[2])) await pause();
-        if (p[3] && this.hallWide) for (const _ of this.layHall(this.hallWide, layer, cam, p[3])) await pause();
-      } finally {
-        this.taken.delete(layer);
-      }
-      const now = performance.now();
-      this.layers[layer] = { cam, at: at ?? now, used: now };
-      this.changed = true;
-    } catch {
-      this.later.set(cam, t + 10_000);
-    } finally {
-      this.coming.delete(cam);
+    const pause = () => (this.still.whole || (this.hurry && ++steps % 2) ? null : new Promise<void>((done) => this.pauses.push(done)));
+    const [c, l, tint, h] = await Promise.all(['c', 'l', 't', ...(cam.hall && hallWide ? ['h'] : [])].map((k) => files.file(`${cam.name}.${k}`)));
+    // opened one after another: together they take a hundred megabytes
+    const colour = await files.strips(c);
+    // in the place of the one that was not looked through for the longest time
+    let layer = this.layers.indexOf(null);
+    if (layer < 0) layer = this.layers.reduce((least, l, i) => (l!.used < this.layers[least]!.used ? i : least), 0);
+    this.layers[layer] = null;
+    this.changed = true;
+    await pause();
+    for (const _ of this.deepen(wide, layer, cam)) await pause();
+    for (const _ of loader.lay(wide, layer, colour)) await pause();
+    const [lamps, tints] = [await files.strips(l, true), await files.strips(tint)];
+    for (const _ of loader.lamps(wide, layer, lamps, tints)) await pause();
+    if (h && hallWide) {
+      const hall = await files.strips(h);
+      for (const _ of this.layHall(hallWide, layer, cam, hall)) await pause();
     }
+    const now = performance.now();
+    this.layers[layer] = { cam, at: at ?? now, used: now };
+    this.changed = true;
   }
   /** the print of the board by itself, once play can start: 1924 pixels for 434 mm */
   private async printOfBoard() {
@@ -354,8 +357,14 @@ export class Photo {
   /** for tools: all cameras that are not there yet, one after another, and from then on every picture in full at once */
   async rest(names?: string[]) {
     this.still.whole = true;
+    for (const go of this.pauses.splice(0)) go();
     await this.ink;
-    for (const cam of names ? this.wides.filter((c) => names.includes(c.name)) : this.wides.slice(0, this.keep)) if (!this.layers.some((l) => l?.cam === cam)) await this.fetch(cam, -Infinity);
+    for (const cam of names ? this.wides.filter((c) => names.includes(c.name)) : this.wides.slice(0, this.keep))
+      for (let i = 0; i < 9 && !this.layers.some((l) => l?.cam === cam); i++) {
+        await this.coming;
+        this.fetch(cam, -Infinity);
+        await this.coming;
+      }
   }
 
   /**
@@ -374,11 +383,11 @@ export class Photo {
     const hold = this.hold;
     const missing = shares(off, hold).filter(([i, w]) => w > 0.01 && there[i] < 0);
     this.hurry = missing.length > 0;
-    for (const [i] of missing) void this.fetch(cams[i]);
+    for (const [i] of missing) this.fetch(cams[i]);
     // the others come one by one while there is room, those nearest to the player's view first
-    if (this.ahead && !this.coming.size && this.layers.includes(null)) {
+    if (this.ahead && !this.coming && this.layers.includes(null)) {
       const next = off.map((d, i) => [d, i]).filter(([, i]) => there[i] < 0).sort((a, b) => a[0] - b[0])[0];
-      if (next) void this.fetch(cams[next[1]]);
+      if (next) this.fetch(cams[next[1]]);
     }
     // one that has just arrived comes in over the picture the others make without it
     const age = this.layers.map((l) => (l ? Math.min(1, (now - l.at) / COME) : 0)), come = Math.min(1, ...age.filter((_, k) => this.layers[k]));

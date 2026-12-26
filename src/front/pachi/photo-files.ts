@@ -93,9 +93,13 @@ export class Files {
   async picture(name: string) {
     return createImageBitmap(await buffer(`${this.base}${name}.avif`), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
   }
-  /** the same in strips from the top, made without holding up what is being played; `grey`: of its red alone */
-  async strips(name: string, grey = false) {
-    return (await this.cut(await buffer(`${this.base}${name}.avif`), grey)) ?? [whole(await this.picture(name))];
+  /** its file alone */
+  file(name: string) {
+    return buffer(`${this.base}${name}.avif`);
+  }
+  /** what is in a file, in strips from the top, made without holding up what is being played; `grey`: of its red alone */
+  async strips(file: Blob, grey = false) {
+    return (await this.cut(file, grey)) ?? [whole(await createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' }))];
   }
   private worker?: Worker | null;
   private readonly orders = new Map<number, (strips: Strip[] | null) => void>();
@@ -373,15 +377,15 @@ export class Loader {
     if (!(data instanceof Uint8Array)) data.close();
   }
 
-  /**
-   * The pictures of a camera, each in strips from the top: colour alone, or with its lamps and their tint. Done in steps, each
-   * small enough for the pause between two frames.
-   */
-  *lay(sheets: Sheets, layer: number, colour: Strip[], lamps?: Strip[], tint?: Strip[]): Generator<void> {
+  /** a picture of a camera, in strips from the top. Done in steps, each small enough for the pause between two frames */
+  *lay(sheets: Sheets, layer: number, colour: Strip[]): Generator<void> {
+    const [w, h] = sheets.size;
+    yield* this.load(this.passed(this.gl.RGBA8, w, h, true), this.gl.TEXTURE_2D_ARRAY, colour, false);
+    yield* this.move(sheets, sheets.colour.sourceTexture as WebGLTexture, layer, w, h, false);
+  }
+  /** the light its lamps give, and their tint */
+  *lamps(sheets: Sheets, layer: number, lamps: Strip[], tint: Strip[]): Generator<void> {
     const { gl } = this, [W, H] = sheets.size;
-    yield* this.load(this.passed(gl.RGBA8, W, H, true), gl.TEXTURE_2D_ARRAY, colour, false);
-    yield* this.move(sheets, sheets.colour.sourceTexture as WebGLTexture, layer, W, H, false);
-    if (!lamps || !tint) return;
     const size = (s: Strip[]) => [s[0].width, s.reduce((n, p) => n + p.height, 0)] as const;
     const from = [this.passed(gl.R8, ...size(lamps), false), this.passed(gl.RGBA8, ...size(tint), false)];
     yield* this.load(from[0], gl.TEXTURE_2D, lamps, true);
