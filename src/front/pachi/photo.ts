@@ -92,8 +92,6 @@ export class Photo {
     if (on && !this.early && this.book.print) this.ink = this.printOfBoard();
     this.early = on;
   }
-  /** whether something is being played */
-  busy = false;
 
   static async load(renderer: T.WebGLRenderer, base: string, display: T.Texture, tell: (share: number) => void) {
     const files = await Files.open(base);
@@ -103,8 +101,8 @@ export class Photo {
     tell(0.6);
     const photo = new Photo(renderer, files, front, display);
     for (const _ of photo.deepen(photo.sharp, 0, front)) await breathe();
-    for (const _ of photo.loader.lay(photo.sharp, 0, pictures[0], pictures[1]!, pictures[2]!)) await breathe();
-    if (pictures[3] && photo.hall) for (const _ of photo.layHall(photo.hall, 0, front, pictures[3])) await breathe();
+    for (const _ of few(photo.loader.lay(photo.sharp, 0, [pictures[0]], [pictures[1]!], [pictures[2]!]))) await breathe();
+    if (pictures[3] && photo.hall) for (const _ of few(photo.layHall(photo.hall, 0, front, [pictures[3]]))) await breathe();
     for (const name of Object.keys(files.book.rooms)) photo.rooms.get(name)!.material.uniforms.tiles.value = plain(await files.picture(`room-${name}`));
     renderer.resetState();
     tell(1);
@@ -289,16 +287,14 @@ export class Photo {
     const at = new T.Matrix4().copy(this.parts.get(name)!.userData.rest).multiply(new T.Matrix4().makeRotationZ((2 * Math.PI * Number(k)) / w.phases / VANES));
     return [...still(['base']), ...[...this.casters].filter(([n]) => n.startsWith(`${name}/`)).map(([, [c]]): [Caster, T.Matrix4] => [c, at])];
   }
-  private *layHall(sheets: Sheets, layer: number, cam: Cam, picture: ImageBitmap) {
+  private *layHall(sheets: Sheets, layer: number, cam: Cam, picture: ImageBitmap[]) {
     const casters = ['hall', 'beside'].flatMap((n) => (this.casters.has(n) ? [this.casters.get(n)!] : []));
     this.loader.deepen(sheets, layer, [{ sheet: this.sheet(cam, 'hall'), rect: [0, 0, 1, 1], casters }]);
     yield* this.loader.lay(sheets, layer, picture);
   }
 
-  /** what waits for the next frame's end; while something is played, for longer, unless the picture is wanted now: its work is spread thin */
+  /** what waits for the next frame's end */
   private readonly pauses: (() => void)[] = [];
-  private pausedAt = 0;
-  private hurry = false;
   /** brings a camera's pictures onto the GPU, in the place of the one that was not looked through for the longest time; with `at`, in one go */
   private async fetch(cam: Cam, at?: number) {
     const t = performance.now();
@@ -307,7 +303,7 @@ export class Photo {
     this.coming.add(cam);
     const pause = () => (at === undefined ? new Promise<void>((done) => this.pauses.push(done)) : null);
     try {
-      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.picture(`${cam.name}.${k}`, true)));
+      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.strips(`${cam.name}.${k}`)));
       let layer = this.layers.findIndex((l, i) => !l && !this.taken.has(i));
       if (layer < 0) layer = this.layers.reduce((least, l, i) => (!this.taken.has(i) && (this.taken.has(least) || l!.used < this.layers[least]!.used) ? i : least), 0);
       this.layers[layer] = null;
@@ -332,7 +328,7 @@ export class Photo {
   }
   /** the print of the board by itself, once play can start: 1924 pixels for 434 mm */
   private async printOfBoard() {
-    const p = await this.files.picture('print', true).catch(() => null);
+    const p = await this.files.picture('print').catch(() => null);
     if (!p) return;
     const map = plain(p);
     map.anisotropy = 4;
@@ -367,7 +363,6 @@ export class Photo {
     const there = cams.map((_, i) => i && this.layers.findIndex((l) => l?.cam === cams[i]));
     const hold = this.hold;
     const missing = shares(off, hold).filter(([i, w]) => w > 0.01 && there[i] < 0);
-    this.hurry = missing.length > 0;
     for (const [i] of missing) void this.fetch(cams[i]);
     // the others come one by one while there is room, those nearest to the player's view first
     if (this.ahead && !this.coming.size && this.layers.includes(null)) {
@@ -427,8 +422,7 @@ export class Photo {
   prepare(scene: T.Scene, camera: T.PerspectiveCamera) {
     if (this.within) return;
     this.within = true;
-    const time = performance.now();
-    if (this.pauses.length && time - this.pausedAt > (this.busy && !this.hurry ? 200 : 0)) (this.pausedAt = time, this.pauses.shift()!());
+    this.pauses.shift()?.();
     const { renderer, shared } = this;
     const before = renderer.getRenderTarget(), { autoClear } = renderer;
     const colour = renderer.getClearColor(new T.Color()), alpha = renderer.getClearAlpha();
@@ -503,6 +497,11 @@ export class Photo {
     this.within = false;
     this.renderer.setRenderTarget(before);
   }
+}
+
+/** three steps at a time: while nothing is played yet they need not be so small */
+function* few(steps: Generator<void>) {
+  for (let i = 1; !steps.next().done; i++) if (i % 3 === 0) yield;
 }
 
 function plain(p: ImageBitmap) {

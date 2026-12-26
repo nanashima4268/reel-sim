@@ -131,7 +131,6 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
   const spots = lying.instanceMatrix.array;
   const placeTrays = (trays: TrayBalls) => {
     lying.count = trays.n;
-    photo.busy = balls.count > 0 || trays.awake > 0;
     for (let i = 0; i < trays.n; i++) {
       spots[i * 16 + 12] = trays.x[i];
       spots[i * 16 + 13] = trays.y[i];

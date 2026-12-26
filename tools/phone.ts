@@ -12,12 +12,13 @@
  * With more than one phone paired, PHONE=<its name> picks one; the name of the phone used is printed first.
  * It does not start while another program on this Mac may be using a phone (tests of xcodebuild, devicectl). When a case ends without a result, it
  * says whether the page was loaded anew or only the answer was lost, and measures that case once more.
+ * A picture of the phone's screen after each case of p1 is kept as out/phone/<label>-<case>.png.
  * QUERY="&graphics=light" is added to the address of each case.
  * Only https origins: Safari runs plain http pages many times slower. Compare versions by taking turns,
  * because a warm phone is slower than a cool one. Results are appended to out/phone.jsonl.
  */
 import { execFileSync } from 'node:child_process';
-import { appendFileSync, mkdirSync } from 'node:fs';
+import { appendFileSync, mkdirSync, writeFileSync } from 'node:fs';
 import { saveBefore, type SceneGame } from './scene.ts';
 
 const [origin, label, cases, seconds = '40'] = process.argv.slice(2);
@@ -158,7 +159,7 @@ const at = `/session/${sessionId}`;
 console.log(`# ${capabilities['safari:deviceName']}, iOS ${capabilities['safari:platformVersion']}`);
 try {
   await call('POST', `${at}/timeouts`, { script: 600000, pageLoad: 120000 });
-  mkdirSync('out', { recursive: true });
+  mkdirSync('out/phone', { recursive: true });
   for (const one of cases.split(',')) {
     const [machine, view = '', extra] = one.split(':');
     const run = (script: string, args: unknown[] = []) => call('POST', `${at}/execute/sync`, { script, args });
@@ -169,6 +170,7 @@ try {
       const line = JSON.stringify({ label, case: one, pace, result: [await run('return window.__proof()'), await run('return window.__proof()')] });
       console.log(line);
       appendFileSync('out/phone.jsonl', line + '\n');
+      writeFileSync(`out/phone/${label}-${one.replaceAll(':', '-')}.png`, Buffer.from(await call('GET', `${at}/screenshot`), 'base64'));
       continue;
     }
     if (process.env.AT) {

@@ -10,7 +10,7 @@ precision highp float;
 precision highp int;
 precision highp sampler2DArray;
 uniform sampler2DArray source;
-uniform int layer, level;
+uniform int layer, level, row; // the first row of blocks
 uniform bool four; // four numbers a place, or three
 out uvec4 block;
 uvec4 bits = uvec4(0u);
@@ -21,7 +21,7 @@ void put(uint v, int at, int n) {
   if (s + n > 32) bits[i + 1] |= v >> (32 - s);
 }
 void main() {
-  ivec2 size = textureSize(source, level).xy, from = ivec2(gl_FragCoord.xy) * 4;
+  ivec2 size = textureSize(source, level).xy, from = (ivec2(gl_FragCoord.xy) + ivec2(0, row)) * 4;
   vec4 c[16], mean = vec4(0.0);
   for (int i = 0; i < 16; i++) {
     c[i] = texelFetch(source, ivec3(min(from + ivec2(i & 3, i >> 2), size - 1), layer), level) * 255.0;
@@ -101,10 +101,9 @@ export function tightFormat(gl: WebGL2RenderingContext): number {
     const [source, packed] = [made(gl.RGBA8), made(format)];
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, source);
     gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, N, N, 1, gl.RGBA, gl.UNSIGNED_BYTE, given);
-    new Tightener(gl).pack(source, [N, N], 1, 0, true, (level, w, h, bytes) => {
-      gl.bindTexture(gl.TEXTURE_2D_ARRAY, packed);
-      gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, 0, w, h, 1, format, bytes, 0);
-    });
+    const tightener = new Tightener(gl);
+    for (const few of Tightener.steps([N, N], 1)) tightener.pack(source, [N, N], few, 0, true, packed, 0, format);
+    gl.activeTexture(gl.TEXTURE0);
     const [target, frame] = [gl.createTexture(), gl.createFramebuffer()];
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, target);
@@ -131,6 +130,9 @@ export function tightFormat(gl: WebGL2RenderingContext): number {
   }
 }
 
+/** some rows of blocks of a level */
+type Rows = { level: number; from: number; rows: number };
+
 export class Tightener {
   private readonly gl: WebGL2RenderingContext;
   private readonly program: WebGLProgram;
@@ -140,20 +142,33 @@ export class Tightener {
     this.program = link(gl, FRAGMENT);
   }
 
-  /**
-   * Packs a layer of `source` with all its levels and gives each level's blocks to `take`, as they lie in the buffer that is
-   * bound for unpacking. The caller puts the renderer's state right again.
-   */
-  pack(source: WebGLTexture, [w, h]: [number, number], levels: number, layer: number, four: boolean, take: (level: number, w: number, h: number, bytes: number) => void) {
+  /** what to pack of a picture and its smaller copies, in steps an iPhone 17 takes 3 ms for: rows of blocks of a level */
+  static steps([w, h]: [number, number], levels: number, most = 28_000): Rows[][] {
+    const out: Rows[][] = [[]];
+    let room = most;
+    for (let level = 0; level < levels; level++) {
+      const [across, down] = [w, h].map((n) => Math.ceil(Math.max(1, n >> level) / 4));
+      for (let from = 0; from < down; ) {
+        if (room < across && out.at(-1)!.length) (out.push([]), (room = most));
+        const rows = Math.min(down - from, Math.max(1, Math.floor(room / across)));
+        out.at(-1)!.push({ level, from, rows });
+        from += rows;
+        room -= rows * across;
+      }
+    }
+    return out;
+  }
+
+  /** packs these rows of a layer of `source` into a layer of `to`. The caller puts the renderer's state right again */
+  pack(source: WebGLTexture, [w, h]: [number, number], few: Rows[], layer: number, four: boolean, to: WebGLTexture, z: number, format: number) {
     const { gl } = this;
     const target = gl.createFramebuffer(), blocks = gl.createTexture(), buffer = gl.createBuffer();
-    const [across, down] = [Math.ceil(w / 4), Math.ceil(h / 4)];
     gl.useProgram(this.program);
     gl.bindVertexArray(null);
     for (const k of [gl.BLEND, gl.CULL_FACE, gl.DEPTH_TEST, gl.SCISSOR_TEST, gl.STENCIL_TEST]) gl.disable(k);
     gl.activeTexture(gl.TEXTURE1);
     gl.bindTexture(gl.TEXTURE_2D, blocks);
-    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, across, down);
+    gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA32UI, Math.max(...few.map((r) => Math.ceil(Math.max(1, w >> r.level) / 4))), Math.max(...few.map((r) => r.rows)));
     gl.activeTexture(gl.TEXTURE0);
     gl.bindTexture(gl.TEXTURE_2D_ARRAY, source);
     const at = (n: string) => gl.getUniformLocation(this.program, n);
@@ -162,19 +177,22 @@ export class Tightener {
     gl.uniform1i(at('four'), four ? 1 : 0);
     gl.bindFramebuffer(gl.FRAMEBUFFER, target);
     gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, blocks, 0);
-    for (let level = 0; level < levels; level++) {
-      const [x, y] = [Math.max(1, w >> level), Math.max(1, h >> level)], [bx, by] = [Math.ceil(x / 4), Math.ceil(y / 4)];
-      gl.bindFramebuffer(gl.FRAMEBUFFER, target);
-      gl.viewport(0, 0, bx, by);
+    for (const { level, from, rows } of few) {
+      const [x, y] = [Math.max(1, w >> level), Math.max(1, h >> level)], across = Math.ceil(x / 4);
+      gl.viewport(0, 0, across, rows);
       gl.uniform1i(at('level'), level);
+      gl.uniform1i(at('row'), from);
       gl.drawArrays(gl.TRIANGLES, 0, 3);
-      const bytes = bx * by * 16;
+      const bytes = across * rows * 16;
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, buffer);
       gl.bufferData(gl.PIXEL_PACK_BUFFER, bytes, gl.STREAM_COPY);
-      gl.readPixels(0, 0, bx, by, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
+      gl.readPixels(0, 0, across, rows, gl.RGBA_INTEGER, gl.UNSIGNED_INT, 0);
       gl.bindBuffer(gl.PIXEL_PACK_BUFFER, null);
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, buffer);
-      take(level, x, y, bytes);
+      gl.activeTexture(gl.TEXTURE2);
+      gl.bindTexture(gl.TEXTURE_2D_ARRAY, to);
+      gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, from * 4, z, x, Math.min(rows * 4, y - from * 4), 1, format, bytes, 0);
+      gl.activeTexture(gl.TEXTURE0);
       gl.bindBuffer(gl.PIXEL_UNPACK_BUFFER, null);
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);

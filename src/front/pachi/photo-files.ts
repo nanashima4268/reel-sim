@@ -88,16 +88,19 @@ export class Files {
     return new Files(base, JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), raw.subarray(4 + n));
   }
 
-  /** a picture, without any colour conversion; `aside`: something is being played, which must not wait for it */
-  async picture(name: string, aside = false) {
-    const file = await buffer(`${this.base}${name}.avif`);
-    return (aside && (await this.decode(file))) || createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  /** a picture, without any colour conversion */
+  async picture(name: string) {
+    return createImageBitmap(await buffer(`${this.base}${name}.avif`), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  }
+  /** the same in strips from the top, made without holding up what is being played */
+  async strips(name: string) {
+    return (await this.cut(await buffer(`${this.base}${name}.avif`))) ?? [await this.picture(name)];
   }
   private worker?: Worker | null;
-  private readonly orders = new Map<number, (picture: ImageBitmap | null) => void>();
+  private readonly orders = new Map<number, (strips: ImageBitmap[] | null) => void>();
   private count = 0;
   /** by the worker; null if there is none or it cannot */
-  private decode(file: Blob) {
+  private cut(file: Blob) {
     if (this.worker === undefined) {
       const over = () => {
         this.worker = null;
@@ -106,14 +109,14 @@ export class Files {
       };
       try {
         this.worker = new Worker(new URL('./photo-worker.ts', import.meta.url), { type: 'module' });
-        this.worker.onmessage = ({ data: { id, picture } }: MessageEvent<{ id: number; picture: ImageBitmap | null }>) => (this.orders.get(id)?.(picture), this.orders.delete(id));
+        this.worker.onmessage = ({ data: { id, strips } }: MessageEvent<{ id: number; strips: ImageBitmap[] | null }>) => (this.orders.get(id)?.(strips), this.orders.delete(id));
         this.worker.onerror = over;
       } catch {
         this.worker = null;
       }
     }
     if (!this.worker) return null;
-    return new Promise<ImageBitmap | null>((done) => {
+    return new Promise<ImageBitmap[] | null>((done) => {
       this.orders.set(++this.count, done);
       this.worker!.postMessage({ id: this.count, file });
     });
@@ -306,70 +309,85 @@ export class Loader {
   }
 
   /**
-   * The pictures of a camera: colour alone, or with its lamps and their tint. Done in steps, each small enough for the pause
-   * between two frames.
+   * The pictures of a camera, each in strips from the top: colour alone, or with its lamps and their tint. Done in steps, each
+   * small enough for the pause between two frames.
    */
-  *lay(sheets: Sheets, layer: number, colour: ImageBitmap, lamps?: ImageBitmap, tint?: ImageBitmap): Generator<void> {
+  *lay(sheets: Sheets, layer: number, colour: ImageBitmap[], lamps?: ImageBitmap[], tint?: ImageBitmap[]): Generator<void> {
     const { gl } = this;
     const pictures: WebGLTexture[] = [];
-    for (const [i, p] of [colour, lamps, tint].entries()) {
-      this.within(() => {
-        const t = gl.createTexture();
-        gl.bindTexture(gl.TEXTURE_2D, t);
-        gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
-        gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
-        if (p) gl.texImage2D(gl.TEXTURE_2D, 0, i === 1 ? gl.R8 : gl.RGBA8, i === 1 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, p);
-        else gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, 1, 1, 0, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255));
-        for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
-        p?.close();
-        pictures.push(t);
-      });
-      if (p) yield;
-    }
-    for (let what = 0; what < (lamps ? 4 : 1); what++) {
-      this.within(() => {
-        // made beside the sheets with its smaller copies, then moved in: the layers that are being looked through are not touched
-        const size: [number, number] = [sheets.size[0] >> Math.min(1, what), sheets.size[1] >> Math.min(1, what)], [w, h] = size, levels = levelsOf(size);
-        const open = store(gl, w, h, 1, gl.RGBA8);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
-        gl.disable(gl.DEPTH_TEST);
-        gl.colorMask(true, true, true, true);
-        gl.useProgram(this.unpack);
-        pictures.forEach((t, i) => {
-          gl.activeTexture(gl.TEXTURE0 + i);
+    let open: WebGLTexture | null = null;
+    try {
+      for (const [i, strips] of [colour, lamps, tint].entries()) {
+        const kind = i === 1 ? gl.R8 : gl.RGBA8, [w, h] = strips ? [strips[0].width, strips.reduce((s, p) => s + p.height, 0)] : [1, 1];
+        this.within(() => {
+          const t = gl.createTexture();
+          pictures.push(t);
           gl.bindTexture(gl.TEXTURE_2D, t);
-          gl.uniform1i(gl.getUniformLocation(this.unpack, ['colour', 'lamps', 'tint'][i]), i);
+          gl.texStorage2D(gl.TEXTURE_2D, 1, kind, w, h);
+          for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+          if (!strips) gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4).fill(255));
         });
-        gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, open, 0, 0);
-        gl.viewport(0, 0, w, h);
-        gl.uniform2f(gl.getUniformLocation(this.unpack, 'size'), w, h);
-        gl.uniform1i(gl.getUniformLocation(this.unpack, 'what'), what);
-        gl.drawArrays(gl.TRIANGLES, 0, 3);
-        gl.activeTexture(gl.TEXTURE0);
-        gl.bindTexture(gl.TEXTURE_2D_ARRAY, open);
-        gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
-        const to = (what ? sheets.lamps : sheets.colour).sourceTexture as WebGLTexture, z = what ? layer * 3 + what - 1 : layer, { tight } = sheets;
-        if (tight) {
-          (this.tightener ??= new Tightener(gl)).pack(open, size, levels, 0, what > 0, (level, x, y, bytes) => {
-            gl.activeTexture(gl.TEXTURE2);
-            gl.bindTexture(gl.TEXTURE_2D_ARRAY, to);
-            gl.compressedTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, z, x, y, 1, tight, bytes, 0);
-            gl.activeTexture(gl.TEXTURE0);
+        let y = 0;
+        for (const p of strips ?? []) {
+          this.within(() => {
+            gl.bindTexture(gl.TEXTURE_2D, pictures[i]);
+            gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
+            gl.pixelStorei(gl.UNPACK_COLORSPACE_CONVERSION_WEBGL, gl.NONE);
+            gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, p.width, p.height, i === 1 ? gl.RED : gl.RGBA, gl.UNSIGNED_BYTE, p);
           });
-        } else {
-          gl.bindTexture(gl.TEXTURE_2D_ARRAY, to);
-          for (let level = 0; level < levels; level++) {
-            gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, open, level, 0);
-            gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, z, 0, 0, Math.max(1, w >> level), Math.max(1, h >> level));
+          y += p.height;
+          p.close();
+          yield;
+        }
+      }
+      for (let what = 0; what < (lamps ? 4 : 1); what++) {
+        const size: [number, number] = [sheets.size[0] >> Math.min(1, what), sheets.size[1] >> Math.min(1, what)], [w, h] = size, levels = levelsOf(size);
+        const to = (what ? sheets.lamps : sheets.colour).sourceTexture as WebGLTexture, z = what ? layer * 3 + what - 1 : layer, { tight } = sheets;
+        this.within(() => {
+          // made beside the sheets with its smaller copies, then moved in: the layers that are being looked through are not touched
+          open = store(gl, w, h, 1, gl.RGBA8);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, null);
+          gl.disable(gl.DEPTH_TEST);
+          gl.colorMask(true, true, true, true);
+          gl.useProgram(this.unpack);
+          pictures.forEach((t, i) => {
+            gl.activeTexture(gl.TEXTURE0 + i);
+            gl.bindTexture(gl.TEXTURE_2D, t);
+            gl.uniform1i(gl.getUniformLocation(this.unpack, ['colour', 'lamps', 'tint'][i]), i);
+          });
+          gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, open, 0, 0);
+          gl.viewport(0, 0, w, h);
+          gl.uniform2f(gl.getUniformLocation(this.unpack, 'size'), w, h);
+          gl.uniform1i(gl.getUniformLocation(this.unpack, 'what'), what);
+          gl.drawArrays(gl.TRIANGLES, 0, 3);
+          gl.activeTexture(gl.TEXTURE0);
+          gl.bindTexture(gl.TEXTURE_2D_ARRAY, open);
+          gl.generateMipmap(gl.TEXTURE_2D_ARRAY);
+          if (!tight) {
+            gl.bindTexture(gl.TEXTURE_2D_ARRAY, to);
+            for (let level = 0; level < levels; level++) {
+              gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, open, level, 0);
+              gl.copyTexSubImage3D(gl.TEXTURE_2D_ARRAY, level, 0, 0, z, 0, 0, Math.max(1, w >> level), Math.max(1, h >> level));
+            }
           }
           gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, null, 0, 0);
+        });
+        yield;
+        if (tight) {
+          this.within(() => (this.tightener ??= new Tightener(gl)));
+          for (const few of Tightener.steps(size, levels)) {
+            this.within(() => this.tightener!.pack(open!, size, few, 0, what > 0, to, z, tight));
+            yield;
+          }
         }
         gl.deleteTexture(open);
-      });
-      yield;
+        open = null;
+      }
+    } finally {
+      for (const t of pictures) gl.deleteTexture(t);
+      if (open) gl.deleteTexture(open);
     }
-    for (const t of pictures) gl.deleteTexture(t);
   }
 
   /** how deep the shapes lie in each picture of a sheet, so that nothing is painted with what stood before it; `from` 0 begins anew */

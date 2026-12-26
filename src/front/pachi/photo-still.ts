@@ -89,6 +89,11 @@ export class Still {
     return same;
   }
 
+  /** whether the player is turning or moving the machine */
+  get moving() {
+    return performance.now() - this.movedAt < 200;
+  }
+
   /** a moving view that comes late is drawn more coarsely, and finer again when it has kept up for a while */
   private follow(gap: number) {
     if (gap > 100) return;
