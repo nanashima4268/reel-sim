@@ -122,6 +122,7 @@ export async function main(key: string) {
   await cab.prepare((share, drawing) => tell(0.5 + 0.5 * share, drawing ? '台と店内を描画中' : performance.now() - since > SLOW_MS ? `${LIGHT_TEXT}\n初回は時間がかかります` : undefined));
 
   if (!(await probed)) await pace.probe();
+  cab.photo.still.interval = pace.interval;
 
   const { lender } = cab;
   // what the unit's panel tells: the card and the balls that were counted. It is worked from stage 5 on
@@ -177,6 +178,7 @@ export async function main(key: string) {
     else if (now - judgedAt > STRETCH_MS) {
       judgedAt = now;
       setQuality(pace.lever());
+      cab.photo.still.interval = pace.interval;
     }
     cab.field.place(table.world, table.world.open, ms);
     moment = now;

@@ -10,6 +10,7 @@ import { FRAME as F } from './chassis.ts';
 import { type Book, type Cam, type Caster, Files, Loader, type PartInfo, Sheets, toSheet } from './photo-files.ts';
 import { tightFormat } from './photo-tight.ts';
 import { type Paints, paints, type Uniforms, WIDE } from './photo-shader.ts';
+import { Still } from './photo-still.ts';
 
 /** only what is drawn into the picture of moving things, for the covers; and that together with the screen */
 export const BEHIND = 1;
@@ -37,6 +38,11 @@ export class Photo {
   readonly parts = new Map<string, T.Group>();
   readonly shared: Uniforms;
   readonly paint: Paints;
+  /** what stands still, kept for the view */
+  readonly still: Still;
+  /** changes with the pictures that are looked through */
+  private version = 0;
+  private through = '';
   readonly book: Book;
   /** for tools: how many bytes the pictures take on the GPU, and which cameras are looked through */
   readonly state = { bytes: 0, looking: [] as [string, number][], frozen: false };
@@ -96,7 +102,7 @@ export class Photo {
     const pictures = await Promise.all([files.picture('front.c'), files.picture('front.l'), files.picture('front.t'), front.hall && SURROUNDINGS ? files.picture('front.h') : null]);
     tell(0.6);
     const photo = new Photo(renderer, files, front, display);
-    photo.deepen(photo.sharp, 0, front);
+    for (const _ of photo.deepen(photo.sharp, 0, front)) await breathe();
     for (const _ of photo.loader.lay(photo.sharp, 0, pictures[0], pictures[1]!, pictures[2]!)) await breathe();
     if (pictures[3] && photo.hall) for (const _ of photo.layHall(photo.hall, 0, front, pictures[3])) await breathe();
     for (const name of Object.keys(files.book.rooms)) photo.rooms.get(name)!.material.uniforms.tiles.value = plain(await files.picture(`room-${name}`));
@@ -142,6 +148,8 @@ export class Photo {
       moving: { value: this.moving.texture }, frame: { value: new T.Vector4(1, 1, 1, 1) }, finer: { value: new T.Vector2() }, hallPacked: { value: new T.Vector2() },
     };
     this.paint = paints(this.shared, book, F.glass + 0.2);
+    this.still = new Still(renderer, this.paint);
+    this.group.add(this.still.shown);
     this.meanPaint = this.paint.mean({ picture: { value: display }, size: { value: new T.Vector2(16, 12) }, power: { value: 1.25 } });
     this.quad.frustumCulled = false;
 
@@ -161,11 +169,11 @@ export class Photo {
         const own: Uniforms = { hallColour: { value: this.hall.colour }, hallDepth: { value: this.hall.depth }, hallWideColour: { value: (this.hallWide ?? this.hall).colour }, hallWideDepth: { value: (this.hallWide ?? this.hall).depth }, hallWeight: { value: new T.Vector4(1, 0, 0, 0) }, hallLayer: { value: new T.Vector4() }, hallSheet: { value: Array.from({ length: WIDE + 1 }, () => new T.Matrix4()) } };
         this.painted.push({ shot: 'hall', u: own });
         m = this.paint.hall(own);
-      } else m = this.painter(s.name, s.name !== 'base');
+      } else m = this.painter(s.name, this.paint.laid(s.name !== 'base'));
       const mesh = new T.Mesh(g, m);
       mesh.name = `PHOTO.${s.name}`;
       mesh.renderOrder = around ? 3 : s.name === 'base' ? 1 : 2;
-      this.group.add(mesh);
+      this.still.scene.add(mesh);
       if (s.name === 'base') {
         // in the picture of what moves behind the covers it only hides
         const mask = new T.Mesh(near(g, book.shapes.filter((q) => q.name === 'front' || q.name === 'pane')), this.paint.depth());
@@ -178,8 +186,7 @@ export class Photo {
     for (const [name, p] of Object.entries(book.parts)) if (name !== 'LCD' && name !== 'DECK.card') this.parts.set(name, this.part(name, p));
   }
 
-  private painter(shot: string, cover = false, rest?: T.Matrix4) {
-    const m = cover ? this.paint.cover() : this.paint.still({}, shot === 'base' && !rest && this.book.print ? { PRINT: 1 } : {});
+  private painter(shot: string, m: T.RawShaderMaterial, rest?: T.Matrix4) {
     if (rest) m.uniforms.rest.value = rest;
     this.painted.push({ shot, u: m.uniforms });
     this.front(shot, m.uniforms);
@@ -236,7 +243,7 @@ export class Photo {
       const turning = look.metal > 0.5 && (name === 'HANDLE' ? 'handle' : name.startsWith('WHEEL.') ? 'board' : '');
       const paint = turning && this.rooms.has(turning)
         ? this.chrome(turning, [...look.color, Math.max(0.03, look.rough)], { TURNED: 1, ...(turning === 'board' && { BOARD: 1 }) })
-        : this.painter(p.shot, false, rest);
+        : this.painter(p.shot, this.paint.part(), rest);
       if (name.startsWith('WHEEL.') && !turning) {
         const phases = Object.keys(this.book.cams[0].shots).filter((k) => k === p.shot || k.startsWith(`${p.shot}_`)).length;
         if (!this.wheels.has(name)) this.wheels.set(name, { shot: p.shot, paints: [], rest: rest.clone(), phases, phase: 0 });
@@ -260,14 +267,19 @@ export class Photo {
   }
 
   // --- pictures
-  private deepen(sheets: Sheets, layer: number, cam: Cam) {
+  private *deepen(sheets: Sheets, layer: number, cam: Cam): Generator<void> {
     const all = [...this.casters];
     const still = (names: string[]) => all.filter(([n]) => names.includes(n)).map(([, c]) => c);
     const parts = all.filter(([n]) => n.includes('/')).map(([, c]) => c);
-    this.loader.deepen(sheets, layer, Object.entries(cam.shots).filter(([name]) => name !== 'glass').map(([name, s]) => ({
+    const shots = Object.entries(cam.shots).filter(([name]) => name !== 'glass').map(([name, s]) => ({
       sheet: this.sheet(cam, name), rect: s.rect,
       casters: this.phase(name, still) ?? (name === 'base' ? still(['base']) : this.book.shapes.some((q) => q.name === name) ? still(['base', name]) : [...still(['base']), ...parts]),
-    })));
+    }));
+    // a few at a time: together they take longer than a frame
+    for (let i = 0; i < shots.length; i += 3) {
+      this.loader.deepen(sheets, layer, shots, i, i + 3);
+      yield;
+    }
   }
   /** the shapes in a picture of a windmill that is turned a little */
   private phase(picture: string, still: (names: string[]) => [Caster, T.Matrix4 | null][]) {
@@ -295,7 +307,7 @@ export class Photo {
     this.coming.add(cam);
     const pause = () => (at === undefined ? new Promise<void>((done) => this.pauses.push(done)) : null);
     try {
-      const p = await Promise.all([this.files.picture(`${cam.name}.c`), this.files.picture(`${cam.name}.l`), this.files.picture(`${cam.name}.t`), cam.hall && this.hallWide ? this.files.picture(`${cam.name}.h`) : null]);
+      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.picture(`${cam.name}.${k}`, true)));
       let layer = this.layers.findIndex((l, i) => !l && !this.taken.has(i));
       if (layer < 0) layer = this.layers.reduce((least, l, i) => (!this.taken.has(i) && (this.taken.has(least) || l!.used < this.layers[least]!.used) ? i : least), 0);
       this.layers[layer] = null;
@@ -303,8 +315,8 @@ export class Photo {
       try {
         this.changed = true;
         await pause();
-        this.deepen(this.wide, layer, cam);
-        for (const _ of this.loader.lay(this.wide, layer, p[0], p[1]!, p[2]!)) await pause();
+        for (const _ of this.deepen(this.wide, layer, cam)) await pause();
+        for (const _ of this.loader.lay(this.wide, layer, p[0], p[1], p[2])) await pause();
         if (p[3] && this.hallWide) for (const _ of this.layHall(this.hallWide, layer, cam, p[3])) await pause();
       } finally {
         this.taken.delete(layer);
@@ -320,7 +332,7 @@ export class Photo {
   }
   /** the print of the board by itself, once play can start: 1924 pixels for 434 mm */
   private async printOfBoard() {
-    const p = await this.files.picture('print').catch(() => null);
+    const p = await this.files.picture('print', true).catch(() => null);
     if (!p) return;
     const map = plain(p);
     map.anisotropy = 4;
@@ -333,8 +345,9 @@ export class Photo {
   /** pictures have arrived or are still coming in: the scene has to be drawn */
   changed = false;
 
-  /** all cameras that are not there yet, one after another; for the time after the start, and for tools */
+  /** for tools: all cameras that are not there yet, one after another, and from then on every picture in full at once */
   async rest(names?: string[]) {
+    this.still.whole = true;
     await this.ink;
     for (const cam of names ? this.wides.filter((c) => names.includes(c.name)) : this.wides.slice(0, this.keep)) if (!this.layers.some((l) => l?.cam === cam)) await this.fetch(cam, -Infinity);
   }
@@ -399,6 +412,8 @@ export class Photo {
       }
     }
     this.state.looking = [['front', sharp / all], ...list.map((l): [string, number] => [l.cam.name, l.w])];
+    const through = `${sharp / all} ${list.map((l) => `${l.cam.name} ${l.layer} ${l.w}`)}`;
+    if (through !== this.through) (this.through = through, this.version++);
   }
 
   private run(material: T.Material, target: T.WebGLRenderTarget) {
@@ -423,10 +438,13 @@ export class Photo {
     if (this.moving.width !== w || this.moving.height !== h) this.moving.setSize(w, h);
     const distance = camera.position.distanceTo(this.look.position.set(0, 0, 0));
     shared.frame.value.set(size.x, size.y, (size.y * camera.zoom) / (2 * distance * Math.tan((camera.fov * Math.PI) / 360)), 0);
-    const finer = (to: T.Vector2, sharp: Fineness, wide?: Fineness) => to.set(...([sharp, wide ?? sharp].map((c) => Math.log2(((c.size / (c.box[1] - c.box[0])) / this.book.reach) / shared.frame.value.z)) as [number, number]));
+    const against = (to: T.Vector2, scale: number, sharp: Fineness, wide?: Fineness) => to.set(...([sharp, wide ?? sharp].map((c) => Math.log2(((c.size / (c.box[1] - c.box[0])) / this.book.reach) / shared.frame.value.z / scale)) as [number, number]));
     const [front, side] = [this.cams[0], this.cams[1]], shot = (c: Cam) => ({ box: c.shots.base.box, size: (c.shots.base.rect[2] - c.shots.base.rect[0]) * c.size[0] });
-    finer(shared.finer.value, shot(front), side && shot(side));
-    if (front.hall) finer(shared.hallPacked.value, { box: front.hall.box, size: front.hall.size[0] }, side?.hall && { box: side.hall.box, size: side.hall.size[0] });
+    const finer = (scale: number) => {
+      against(shared.finer.value, scale, shot(front), side && shot(side));
+      if (front.hall) against(shared.hallPacked.value, scale, { box: front.hall.box, size: front.hall.size[0] }, side?.hall && { box: side.hall.box, size: side.hall.size[0] });
+    };
+    finer(1);
     this.hold = 2 ** T.MathUtils.clamp(1.3 * shared.finer.value.y + 0.2, -2.2, 0);
     // the same view of the same pictures: the same cameras
     if (!this.state.frozen && (this.changed || !from.equals(this.from) || performance.now() - this.chosenAt > 1000)) {
@@ -435,6 +453,8 @@ export class Photo {
       this.from.copy(from);
       this.choose(camera);
     }
+    this.still.update(camera, size.x, size.y, this.version, finer);
+    finer(1);
     this.look.copy(camera, false);
     this.look.layers.set(BEHIND);
     shared.stage.value = 1;

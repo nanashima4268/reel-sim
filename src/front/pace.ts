@@ -62,6 +62,11 @@ export class Pace {
     this.period = Math.min(this.period, Math.max(5, sorted[Math.floor(sorted.length / 3)]));
   }
 
+  /** ms between two frames of the display, as far as known */
+  get interval() {
+    return Math.min(this.period, 1000 / 60);
+  }
+
   frame(t: number, spinning: boolean) {
     const gap = t - this.last;
     this.last = t;

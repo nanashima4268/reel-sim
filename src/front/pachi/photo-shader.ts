@@ -168,57 +168,62 @@ void pictures(vec4 onSharp, vec4 onWide[${WIDE}]) {
     else guess(wideColour, wideLamps, wideDepth, onWide[0], wideLayer.x);
   }
 }
-vec3 inked = vec3(1.0); // what the print has finer than the pictures of it
 vec3 light(vec4 other, vec3 fromDisplay, float y) {
   vec4 a = lit(some / total), b = lit(more / total);
-  vec3 own = b.x * (y < -236.0 ? lensLight : crystalLight) + b.y * mouthLight + b.z * boardLight * inked + b.w * fromDisplay;
+  vec3 own = b.x * (y < -236.0 ? lensLight : crystalLight) + b.y * mouthLight + b.z * boardLight + b.w * fromDisplay;
   for (int i = 0; i < 4; i++) own += a[i] * mix(iceLight[i], iceLight[i + 4], other[i]);
   // a place no camera looks into lies behind or under something: less light gets there
   return (lit(seen.rgb / total) + own * tint.rgb / total) * mix(1.0, 0.4, hidden * (1.0 - smoothstep(0.0, 0.5, sure)));
 }`;
 
+/** a part that moves */
 const FRAGMENT = /* glsl */ `
 centroid in vec3 at;
 centroid in vec4 onSharp, onWide[${WIDE}], other;
 centroid in vec3 fromDisplay;
 uniform vec3 shine; // a lamp of its own inside a key
-#ifdef COVER
-uniform sampler2D moving;
-uniform vec4 frame;
-uniform mat4 viewMatrix, sharpSheet, wideSheet[${WIDE}];
-uniform vec4 sharpIn, wideIn[${WIDE}]; // where on their sheets the pictures with the covers lie
-#endif
-#if defined(PRINT) || defined(COVER)
-uniform sampler2D print; // of the board, by itself
-uniform vec4 printed; // where it is seen (z), its pixels per mm, those of the sharp and the wide pictures
-/** The print shines by the lamps behind it, and their pictures are coarse: half as fine as the others, their colour a quarter. What they leave out is put back */
-vec3 fine(vec3 at) {
-  vec2 q = vec2(0.5 + at.x / 434.0, 0.5 - at.y / 462.0);
-  float px = mix(printed.w, printed.z, sharpWeight), level = log2(printed.y / px * 2.0);
-  vec3 whole = pow(texture(print, q).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
-  const vec3 L = vec3(0.25, 0.6, 0.15);
-  float a = dot(whole, L), b = dot(grey, L), c = dot(hue, L);
-  vec3 tone = clamp((whole + 0.02 * a + 0.002) / (a + 0.002) * (c + 0.002) / (hue + 0.02 * c + 0.002), 0.3, 3.0);
-  return mix(vec3(1.0), clamp((a + 0.004) / (b + 0.004), 0.12, 4.0) * tone, smoothstep(0.5, 0.2, abs(at.z - printed.x)));
-}
-#endif
 out vec4 o;
 void main() {
   pictures(onSharp, onWide);
-#ifdef PRINT
-  if (printed.y > 0.0) inked = fine(at);
-#endif
   vec3 c = light(other, fromDisplay, at.y);
   c += shine * (0.25 + c);
+  o = given(c, at);
+}`;
+
+/**
+ * What is kept of a place that stands still (photo-still.ts), written as in the pictures: what the hall lights, and how clear a
+ * cover is there; the LED groups of the frame; crystal or lens, mouths, display, and how much of the board's print is seen; the
+ * tint, and the board's own lamps.
+ */
+const KEEP = /* glsl */ `
+layout(location = 0) out vec4 o0;
+layout(location = 1) out vec4 o1;
+layout(location = 2) out vec4 o2;
+layout(location = 3) out vec4 o3;
+`;
+const LAID = /* glsl */ `
+centroid in vec3 at;
+centroid in vec4 onSharp, onWide[${WIDE}];
+uniform float printed; // where the print of the board is seen, z; 1000: it has no picture of its own
+#ifdef COVER
+uniform mat4 sharpSheet, wideSheet[${WIDE}];
+uniform vec4 sharpIn, wideIn[${WIDE}]; // where on their sheets the pictures with the covers lie
+#endif
+${KEEP}
+void main() {
+  pictures(onSharp, onWide);
+  // a place no camera looks into lies behind or under something: less light gets there
+  float shade = mix(1.0, 0.4, hidden * (1.0 - smoothstep(0.0, 0.5, sure))), clear_ = 0.0, print = smoothstep(0.5, 0.2, abs(at.z - printed));
+  vec4 a = seen / total, b = some / total, c = more / total, d = tint / total;
 #ifdef COVER
   /**
    * Where a cover is clear, what one sees is the print behind it. Laid over each other at the cover's own place, the pictures of
    * several cameras show that twice: they are asked once more for the place where the player's eye meets the print.
    */
-  float open_ = tint.a / total;
-  vec3 ray = at - cameraPosition, on = at + ray * (printed.x - at.z) / ray.z;
+  clear_ = d.a; print = 0.0;
+  vec3 ray = at - cameraPosition, on = at + ray * (printed - at.z) / ray.z;
   bool sheet = on.x > 147.0 || on.x < -134.0 || on.y < -51.0; // round the display there is none
-  if (printed.x < 0.0 && sheet && at.z > printed.x + 2.0 && open_ > 0.5) {
+  if (printed < 0.0 && sheet && at.z > printed + 2.0 && clear_ > 0.5) {
     seen = some = more = tint = vec4(0.0); total = 0.0;
     vec3 p; vec4 q = sharpSheet * vec4(on, 1.0); p = q.xyz / q.w;
     if (sharpWeight > 0.002 && all(greaterThan(p.xy, sharpIn.xy)) && all(lessThan(p.xy, sharpIn.zw))) add(crisp(sharpColour, vec3(p.xy, 0.0), finer.x), sharpLamps, vec3(p.xy, 0.0), finer.x, sharpWeight);
@@ -227,20 +232,76 @@ void main() {
       if (all(greaterThan(p.xy, wideIn[i].xy)) && all(lessThan(p.xy, wideIn[i].zw))) add(crisp(wideColour, vec3(p.xy, wideLayer[i]), finer.y), wideLamps, vec3(p.xy, wideLayer[i]), finer.y, wideWeight[i]);
     }
     if (total > 0.3) {
-      float also = tint.a / total;
-      if (printed.y > 0.0) inked = fine(on);
-      c = mix(c, light(other, fromDisplay, at.y), smoothstep(0.55, 0.8, min(open_, also)));
-    } else (tint = vec4(open_), total = 1.0);
+      print = smoothstep(0.55, 0.8, min(clear_, tint.a / total));
+      a = mix(a, seen / total, print); b = mix(b, some / total, print); c = mix(c, more / total, print); d = mix(d, tint / total, print);
+    }
   }
-  tint.a = open_ * total;
-  // what moves behind the cover, bent by its slopes and dimmed by the resin
-  vec3 n = normalize(cross(dFdx(at), dFdy(at)));
-  vec2 bend = (viewMatrix * vec4(n, 0.0)).xy;
-  vec4 behind = texture(moving, (gl_FragCoord.xy - frame.z * 3.2 * bend) / frame.xy);
-  // at its very edge there is too little of its colour to tell what it was
-  if (behind.a > 0.1) c = mix(c, lit(behind.rgb / behind.a), smoothstep(0.1, 0.9, behind.a) * tint.a / total * 0.97);
 #endif
-  o = given(c, at);
+  o0 = vec4(written(lit(a.rgb) * shade), clear_);
+  o1 = b;
+  o2 = vec4(c.x, c.y, c.w, print);
+  o3 = vec4(d.rgb * shade, c.z);
+}`;
+
+/** a strip that was taken from a little beside goes to the mean of those before it */
+const BLEND = /* glsl */ `
+precision highp float;
+uniform sampler2D strip[4];
+uniform float from;
+${KEEP}
+void main() {
+  ivec2 p = ivec2(gl_FragCoord.xy - vec2(0.0, from));
+  o0 = texelFetch(strip[0], p, 0); o1 = texelFetch(strip[1], p, 0); o2 = texelFetch(strip[2], p, 0); o3 = texelFetch(strip[3], p, 0);
+}`;
+
+/** all that stands still, with the lamps as they are now */
+const SUM = /* glsl */ `
+uniform highp sampler2D kept[4];
+uniform highp sampler2D keptDepth;
+uniform vec4 part; // screen to picture, and its size
+uniform mat4 back, viewMatrix;
+uniform vec3 iceAt[8], iceLight[8], crystalLight, lensLight, mouthLight, boardLight;
+uniform vec4 screen, frame;
+uniform mediump sampler2D display;
+uniform sampler2D moving;
+uniform sampler2D print; // of the board, by itself
+uniform vec4 printed; // where it is seen (z), its pixels per mm, those of the sharp and the wide pictures
+/** The print shines by the lamps behind it, and their pictures are coarse: half as fine as the others, their colour a quarter. What they leave out is put back */
+vec3 fine(vec2 at) {
+  vec2 q = vec2(0.5 + at.x / 434.0, 0.5 - at.y / 462.0);
+  float px = mix(printed.w, printed.z, sharpWeight), level = log2(printed.y / px * 2.0);
+  vec3 whole = pow(texture(print, q).rgb, vec3(2.2)), grey = pow(textureLod(print, q, level).rgb, vec3(2.2)), hue = pow(textureLod(print, q, level + 1.0).rgb, vec3(2.2));
+  const vec3 L = vec3(0.25, 0.6, 0.15);
+  float a = dot(whole, L), b = dot(grey, L), c = dot(hue, L);
+  vec3 tone = clamp((whole + 0.02 * a + 0.002) / (a + 0.002) * (c + 0.002) / (hue + 0.02 * c + 0.002), 0.3, 3.0);
+  return clamp((a + 0.004) / (b + 0.004), 0.12, 4.0) * tone;
+}
+out vec4 o;
+void main() {
+  vec2 px = gl_FragCoord.xy * part.xy, q = clamp(px, vec2(0.5), part.zw - 0.5) / vec2(textureSize(kept[0], 0));
+  float z = texelFetch(keptDepth, ivec2(min(px, part.zw - 1.0)), 0).r;
+  gl_FragDepth = z;
+  vec4 place = back * vec4(gl_FragCoord.xy / frame.xy * 2.0 - 1.0, z * 2.0 - 1.0, 1.0);
+  vec3 at = place.xyz / place.w, ray = at - cameraPosition;
+  vec4 a = texture(kept[0], q), b = lit(texture(kept[1], q)), c = texture(kept[2], q), d = texture(kept[3], q);
+  // of the print itself, wherever it is seen
+  vec2 on = cameraPosition.xy + ray.xy * (printed.x - cameraPosition.z) / ray.z;
+  vec3 ink = printed.y > 0.0 && c.a > 0.004 ? mix(vec3(1.0), fine(on), c.a) : vec3(1.0);
+  vec3 l = lit(c.rgb), own = l.x * (at.y < -236.0 ? lensLight : crystalLight) + l.y * mouthLight + lit(d.aaa) * boardLight * ink;
+  own += l.z * textureLod(display, clamp((at.xy - screen.xy) / screen.zw, 0.1, 0.9), 1.5).rgb;
+  // two LED groups of the frame share a picture: which of them this place is lit by
+  for (int i = 0; i < 4; i++) own += b[i] * mix(iceLight[i], iceLight[i + 4], smoothstep(-70.0, 70.0, distance(at, iceAt[i]) - distance(at, iceAt[i + 4])));
+  vec3 light = lit(a.rgb) + own * d.rgb;
+  // what moves behind a cover, bent by its slopes and dimmed by the resin
+  vec3 n = cross(dFdx(at), dFdy(at));
+  if (a.a > 0.004) {
+    vec2 bend = (viewMatrix * vec4(n / max(length(n), 1e-9), 0.0)).xy;
+    vec4 behind = texture(moving, (gl_FragCoord.xy - frame.z * 3.2 * bend) / frame.xy);
+    // at its very edge there is too little of its colour to tell what it was
+    if (behind.a > 0.1) light = mix(light, lit(behind.rgb / behind.a), smoothstep(0.1, 0.9, behind.a) * a.a * 0.97);
+  }
+  if (z >= 1.0) discard;
+  o = given(light, at);
 }`;
 
 const HALL_VERTEX = /* glsl */ `
@@ -261,7 +322,7 @@ uniform sampler2DArray hallColour, hallWideColour;
 uniform sampler2DArrayShadow hallDepth, hallWideDepth;
 uniform vec4 hallWeight, hallLayer;
 uniform vec2 hallPacked;
-out vec4 o;
+${KEEP}
 vec3 sum = vec3(0.0); float total = 0.0, watched = 0.0;
 /** as the machine's own pictures (above) */
 void take(sampler2DArray colour, sampler2DArrayShadow depth, vec4 where, float layer, float weight, float soft) {
@@ -283,7 +344,8 @@ void main() {
     if (hallWeight.x <= 0.002 && hallLayer.x >= 0.0) take(hallColour, hallDepth, on[0], 0.0, 0.3, hallPacked.x);
     for (int i = 1; i <= ${WIDE}; i++) if (hallWeight[i] <= 0.002 && hallLayer[i] >= 0.0) take(hallWideColour, hallWideDepth, on[i], hallLayer[i], 0.3, hallPacked.y);
   }
-  o = vec4(shown(lit(sum / total) * mix(0.4, 1.0, smoothstep(0.0, 0.15, watched))), 1.0);
+  o0 = vec4(written(lit(sum / total) * mix(0.4, 1.0, smoothstep(0.0, 0.15, watched))), 0.0);
+  o1 = o2 = o3 = vec4(0.0);
 }`;
 
 /** polished steel and plating: what stands round it, taken once for each place; near the board, the board itself */
@@ -433,7 +495,7 @@ export type Uniforms = Record<string, T.IUniform>;
 export type Paints = ReturnType<typeof paints>;
 
 /** the materials; `shared` holds what is the same for all of them, by reference */
-export function paints(shared: Uniforms, book: { dark: number; most: number; side: number }, glass: number) {
+export function paints(shared: Uniforms, book: { dark: number; most: number; side: number; print?: number }, glass: number) {
   const common = COMMON(book.dark, book.most, book.side).replaceAll('GLASS', glass.toFixed(2));
   const make = (vertexShader: string, fragmentShader: string, own: Uniforms, more: Partial<T.ShaderMaterialParameters> = {}) => {
     // both sides: some meshes of the parts are wound the other way round, and what a camera saw has to be there
@@ -442,10 +504,13 @@ export function paints(shared: Uniforms, book: { dark: number; most: number; sid
     m.uniforms = { ...shared, ...own };
     return m;
   };
-  const sheets = (): Uniforms => ({ sharpIn: { value: new T.Vector4(0, 0, 1, 1) }, wideIn: { value: Array.from({ length: WIDE }, () => new T.Vector4(0, 0, 1, 1)) }, shine: { value: new T.Color(0, 0, 0) }, rest: { value: new T.Matrix4() }, sharpSheet: { value: new T.Matrix4() }, wideSheet: { value: Array.from({ length: WIDE }, () => new T.Matrix4()) } });
+  const sheets = (): Uniforms => ({ sharpIn: { value: new T.Vector4(0, 0, 1, 1) }, wideIn: { value: Array.from({ length: WIDE }, () => new T.Vector4(0, 0, 1, 1)) }, rest: { value: new T.Matrix4() }, sharpSheet: { value: new T.Matrix4() }, wideSheet: { value: Array.from({ length: WIDE }, () => new T.Matrix4()) } });
   return {
-    still: (own: Uniforms = {}, defines: Record<string, number> = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines }),
-    cover: (own: Uniforms = {}) => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), ...own }, { defines: { COVER: 1 } }),
+    part: () => make(VERTEX, common + PICTURES + FRAGMENT, { ...sheets(), shine: { value: new T.Color(0, 0, 0) } }),
+    /** what stands still, for the pictures that are kept of it; `cover`: something may move behind it */
+    laid: (cover: boolean) => make(VERTEX, common + PICTURES + LAID, { ...sheets(), printed: { value: book.print ?? 1000 } }, cover ? { defines: { COVER: 1 } } : {}),
+    blend: (own: Uniforms) => make(WHOLE, BLEND, own, { depthTest: false, depthWrite: false, blending: T.CustomBlending, blendSrc: T.ConstantAlphaFactor, blendDst: T.OneMinusConstantAlphaFactor }),
+    sum: (own: Uniforms) => make(WHOLE, common + SUM, own, { depthFunc: T.AlwaysDepth }),
     hall: (own: Uniforms) => make(HALL_VERTEX, common + HALL, own),
     chrome: (own: Uniforms, defines: Record<string, number>) => make(CHROME_VERTEX, common + (defines.BOARD ? PICTURES : '') + CHROME, own, { defines }),
     /** `picture`: written as sRGB; a texture three takes for sRGB arrives in linear light */

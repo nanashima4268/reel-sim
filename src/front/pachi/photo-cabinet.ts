@@ -182,10 +182,13 @@ export async function buildPhotoCabinet(canvas: HTMLCanvasElement, board: Board,
   const prepare = async (say: (share: number, drawing: boolean) => void) => {
     const sets = [balls, shades, lying];
     for (const o of sets) (o.setMatrixAt(0, new T.Matrix4().makeScale(0, 0, 0)), (o.count = 1));
+    const still = { what: photo.still.scene, camera, target: photo.still.kept };
+    shaders.ask(still);
     shaders.ask({ what: scene, camera, scene });
     await shaders.built((x) => say(0.7 * x, false));
     lcd.draw(renderer, performance.now(), 0);
-    await shaders.draw({ what: scene, camera }, (x) => say(0.7 + 0.3 * x, true));
+    await shaders.draw(still, (x) => say(0.7 + 0.1 * x, true));
+    await shaders.draw({ what: scene, camera }, (x) => say(0.8 + 0.2 * x, true));
     renderer.render(scene, camera);
     for (const o of sets) o.count = 0;
     photo.ahead = true;

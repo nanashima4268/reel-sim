@@ -88,9 +88,35 @@ export class Files {
     return new Files(base, JSON.parse(new TextDecoder().decode(raw.subarray(4, 4 + n))), raw.subarray(4 + n));
   }
 
-  /** a picture, decoded beside the page and without any colour conversion */
-  async picture(name: string) {
-    return createImageBitmap(await buffer(`${this.base}${name}.avif`), { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  /** a picture, without any colour conversion; `aside`: something is being played, which must not wait for it */
+  async picture(name: string, aside = false) {
+    const file = await buffer(`${this.base}${name}.avif`);
+    return (aside && (await this.decode(file))) || createImageBitmap(file, { premultiplyAlpha: 'none', colorSpaceConversion: 'none' });
+  }
+  private worker?: Worker | null;
+  private readonly orders = new Map<number, (picture: ImageBitmap | null) => void>();
+  private count = 0;
+  /** by the worker; null if there is none or it cannot */
+  private decode(file: Blob) {
+    if (this.worker === undefined) {
+      const over = () => {
+        this.worker = null;
+        for (const done of this.orders.values()) done(null);
+        this.orders.clear();
+      };
+      try {
+        this.worker = new Worker(new URL('./photo-worker.ts', import.meta.url), { type: 'module' });
+        this.worker.onmessage = ({ data: { id, picture } }: MessageEvent<{ id: number; picture: ImageBitmap | null }>) => (this.orders.get(id)?.(picture), this.orders.delete(id));
+        this.worker.onerror = over;
+      } catch {
+        this.worker = null;
+      }
+    }
+    if (!this.worker) return null;
+    return new Promise<ImageBitmap | null>((done) => {
+      this.orders.set(++this.count, done);
+      this.worker!.postMessage({ id: this.count, file });
+    });
   }
 
   private bytes = ([at, n]: [number, number]) => this.numbers.subarray(at, at + n);
@@ -346,8 +372,8 @@ export class Loader {
     for (const t of pictures) gl.deleteTexture(t);
   }
 
-  /** how deep the shapes lie in each picture of a sheet, so that nothing is painted with what stood before it */
-  deepen(sheets: Sheets, layer: number, pictures: { sheet: T.Matrix4; rect: Shot['rect']; casters: [Caster, T.Matrix4 | null][] }[]) {
+  /** how deep the shapes lie in each picture of a sheet, so that nothing is painted with what stood before it; `from` 0 begins anew */
+  deepen(sheets: Sheets, layer: number, pictures: { sheet: T.Matrix4; rect: Shot['rect']; casters: [Caster, T.Matrix4 | null][] }[], from = 0, to = pictures.length) {
     this.within((gl) => {
       gl.framebufferTextureLayer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, sheets.depth.sourceTexture as WebGLTexture, 0, layer);
       gl.drawBuffers([gl.NONE]);
@@ -358,14 +384,14 @@ export class Loader {
       gl.depthMask(true);
       gl.depthFunc(gl.LEQUAL);
       gl.clearDepth(1);
-      gl.clear(gl.DEPTH_BUFFER_BIT);
+      if (!from) gl.clear(gl.DEPTH_BUFFER_BIT);
       gl.enable(gl.SCISSOR_TEST);
       gl.enable(gl.POLYGON_OFFSET_FILL);
       gl.polygonOffset(3, 4);
       gl.useProgram(this.cast);
       const place = gl.getUniformLocation(this.cast, 'sheet');
       const m = new T.Matrix4();
-      for (const { sheet, rect, casters } of pictures) {
+      for (const { sheet, rect, casters } of pictures.slice(from, to)) {
         const [x0, y0, x1, y1] = [Math.floor(rect[0] * w), Math.floor(rect[1] * h), Math.ceil(rect[2] * w), Math.ceil(rect[3] * h)];
         gl.scissor(x0 - 1, y0 - 1, x1 - x0 + 2, y1 - y0 + 2);
         for (const [c, at] of casters) {
