@@ -13,7 +13,7 @@ export const KEPT = 4;
 const STRIPS = 6;
 /** the places within a pixel a place is seen from, the middle first (Halton's sequence, 2 and 3; a little closer together than a pixel is wide, which keeps small letters firm) */
 const BESIDE = [[0, 0], [-0.2, 0.13], [0.2, -0.31], [-0.3, -0.04], [0.1, 0.22], [-0.1, -0.22], [0.3, 0.04], [-0.35, 0.31]];
-const LEAST = 0.5;
+const LEAST = 0.6;
 /** ms a view has to stand still for its full picture: a finger that moves is not heard of in every frame */
 const REST = 90;
 

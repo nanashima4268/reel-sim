@@ -7,7 +7,8 @@ import * as T from 'three';
 import { breathe } from '../boot.ts';
 import { graphics, SURROUNDINGS } from '../graphics.ts';
 import { FRAME as F } from './chassis.ts';
-import { type Book, type Cam, type Caster, Files, Loader, type PartInfo, Sheets, toSheet } from './photo-files.ts';
+import { type Book, type Cam, type Caster, Files, Loader, type PartInfo, Sheets, toSheet, whole } from './photo-files.ts';
+import type { Strip } from './photo-worker.ts';
 import { tightFormat } from './photo-tight.ts';
 import { type Paints, paints, type Uniforms, WIDE } from './photo-shader.ts';
 import { Still } from './photo-still.ts';
@@ -101,8 +102,14 @@ export class Photo {
     tell(0.6);
     const photo = new Photo(renderer, files, front, display);
     for (const _ of photo.deepen(photo.sharp, 0, front)) await breathe();
-    for (const _ of few(photo.loader.lay(photo.sharp, 0, [pictures[0]], [pictures[1]!], [pictures[2]!]))) await breathe();
-    if (pictures[3] && photo.hall) for (const _ of few(photo.layHall(photo.hall, 0, front, [pictures[3]]))) await breathe();
+    for (const _ of few(photo.loader.lay(photo.sharp, 0, [whole(pictures[0])], [whole(pictures[1]!)], [whole(pictures[2]!)]))) await breathe();
+    if (pictures[3] && photo.hall) for (const _ of few(photo.layHall(photo.hall, 0, front, [whole(pictures[3])]))) await breathe();
+    // the other cameras' pictures pass through others, which are made now and kept
+    photo.loader.empty();
+    const { wide, hallWide } = photo;
+    // nine lamps half as fine side by side, their tint a quarter (tools/blender/bake_pack.py)
+    if (wide) (await breathe(), photo.loader.ready(wide, [(wide.size[0] >> 1) * 3, (wide.size[1] >> 1) * 3], [wide.size[0] >> 2, wide.size[1] >> 2]));
+    if (hallWide) (await breathe(), photo.loader.ready(hallWide));
     for (const name of Object.keys(files.book.rooms)) photo.rooms.get(name)!.material.uniforms.tiles.value = plain(await files.picture(`room-${name}`));
     renderer.resetState();
     tell(1);
@@ -287,7 +294,7 @@ export class Photo {
     const at = new T.Matrix4().copy(this.parts.get(name)!.userData.rest).multiply(new T.Matrix4().makeRotationZ((2 * Math.PI * Number(k)) / w.phases / VANES));
     return [...still(['base']), ...[...this.casters].filter(([n]) => n.startsWith(`${name}/`)).map(([, [c]]): [Caster, T.Matrix4] => [c, at])];
   }
-  private *layHall(sheets: Sheets, layer: number, cam: Cam, picture: ImageBitmap[]) {
+  private *layHall(sheets: Sheets, layer: number, cam: Cam, picture: Strip[]) {
     const casters = ['hall', 'beside'].flatMap((n) => (this.casters.has(n) ? [this.casters.get(n)!] : []));
     this.loader.deepen(sheets, layer, [{ sheet: this.sheet(cam, 'hall'), rect: [0, 0, 1, 1], casters }]);
     yield* this.loader.lay(sheets, layer, picture);
@@ -306,7 +313,7 @@ export class Photo {
     let steps = 0;
     const pause = () => (at !== undefined || (this.hurry && ++steps % 2) ? null : new Promise<void>((done) => this.pauses.push(done)));
     try {
-      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.strips(`${cam.name}.${k}`)));
+      const p = await Promise.all(['c', 'l', 't', ...(cam.hall && this.hallWide ? ['h'] : [])].map((k) => this.files.strips(`${cam.name}.${k}`, k === 'l')));
       let layer = this.layers.findIndex((l, i) => !l && !this.taken.has(i));
       if (layer < 0) layer = this.layers.reduce((least, l, i) => (!this.taken.has(i) && (this.taken.has(least) || l!.used < this.layers[least]!.used) ? i : least), 0);
       this.layers[layer] = null;
