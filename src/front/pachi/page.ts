@@ -102,7 +102,7 @@ export async function main(key: string) {
   actions.setView = (v) => cab.setView((v === 'counter' ? 'focus' : v) as PachiView);
   // the lightest picture is the last step from the start
   const steps = SURROUNDINGS ? STEPS : STEPS.slice(-1);
-  const pace = new Pace(steps.length);
+  const pace = new Pace(steps.length, true);
   let quality = STEPS[0];
   /** when the scene and the LCD were last drawn; -Infinity = draw on the next frame */
   let [drawnAt, lcdAt] = [-Infinity, -Infinity];
@@ -146,7 +146,12 @@ export async function main(key: string) {
   for (const type of ['pointerdown', 'pointermove', 'wheel', 'keydown', 'resize']) window.addEventListener(type, () => (touchedAt = performance.now()), { passive: true });
   /** the last frame with a ball or a figure on the move, and the start of the stretch being judged */
   let [playedAt, judgedAt] = [0, 0];
+  // Safari keeps the pages one has left, each with all its pictures: a phone closes the third. They are let go of on leaving
+  let left = false;
+  addEventListener('pagehide', () => ((left = true), cab.renderer.forceContextLoss()));
+  addEventListener('pageshow', (e) => e.persisted && location.reload());
   const frame = (now: number) => {
+    if (left) return;
     // after a pause play goes on from where it was, instead of catching up
     const ms = Math.min(100, Math.max(0, now - last));
     hands.tick(ms);

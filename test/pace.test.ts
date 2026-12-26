@@ -1,8 +1,8 @@
 import { expect, test } from 'vitest';
 import { Pace, STEPS } from '../src/front/pace.ts';
 
-function player() {
-  const pace = new Pace();
+function player(exact = false) {
+  const pace = new Pace(STEPS.length, exact);
   let t = 1000;
   return { pace, spin(gap: (i: number) => number, games = 1) {
     for (let g = 0; g < games; g++) {
@@ -15,9 +15,9 @@ function player() {
 const fast = () => 8.3;
 const mixed = (i: number) => (i % 2 ? 16.7 : 8.3);
 
-test('a steady display keeps the full picture, whatever its rate', () => {
-  expect(player().spin(fast, 50)).toBe(0);
-  expect(player().spin(() => 16.7, 50)).toBe(0);
+test.each([false, true])('a steady display keeps the full picture, whatever its rate', (exact) => {
+  expect(player(exact).spin(fast, 50)).toBe(0);
+  expect(player(exact).spin(() => 16.7, 50)).toBe(0);
 });
 test('one slow spin is forgiven, lasting trouble goes down step by step', () => {
   const p = player();
@@ -56,7 +56,7 @@ test('a phone that is hot from the start is not taken for a 60 Hz screen', () =>
 test('gaps an iPhone tells unevenly are not late frames', () => {
   // recorded on an iPhone 17 that kept up with its 120 Hz: whole ms, a long one followed by a short one
   const gaps = [8, 9, 8, 7, 10, 6, 8, 9, 11, 5, 9, 8, 8, 9, 7, 10, 7, 8, 9, 8, 12, 4, 8, 9];
-  const p = player();
+  const p = player(true);
   p.pace.display([8, 9, 7, 8, 9, 8, 8, 9, 7, 9, 8, 8]);
   expect(p.pace.interval).toBeCloseTo(8.2, 0);
   expect(p.spin((i) => gaps[i % gaps.length], 30)).toBe(0);

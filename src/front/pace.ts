@@ -33,16 +33,21 @@ export class Pace {
   private patience = 20;
   private sinceUp = Infinity;
   private readonly lowest: number;
+  private readonly exact: boolean;
 
-  /** `steps`: how many there are to move over */
-  constructor(steps = STEPS.length) {
+  /**
+   * `steps`: how many there are to move over. `exact`: Safari tells the time in whole ms and frames that catch up come early; without
+   * it 120 Hz pass for 165, and an iPhone in time ends at the coarsest picture. The slot machines were tuned that way (Issue #127)
+   */
+  constructor(steps = STEPS.length, exact = false) {
     this.lowest = steps - 1;
+    this.exact = exact;
   }
 
   /**
    * Time the empty display before anything is drawn. A phone that starts out hot may never reach its
    * own rate in play, and would pass for a 60 Hz one. False when the frames came too unevenly to tell, as while shaders are
-   * built: then they are not used, unless there will be no other chance (`last`).
+   * built: `exact` does not use them then, unless there will be no other chance (`last`).
    */
   async probe(last = false, frames = 12): Promise<boolean> {
     const gaps: number[] = [];
@@ -54,10 +59,16 @@ export class Pace {
     }
     const sorted = [...gaps].sort((a, b) => a - b);
     const even = gaps.length >= 8 && sorted[Math.floor((2 * gaps.length) / 3)] - sorted[Math.floor(gaps.length / 6)] < 2;
-    if (even || last) this.display(gaps);
+    if (even || last || !this.exact) this.display(gaps);
     return even;
   }
   display(gaps: number[]) {
+    if (!this.exact) {
+      if (gaps.length < 8) return;
+      const sorted = [...gaps].sort((a, b) => a - b);
+      this.period = Math.min(this.period, Math.max(5, sorted[Math.floor(sorted.length / 3)]));
+      return;
+    }
     // under one frame at 200 Hz is catching up, not a display
     const sorted = gaps.filter((g) => g >= 5).sort((a, b) => a - b), usual = sorted[Math.floor(sorted.length / 3)];
     if (gaps.length < 8 || !sorted.length) return;
@@ -77,7 +88,11 @@ export class Pace {
     // a hidden page or a dialog, not slow drawing
     if (gap <= 0 || gap > 250) return;
     this.recent.push(gap);
-    if (this.recent.length === 60) {
+    if (this.recent.length === 60 && !this.exact) {
+      this.recent.sort((a, b) => a - b);
+      this.period = Math.min(this.period, this.recent[6]);
+      this.recent = [];
+    } else if (this.recent.length === 60) {
       // a frame that comes late is followed by a short gap, so two are taken together; only a display of another rate counts
       const two = this.recent.slice(1).map((g, i) => (g + this.recent[i]) / 2).sort((a, b) => a - b)[6];
       if (two < this.period * 0.75) this.period = two;
@@ -94,7 +109,7 @@ export class Pace {
     const late = spin.filter((g) => g > this.period * 1.5).length / spin.length;
     this.sinceUp++;
     // mostly late: no need to see it twice
-    this.bad = late > 0.08 ? this.bad + (late > 0.5 ? 2 : 1) : 0;
+    this.bad = late > 0.12 ? this.bad + (late > 0.5 ? 2 : 1) : 0;
     this.good = late < 0.03 ? this.good + 1 : 0;
     if (this.bad >= 2 && this.step < this.lowest) {
       if (this.sinceUp <= 5) this.patience = Math.min(160, this.patience * 2);
